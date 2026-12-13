@@ -1,0 +1,11 @@
+node_modules/
+.cloudflare/
+.next/
+.vinext/
+dist/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+public/curriculum/
+public/labs/

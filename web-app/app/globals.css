@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url("/fonts/nunito-latin-var.woff2") format("woff2");
+}
+
+/* Ohmie 2.0.5 brand tokens (exact parity with ohmie.io/styles.css) */
+:root {
+  --base: #FBF9F1;
+  --cream: #F8F3E6;
+  --cream-deep: #F1E9D5;
+  --card: #FFFFFF;
+  --electric: #2EA8E6;
+  --electric-dk: #136A97;
+  --electric-tint: #EAF6FD;
+  --amber: #FFB020;
+  --amber-dk: #D68F0A;
+  --amber-tint: #FFF4DC;
+  --leaf: #58CC02;
+  --leaf-dk: #46A302;
+  --leaf-text: #2F7A00;
+  --heart: #FF4B4B;
+  --ink: #3C3C3C;
+  --ink-mid: #6B6257;
+  --navy: #14213D;
+  --stroke: #E8E2D2;
+  --hair: rgba(60, 50, 20, 0.12);
+}
+
+/* Simplified 3-4 color dark palette (D-1722) */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"],
+  :root[data-theme="dark"] {
+    --base: #121722;
+    --cream: #182030;
+    --cream-deep: #1E283B;
+    --card: #1A2233;
+    --ink: #F3F5F8;
+    --ink-mid: #AEB8C9;
+    --navy: #FFFFFF;
+    --stroke: #2A364F;
+    --hair: rgba(255, 255, 255, 0.12);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--base);
+  -webkit-font-smoothing: antialiased;
+}

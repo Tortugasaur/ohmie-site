@@ -1,0 +1,47 @@
+{
+  "name": "web-app",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@12.2.0",
+  "dependencies": {
+    "@revenuecat/purchases-js": "^1.82.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "@vinext/cloudflare": "^1.5.1",
+    "katex": "^0.19.1",
+    "lottie-web": "^5.13.0",
+    "posthog-js": "^1.458.9",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-server-dom-webpack": "^19.3.1",
+    "three": "^0.187.0",
+    "vinext": "^1.4.8"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@tailwindcss/postcss": "latest",
+    "@types/katex": "^0.16.8",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
+    "cf": "^1.1.0",
+    "tailwindcss": "latest",
+    "typescript": "latest",
+    "vite": "^8.3.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "vite preview",
+    "deploy": "vinext-cloudflare deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "link-curriculum": "node scripts/link-dev-curriculum.mjs"
+  }
+}

@@ -1,0 +1,82 @@
+# Allowlisted GitHub Pages deploy for ohmie.io marketing site.
+#
+# Safety gate (D-1874): copies ONLY the explicit static marketing files into `_site/`
+# so `web-app/` (which deploys independently to Cloudflare Workers -> app.ohmie.io)
+# can NEVER be published onto ohmie.io or collide with `app.html` Universal Links.
+#
+# Activation (repo admin, Robin): Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: Deploy ohmie.io static site
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore:
+      - "web-app/**"
+      - "docs/**"
+      - "tasks/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-ohmie-io"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble allowlisted static site
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          for item in \
+            index.html \
+            privacy.html \
+            app.html \
+            styles.css \
+            script.js \
+            robots.txt \
+            sitemap.xml \
+            CNAME \
+            favicon.ico \
+            .nojekyll \
+            assets \
+            .well-known
+          do
+            if [ -e "$item" ]; then
+              cp -a "$item" "_site/$item"
+            fi
+          done
+
+      - name: Verify Universal Links intact and web-app excluded
+        run: |
+          test -f _site/index.html
+          test -f _site/app.html
+          test -f _site/.well-known/apple-app-site-association
+          if [ -e _site/web-app ] || [ -d _site/app ]; then
+            echo "ERROR: web-app leaked into ohmie.io static artifact or collided with /app"
+            exit 1
+          fi
+          echo "Verified allowlisted ohmie.io artifact."
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
