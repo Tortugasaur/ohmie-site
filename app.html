@@ -8,22 +8,42 @@
   <title>Open Ohmie</title>
   <!--
     The button in Ohmie's emails points here: https://ohmie.io/app?src=<email>.
-    iPhone with the app: iOS opens the app itself from the email (a Universal Link, see
+    Private group invites point here: https://ohmie.io/app#group=<6-char code>.
+    iPhone with the app: iOS opens the app itself (a Universal Link, see
     .well-known/apple-app-site-association) and this page is never loaded.
-    iPhone or iPad without the app, or a browser that does not hand the link to the app: the App Store page.
-    Anything else (a computer, Android): the website.
+    iPhone or iPad without the app, or a browser that does not hand the link to the app:
+    group invites stay here to show the code and App Store link; other links go to the App Store.
+    Anything else (a computer, Android) without a group invite: the website.
   -->
   <noscript><meta http-equiv="refresh" content="0; url=https://ohmie.io/"></noscript>
   <style>
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #FBF9F1; color: #1d1d1f; font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; }
-    main { padding: 24px; }
+    main { padding: 24px; max-width: 380px; }
     a { color: #b45309; }
+    .invite { margin: 0 0 20px; padding: 20px; border: 1px solid rgba(29, 29, 31, 0.12); border-radius: 14px; background: #fffdf7; }
+    .invite h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.3; }
+    .invite p { margin: 0 0 14px; color: #4a4a4f; font-size: 15px; }
+    .code-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 16px; }
+    .code { padding: 8px 14px; border-radius: 10px; background: #FBF9F1; border: 1px solid rgba(180, 83, 9, 0.28); font: 700 22px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; color: #1d1d1f; }
+    .copy-btn { padding: 9px 14px; border: 0; border-radius: 10px; background: #b45309; color: #fff; font: 600 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; cursor: pointer; }
+    .copy-btn:active { opacity: 0.85; }
+    .store-btn { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #1d1d1f; color: #FBF9F1; text-decoration: none; font-weight: 600; }
+    [hidden] { display: none; }
   </style>
 </head>
 <body>
   <main>
-    <p>Opening Ohmie.</p>
-    <p><a id="store" href="https://apps.apple.com/us/app/ohmie-learn-electronics/id6779694265">Get the app on the App Store</a></p>
+    <p id="opening">Opening Ohmie.</p>
+    <section id="group-invite" class="invite" hidden>
+      <h1>Join an Ohmie group</h1>
+      <p>Copy your invite code, install Ohmie from the App Store, then paste it in Groups.</p>
+      <div class="code-row">
+        <span id="group-code" class="code"></span>
+        <button id="copy-code" class="copy-btn" type="button">Copy code</button>
+      </div>
+      <p><a id="invite-store" class="store-btn" href="https://apps.apple.com/us/app/ohmie-learn-electronics/id6779694265">Get Ohmie on the App Store</a></p>
+    </section>
+    <p id="default-store"><a id="store" href="https://apps.apple.com/us/app/ohmie-learn-electronics/id6779694265">Get the app on the App Store</a></p>
     <p><a href="https://ohmie.io/">Go to ohmie.io</a></p>
   </main>
   <script>
@@ -47,11 +67,61 @@
       return OHMIE_APP_STORE + '?pt=128075266&ct=' + ohmieCampaign(search) + '&mt=8';
     }
 
+    /* Private group invite fragment (#group=ABC234). Keep client-side only; never attach to outbound URLs. */
+    function ohmieGroupCode(hash) {
+      var match = /^#group=([A-Za-z0-9]{6})$/i.exec(hash || '');
+      if (!match) return null;
+      var code = match[1].toUpperCase();
+      return /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(code) ? code : null;
+    }
+
     if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
-      var ohmieTarget = ohmieDestination(navigator.userAgent, navigator.platform, navigator.maxTouchPoints || 0, window.location.search);
-      var ohmieStore = document.getElementById('store');
-      if (ohmieStore && ohmieTarget !== OHMIE_HOME) ohmieStore.setAttribute('href', ohmieTarget);
-      window.location.replace(ohmieTarget);
+      var ohmieCode = ohmieGroupCode(window.location.hash);
+      if (ohmieCode) {
+        var ohmieInviteStoreHref = OHMIE_APP_STORE + '?pt=128075266&ct=ohmie_group_invite&mt=8';
+        var ohmieOpening = document.getElementById('opening');
+        var ohmieDefaultStore = document.getElementById('default-store');
+        var ohmieInvite = document.getElementById('group-invite');
+        var ohmieCodeEl = document.getElementById('group-code');
+        var ohmieInviteStore = document.getElementById('invite-store');
+        var ohmieCopyBtn = document.getElementById('copy-code');
+        if (ohmieOpening) ohmieOpening.hidden = true;
+        if (ohmieDefaultStore) ohmieDefaultStore.hidden = true;
+        if (ohmieCodeEl) ohmieCodeEl.textContent = ohmieCode;
+        if (ohmieInviteStore) ohmieInviteStore.setAttribute('href', ohmieInviteStoreHref);
+        if (ohmieInvite) ohmieInvite.hidden = false;
+        if (ohmieCopyBtn) {
+          ohmieCopyBtn.addEventListener('click', function () {
+            var finish = function (ok) {
+              ohmieCopyBtn.textContent = ok ? 'Copied' : 'Copy failed';
+              window.setTimeout(function () { ohmieCopyBtn.textContent = 'Copy code'; }, 2000);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(ohmieCode).then(function () { finish(true); }, function () { finish(false); });
+              return;
+            }
+            try {
+              var ta = document.createElement('textarea');
+              ta.value = ohmieCode;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              var copied = document.execCommand('copy');
+              document.body.removeChild(ta);
+              finish(copied);
+            } catch (_) {
+              finish(false);
+            }
+          });
+        }
+      } else {
+        var ohmieTarget = ohmieDestination(navigator.userAgent, navigator.platform, navigator.maxTouchPoints || 0, window.location.search);
+        var ohmieStore = document.getElementById('store');
+        if (ohmieStore && ohmieTarget !== OHMIE_HOME) ohmieStore.setAttribute('href', ohmieTarget);
+        window.location.replace(ohmieTarget);
+      }
     }
   </script>
 </body>
