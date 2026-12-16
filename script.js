@@ -2,16 +2,15 @@
    (index.html's inline <script> in <head> marks <html class="js">, and adds "scenes" when Ohmie's scenes can run:
        IntersectionObserver is there and motion is allowed. Without either class every scene is a still picture and
        the header badge simply shows.)
-   0.  Campaign attribution stamped onto every App Store link
-   0b. App Store clicks captured to PostHog (Site.appStoreClicked)
+   0.  Campaign attribution stamped onto every App Store and Google Play link
+   0b. Store clicks captured to PostHog (Site.appStoreClicked, Site.googlePlayClicked)
    1.  Header: a rule under it once the page has scrolled; its App Store badge shows only while no other
        App Store button is on screen
    2.  Subjects strip: an arrow at each end that has more, when the line is wider than the screen
    3.  "New in" card: its notes collapse behind a <details> on phones only
    4.  Motion: a row's phone plays when its row scrolls in, then idles (styles.css "motion"); the sky fades in
        behind the walk
-   5.  Ohmie's scenes: the app's own Ohmie file, played in the page's art boxes
-   6.  The Android wait list: its place on an Android phone, and the sign-up */
+   5.  Ohmie's scenes: the app's own Ohmie file, played in the page's art boxes */
 
 (function () {
   'use strict';
@@ -37,19 +36,29 @@
       a.setAttribute('href', href + (href.indexOf('?') === -1 ? '?' : '&') +
                              'pt=128075266&ct=' + token + '&mt=8');
     });
+    /* Google Play takes the same tag as UTM values in referrer=, which
+       it keeps for the install, so Play Console's acquisition reports
+       can show the campaign. */
+    document.querySelectorAll('a[href*="play.google.com/store/apps/details"]').forEach(function (a) {
+      var href = a.getAttribute('href');
+      if (!href || href.indexOf('referrer=') !== -1) return;
+      a.setAttribute('href', href + '&referrer=' +
+                             encodeURIComponent('utm_source=ohmie_site&utm_campaign=' + token));
+    });
   })();
 
-  /* ---------- 0b. App Store click analytics ----------
+  /* ---------- 0b. store click analytics ----------
      One delegated listener covers every store link. Fires
-     Site.appStoreClicked with the link's data-placement; posthog-js
-     queues the event and flushes it via sendBeacon on pagehide, so
-     navigation is never blocked and the event is not lost. */
+     Site.appStoreClicked or Site.googlePlayClicked with the link's
+     data-placement; posthog-js queues the event and flushes it via
+     sendBeacon on pagehide, so navigation is never blocked and the
+     event is not lost. */
   document.addEventListener('click', function (e) {
     if (!window.posthog || typeof posthog.capture !== 'function') return;
     var t = e.target;
-    var link = t && t.closest ? t.closest('a[href*="apps.apple.com"]') : null;
+    var link = t && t.closest ? t.closest('a[href*="apps.apple.com"], a[href*="play.google.com"]') : null;
     if (!link) return;
-    posthog.capture('Site.appStoreClicked', {
+    posthog.capture(link.href.indexOf('play.google.com') === -1 ? 'Site.appStoreClicked' : 'Site.googlePlayClicked', {
       placement: link.getAttribute('data-placement') || 'unknown'
     });
   });
@@ -567,73 +576,4 @@
   }
   if (document.readyState === 'complete') schedule();
   else window.addEventListener('load', schedule);
-})();
-
-/* ---------- 6. the Android wait list ----------
-   For a visitor on an Android phone (html.android, set in the head) the band moves up to sit right under the first
-   screen (under the subjects strip, where that shows), where the hero's button leads. The form sends the email, the
-   first name if given, the early-version tick and the visit's campaign tag (the one block 0 stamps on the store
-   links) to one function in Ohmie's Supabase project, join_android_waitlist, with the project's public key. That
-   function can only add to the list: nothing can be read back through it, and it answers the same way whether the
-   address was new or already there. PostHog gets a count of taps and of sign-ups, never the address or the name.
-   The form's own onsubmit="return false" keeps a browser from ever sending it by itself, which would put the
-   address in the page's URL. */
-(function () {
-  'use strict';
-  var band = document.getElementById('android');
-  var form = document.getElementById('androidForm');
-  if (!band || !form) return;
-  var JOIN = 'https://jhgafhzojobqbiubqhef.supabase.co/rest/v1/rpc/join_android_waitlist';
-  var KEY = 'sb_publishable_bBIoQMmJAgk1JX54vbxvgg_fOTtuJQ0';   /* the project's public client key, the one the app ships; it cannot read the list */
-  var ADDRESS = /^[a-z0-9][a-z0-9._%+'-]*@[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i;   /* the test the database makes too */
-
-  if (document.documentElement.classList.contains('android')) {
-    var hero = document.querySelector('.hero');
-    var strip = hero && hero.nextElementSibling;
-    var above = strip && strip.classList.contains('strip') ? strip : hero;
-    if (above && above.parentNode) above.parentNode.insertBefore(band, above.nextSibling);
-  }
-
-  function count(name, props) { if (window.posthog && typeof posthog.capture === 'function') posthog.capture(name, props); }
-  document.addEventListener('click', function (e) {
-    var link = e.target && e.target.closest ? e.target.closest('a[data-android]') : null;
-    if (link) count('Site.androidWaitlistClicked', { placement: link.getAttribute('data-android') });
-  });
-
-  var email = document.getElementById('androidEmail'), first = document.getElementById('androidName');
-  var test = document.getElementById('androidTest'), note = document.getElementById('androidNote');
-  var done = document.getElementById('androidDone'), button = form.querySelector('button[type="submit"]');
-  var tagged = document.querySelector('a[href*="&ct="]');
-  var source = tagged ? (/[?&]ct=([A-Za-z0-9_-]+)/.exec(tagged.getAttribute('href')) || [])[1] : null;
-
-  function say(text) { note.textContent = text; }
-  function wrongAddress() {
-    email.setAttribute('aria-invalid', 'true');
-    say('Please check the email address.');
-    email.focus();
-  }
-  email.addEventListener('input', function () { email.removeAttribute('aria-invalid'); say(''); });
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    if (button.disabled) return;
-    var address = email.value.trim();
-    if (address.length > 254 || !ADDRESS.test(address)) { wrongAddress(); return; }
-    button.disabled = true;
-    say('');
-    fetch(JOIN, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': KEY, 'Authorization': 'Bearer ' + KEY },
-      body: JSON.stringify({ p_email: address, p_first_name: first.value.trim() || null, p_wants_test: test.checked, p_source: source || 'ohmie_site' })
-    }).then(function (res) {
-      if (res.status === 400) { button.disabled = false; wrongAddress(); return; }   /* the database did not take the address */
-      if (!res.ok) throw new Error(String(res.status));
-      form.parentNode.classList.add('is-done');
-      done.focus({ preventScroll: true });
-      band.querySelector('.android-card').scrollIntoView({ block: 'nearest' });
-      count('Site.androidWaitlistJoined');
-    }).catch(function () {
-      button.disabled = false;
-      say("That didn't go through. Please try again in a minute.");
-    });
-  });
 })();

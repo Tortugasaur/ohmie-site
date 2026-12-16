@@ -378,48 +378,33 @@ html.motion .sky { opacity: var(--sky, 0); }
   .faq-list { margin-top: var(--s-8); }
 }
 
-/* ============ 8b. android: the wait list ============
-   One card: Ohmie beside a short form. For a visitor on an Android phone (html.android, set in the head) script.js
-   block 6 moves the band up under the first screen, and the hero's two buttons give way to one that leads here.
-   The form needs script.js to send anything, so it shows only under html.js; without it one line says how to join
-   by email. */
+/* ============ 8b. android: Ohmie on Google Play ============
+   One card for everyone, above the ending: Ohmie beside a line and Google's own "Get it on Google Play" badge. For a
+   visitor on an Android phone (html.android, set in the head) the hero's two App Store buttons give way to the same
+   badge. Google's file keeps the badge's clear space in it (41 of its 250 px on every side), so it is sized by height:
+   72 px here shows a 48 px badge, and 84 px in the hero a 56 px one, about the App Store badge's height there. */
 .android-band { background: #fff; padding-block: var(--band) 0; }
-html.android .android-band { background: var(--base); padding-block: var(--s-6) var(--s-12); }
 .android-card { max-width: 46rem; margin-inline: auto; display: grid; grid-template-columns: 1fr; justify-items: center; gap: var(--s-4); background: var(--cream); border: 1px solid var(--hair); border-radius: var(--r-big); padding: var(--s-6) var(--s-4) var(--s-8); scroll-margin-top: 5rem; }
 .android-ohmie { width: 6.5rem; height: auto; }
-.android-copy { width: 100%; max-width: 26rem; }
-.android-copy h2 { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); }
-.android-lead, .android-nojs { margin: var(--s-3) 0 0; text-align: center; color: var(--ink); text-wrap: balance; }
-.android-nojs { margin-top: var(--s-6); }
-.android-form, .android-done { display: none; }
-html.js .android-form { margin-top: var(--s-6); display: flex; flex-direction: column; }
-html.js .android-nojs { display: none; }
-.android-copy.is-done .android-form { display: none; }
-.android-form label { font-weight: 800; font-size: 0.9375rem; color: var(--navy); margin-bottom: var(--s-2); }
-.android-opt { font-weight: 600; color: var(--ink-mid); }
-.android-form input[type="email"], .android-form input[type="text"] { height: var(--control); border: 2px solid var(--stroke); border-radius: 14px; background: #fff; padding: 0 var(--s-4); font: inherit; font-size: 1rem; color: var(--ink); width: 100%; margin-bottom: var(--s-4); }
-.android-form input[type="email"]:focus-visible, .android-form input[type="text"]:focus-visible { outline: 3px solid var(--electric-dk); outline-offset: 1px; border-radius: 14px; }
-.android-form input[aria-invalid="true"] { border-color: var(--heart); }
-.android-hint { margin: calc(-1 * var(--s-2)) 0 var(--s-4); font-size: 0.875rem; line-height: 1.45; color: var(--ink-mid); }
-.android-form .android-check { display: flex; align-items: flex-start; gap: var(--s-3); font-weight: 600; color: var(--ink); line-height: 1.45; margin-bottom: var(--s-6); cursor: pointer; }
-.android-check input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0.1rem 0 0; accent-color: var(--electric-dk); }
-.android-form .btn { width: 100%; border: 0; font-family: inherit; cursor: pointer; }
-.android-form .btn[disabled] { opacity: 0.6; cursor: default; }
-.android-note { min-height: 1.4em; margin: var(--s-3) 0 0; font-size: 0.9375rem; font-weight: 700; color: #B3261E; text-align: center; }   /* the one red text on the page: 6.1:1 on the card */
-.android-form .fine-print { text-align: center; }
-.android-copy.is-done .android-done { display: block; margin: var(--s-6) 0 0; padding: var(--s-4); border-radius: var(--r-card); background: #fff; border: 2px solid var(--leaf); color: var(--leaf-text); font-weight: 800; text-align: center; text-wrap: balance; }
-.android-done:focus { outline: none; }   /* it takes the focus when the form goes, so a screen reader reads it; it is not a control */
+.android-copy { width: 100%; max-width: 26rem; text-align: center; }
+.android-copy h2 { font-size: clamp(1.5rem, 1.3rem + 1vw, 2rem); text-align: inherit; }
+.android-lead { margin: var(--s-3) 0 0; color: var(--ink); text-wrap: balance; }
+.play-badge { display: inline-block; line-height: 0; transition: transform 0.2s ease; }
+.play-badge img { height: 72px; width: auto; display: block; }
+.play-badge:hover { transform: translateY(-2px); }
+.android-copy .play-badge { margin-top: var(--s-2); }
 .hero-cta .hero-android { display: none; }   /* after the hero's own .btn rules in this file, so it holds at every width */
 html.android .hero-cta .hero-android { display: inline-flex; }
-html.android .hero-cta > .store-badge, html.android .hero-cta > .btn:not(.hero-android) { display: none; }
-.hero-android-note { display: none; text-wrap: balance; }   /* the hero's small print for that visitor: where Ohmie is today, in place of the App Store's trial line */
+.hero-cta .play-badge img { height: 84px; }
+html.android .hero-cta > .store-badge, html.android .hero-cta > .btn { display: none; }
+.hero-android-note { display: none; text-wrap: balance; }   /* the hero's small print for that visitor: where Ohmie is, in place of the App Store's trial line */
 html.android .hero-android-note { display: block; }
 html.android .hero-copy > .fine-print:not(.hero-android-note) { display: none; }
 @media (min-width: 48rem) {
   .android-card { grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: var(--s-8); padding: var(--s-8) var(--s-12); }
   .android-ohmie { width: 9rem; }
-  .android-copy { max-width: none; }
-  .android-copy h2, .android-lead, .android-nojs, .android-form .fine-print { text-align: left; }
+  .android-copy { max-width: none; text-align: left; }
+  .android-copy .play-badge { margin-left: calc(72px * -41 / 250); }   /* the badge's own edge, not its clear space, lines up with the text */
 }
 
 /* ============ 9. the ending: the headline, the badge, and Ohmie jumping out of the wave and sinking back ============
@@ -456,7 +441,7 @@ html.android .hero-copy > .fine-print:not(.hero-android-note) { display: none; }
 /* ============ reduced motion ============ */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .btn, .store-badge { transition: none; }
+  .btn, .store-badge, .play-badge { transition: none; }
   .btn-amber:active { transform: none; box-shadow: 0 4px 0 var(--amber-dk); }
   .strip-list { scroll-behavior: auto; }
 }
