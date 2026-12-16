@@ -12,7 +12,7 @@
     iPhone with the app: iOS opens the app itself (a Universal Link, see
     .well-known/apple-app-site-association) and this page is never loaded.
     iPhone or iPad without the app, or a browser that does not hand the link to the app:
-    group invites stay here to show the code and App Store link; other links go to the App Store.
+    group invites offer a direct app link, the code and App Store link; other links go to the App Store.
     Anything else (a computer, Android) without a group invite: the website.
   -->
   <noscript><meta http-equiv="refresh" content="0; url=https://ohmie.io/"></noscript>
@@ -27,6 +27,7 @@
     .code { padding: 8px 14px; border-radius: 10px; background: #FBF9F1; border: 1px solid rgba(180, 83, 9, 0.28); font: 700 22px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em; color: #1d1d1f; }
     .copy-btn { padding: 9px 14px; border: 0; border-radius: 10px; background: #b45309; color: #fff; font: 600 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; cursor: pointer; }
     .copy-btn:active { opacity: 0.85; }
+    .open-btn { display: block; padding: 13px 18px; border-radius: 14px; background: #1261cb; color: white; font-weight: 650; text-decoration: none; }
     .store-btn { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #1d1d1f; color: #FBF9F1; text-decoration: none; font-weight: 600; }
     [hidden] { display: none; }
   </style>
@@ -35,9 +36,10 @@
   <main>
     <p id="opening">Opening Ohmie.</p>
     <section id="group-invite" class="invite" hidden>
-      <h1>Join an Ohmie group</h1>
-      <p>Copy your invite code, install Ohmie from the App Store, then paste it in Groups.</p>
-      <div class="code-row">
+      <h1 id="invite-title">Join an Ohmie group</h1>
+      <p id="invite-help">Open this link on your iPhone or enter the code in Groups.</p>
+      <p id="open-wrapper" hidden><a class="open-btn" id="open-in-app">Open in Ohmie</a></p>
+      <div id="code-row" class="code-row">
         <span id="group-code" class="code"></span>
         <button id="copy-code" class="copy-btn" type="button">Copy code</button>
       </div>
@@ -77,7 +79,7 @@
 
     if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
       var ohmieCode = ohmieGroupCode(window.location.hash);
-      if (ohmieCode) {
+      if (ohmieCode || /^#group=/i.test(window.location.hash)) {
         var ohmieInviteStoreHref = OHMIE_APP_STORE + '?pt=128075266&ct=ohmie_group_invite&mt=8';
         var ohmieOpening = document.getElementById('opening');
         var ohmieDefaultStore = document.getElementById('default-store');
@@ -87,10 +89,20 @@
         var ohmieCopyBtn = document.getElementById('copy-code');
         if (ohmieOpening) ohmieOpening.hidden = true;
         if (ohmieDefaultStore) ohmieDefaultStore.hidden = true;
-        if (ohmieCodeEl) ohmieCodeEl.textContent = ohmieCode;
+        if (!ohmieCode) {
+          document.getElementById('invite-title').textContent = 'Invalid invite link';
+          document.getElementById('invite-help').textContent = 'Ask a group member for a new link.';
+          document.getElementById('code-row').hidden = true;
+          ohmieInviteStore.hidden = true;
+        } else if (ohmieIsIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)) {
+          document.getElementById('open-in-app').setAttribute('href', 'ohmie://group/' + ohmieCode);
+          document.getElementById('open-wrapper').hidden = false;
+          document.getElementById('invite-help').textContent = 'Open Ohmie to join. If you need to install it first, come back and tap this link again.';
+        }
+        if (ohmieCodeEl && ohmieCode) ohmieCodeEl.textContent = ohmieCode;
         if (ohmieInviteStore) ohmieInviteStore.setAttribute('href', ohmieInviteStoreHref);
         if (ohmieInvite) ohmieInvite.hidden = false;
-        if (ohmieCopyBtn) {
+        if (ohmieCopyBtn && ohmieCode) {
           ohmieCopyBtn.addEventListener('click', function () {
             var finish = function (ok) {
               ohmieCopyBtn.textContent = ok ? 'Copied' : 'Copy failed';
