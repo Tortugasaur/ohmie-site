@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ohmie.app",
+      "sha256_cert_fingerprints": [
+        "19:29:0F:00:62:60:A0:30:E2:60:6A:DB:52:FF:02:8B:3E:90:36:7D:95:B0:F2:5E:E9:6A:BD:11:71:0E:E5:42",
+        "0A:93:64:CF:3C:48:91:9D:B2:47:D7:50:57:ED:0C:81:81:C7:19:1E:6D:30:49:16:54:67:CA:15:C5:19:A9:BB"
+      ]
+    }
+  }
+]
