@@ -28,5 +28,13 @@ for (const value of ['#group=','#group=BAD','#group=000000','#group=H3W9KT&extra
   assert.equal(result.location.target,undefined)
 }
 assert.match(open('', 'iPhone', '?src=email').location.target, /ct=email&mt=8/)
-assert.equal(open('', 'Android').location.target,'https://ohmie.io/')
+const play = 'https://play.google.com/store/apps/details?id=com.ohmie.app&referrer='
+assert.equal(open('', 'Android', '?src=email').location.target, play + 'utm_source%3Dohmie_site%26utm_campaign%3Demail')
+const android = open('', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile', '?friend=0a1b2c')
+assert(android.location.target.startsWith(play + 'utm_source%3Dohmie_site%26utm_campaign%3D'))
+assert(!android.location.target.includes('0a1b2c'))
+assert.equal(android.elements['store'].href, android.location.target)
+assert.equal(android.elements['store'].textContent, 'Get the app on Google Play')
+assert.equal(open('', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)').location.target,'https://ohmie.io/')
+assert.equal(open('', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)').elements['store'].href, undefined)
 console.log('Invite fallback and ordinary link routing passed')

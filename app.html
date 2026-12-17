@@ -9,11 +9,15 @@
   <!--
     The button in Ohmie's emails points here: https://ohmie.io/app?src=<email>.
     Private group invites point here: https://ohmie.io/app#group=<6-char code>.
+    Friend links point here: https://ohmie.io/app?friend=<board id>.
     iPhone with the app: iOS opens the app itself (a Universal Link, see
     .well-known/apple-app-site-association) and this page is never loaded.
+    Android with Ohmie 108 or later: Android opens the app itself the same way (an App Link, see
+    .well-known/assetlinks.json).
     iPhone or iPad without the app, or a browser that does not hand the link to the app:
     group invites offer a direct app link, the code and App Store link; other links go to the App Store.
-    Anything else (a computer, Android) without a group invite: the website.
+    Android without the app, other than a group invite: Google Play.
+    Anything else (a computer) without a group invite: the website.
   -->
   <noscript><meta http-equiv="refresh" content="0; url=https://ohmie.io/"></noscript>
   <style>
@@ -51,6 +55,7 @@
   <script>
     /* ROUTING (covered by a node test that runs this block). Pure functions first, one call at the end. */
     var OHMIE_APP_STORE = 'https://apps.apple.com/us/app/ohmie-learn-electronics/id6779694265';
+    var OHMIE_PLAY = 'https://play.google.com/store/apps/details?id=com.ohmie.app';
     var OHMIE_HOME = 'https://ohmie.io/';
 
     /* iPhone, iPod and iPad. iPadOS Safari reports itself as a Mac with a touch screen. */
@@ -64,7 +69,18 @@
       return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'ohmie_email';
     }
 
+    /* Android phones and tablets. */
+    function ohmieIsAndroid(userAgent) {
+      return /Android/.test(userAgent);
+    }
+
+    /* Google Play takes the same tag as UTM values in referrer=, as the site's Google Play links do. */
+    function ohmiePlayLink(search) {
+      return OHMIE_PLAY + '&referrer=' + encodeURIComponent('utm_source=ohmie_site&utm_campaign=' + ohmieCampaign(search));
+    }
+
     function ohmieDestination(userAgent, platform, touchPoints, search) {
+      if (ohmieIsAndroid(userAgent)) return ohmiePlayLink(search);
       if (!ohmieIsIOS(userAgent, platform, touchPoints)) return OHMIE_HOME;
       return OHMIE_APP_STORE + '?pt=128075266&ct=' + ohmieCampaign(search) + '&mt=8';
     }
@@ -132,6 +148,7 @@
         var ohmieTarget = ohmieDestination(navigator.userAgent, navigator.platform, navigator.maxTouchPoints || 0, window.location.search);
         var ohmieStore = document.getElementById('store');
         if (ohmieStore && ohmieTarget !== OHMIE_HOME) ohmieStore.setAttribute('href', ohmieTarget);
+        if (ohmieStore && ohmieTarget.indexOf(OHMIE_PLAY) === 0) ohmieStore.textContent = 'Get the app on Google Play';
         window.location.replace(ohmieTarget);
       }
     }
