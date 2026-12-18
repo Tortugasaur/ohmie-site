@@ -446,7 +446,8 @@ html.android .hero-copy > .fine-print:not(.hero-android-note) { display: none; }
 @media (min-width: 40rem) { .footer-copyright { padding-inline: var(--s-6); } }   /* privacy.html's .footer-grid gets the same in its own section below */
 .home .site-footer { background: var(--amber); border-top: 0; padding: var(--s-16) 0 var(--s-12); }
 .home .footer-grid { gap: var(--s-8); }
-.home .footer-col h3 { font-size: 1.1875rem; line-height: 1.4; font-weight: 900; color: var(--navy); margin-bottom: var(--s-3); }
+.home .footer-col h3 { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; font-size: 1.1875rem; line-height: 1.4; font-weight: 900; color: var(--navy); margin-bottom: var(--s-3); }
+.home .footer-brand-mark { width: 28px; height: 28px; flex: 0 0 28px; display: block; border-radius: 50%; border: 1.5px solid var(--base); box-shadow: 0 1px 3px rgba(20, 33, 61, 0.18); object-fit: cover; }
 .home .footer-col a { color: #4a3600; font-weight: 800; font-size: 0.9375rem; margin-bottom: var(--s-3); }
 .home .footer-col a:hover { color: var(--navy); text-decoration: underline; }
 .home .footer-copyright { color: #4a3600; font-weight: 700; margin-top: var(--s-12); }
