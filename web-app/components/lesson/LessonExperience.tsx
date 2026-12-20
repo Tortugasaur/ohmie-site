@@ -20,7 +20,7 @@ export function LessonExperience(props: LessonRunnerProps) {
       <DesktopShell>
         <ComingSoonPanel
           title={lesson.title}
-          body="This lesson is not on Ohmie Desktop yet. Switch it on, the first Electronics lesson, is open now."
+          body="This lesson is still being finished for Ohmie Desktop. It opens here once it is checked."
           backHref={`/course/${encodeURIComponent(course.subjectID)}`}
           backLabel={`Back to ${course.subjectName}`}
         />
