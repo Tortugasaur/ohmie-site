@@ -440,3 +440,10 @@ body {
   .sio-bench-pane { height: 62vw; min-height: 320px; }
   .sio-depth button { padding: 6px 8px; }
 }
+
+/* Inside the wire zoom windows (components/lesson/insideTheWire/WireInsets.tsx). */
+@keyframes itw-snapback { 0% { transform: translateX(0); } 35% { transform: translateX(34px); } 70% { transform: translateX(-6px); } 100% { transform: translateX(0); } }
+@keyframes itw-wander { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-10px, 8px); } 50% { transform: translate(4px, 14px); } 75% { transform: translate(10px, 4px); } }
+.itw-snapback { animation: itw-snapback 600ms cubic-bezier(.3,1.6,.5,1) both; }
+.itw-wander { animation: itw-wander 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .itw-snapback, .itw-wander { animation: none; } }
