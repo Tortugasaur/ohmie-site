@@ -86,6 +86,128 @@ function parseUtcDay(day: string | undefined): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
+/**
+ * Returns the ISO-8601 week key (e.g. `"2026-W50"`) for a `YYYY-MM-DD` date string.
+ */
+export function getIsoWeekKey(day: string): string {
+  const ms = parseUtcDay(day) ?? parseUtcDay(formatLocalDay())!;
+  const date = new Date(ms);
+  const isoDayNum = date.getUTCDay() || 7; // Mon=1 .. Sun=7
+  date.setUTCDate(date.getUTCDate() + 4 - isoDayNum);
+  const isoYear = date.getUTCFullYear();
+  const yearStart = Date.UTC(isoYear, 0, 1);
+  const weekNo = Math.ceil(((date.getTime() - yearStart) / 86_400_000 + 1) / 7);
+  return `${isoYear}-W${String(weekNo).padStart(2, "0")}`;
+}
+
+/**
+ * Returns the day-of-week index for a `YYYY-MM-DD` date string: 0 = Monday .. 6 = Sunday.
+ */
+export function getDayOfWeekIndex(day: string): number {
+  const ms = parseUtcDay(day) ?? parseUtcDay(formatLocalDay())!;
+  const utcDay = new Date(ms).getUTCDay(); // 0 = Sun .. 6 = Sat
+  return (utcDay + 6) % 7;
+}
+
+export interface RecordLessonCompletionInput {
+  lessonId: number;
+  subjectId: string;
+  sectionId?: string;
+  xpEarned?: number;
+  coinsEarned?: number;
+  today?: string;
+}
+
+/**
+ * Pure updater applying a completed lesson to a `ProgressSnapshot` while preserving
+ * all existing and iOS-only keys.
+ */
+export function recordLessonCompletion(
+  snapshot: ProgressSnapshot,
+  input: RecordLessonCompletionInput,
+): ProgressSnapshot {
+  const xpEarned = Math.max(0, input.xpEarned ?? 25);
+  const coinsEarned = Math.max(0, input.coinsEarned ?? 10);
+  const today = input.today ?? formatLocalDay();
+
+  const completedLessons = unionNumbers(snapshot.completedLessons, [input.lessonId]);
+  const studiedDays = unionStrings(snapshot.studiedDays, [today]);
+  const startedSections = input.sectionId
+    ? unionStrings(snapshot.startedSections, [input.sectionId])
+    : snapshot.startedSections;
+
+  const lessonsToday = (snapshot.savedDay === today ? num(snapshot.lessonsToday) : 0) + 1;
+
+  let nextStreak = 1;
+  if (snapshot.lastStreakDay === today) {
+    nextStreak = Math.max(num(snapshot.streak), 1);
+  } else if (
+    typeof snapshot.lastStreakDay === "string" &&
+    dayDiff(snapshot.lastStreakDay, today) === 1
+  ) {
+    nextStreak = Math.max(num(snapshot.streak), 0) + 1;
+  }
+
+  const weekKey = getIsoWeekKey(today);
+  const dayIdx = getDayOfWeekIndex(today);
+
+  const sameWeeklyBucket = snapshot.weeklyXPWeek === weekKey;
+  const weeklyXP = (sameWeeklyBucket ? num(snapshot.weeklyXP) : 0) + xpEarned;
+  const weeklyXPByDay = [0, 0, 0, 0, 0, 0, 0];
+  if (sameWeeklyBucket && Array.isArray(snapshot.weeklyXPByDay)) {
+    for (let i = 0; i < 7; i++) {
+      const existing = snapshot.weeklyXPByDay[i];
+      weeklyXPByDay[i] = typeof existing === "number" && Number.isFinite(existing) ? existing : 0;
+    }
+  }
+  weeklyXPByDay[dayIdx] += xpEarned;
+
+  const weeklyXPBySubject: Record<string, number> = {};
+  if (
+    sameWeeklyBucket &&
+    snapshot.weeklyXPBySubject &&
+    typeof snapshot.weeklyXPBySubject === "object" &&
+    !Array.isArray(snapshot.weeklyXPBySubject)
+  ) {
+    for (const [k, v] of Object.entries(snapshot.weeklyXPBySubject)) {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        weeklyXPBySubject[k] = v;
+      }
+    }
+  }
+  weeklyXPBySubject[input.subjectId] = (weeklyXPBySubject[input.subjectId] ?? 0) + xpEarned;
+
+  const sameLeagueBucket = snapshot.leagueXPWeek === weekKey;
+  const leagueXP = (sameLeagueBucket ? num(snapshot.leagueXP) : 0) + xpEarned;
+
+  const next: ProgressSnapshot = {
+    ...snapshot,
+    xp: num(snapshot.xp) + xpEarned,
+    coins: num(snapshot.coins) + coinsEarned,
+    streak: nextStreak,
+    lastStreakDay: today,
+    completedLessons,
+    studiedDays,
+    savedDay: today,
+    completedLessonToday: true,
+    lessonsToday,
+    weeklyXPWeek: weekKey,
+    weeklyXP,
+    weeklyXPByDay,
+    weeklyXPBySubject,
+    leagueXPWeek: weekKey,
+    leagueXP,
+    lastActiveTopicID: input.subjectId,
+    selectedTopicID: input.subjectId,
+  };
+
+  if (startedSections !== undefined) {
+    next.startedSections = startedSections;
+  }
+
+  return next;
+}
+
 export function createDefaultSnapshot(today: string = formatLocalDay()): ProgressSnapshot {
   return {
     xp: 0,

@@ -3,6 +3,7 @@
 // maintains an in-memory LRU cache for courses + manifest + lessonId->subjectId index,
 // and exposes asset URL helpers.
 
+import { isLessonPlayableOnWeb } from "./engines";
 import type {
   AssetsManifest,
   CourseFile,
@@ -53,6 +54,9 @@ let cachedManifest: CurriculumManifest | null = null;
 let cachedAssetsManifest: AssetsManifest | null = null;
 let lessonToSubjectIndex: Map<number, string> | null = null;
 let courseCache = new LruCache<string, CourseFile>(DEFAULT_COURSE_CACHE_LIMIT);
+let inFlightManifest: Promise<CurriculumManifest> | null = null;
+let inFlightAssetsManifest: Promise<AssetsManifest> | null = null;
+const inFlightCourses = new Map<string, Promise<CourseFile>>();
 
 export function getCurriculumBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_CURRICULUM_CDN_URL?.trim();
@@ -93,21 +97,51 @@ export async function fetchCurriculumManifest(
   fetchImpl?: FetchLike,
 ): Promise<CurriculumManifest> {
   if (cachedManifest) return cachedManifest;
+  if (!fetchImpl && inFlightManifest) return inFlightManifest;
+
   const url = `${getCurriculumBaseUrl()}/manifest.json`;
-  const manifest = await fetchJson<CurriculumManifest>(url, fetchImpl);
-  cachedManifest = manifest;
-  lessonToSubjectIndex = buildLessonIndex(manifest);
-  return manifest;
+  const request = fetchJson<CurriculumManifest>(url, fetchImpl).then((manifest) => {
+    cachedManifest = manifest;
+    lessonToSubjectIndex = buildLessonIndex(manifest);
+    return manifest;
+  });
+
+  if (!fetchImpl) {
+    const tracked = request.finally(() => {
+      if (inFlightManifest === tracked) {
+        inFlightManifest = null;
+      }
+    });
+    inFlightManifest = tracked;
+    return tracked;
+  }
+
+  return request;
 }
 
 export async function fetchAssetsManifest(
   fetchImpl?: FetchLike,
 ): Promise<AssetsManifest> {
   if (cachedAssetsManifest) return cachedAssetsManifest;
+  if (!fetchImpl && inFlightAssetsManifest) return inFlightAssetsManifest;
+
   const url = `${getCurriculumBaseUrl()}/assets-manifest.json`;
-  const assets = await fetchJson<AssetsManifest>(url, fetchImpl);
-  cachedAssetsManifest = assets;
-  return assets;
+  const request = fetchJson<AssetsManifest>(url, fetchImpl).then((assets) => {
+    cachedAssetsManifest = assets;
+    return assets;
+  });
+
+  if (!fetchImpl) {
+    const tracked = request.finally(() => {
+      if (inFlightAssetsManifest === tracked) {
+        inFlightAssetsManifest = null;
+      }
+    });
+    inFlightAssetsManifest = tracked;
+    return tracked;
+  }
+
+  return request;
 }
 
 export async function fetchCourse(
@@ -121,10 +155,28 @@ export async function fetchCourse(
   const hit = courseCache.get(cleanId);
   if (hit) return hit;
 
+  if (!fetchImpl) {
+    const existing = inFlightCourses.get(cleanId);
+    if (existing) return existing;
+  }
+
   const url = `${getCurriculumBaseUrl()}/courses/${encodeURIComponent(cleanId)}.json`;
-  const course = await fetchJson<CourseFile>(url, fetchImpl);
-  courseCache.set(cleanId, course);
-  return course;
+  const request = fetchJson<CourseFile>(url, fetchImpl).then((course) => {
+    courseCache.set(cleanId, course);
+    return course;
+  });
+
+  if (!fetchImpl) {
+    const tracked = request.finally(() => {
+      if (inFlightCourses.get(cleanId) === tracked) {
+        inFlightCourses.delete(cleanId);
+      }
+    });
+    inFlightCourses.set(cleanId, tracked);
+    return tracked;
+  }
+
+  return request;
 }
 
 export interface FoundLesson {
@@ -157,6 +209,14 @@ export async function getFirstWave1Lesson(
   return course.lessons.find((lesson) => lesson.wave1Ready === true) ?? null;
 }
 
+export async function getFirstPlayableLesson(
+  subjectId: string,
+  fetchImpl?: FetchLike,
+): Promise<Lesson | null> {
+  const course = await fetchCourse(subjectId, fetchImpl);
+  return course.lessons.find((lesson) => isLessonPlayableOnWeb(lesson)) ?? null;
+}
+
 export function getLottieUrl(clipName: string): string {
   const name = clipName.endsWith(".json") ? clipName : `${clipName}.json`;
   return `${getCurriculumBaseUrl()}/lottie/${encodeURIComponent(name)}`;
@@ -167,9 +227,18 @@ export function getSoundUrl(fileName: string): string {
   return `${getCurriculumBaseUrl()}/sounds/${encodeURIComponent(name)}`;
 }
 
-export function getImageUrl(imageName: string, ext = "png"): string {
-  const name = /\.[a-z0-9]+$/i.test(imageName) ? imageName : `${imageName}.${ext}`;
-  return `${getCurriculumBaseUrl()}/images/${encodeURIComponent(name)}`;
+const JPG_CURRICULUM_IMAGES = new Set<string>([
+  "photo_dimmer_knob",
+  "photo_led_breadboard",
+  "photo_multimeter",
+]);
+
+export function getImageUrl(imageName: string, ext?: string): string {
+  if (/\.[a-z0-9]+$/i.test(imageName)) {
+    return `${getCurriculumBaseUrl()}/images/${encodeURIComponent(imageName)}`;
+  }
+  const resolvedExt = ext ?? (JPG_CURRICULUM_IMAGES.has(imageName) ? "jpg" : "png");
+  return `${getCurriculumBaseUrl()}/images/${encodeURIComponent(`${imageName}.${resolvedExt}`)}`;
 }
 
 /** Test and session helper: clears manifest, assets manifest, lesson index, and course LRU cache. */
@@ -177,6 +246,9 @@ export function clearCurriculumCache(maxCourseEntries = DEFAULT_COURSE_CACHE_LIM
   cachedManifest = null;
   cachedAssetsManifest = null;
   lessonToSubjectIndex = null;
+  inFlightManifest = null;
+  inFlightAssetsManifest = null;
+  inFlightCourses.clear();
   courseCache = new LruCache<string, CourseFile>(maxCourseEntries);
 }
 

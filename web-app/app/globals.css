@@ -20,27 +20,57 @@
   --amber: #FFB020;
   --amber-dk: #D68F0A;
   --amber-tint: #FFF4DC;
+  --amber-text: #9A6000;
   --leaf: #58CC02;
   --leaf-dk: #46A302;
+  --leaf-tint: #EEFBE2;
   --leaf-text: #2F7A00;
   --heart: #FF4B4B;
+  --heart-dk: #C92A2A;
+  --heart-tint: #FFECEC;
   --ink: #3C3C3C;
   --ink-mid: #6B6257;
+  --ink-soft: #91887C;
   --navy: #14213D;
   --stroke: #E8E2D2;
   --hair: rgba(60, 50, 20, 0.12);
 }
 
-/* Simplified 3-4 color dark palette (D-1722) */
+/* Simplified 3-4 color dark palette (D-1722) — explicit dark theme works on light OS */
+:root[data-theme="dark"] {
+  --base: #121722;
+  --cream: #182030;
+  --cream-deep: #1E283B;
+  --card: #1A2233;
+  --electric-tint: #152D42;
+  --amber-tint: #332612;
+  --amber-text: #FFC95C;
+  --leaf-tint: #17301C;
+  --leaf-text: #8AE854;
+  --heart-tint: #381A20;
+  --ink: #F3F5F8;
+  --ink-mid: #AEB8C9;
+  --ink-soft: #8592A8;
+  --navy: #FFFFFF;
+  --stroke: #2A364F;
+  --hair: rgba(255, 255, 255, 0.12);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root[data-theme="auto"],
-  :root[data-theme="dark"] {
+  :root[data-theme="auto"] {
     --base: #121722;
     --cream: #182030;
     --cream-deep: #1E283B;
     --card: #1A2233;
+    --electric-tint: #152D42;
+    --amber-tint: #332612;
+    --amber-text: #FFC95C;
+    --leaf-tint: #17301C;
+    --leaf-text: #8AE854;
+    --heart-tint: #381A20;
     --ink: #F3F5F8;
     --ink-mid: #AEB8C9;
+    --ink-soft: #8592A8;
     --navy: #FFFFFF;
     --stroke: #2A364F;
     --hair: rgba(255, 255, 255, 0.12);
@@ -58,4 +88,126 @@ body {
   color: var(--ink);
   background: var(--base);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Ohmie tactile 3D button & card utilities */
+.ohmie-btn-primary,
+.ohmie-btn-leaf,
+.ohmie-btn-amber,
+.ohmie-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease, filter 120ms ease;
+}
+
+.ohmie-btn-primary {
+  background: var(--electric);
+  color: #FFFFFF;
+  border: 0;
+  box-shadow: 0 4px 0 var(--electric-dk);
+}
+.ohmie-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.ohmie-btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--electric-dk);
+}
+
+.ohmie-btn-leaf {
+  background: var(--leaf);
+  color: #FFFFFF;
+  border: 0;
+  box-shadow: 0 4px 0 var(--leaf-dk);
+}
+.ohmie-btn-leaf:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.ohmie-btn-leaf:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--leaf-dk);
+}
+
+.ohmie-btn-amber {
+  background: var(--amber);
+  color: #14213D;
+  border: 0;
+  box-shadow: 0 4px 0 var(--amber-dk);
+}
+.ohmie-btn-amber:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.ohmie-btn-amber:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--amber-dk);
+}
+
+.ohmie-btn-outline {
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--stroke);
+  box-shadow: 0 3px 0 var(--stroke);
+}
+.ohmie-btn-outline:hover:not(:disabled) {
+  background: var(--cream);
+}
+.ohmie-btn-outline:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--stroke);
+}
+
+.ohmie-btn-primary:disabled,
+.ohmie-btn-leaf:disabled,
+.ohmie-btn-amber:disabled,
+.ohmie-btn-outline:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}
+
+.ohmie-card {
+  background: var(--card);
+  border: 2px solid var(--stroke);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 var(--stroke);
+}
+
+.ohmie-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 0.375rem;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 800;
+  border-radius: 0.375rem;
+  border: 1px solid var(--stroke);
+  background: var(--cream);
+  color: var(--ink-mid);
+  box-shadow: 0 2px 0 var(--stroke);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ohmie-btn-primary,
+  .ohmie-btn-leaf,
+  .ohmie-btn-amber,
+  .ohmie-btn-outline {
+    transition: none;
+  }
+
+  .ohmie-btn-primary:active:not(:disabled),
+  .ohmie-btn-leaf:active:not(:disabled),
+  .ohmie-btn-amber:active:not(:disabled),
+  .ohmie-btn-outline:active:not(:disabled) {
+    transform: none;
+  }
 }
