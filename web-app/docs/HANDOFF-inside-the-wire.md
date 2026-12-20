@@ -34,6 +34,18 @@ Isolate preview state: no legacy XP, no completion inheritance, no progress migr
 results in a separate preview store). Keep current mode and layout. No production, billing, free access, iOS or
 canonical content changes; never claim 18 is the total.
 
+Model done: `lib/readiness/desktopSection1.ts` (+ test): `DESKTOP_SECTION_1` entries, hidden 3/10/26/28, upcoming
+15/17, `isHiddenOnDesktopRoadmap`, `desktopPreviewStorageKey`. Not wired anywhere yet.
+
+NEXT FIRST (Collin msg f5ca35e06b8a, 2026-12-20): Leo and Darren PASSED Switch it on at a5907a1. Enable it as
+"Instant Loop" from Home and Courses in the private development preview only (preview builds: dev or
+NEXT_PUBLIC_WEB_PREVIEW_CONTENT=true), with isolated progress (switch SwitchItOnLesson's completion writes from
+progress.completeLesson / guestPreviewStore / logWebLessonSession to the desktop preview store keyed by
+`desktopPreviewStorageKey("instant-loop")`; QA route keeps saving nothing) and the existing QA URL /qa/switch-it-on kept.
+Keep every other lesson disabled. Verify in Playwright Chromium both click paths (Home card and Courses roadmap) and
+the direct link at http://100.92.54.71:5173, then reply to Collin (msg f5ca35e06b8a) with the live URL and screenshot
+evidence under ~/Developer/ohmie-decks/assets/. Then continue the roadmap and revised lessons below.
+
 Remaining work, in order: (a) desktop Section 1 roadmap model (ordered entries with source id or desktop key,
 hidden/folded set, disabled upcoming set) + tests, wired into Home/Courses/CourseRoadmap and the route guards in
 `lib/curriculum/engines.ts` / `LessonExperience`; (b) isolated preview completion store and switch the bespoke runners
