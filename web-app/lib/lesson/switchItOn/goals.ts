@@ -6,6 +6,8 @@ import {
   isLoopClosed,
   isRestored,
   isReturnSideClip,
+  openings,
+  RETURN_SIDE_CLIPS,
   partialFixState,
   type BenchAction,
   type BenchState,
@@ -120,6 +122,25 @@ export function trackGoal(
 /** Leo: two distinct gaps opened and re-closed, at least one on the return side past the bulb. */
 export function twoGapsMet(progress: Pick<GoalProgress, "reclosed">): boolean {
   return progress.reclosed.length >= 2 && progress.reclosed.some(isReturnSideClip);
+}
+
+/**
+ * Card 5's state-dependent nudge (Leo, 2026-12-20 review). The gaps must be re-closed to finish, so:
+ * - "closeToRestore" while the only opening on the loop is a clip opened during this card whose re-close would finish
+ *   the card (it is then true that closing that clip restores the loop);
+ * - "tryReturn" once two supply-side gaps are done and no return-side clip is open yet.
+ */
+export function twoGapsNudge(progress: GoalProgress, bench: BenchState): "tryReturn" | "closeToRestore" | null {
+  if (progress.goal !== "twoGaps" || progress.done) return null;
+  const open = openings(bench);
+  if (open.length === 1 && open[0].kind === "clip") {
+    const id = open[0].id;
+    if (progress.opened.includes(id) && twoGapsMet({ reclosed: uniquePush(progress.reclosed, id) })) {
+      return "closeToRestore";
+    }
+  }
+  if (needsReturnSideGap(progress) && !RETURN_SIDE_CLIPS.some((id) => !bench.clips[id])) return "tryReturn";
+  return null;
 }
 
 /** Card 5's nudge: two gaps done but none past the bulb. */

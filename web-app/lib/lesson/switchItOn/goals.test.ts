@@ -8,7 +8,7 @@ import {
   type BenchAction,
   type BenchState,
 } from "./circuit";
-import { needsReturnSideGap, partialFixToShow, startGoal, trackGoal, type GoalProgress } from "./goals";
+import { needsReturnSideGap, partialFixToShow, startGoal, trackGoal, twoGapsNudge, type GoalProgress } from "./goals";
 import type { BenchGoal } from "./script";
 
 function run(goal: BenchGoal, start: BenchState, actions: BenchAction[]) {
@@ -98,6 +98,28 @@ describe("Card 5: two gaps", () => {
       ...openClose("batteryMinus"),
     ]);
     expect(after.progress.done).toBe(true);
+  });
+
+  it("Leo's state-dependent nudge: try the return side, then close the clip, never a false line", () => {
+    const supplyDone = [...openClose("batteryPlus"), ...openClose("lampIn")];
+    const a = run("twoGaps", start, supplyDone);
+    expect(twoGapsNudge(a.progress, a.bench)).toBe("tryReturn");
+    // The reviewer's case: the return clip is open now, so "try a gap past the bulb" would be stale.
+    const b = run("twoGaps", start, [...supplyDone, { type: "toggleClip", id: "lampOut" }]);
+    expect(b.progress.done).toBe(false);
+    expect(twoGapsNudge(b.progress, b.bench)).toBe("closeToRestore");
+    const c = run("twoGaps", start, [...supplyDone, ...openClose("lampOut")]);
+    expect(c.progress.done).toBe(true);
+    expect(twoGapsNudge(c.progress, c.bench)).toBeNull();
+  });
+
+  it("asks to close the clip whenever re-closing the only gap would finish the card", () => {
+    const one = run("twoGaps", start, [...openClose("lampOut"), { type: "toggleClip", id: "switchIn" }]);
+    expect(twoGapsNudge(one.progress, one.bench)).toBe("closeToRestore");
+    const first = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }]);
+    expect(twoGapsNudge(first.progress, first.bench)).toBeNull();
+    const two = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }, { type: "toggleClip", id: "switchIn" }]);
+    expect(twoGapsNudge(two.progress, two.bench)).toBeNull();
   });
 
   it("waits until every gap is closed again", () => {

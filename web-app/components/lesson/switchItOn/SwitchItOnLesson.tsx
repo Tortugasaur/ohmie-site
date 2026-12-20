@@ -34,7 +34,7 @@ import {
   type BenchState,
   type FaultVariant,
 } from "@/lib/lesson/switchItOn/circuit";
-import { needsReturnSideGap, startGoal, trackGoal, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
+import { startGoal, trackGoal, twoGapsNudge, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
 import {
   CHARACTER_NAMES,
   LESSON_CHAPTER_LABEL,
@@ -50,6 +50,9 @@ import { logWebLessonSession } from "@/lib/telemetry/learnerEvents";
 
 /** The lesson after this one on the roadmap (Chapter 1, item 564). */
 const NEXT_LESSON_ID = 2;
+
+const UNAIDED_XP = 30;
+const ASSISTED_XP = 25;
 
 const SOUNDS = {
   switch: "ff_mode.wav",
@@ -171,7 +174,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   const recordCompletion = useCallback(
     (unaided: boolean) => {
       if (completion) return;
-      const xp = unaided ? 30 : 25;
+      const xp = unaided ? UNAIDED_XP : ASSISTED_XP;
       setCompletion({ xp, unaided });
       playSfx("complete");
       const seconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
@@ -224,6 +227,33 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
     [cards.length, completion, course.subjectID, isSignedIn, lesson.id, lesson.sectionID, mode, progress, qa],
   );
 
+  /**
+   * An unaided solve after an assisted pass (a replay from Card 7 or the recap) upgrades the result to unaided mastery.
+   * Persists only the XP difference, once, as a top-up: no second lesson completion, never a downgrade.
+   */
+  const upgradeCompletion = useCallback(() => {
+    if (!completion || completion.unaided) return;
+    const delta = UNAIDED_XP - completion.xp;
+    setCompletion({ xp: UNAIDED_XP, unaided: true });
+    trackInteraction("switch_it_on", "mastery_upgrade", { lessonId: lesson.id, delta, qa });
+    if (qa || delta <= 0) return;
+    if (isSignedIn) {
+      void progress
+        .completeLesson({
+          lessonId: lesson.id,
+          subjectId: course.subjectID,
+          sectionId: lesson.sectionID,
+          xpEarned: delta,
+          coinsEarned: 0,
+          topUpOnly: true,
+        })
+        .catch(() => undefined);
+    } else {
+      guestPreviewStore.upgradeXp({ lessonId: lesson.id, subjectId: course.subjectID, xpEarned: UNAIDED_XP });
+      progress.refreshGuestSnapshot();
+    }
+  }, [completion, course.subjectID, isSignedIn, lesson.id, lesson.sectionID, progress, qa]);
+
   const goNext = useCallback(() => {
     const nextIndex = cardIndex + 1;
     if (nextIndex >= cards.length) return;
@@ -252,6 +282,9 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
       recordCompletion(mastery);
       enterCard(recapIndex, bench);
     } else {
+      // Leaving a replay, solved or not, returns to the recap as it was: the working lit lamp, the result unchanged.
+      const recap = cards[recapIndex];
+      setBench(recap.setup ? recap.setup(bench) : bench);
       requestAnimationFrame(() => railHeadingRef.current?.focus());
     }
   }, [bench, cardIndex, cards, enterCard, mastery, recordCompletion]);
@@ -282,7 +315,10 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
         if (nextAttempt.solved && !attempt.solved) {
           sound(SOUNDS.fixed);
           message += ` ${solvedLine(nextAttempt)}`;
-          if (hasUnaidedMastery(nextAttempt)) setMastery(true);
+          if (hasUnaidedMastery(nextAttempt)) {
+            setMastery(true);
+            upgradeCompletion();
+          }
           if (!replay.active) setCard7Solved(true);
           trackInteraction("switch_it_on", "fault_solved", {
             lessonId: lesson.id,
@@ -309,7 +345,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
       if (after !== before) setBench(after);
       setLive(message);
     },
-    [attempt, bench, card, goal, lesson.id, predictLocked, replay.active, sound, unaidedActive],
+    [attempt, bench, card, goal, lesson.id, predictLocked, replay.active, sound, unaidedActive, upgradeCompletion],
   );
 
   const onHelp = useCallback(() => {
@@ -522,7 +558,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
 function CharacterStrip({ card, mood }: { card: LessonCard; mood: OhmieMood }) {
   if (!card.showCharacter) return null;
   return (
-    <div className="sio-character">
+    <div className="sio-character" data-character={card.character}>
       <OhmieAvatar mood={mood} size={44} alt="" />
       <span className="sio-character-name">{CHARACTER_NAMES[card.character]}</span>
     </div>
@@ -657,7 +693,8 @@ function CardBody(props: CardBodyProps) {
   const position = `Card ${cardIndex + 1} of ${total}`;
 
   if (card.kind === "action") {
-    const nudge = goal && needsReturnSideGap(goal) ? card.nudge : null;
+    const which = goal && card.nudge ? twoGapsNudge(goal, props.bench) : null;
+    const nudge = which && card.nudge ? card.nudge[which] : null;
     return (
       <>
         <CardHeader mode={card.mode} position={position} headingRef={headingRef}>

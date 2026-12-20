@@ -334,3 +334,32 @@ describe("ProgressSync v2 (iOS GameState.Snapshot parity)", () => {
     expect(ctrl3.snapshot.completedLessons).toEqual([4000]);
   });
 });
+
+describe("recordLessonCompletion topUpOnly", () => {
+  it("adds only XP and coins; lesson count, streak and days stay as they were", () => {
+    const base = recordLessonCompletion(createDefaultSnapshot("2026-12-20"), {
+      lessonId: 0,
+      subjectId: "electronics",
+      xpEarned: 25,
+      today: "2026-12-20",
+    });
+    const topped = recordLessonCompletion(base, {
+      lessonId: 0,
+      subjectId: "electronics",
+      xpEarned: 5,
+      coinsEarned: 0,
+      today: "2026-12-20",
+      topUpOnly: true,
+    });
+    expect(topped.xp).toBe(base.xp + 5);
+    expect(topped.coins).toBe(base.coins);
+    expect(topped.weeklyXP).toBe(num(base.weeklyXP) + 5);
+    expect(topped.lessonsToday).toBe(base.lessonsToday);
+    expect(topped.streak).toBe(base.streak);
+    expect(topped.studiedDays).toEqual(base.studiedDays);
+  });
+});
+
+function num(value: unknown): number {
+  return typeof value === "number" ? value : 0;
+}

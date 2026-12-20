@@ -48,7 +48,8 @@ export interface ActionCard extends CardBase {
   actionFeedback: string;
   engineering: string | null;
   /** Shown when the goal is half met in a way the card has to point out (Card 5 without a return-side gap). */
-  nudge: string | null;
+  /** Card 5's state-dependent nudges (Leo, 2026-12-20 review): see goals.ts twoGapsNudge. */
+  nudge: { tryReturn: string; closeToRestore: string } | null;
 }
 
 export interface PredictOption {
@@ -190,7 +191,7 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
           "Current starts before the bulb warms up. The rapid push gets charges drifting right away, and that drift heats the bulb.",
       },
     ],
-    lockedNote: "Predict first. The bench unlocks after.", // web copy, not Leo's
+    lockedNote: "Answer first, then test the bench.", // Leo, 2026-12-20 review
   },
   {
     kind: "action",
@@ -209,7 +210,10 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
       "Any gap stops steady current everywhere at once. Charges have nowhere to keep flowing past a break, so an open circuit halts the entire loop.",
     engineering:
       "In a single series loop, steady current is uniform everywhere. Opening the return wire breaks continuity, dropping current to zero across every element.",
-    nudge: "Now open a gap past the bulb, on the return wire.", // web copy, not Leo's
+    nudge: {
+      tryReturn: "Try a gap past the bulb, on the return wire.",
+      closeToRestore: "Close the clip to restore the loop.",
+    },
   },
   {
     kind: "fault",
@@ -263,13 +267,15 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     mode: "Recap",
     character: "professor",
     showCharacter: true,
-    setup: null,
+    // Whatever fault or abandoned replay came before, the recap shows the working, lit fort lamp.
+    setup: (current) => working(current.layout),
     cutaway: true,
     pushControl: true,
     revealLoop: true,
     text: "You fixed both dead lamps by checking battery push and loop gaps. Next puzzle: why copper carries current while plastic blocks it.",
     upNextTitle: "Inside the wire",
-    upNext: "Strip a real wire and zoom into copper atoms to see which charges can break free and drift.",
+    upNext:
+      "Strip a disconnected virtual wire sample and zoom into copper atoms to see which charges can break free and drift.",
     replayLabel: "Troubleshoot another fault",
     nextLabel: "Continue: Inside the wire",
     replayLessonLabel: "Replay lesson", // web copy, not Leo's
@@ -328,7 +334,10 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
         rows.push({ where: at("prompt"), text: card.prompt, max: 8 });
         rows.push({ where: at("actionFeedback"), text: card.actionFeedback, max: 30 });
         if (card.engineering) rows.push({ where: at("engineering"), text: card.engineering, max: 30 });
-        if (card.nudge) rows.push({ where: at("nudge"), text: card.nudge, max: 25 });
+        if (card.nudge) {
+          rows.push({ where: at("nudge.tryReturn"), text: card.nudge.tryReturn, max: 25 });
+          rows.push({ where: at("nudge.closeToRestore"), text: card.nudge.closeToRestore, max: 25 });
+        }
         break;
       case "predict":
         rows.push({ where: at("stem"), text: card.stem, max: 20 });

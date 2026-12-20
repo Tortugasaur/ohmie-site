@@ -116,6 +116,11 @@ export interface RecordLessonCompletionInput {
   xpEarned?: number;
   coinsEarned?: number;
   today?: string;
+  /**
+   * An XP top-up for a lesson already recorded (e.g. an assisted pass later upgraded to unaided mastery): adds the XP
+   * and coins only, and leaves lesson counts, streak and studied days exactly as they were.
+   */
+  topUpOnly?: boolean;
 }
 
 /**
@@ -203,6 +208,15 @@ export function recordLessonCompletion(
 
   if (startedSections !== undefined) {
     next.startedSections = startedSections;
+  }
+
+  if (input.topUpOnly) {
+    next.streak = snapshot.streak;
+    next.lastStreakDay = snapshot.lastStreakDay;
+    next.studiedDays = snapshot.studiedDays;
+    next.savedDay = snapshot.savedDay;
+    next.completedLessonToday = snapshot.completedLessonToday;
+    next.lessonsToday = snapshot.lessonsToday;
   }
 
   return next;

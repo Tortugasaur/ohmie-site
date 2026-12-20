@@ -44,6 +44,8 @@ export interface CompleteLessonInput {
   sectionId?: string;
   xpEarned?: number;
   coinsEarned?: number;
+  /** XP top-up for a lesson already completed this run; see RecordLessonCompletionInput.topUpOnly. */
+  topUpOnly?: boolean;
 }
 
 export interface ProgressContextValue {

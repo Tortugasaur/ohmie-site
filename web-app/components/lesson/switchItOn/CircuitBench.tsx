@@ -169,6 +169,17 @@ function Electrons({
     for (let s = ELECTRON_SPACING * 2; s < total; s += ELECTRON_SPACING * 6) {
       const sample = samplePath(path, s);
       if (sample.segment.kind === "lamp") continue;
+      // Keep chevrons on the straight wire runs, clear of the bulb, its socket and the lamp terminals.
+      // (A chevron is drawn 16 units above its wire.)
+      const { bulb, radius, inTerminal } = geometry.lamp;
+      const drawnY = sample.point.y - 16;
+      if (
+        Math.abs(sample.point.x - bulb.x) < radius + 24 &&
+        drawnY > bulb.y - radius - 24 &&
+        drawnY < inTerminal.y + 24
+      ) {
+        continue;
+      }
       out.push({ at: sample.point, angle: (Math.atan2(sample.direction.y, sample.direction.x) * 180) / Math.PI });
     }
     return out;
@@ -203,6 +214,31 @@ function Electrons({
   );
 }
 
+const SCHEMATIC_GAP = 20;
+
+const p2 = (x: number, y: number): Point => ({ x, y });
+
+/** Shorten a polyline by `atStart` and `atEnd` path units. */
+function trimRun(points: Point[], atStart: number, atEnd: number): Point[] {
+  const cut = (pts: Point[], amount: number): Point[] => {
+    if (amount <= 0 || pts.length < 2) return pts;
+    const [a, b] = pts;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const t = Math.min(amount, len - 1) / len;
+    return [p2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), ...pts.slice(1)];
+  };
+  return cut(cut(points, atStart).reverse(), atEnd).reverse();
+}
+
+function SchematicGap({ terminal, wireEnd }: { terminal: Point; wireEnd: Point }) {
+  return (
+    <g>
+      <circle cx={terminal.x} cy={terminal.y} r={4} fill="#FFFFFF" stroke="#B3261E" strokeWidth={2} />
+      <circle cx={wireEnd.x} cy={wireEnd.y} r={4} fill="#FFFFFF" stroke="#B3261E" strokeWidth={2} />
+    </g>
+  );
+}
+
 function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchState }) {
   const { left, right, top, bottom } = geometry.schematic;
   const w = right - left;
@@ -216,10 +252,17 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
   const botY = bottom - 22;
   const swA = left + w * 0.38;
   const swB = left + w * 0.62;
-  const gap = (id: ClipId) => !bench.clips[id];
-  const stroke = (broken: boolean) => (broken ? "#B3261E" : COLORS.ink);
-  const supplyBroken = gap("batteryPlus") || gap("switchIn") || gap("switchOut") || gap("lampIn");
-  const returnBroken = gap("lampOut") || gap("batteryMinus");
+  const contactX = m ? swA : swB;
+  // The three wire runs, each between two clips, so an open clip is drawn as a real gap at that end of its run.
+  const runs: Array<{ pts: Point[]; from: ClipId; to: ClipId }> = [
+    { pts: [p2(batX, midY - 16), p2(batX, topY), p2(m ? swB : swA, topY)], from: "batteryPlus", to: "switchIn" },
+    { pts: [p2(contactX, topY), p2(lampX, topY), p2(lampX, midY - 18)], from: "switchOut", to: "lampIn" },
+    {
+      pts: [p2(lampX, midY + 18), p2(lampX, botY), p2(batX, botY), p2(batX, midY + 10)],
+      from: "lampOut",
+      to: "batteryMinus",
+    },
+  ];
   const bladeEnd = bench.switchClosed ? { x: m ? swA : swB, y: topY } : rotateAbout({ x: m ? swA : swB, y: topY }, { x: m ? swB : swA, y: topY }, m ? 30 : -30);
   const hinge = m ? swB : swA;
   return (
@@ -228,19 +271,26 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
       <text x={left + 14} y={top + 22} fontSize={15} fontWeight={700} fill={COLORS.ink2}>
         Schematic
       </text>
-      {/* supply side: battery + up, along the top through the switch, down to the lamp */}
-      <polyline
-        points={`${batX},${midY - 16} ${batX},${topY} ${hinge},${topY}`}
-        fill="none"
-        stroke={stroke(supplyBroken)}
-        strokeWidth={3}
-      />
-      <polyline
-        points={`${m ? swA : swB},${topY} ${lampX},${topY} ${lampX},${midY - 18}`}
-        fill="none"
-        stroke={stroke(supplyBroken)}
-        strokeWidth={3}
-      />
+      {/* Wire runs: supply (battery + to the switch, switch to the lamp) and return (lamp back to battery −). */}
+      {runs.map((run) => {
+        const fromOpen = !bench.clips[run.from];
+        const toOpen = !bench.clips[run.to];
+        const pts = trimRun(run.pts, fromOpen ? SCHEMATIC_GAP : 0, toOpen ? SCHEMATIC_GAP : 0);
+        const broken = fromOpen || toOpen;
+        return (
+          <g key={run.from}>
+            <polyline
+              points={pts.map((pt) => `${pt.x},${pt.y}`).join(" ")}
+              fill="none"
+              stroke={broken ? "#B3261E" : COLORS.ink}
+              strokeWidth={3}
+            />
+            {/* An open clip: the wire stops short of its terminal, both ends drawn as open circles. */}
+            {fromOpen ? <SchematicGap terminal={run.pts[0]} wireEnd={pts[0]} /> : null}
+            {toOpen ? <SchematicGap terminal={run.pts[run.pts.length - 1]} wireEnd={pts[pts.length - 1]} /> : null}
+          </g>
+        );
+      })}
       <line x1={hinge} y1={topY} x2={bladeEnd.x} y2={bladeEnd.y} stroke={COLORS.ink} strokeWidth={3} strokeLinecap="round" />
       <circle cx={hinge} cy={topY} r={4} fill={COLORS.ink} />
       <circle cx={m ? swA : swB} cy={topY} r={4} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={2} />
@@ -248,13 +298,6 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
       <circle cx={lampX} cy={midY} r={18} fill={isLampLit(bench) ? "#FFF1B8" : "#FFFFFF"} stroke={COLORS.ink} strokeWidth={3} />
       <line x1={lampX - 12} y1={midY - 12} x2={lampX + 12} y2={midY + 12} stroke={COLORS.ink} strokeWidth={2.5} />
       <line x1={lampX - 12} y1={midY + 12} x2={lampX + 12} y2={midY - 12} stroke={COLORS.ink} strokeWidth={2.5} />
-      {/* return side */}
-      <polyline
-        points={`${lampX},${midY + 18} ${lampX},${botY} ${batX},${botY} ${batX},${midY + 10}`}
-        fill="none"
-        stroke={stroke(returnBroken)}
-        strokeWidth={3}
-      />
       {/* cell: long plate + on top, short plate − below */}
       <line x1={batX - 20} y1={midY - 16} x2={batX + 20} y2={midY - 16} stroke={COLORS.ink} strokeWidth={3} />
       <line x1={batX - 11} y1={midY + 10} x2={batX + 11} y2={midY + 10} stroke={COLORS.ink} strokeWidth={6} />
@@ -546,6 +589,20 @@ export function CircuitBench({
               strokeWidth={1.5}
             />
           ))}
+          {/* Socket lugs: the lamp's two terminals hang from the base down to their clip posts. */}
+          {[lamp.inTerminal, lamp.outTerminal].map((terminal) => (
+            <rect
+              key={terminal.x}
+              x={terminal.x - 7}
+              y={lamp.inTerminal.y - 22}
+              width={14}
+              height={22}
+              rx={3}
+              fill={COLORS.steel}
+              stroke={COLORS.steelDark}
+              strokeWidth={1.5}
+            />
+          ))}
           <g>
             <rect x={lamp.bulb.x - 52} y={500} width={104} height={34} rx={17} fill="#FFFFFF" stroke={COLORS.stroke} strokeWidth={2} />
             <text x={lamp.bulb.x} y={523} textAnchor="middle" fontSize={17} fontWeight={700} fill={COLORS.ink}>
@@ -728,6 +785,15 @@ export function CircuitBench({
           onKeyDown={(event) => interactive && activate(event, () => onAction({ type: "toggleSwitch" }))}
           style={{ cursor: interactive ? "pointer" : "default" }}
         >
+          {/* Hit area over the whole switch, the raised blade included, so the open switch has no dead middle. */}
+          <rect
+            x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 38}
+            y={switchGeo.hinge.y - 64}
+            width={Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 76}
+            height={116}
+            fill="transparent"
+            pointerEvents="all"
+          />
           <rect
             x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 34}
             y={switchGeo.hinge.y - 8}

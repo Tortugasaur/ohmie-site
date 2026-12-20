@@ -447,3 +447,20 @@ describe("COPPA 13+ storage helper & shared school computer sign-out cleanup", (
     expect(storage.getItem("unrelated_app_key")).toBe("keep-me");
   });
 });
+
+describe("GuestPreviewStore.upgradeXp (assisted pass upgraded to unaided mastery)", () => {
+  it("raises the same lesson's XP once, never downgrades, never records another lesson", () => {
+    const store = new GuestPreviewStore(new MemoryStorage());
+    store.recordCompletion({ lessonId: 0, subjectId: "electronics", xpEarned: 25 });
+    expect(store.upgradeXp({ lessonId: 0, subjectId: "electronics", xpEarned: 30 }).xpEarned).toBe(30);
+    expect(store.upgradeXp({ lessonId: 0, subjectId: "electronics", xpEarned: 30 }).xpEarned).toBe(30);
+    expect(store.upgradeXp({ lessonId: 0, subjectId: "electronics", xpEarned: 25 }).xpEarned).toBe(30);
+    expect(store.upgradeXp({ lessonId: 2, subjectId: "electronics", xpEarned: 30 }).completedLessonId).toBe(0);
+    expect(store.read().xpEarned).toBe(30);
+  });
+
+  it("does nothing before any preview lesson is recorded", () => {
+    const store = new GuestPreviewStore(new MemoryStorage());
+    expect(store.upgradeXp({ lessonId: 0, subjectId: "electronics", xpEarned: 30 }).completedLessonId).toBeNull();
+  });
+});

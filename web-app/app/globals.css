@@ -382,6 +382,10 @@ body {
 .sio-card-text:focus { outline: none; }
 .sio-character { display: flex; align-items: center; gap: 10px; }
 .sio-character-name { font-size: 13px; font-weight: 700; color: var(--sio-ink-2); }
+/* Speaker cue (Darren review): same Ohmie art, a role-tinted name tag. Text pairs >= 6.5:1. */
+.sio-character[data-character] .sio-character-name { padding: 3px 10px; border-radius: 999px; }
+.sio-character[data-character="professor"] .sio-character-name { background: #E3F1F9; color: #105A80; }
+.sio-character[data-character="student"] .sio-character-name { background: #FFF1D6; color: #7A4B00; }
 .sio-prompt {
   display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: 15px; font-weight: 700; color: var(--sio-cta-text);
   background: var(--sio-cta-tint); border-radius: 12px; padding: 10px 12px;

@@ -114,6 +114,26 @@ export class GuestPreviewStore {
     return next;
   }
 
+  /**
+   * Raise the XP of the recorded preview lesson (an assisted pass later upgraded to unaided mastery). Only the same
+   * lesson, only upward: never a second lesson, never a downgrade.
+   */
+  upgradeXp(input: { lessonId: number; subjectId: string; xpEarned: number }): GuestPreviewState {
+    const existing = this.read();
+    if (existing.completedLessonId !== input.lessonId || existing.subjectId !== input.subjectId) return existing;
+    const xpEarned = Math.max(0, Math.round(input.xpEarned));
+    if (xpEarned <= (existing.xpEarned ?? 0)) return existing;
+    const next: GuestPreviewState = { ...existing, xpEarned };
+    if (this.storage) {
+      try {
+        this.storage.setItem(GUEST_PREVIEW_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors in restricted environments.
+      }
+    }
+    return next;
+  }
+
   hasUsedPreview(): boolean {
     return hasCompletedGuestPreview(this.read());
   }
