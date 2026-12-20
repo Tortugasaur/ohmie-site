@@ -282,15 +282,17 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
  * only while unsolved; a hint appears only when the learner presses Help, which marks the attempt assisted for the
  * rest of that attempt (resets and navigation included). Only a fresh unassisted solve earns unaided mastery.
  * Each hint may show only while its stated condition holds (isLoopClosed && push === 0, or push > 0 && a clip open).
- * With both faults still open, the coordinator asks for a general inspection cue that implies neither is fixed:
- * Leo has not supplied that string yet (hand-off gap). Wiring into the view is the next worker's job.
+ * With both faults still open (or the switch turned off) Help shows `hintBothOpen`, a general inspection cue that
+ * names both rules and implies neither is fixed. Leo has not supplied that string; it is web copy awaiting his pass.
  */
 export const UNAIDED_CHECK_COPY = {
   neutralInitial: "The fort lamp is dark, and charges inside the cutaway show zero steady drift.",
   neutralAfterChange: "The fort lamp is still dark. No steady drift appears in the copper cutaway yet.",
   hintLoopClosedNoPush: "Assisted hint: the loop is closed, so check whether the battery push is active.",
   hintPushOnGapOpen: "Assisted hint: the battery push is on, so check every clip around the loop for a gap.",
-  hintBothOpen: null as string | null,
+  // web copy, not Leo's: the general cue for both faults open (or the switch turned off); names neither as fixed.
+  hintBothOpen:
+    "Assisted hint: the lamp needs an active battery push and one unbroken loop. Check the push, the switch and every clip.",
   solvedUnaided:
     "The fort lamp is lit. You verified both rules unaided: an active battery push and one unbroken closed loop.",
   solvedAssisted: "The fort lamp is lit (assisted). Replay a fresh fault without hints to prove unaided mastery.",

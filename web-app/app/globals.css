@@ -300,3 +300,139 @@ body {
 /* Stalled-load notice: hidden, then revealed by a delayed step (no motion), so it works without JavaScript. */
 .slow-load-notice { visibility: hidden; animation: slow-load-reveal 0s step-end 12s forwards; }
 @keyframes slow-load-reveal { to { visibility: visible; } }
+
+/* ── "Switch it on" runner layout (Darren, item 558): locked 100dvh split, bench left, card rail right. ── */
+.sio-shell {
+  font-family: "Rubik", "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+}
+.sio-chrome {
+  height: 56px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 24px;
+  border-bottom: 1px solid var(--sio-stroke); background: var(--sio-card);
+}
+.sio-exit {
+  width: 36px; height: 36px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--sio-ink-2); font-weight: 700; text-decoration: none; border: 1px solid var(--sio-stroke);
+}
+.sio-exit:hover { background: var(--sio-paper); }
+.sio-title { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.sio-chapter { font-size: 12px; font-weight: 600; color: var(--sio-ink-2); }
+.sio-lesson-name { font-size: 16px; font-weight: 700; color: var(--sio-ink); white-space: nowrap; }
+.sio-progress { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 420px; margin: 0 auto; padding: 0; list-style: none; }
+.sio-seg { height: 8px; border-radius: 999px; background: #E9E5DB; }
+.sio-seg[data-state="done"] { background: var(--sio-leaf); }
+.sio-seg[data-state="current"] { background: var(--sio-cta); }
+.sio-qa-tag {
+  font-size: 12px; font-weight: 700; color: var(--sio-warn-ink); background: var(--sio-warn-tint);
+  border: 1px solid var(--sio-warn-line); border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+}
+.sio-depth { display: inline-flex; border: 1px solid var(--sio-stroke); border-radius: 12px; padding: 3px; background: var(--sio-paper); }
+.sio-depth button {
+  border: 0; background: transparent; padding: 6px 12px; border-radius: 9px; font-size: 13px; font-weight: 600;
+  color: var(--sio-ink-2); cursor: pointer; white-space: nowrap;
+}
+.sio-depth button[aria-checked="true"] { background: var(--sio-card); color: var(--sio-ink); box-shadow: 0 1px 0 var(--sio-stroke), 0 0 0 1px var(--sio-stroke); }
+.sio-icon-btn {
+  width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--sio-stroke); background: var(--sio-card);
+  cursor: pointer; font-size: 16px;
+}
+
+.sio-main {
+  flex: 1; min-height: 0; width: 100%; max-width: 1360px; margin: 0 auto; padding: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, 440px); gap: 24px;
+}
+.sio-bench-pane { min-width: 0; min-height: 0; display: flex; }
+.sio-bench-wrap {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+  background-color: var(--sio-mat); border-radius: 22px; border: 1px solid #E6DFCF; padding: 14px 16px;
+  background-image: linear-gradient(#E9E2D3 1px, transparent 1px), linear-gradient(90deg, #E9E2D3 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+}
+.sio-bench-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; }
+.sio-pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  background: var(--sio-card); border: 1px solid var(--sio-stroke); font-size: 14px; font-weight: 600; color: var(--sio-ink);
+}
+.sio-pill-dot { width: 10px; height: 10px; border-radius: 999px; background: #B7BCC4; border: 2px solid #8A9099; }
+.sio-pill[data-lit="true"] .sio-pill-dot { background: #FFD54A; border-color: #E8A400; }
+.sio-idealized { font-size: 12px; font-weight: 600; color: var(--sio-ink-2); }
+.sio-bench-svg { flex: 1; min-height: 0; width: 100%; height: 100%; display: block; }
+.sio-bench-svg .sio-focus-ring { stroke: transparent; stroke-width: 3; pointer-events: none; }
+.sio-bench-svg .sio-bench-target:focus-visible .sio-focus-ring { stroke: var(--sio-cta); }
+.sio-bench-svg .sio-bench-target:focus-visible { outline: none; }
+.sio-readouts {
+  flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0;
+}
+.sio-readouts div { background: var(--sio-card); border: 1px solid var(--sio-stroke); border-radius: 12px; padding: 6px 10px; }
+.sio-readouts dt { font-size: 11px; font-weight: 600; color: var(--sio-ink-2); }
+.sio-readouts dd { margin: 0; font-size: 16px; font-weight: 700; color: var(--sio-ink); }
+
+.sio-rail { min-height: 0; display: flex; flex-direction: column; }
+.sio-card {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+  background: var(--sio-card); border: 1px solid var(--sio-stroke); border-radius: 16px; padding: 22px;
+}
+.sio-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sio-mode {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sio-cta-text);
+  background: var(--sio-cta-tint); border-radius: 999px; padding: 3px 10px;
+}
+.sio-position { font-size: 12px; font-weight: 600; color: var(--sio-ink-2); }
+.sio-card-text { font-size: 19px; line-height: 1.45; font-weight: 600; color: var(--sio-ink); margin: 0; }
+.sio-card-text:focus { outline: none; }
+.sio-character { display: flex; align-items: center; gap: 10px; }
+.sio-character-name { font-size: 13px; font-weight: 700; color: var(--sio-ink-2); }
+.sio-prompt {
+  display: flex; gap: 10px; align-items: flex-start; margin: 0; font-size: 15px; font-weight: 700; color: var(--sio-cta-text);
+  background: var(--sio-cta-tint); border-radius: 12px; padding: 10px 12px;
+}
+.sio-prompt[data-done="true"] { color: var(--sio-ok-ink); background: var(--sio-ok-tint); }
+.sio-prompt-mark { font-weight: 700; }
+.sio-observation { margin: 0; font-size: 15px; line-height: 1.5; color: var(--sio-ink-2); }
+.sio-feedback { margin: 0; font-size: 15px; line-height: 1.5; border-radius: 12px; padding: 10px 12px; border-left: 4px solid; }
+.sio-feedback[data-tone="ok"] { background: var(--sio-ok-tint); color: var(--sio-ok-ink); border-color: var(--sio-leaf); }
+.sio-feedback[data-tone="bad"] { background: var(--sio-bad-tint); color: var(--sio-bad-ink); border-color: var(--sio-bad-line); }
+.sio-feedback[data-tone="hint"], .sio-feedback[data-tone="warn"] { background: var(--sio-warn-tint); color: var(--sio-warn-ink); border-color: var(--sio-warn-line); }
+.sio-engineering { margin: 0; font-size: 14px; line-height: 1.5; color: var(--sio-ink); background: var(--sio-paper); border-radius: 12px; padding: 10px 12px; }
+.sio-engineering-label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sio-ink-2); margin-bottom: 2px; }
+.sio-options { display: grid; gap: 8px; }
+.sio-option {
+  display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 14px;
+  background: var(--sio-card); border: 2px solid var(--sio-stroke); font-size: 15px; font-weight: 600; color: var(--sio-ink); cursor: pointer;
+}
+.sio-option:hover:not([aria-disabled="true"]) { border-color: #C9C3B6; }
+.sio-option[data-state="right"] { border-color: var(--sio-leaf); background: var(--sio-ok-tint); }
+.sio-option[data-state="wrong"] { border-color: var(--sio-bad-line); background: var(--sio-bad-tint); }
+.sio-option[aria-disabled="true"] { cursor: default; }
+.sio-option-letter {
+  width: 26px; height: 26px; flex: none; border-radius: 8px; border: 1px solid var(--sio-stroke); display: inline-flex;
+  align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--sio-ink-2);
+}
+.sio-help-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sio-btn-small { padding: 7px 12px; font-size: 14px; border-radius: 12px; }
+.sio-assisted-tag { font-size: 12px; font-weight: 700; color: var(--sio-warn-ink); }
+.sio-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 4px; }
+.sio-actions-stack { flex-direction: column; }
+.sio-actions .sio-btn { padding: 12px 18px; font-size: 16px; }
+.sio-continue { flex: 1; }
+.sio-complete { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; font-weight: 600; color: var(--sio-ok-ink); }
+.sio-complete-xp { font-weight: 700; background: var(--sio-ok-tint); border-radius: 999px; padding: 3px 10px; }
+.sio-upnext { display: flex; flex-direction: column; gap: 2px; background: var(--sio-paper); border-radius: 12px; padding: 12px; }
+.sio-upnext-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sio-ink-2); }
+.sio-upnext-title { font-size: 16px; font-weight: 700; }
+.sio-upnext-text { font-size: 14px; line-height: 1.45; color: var(--sio-ink-2); }
+.sio-guest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--sio-ink-2); }
+.sio-link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--sio-cta-text); text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 1100px) {
+  .sio-main { padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) 360px; }
+  .sio-card { padding: 18px; gap: 12px; }
+  .sio-card-text { font-size: 17px; }
+  .sio-chapter { display: none; }
+}
+@media (max-width: 959px) {
+  .sio-shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .sio-main { grid-template-columns: 1fr; }
+  .sio-bench-pane { height: 62vw; min-height: 320px; }
+  .sio-depth button { padding: 6px 8px; }
+}
