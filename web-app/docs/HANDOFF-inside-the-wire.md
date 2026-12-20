@@ -18,6 +18,30 @@ Everything below was built for the old "Inside the wire" lesson and is meant to 
 Section 1. The Conductors & insulators plan at the end is superseded (its material bench folds into lesson 2, minus
 salt water). Ask Collin which existing lesson id carries each new lesson before registering anything.
 
+## Mapping decided (Collin, 2026-12-20, msgs f735b4d380af and 357e0fa71d4e): build this, do not re-ask
+
+Desktop-only Section 1 roadmap, preview only:
+1. `0` Instant Loop: source reference electronics:0 (Switch it on bench as built).
+2. `2` Inside Copper & Insulation: source reference electronics:2 (wire bench + material bay, no salt water/balloon).
+3. `11` Wire Your First Circuit: source reference electronics:11 (new bench).
+4. `ship-and-debug`: a distinct desktop-only key (NOT a numeric lesson id) that replaces the old Section 1 review 28;
+   28 is provenance only.
+Rules: do not repurpose 15 (Section 4 debugging) or 17 (Build the flashlight); keep both visible, gray and disabled as
+genuine upcoming lessons. Hide folded 3, 10, 26 and old 28 from this desktop roadmap and guard their stale URLs
+(`/learn/3`, `/learn/10`, `/learn/26`, `/learn/28` and course/roadmap links: Coming soon or redirect, never a runner).
+Isolate preview state: no legacy XP, no completion inheritance, no progress migration, no shared completion writes
+(the desktop preview lessons must not call progress.completeLesson / guestPreviewStore for the iOS ids; keep their
+results in a separate preview store). Keep current mode and layout. No production, billing, free access, iOS or
+canonical content changes; never claim 18 is the total.
+
+Remaining work, in order: (a) desktop Section 1 roadmap model (ordered entries with source id or desktop key,
+hidden/folded set, disabled upcoming set) + tests, wired into Home/Courses/CourseRoadmap and the route guards in
+`lib/curriculum/engines.ts` / `LessonExperience`; (b) isolated preview completion store and switch the bespoke runners
+to it; (c) Inside Copper & Insulation runner on the wire bench (design below) plus the material bay with a two-step
++/- push/pull, no salt water; (d) Wire Your First Circuit bench; (e) Ship & Debug bench (open row, reversed LED,
+bypass, simulated overvoltage hook). Coordinate copy/design with the forthcoming Leo and Darren specs. Each: keyboard,
+reduced motion, 1440/1280/1024 zero scroll, private QA route, stays closed in readiness until reviewed.
+
 ## Done
 
 - Model: `lib/lesson/insideTheWire/wireBench.ts` (jacketed jumper ends, strip only while unclipped, faults, replay pool,
