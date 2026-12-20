@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useAuthModal } from "@/components/auth/AuthModalContext";
 import { usePaywallModal } from "@/components/billing/PaywallModalContext";
-import { LessonRunner } from "@/components/lesson/LessonRunner";
+import { LessonExperience } from "@/components/lesson/LessonExperience";
 import { OhmieAvatar } from "@/components/mascot/OhmieAvatar";
 import { DesktopShell } from "@/components/shell/DesktopShell";
 import { trackInteraction } from "@/lib/analytics/posthog";
@@ -178,7 +178,7 @@ export default function LearnLessonPage() {
               . Head back to the catalog to pick an available course.
             </p>
             <div className="pt-1">
-              <Link href="/home" className="ohmie-btn-primary px-6 py-2.5 text-sm no-underline">
+              <Link href="/courses" className="ohmie-btn-primary px-6 py-2.5 text-sm no-underline">
                 Browse Courses
               </Link>
             </div>
@@ -203,7 +203,7 @@ export default function LearnLessonPage() {
               >
                 Try Again
               </button>
-              <Link href="/home" className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline">
+              <Link href="/courses" className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline">
                 Back to Catalog
               </Link>
             </div>
@@ -219,7 +219,7 @@ export default function LearnLessonPage() {
   // Active latched runner (or immediate Pro/guest_preview grant).
   if (activeSession?.lessonId === lesson.id) {
     return (
-      <LessonRunner
+      <LessonExperience
         key={lesson.id}
         lesson={lesson}
         course={course}
@@ -231,7 +231,7 @@ export default function LearnLessonPage() {
 
   if (decision?.reason === "pro") {
     return (
-      <LessonRunner
+      <LessonExperience
         key={lesson.id}
         lesson={lesson}
         course={course}
@@ -243,7 +243,7 @@ export default function LearnLessonPage() {
 
   if (decision?.reason === "guest_preview") {
     return (
-      <LessonRunner
+      <LessonExperience
         key={lesson.id}
         lesson={lesson}
         course={course}

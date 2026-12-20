@@ -1,0 +1,368 @@
+// "Switch it on" desktop guest lesson: the eight cards beside the persistent bench.
+//
+// Teaching copy is Lesson Leo's final spec for Collin item 558 (2026-12-20), used word for word: card text, prompts,
+// action feedback, Engineering depth lines, the Card 4 question and its feedback, the fault feedback and the recap.
+// Strings marked `// web copy, not Leo's` fill gaps his spec leaves (the Card 5 return-side nudge, the predict lock,
+// the replay card, the guest line) and are listed in the hand-off as needing his pass.
+//
+// Source lesson: iOS Electronics lesson 0 "Switch it on" (origin/main, OhmicDuolingoApp/Circuits1Section1.swift,
+// the 2026-10-07 lesson restored 2026-12-01). Copy caps: D-1877 (teaching text <= 25 words, explanations <= 30,
+// bench prompts <= 8, stems <= 20, options <= 6). Tone: D-1871. Pinned by script.test.ts.
+
+import {
+  GUIDED_FAULT,
+  UNAIDED_FAULT,
+  benchForFault,
+  makeBenchState,
+  type BenchState,
+  type FaultSetup,
+} from "./circuit";
+
+export type CardMode = "Explore" | "Predict" | "Diagnose" | "Check" | "Recap";
+export type Character = "professor" | "student";
+
+/** What the learner has to do on the bench before Continue unlocks. */
+export type BenchGoal = "lampOn" | "offThenOn" | "pushHighAndZero" | "twoGaps" | "restore";
+
+interface CardBase {
+  id: string;
+  mode: CardMode;
+  character: Character;
+  /** Show the character strip. Kept to the cards where the character speaks for itself (D-1714: less Ohmie). */
+  showCharacter: boolean;
+  /** The bench as this card starts it, or null to keep the bench exactly as the learner left it. */
+  setup: ((current: BenchState) => BenchState) | null;
+  /** Charges visible inside the copper (the live cutaway). */
+  cutaway: boolean;
+  /** The battery push slider is on the bench. */
+  pushControl: boolean;
+  /** The state pill may name the loop (open or closed). False while finding faults: it reports only what is seen. */
+  revealLoop: boolean;
+}
+
+export interface ActionCard extends CardBase {
+  kind: "action";
+  text: string;
+  prompt: string;
+  goal: Exclude<BenchGoal, "restore">;
+  actionFeedback: string;
+  engineering: string | null;
+  /** Shown when the goal is half met in a way the card has to point out (Card 5 without a return-side gap). */
+  nudge: string | null;
+}
+
+export interface PredictOption {
+  text: string;
+  correct: boolean;
+  feedback: string;
+}
+
+export interface PredictCard extends CardBase {
+  kind: "predict";
+  stem: string;
+  options: PredictOption[];
+  /** The bench stays locked until the right answer is picked: predict before act. */
+  lockedNote: string;
+}
+
+export interface FaultCard extends CardBase {
+  kind: "fault";
+  fault: FaultSetup;
+  text: string;
+  prompt: string;
+  /** Guided: wrong-action feedback and the dashed trace. Unaided: no directed hints at all. */
+  guided: boolean;
+  wrongBattery: string | null;
+  wrongSwitchOnly: string | null;
+  partialLoopClosedNoPush: string | null;
+  partialPushOnGapOpen: string | null;
+  success: string;
+}
+
+export interface RecapCard extends CardBase {
+  kind: "recap";
+  text: string;
+  upNext: string;
+  upNextTitle: string;
+  replayLabel: string;
+  nextLabel: string;
+  replayLessonLabel: string;
+  guestNote: string;
+}
+
+export type LessonCard = ActionCard | PredictCard | FaultCard | RecapCard;
+
+const working = (layout: BenchState["layout"] = "a") =>
+  makeBenchState({ switchClosed: true, push: 1, layout });
+
+export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
+  {
+    kind: "action",
+    id: "switch-on",
+    mode: "Explore",
+    character: "professor",
+    showCharacter: true,
+    setup: () => makeBenchState({ switchClosed: false, push: 1, layout: "a" }),
+    cutaway: false,
+    pushControl: false,
+    revealLoop: true,
+    text: "Flip the fort lamp switch on. The bulb lights right away because of what sits inside the copper cord.",
+    prompt: "Turn the fort lamp switch on.",
+    goal: "lampOn",
+    actionFeedback:
+      "Closing the switch sends a push rapidly along the cord, so tiny charges already inside the copper start drifting together.",
+    engineering:
+      "Closing the switch sends an electric field along the wire near light speed, starting electron drift throughout the loop right away.",
+    nudge: null,
+  },
+  {
+    kind: "action",
+    id: "inside-the-cord",
+    mode: "Explore",
+    character: "professor",
+    showCharacter: false,
+    setup: null,
+    cutaway: true,
+    pushControl: false,
+    revealLoop: true,
+    text: "Switch the lamp off and watch the cutaway. Countless tiny charges still move randomly through the copper, going nowhere overall.",
+    prompt: "Toggle the switch off, then on.",
+    goal: "offThenOn",
+    actionFeedback:
+      "That shared drift in one direction is electric current. Nothing pours into an empty wire. Existing charges start drifting together.",
+    engineering:
+      "Thermal motion of conduction electrons continues at zero current. Closing the switch adds a small net drift velocity around the closed loop.",
+    nudge: null,
+  },
+  {
+    kind: "action",
+    id: "control-the-push",
+    mode: "Explore",
+    character: "professor",
+    showCharacter: false,
+    setup: (current) => ({ ...working(current.layout), push: 0.5 }),
+    cutaway: true,
+    pushControl: true,
+    revealLoop: true,
+    text: "A push from the battery drives current. More push speeds up the shared drift and brightens the fort lamp.",
+    prompt: "Slide the battery push up and down.",
+    goal: "pushHighAndZero",
+    actionFeedback:
+      "Zero push stops the drift, and the bulb goes dark. The charges stay in the copper, moving randomly until the push returns.",
+    engineering:
+      "Battery voltage sets the driving potential difference. Higher voltage increases current in this resistive lamp loop, raising electrical power and brightness.",
+    nudge: null,
+  },
+  {
+    kind: "predict",
+    id: "three-meters",
+    mode: "Predict",
+    character: "professor",
+    showCharacter: false,
+    setup: (current) => ({ ...working(current.layout), switchClosed: false }),
+    cutaway: true,
+    pushControl: true,
+    revealLoop: true,
+    stem: "A switch sits three meters from the fort bulb. Flip it on. When do the bulb's charges start drifting?",
+    options: [
+      {
+        text: "After charges reach the bulb",
+        correct: false,
+        feedback:
+          "Charges do not wait to travel from the switch. The wire at the bulb is already full of charges ready to drift.",
+      },
+      {
+        text: "Right away at the bulb",
+        correct: true,
+        feedback:
+          "Right away. The push travels rapidly along the cord, so charges already inside the bulb start drifting at once.",
+      },
+      {
+        text: "After charges complete one loop",
+        correct: false,
+        feedback:
+          "Current starts everywhere around the closed loop together. Charges at the bulb do not wait for a full lap.",
+      },
+      {
+        text: "After the bulb warms up",
+        correct: false,
+        feedback:
+          "Current starts before the bulb warms up. The rapid push gets charges drifting right away, and that drift heats the bulb.",
+      },
+    ],
+    lockedNote: "Predict first. The bench unlocks after.", // web copy, not Leo's
+  },
+  {
+    kind: "action",
+    id: "break-the-loop",
+    mode: "Explore",
+    character: "professor",
+    showCharacter: false,
+    setup: (current) => working(current.layout),
+    cutaway: true,
+    pushControl: true,
+    revealLoop: true,
+    text: "Current needs one unbroken loop, called a closed circuit. A single gap anywhere creates an open circuit and stops the whole loop.",
+    prompt: "Open two different gaps on the loop.",
+    goal: "twoGaps",
+    actionFeedback:
+      "Any gap stops steady current everywhere at once. Charges have nowhere to keep flowing past a break, so an open circuit halts the entire loop.",
+    engineering:
+      "In a single series loop, steady current is uniform everywhere. Opening the return wire breaks continuity, dropping current to zero across every element.",
+    nudge: "Now open a gap past the bulb, on the return wire.", // web copy, not Leo's
+  },
+  {
+    kind: "fault",
+    id: "fault-guided",
+    mode: "Diagnose",
+    character: "student",
+    showCharacter: true,
+    setup: () => benchForFault(GUIDED_FAULT),
+    cutaway: true,
+    pushControl: true,
+    revealLoop: false,
+    fault: GUIDED_FAULT,
+    guided: true,
+    text: "Student Ohmie says the switch is on, so the battery must be dead. Check the battery and trace the whole loop.",
+    prompt: "Find and fix the fault.",
+    wrongBattery:
+      "The battery already has full push, yet current is zero. Trace the path from the bulb back to the battery.",
+    wrongSwitchOnly:
+      "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
+    partialLoopClosedNoPush: null,
+    partialPushOnGapOpen: null,
+    success:
+      "Fixed. The return wire was unclipped. Even with a healthy battery and closed switch, an open return path stops all current.",
+  },
+  {
+    kind: "fault",
+    id: "fault-unaided",
+    mode: "Check",
+    character: "student",
+    showCharacter: true,
+    setup: () => benchForFault(UNAIDED_FAULT),
+    cutaway: true,
+    pushControl: true,
+    revealLoop: false,
+    fault: UNAIDED_FAULT,
+    guided: false,
+    text: "Student Ohmie rewired a second fort lamp and it is dark again. Check the whole bench and get it working.",
+    prompt: "Restore the second fort lamp.",
+    wrongBattery: null,
+    wrongSwitchOnly: null,
+    // Coordinator override (2026-12-20): no answer-revealing partial feedback during unaided checks or replay, so
+    // Leo's two partial-fix lines are not shown here; the bench reports neutral state only.
+    partialLoopClosedNoPush: null,
+    partialPushOnGapOpen: null,
+    success:
+      "The fort lamp is lit. You verified both rules of electric current: an active battery push and one unbroken closed loop.",
+  },
+  {
+    kind: "recap",
+    id: "recap",
+    mode: "Recap",
+    character: "professor",
+    showCharacter: true,
+    setup: null,
+    cutaway: true,
+    pushControl: true,
+    revealLoop: true,
+    text: "You fixed both dead lamps by checking battery push and loop gaps. Next puzzle: why copper carries current while plastic blocks it.",
+    upNextTitle: "Inside the wire",
+    upNext: "Strip a real wire and zoom into copper atoms to see which charges can break free and drift.",
+    replayLabel: "Troubleshoot another fault",
+    nextLabel: "Continue: Inside the wire",
+    replayLessonLabel: "Replay lesson", // web copy, not Leo's
+    guestNote: "A free account keeps your XP and streak.", // web copy, not Leo's
+  },
+];
+
+/**
+ * Leo's revision for Card 7 and every replay (2026-12-20, supersedes the partial-fix lines): neutral observable state
+ * only while unsolved; a hint appears only when the learner presses Help, which marks the attempt assisted for the
+ * rest of that attempt (resets and navigation included). Only a fresh unassisted solve earns unaided mastery.
+ * Each hint may show only while its stated condition holds (isLoopClosed && push === 0, or push > 0 && a clip open).
+ * With both faults still open, the coordinator asks for a general inspection cue that implies neither is fixed:
+ * Leo has not supplied that string yet (hand-off gap). Wiring into the view is the next worker's job.
+ */
+export const UNAIDED_CHECK_COPY = {
+  neutralInitial: "The fort lamp is dark, and charges inside the cutaway show zero steady drift.",
+  neutralAfterChange: "The fort lamp is still dark. No steady drift appears in the copper cutaway yet.",
+  hintLoopClosedNoPush: "Assisted hint: the loop is closed, so check whether the battery push is active.",
+  hintPushOnGapOpen: "Assisted hint: the battery push is on, so check every clip around the loop for a gap.",
+  hintBothOpen: null as string | null,
+  solvedUnaided:
+    "The fort lamp is lit. You verified both rules unaided: an active battery push and one unbroken closed loop.",
+  solvedAssisted: "The fort lamp is lit (assisted). Replay a fresh fault without hints to prove unaided mastery.",
+  showHintLabel: "Show hint",
+  replayUnaidedLabel: "Replay fresh fault (unaided)",
+} as const;
+
+/** The replay card that "Troubleshoot another fault" opens: the unaided rules with a freshly dealt fault. */
+export const REPLAY_FAULT_COPY = {
+  text: "Another fort lamp is dark. Check the whole bench and get it working.", // web copy, not Leo's
+  prompt: "Restore the fort lamp.", // web copy, not Leo's
+} as const;
+
+export const LESSON_CHAPTER_LABEL = "Electronics · Chapter 1";
+
+export const CHARACTER_NAMES: Record<Character, string> = {
+  professor: "Professor Ohmie",
+  student: "Student Ohmie",
+};
+
+export function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+/** Every string a learner can read on a card, labelled by its D-1877 budget. */
+export function lessonCopyBudgets(): Array<{ where: string; text: string; max: number }> {
+  const rows: Array<{ where: string; text: string; max: number }> = [];
+  for (const card of SWITCH_IT_ON_CARDS) {
+    const at = (field: string) => `${card.id}.${field}`;
+    switch (card.kind) {
+      case "action":
+        rows.push({ where: at("text"), text: card.text, max: 25 });
+        rows.push({ where: at("prompt"), text: card.prompt, max: 8 });
+        rows.push({ where: at("actionFeedback"), text: card.actionFeedback, max: 30 });
+        if (card.engineering) rows.push({ where: at("engineering"), text: card.engineering, max: 30 });
+        if (card.nudge) rows.push({ where: at("nudge"), text: card.nudge, max: 25 });
+        break;
+      case "predict":
+        rows.push({ where: at("stem"), text: card.stem, max: 20 });
+        rows.push({ where: at("lockedNote"), text: card.lockedNote, max: 8 });
+        card.options.forEach((option, index) => {
+          rows.push({ where: at(`option${index}`), text: option.text, max: 6 });
+          rows.push({ where: at(`feedback${index}`), text: option.feedback, max: 30 });
+        });
+        break;
+      case "fault":
+        rows.push({ where: at("text"), text: card.text, max: 25 });
+        rows.push({ where: at("prompt"), text: card.prompt, max: 8 });
+        for (const field of [
+          "wrongBattery",
+          "wrongSwitchOnly",
+          "partialLoopClosedNoPush",
+          "partialPushOnGapOpen",
+          "success",
+        ] as const) {
+          const value = card[field];
+          if (value) rows.push({ where: at(field), text: value, max: 30 });
+        }
+        break;
+      case "recap":
+        rows.push({ where: at("text"), text: card.text, max: 25 });
+        rows.push({ where: at("upNext"), text: card.upNext, max: 25 });
+        rows.push({ where: at("replayLabel"), text: card.replayLabel, max: 6 });
+        rows.push({ where: at("nextLabel"), text: card.nextLabel, max: 6 });
+        rows.push({ where: at("guestNote"), text: card.guestNote, max: 12 });
+        break;
+    }
+  }
+  for (const [field, value] of Object.entries(UNAIDED_CHECK_COPY)) {
+    if (typeof value === "string") rows.push({ where: `unaided.${field}`, text: value, max: 30 });
+  }
+  rows.push({ where: "replay.text", text: REPLAY_FAULT_COPY.text, max: 25 });
+  rows.push({ where: "replay.prompt", text: REPLAY_FAULT_COPY.prompt, max: 8 });
+  return rows;
+}

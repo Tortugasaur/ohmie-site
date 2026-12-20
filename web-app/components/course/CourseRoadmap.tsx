@@ -154,7 +154,7 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
           router.push(`/learn/${lesson.id}`);
           return;
         case "ios_only":
-          setIosHandoffLesson(lesson);
+          // Not open on the web (readiness source): nothing launches.
           return;
       }
     },
@@ -174,11 +174,7 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
   const handleLessonClick = (lesson: Lesson, state: LessonNodeState) => {
     const playableStatus = getLessonPlayableStatus(lesson);
     if (!playableStatus.playable) {
-      trackInteraction("course_roadmap", "ios_only_handoff_open", {
-        subjectId: subject.id,
-        lessonId: lesson.id,
-      });
-      setIosHandoffLesson(lesson);
+      // Coming soon: disabled, no handoff and no runner (lib/readiness/webReadiness.ts).
       return;
     }
     launchPlayableLesson(lesson, state);
@@ -191,7 +187,7 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
         <Link
-          href="/home"
+          href="/courses"
           className="inline-flex items-center gap-1.5 font-extrabold text-[var(--ink-mid)] hover:text-[var(--electric-dk)] transition-colors no-underline"
         >
           <svg
@@ -363,7 +359,7 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
           </p>
           <div className="pt-1">
             <Link
-              href="/home"
+              href="/courses"
               className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline"
             >
               Back to Course Catalog
@@ -571,13 +567,17 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
                               );
                             }
 
-                            // state === "ios_only"
+                            // state === "ios_only": Coming soon. Focusable and announced, but disabled: no click, key,
+                            // resume or handoff opens it (lib/readiness/webReadiness.ts).
                             return (
                               <button
                                 key={lesson.id}
                                 type="button"
-                                onClick={() => handleLessonClick(lesson, state)}
-                                className="group w-full text-left rounded-2xl border-2 border-[var(--stroke)] bg-[var(--cream)] hover:border-[var(--ink-soft)] px-4 py-3.5 flex items-center gap-3.5 transition-colors cursor-pointer"
+                                aria-disabled="true"
+                                aria-label={`${displayPos}. ${lesson.title}. ${IOS_ONLY_BADGE_LABEL}`}
+                                data-readiness="coming-soon"
+                                onClick={(event) => event.preventDefault()}
+                                className="group w-full text-left rounded-2xl border-2 border-dashed border-[var(--stroke)] bg-[var(--cream)] px-4 py-3.5 flex items-center gap-3.5 cursor-not-allowed"
                               >
                                 <span
                                   className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--cream-deep)] text-[var(--ink-soft)]"

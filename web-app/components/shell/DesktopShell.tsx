@@ -25,13 +25,13 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     label: "Home",
-    href: "/home",
-    match: (pathname) => pathname === "/home",
+    href: "/",
+    match: (pathname) => pathname === "/" || pathname === "/home",
   },
   {
     label: "Courses",
-    href: "/home#courses",
-    match: (pathname) => pathname.startsWith("/course"),
+    href: "/courses",
+    match: (pathname) => pathname === "/courses" || pathname.startsWith("/course/"),
   },
   {
     label: "3D Labs",
@@ -115,7 +115,7 @@ export function DesktopShell({
             {/* Left: Brand + Primary Nav */}
             <div className="flex items-center gap-6 lg:gap-8 min-w-0">
               <Link
-                href="/home"
+                href="/"
                 className="inline-flex items-center gap-2.5 shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--electric)]"
               >
                 {!logoError ? (

@@ -5,6 +5,7 @@ import { LAB_REGISTRY, type LabId } from "@/components/labs/LabIframeHost";
 import { OhmieAvatar } from "@/components/mascot/OhmieAvatar";
 import { DesktopShell } from "@/components/shell/DesktopShell";
 import { trackInteraction } from "@/lib/analytics/posthog";
+import { COMING_SOON_LABEL, isLabOpenOnWeb } from "@/lib/readiness/webReadiness";
 
 function LabPreviewIllustration({ labId }: { labId: LabId }) {
   if (labId === "pcb-explorer") {
@@ -165,27 +166,42 @@ export default function LabsHubPage() {
                 </div>
               </div>
 
-              {/* Footer Launch CTA */}
+              {/* Footer Launch CTA (readiness-gated: closed labs are a disabled Coming soon button) */}
               <div className="mt-auto px-5 pb-5 pt-1 flex flex-col gap-2 lg:min-h-[96px]">
-                <Link
-                  href={`/labs/${lab.id}`}
-                  onClick={() => trackInteraction("labs", "launch_from_hub", { labId: lab.id })}
-                  className="ohmie-btn-primary w-full py-3 px-4 text-sm"
-                >
-                  <span>Launch {lab.title}</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+                {isLabOpenOnWeb(lab.id) ? (
+                  <>
+                    <Link
+                      href={`/labs/${lab.id}`}
+                      onClick={() => trackInteraction("labs", "launch_from_hub", { labId: lab.id })}
+                      className="ohmie-btn-primary w-full py-3 px-4 text-sm"
+                    >
+                      <span>Launch {lab.title}</span>
+                      <span aria-hidden="true">→</span>
+                    </Link>
 
-                {lab.id === "logic-lab" && (
-                  <Link
-                    href="/labs/logic-lab?mode=quest"
-                    onClick={() =>
-                      trackInteraction("labs", "launch_logic_quest_from_hub", { labId: lab.id })
-                    }
-                    className="ohmie-btn-outline w-full py-2 px-4 text-xs"
+                    {lab.id === "logic-lab" && (
+                      <Link
+                        href="/labs/logic-lab?mode=quest"
+                        onClick={() =>
+                          trackInteraction("labs", "launch_logic_quest_from_hub", { labId: lab.id })
+                        }
+                        className="ohmie-btn-outline w-full py-2 px-4 text-xs"
+                      >
+                        Jump straight to 10-Level Quest Mode
+                      </Link>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    aria-disabled="true"
+                    aria-label={`${lab.title}. ${COMING_SOON_LABEL}`}
+                    data-readiness="coming-soon"
+                    onClick={(event) => event.preventDefault()}
+                    className="w-full rounded-xl border-2 border-dashed border-[var(--stroke)] bg-[var(--cream)] py-3 px-4 text-sm font-extrabold text-[var(--ink-mid)] cursor-not-allowed"
                   >
-                    Jump straight to 10-Level Quest Mode
-                  </Link>
+                    {COMING_SOON_LABEL}
+                  </button>
                 )}
               </div>
             </article>

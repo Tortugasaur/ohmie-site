@@ -22,6 +22,12 @@ import {
   isWave1ReadyLesson,
   WAVE1_STEP_TYPES,
 } from "./types";
+import { afterAll, beforeAll } from "vitest";
+import { setWebReadinessForTests } from "@/lib/readiness/webReadiness";
+
+// These suites test ordering and rendering logic; readiness gating has its own tests (webReadiness.test.ts).
+beforeAll(() => setWebReadinessForTests("all-open"));
+afterAll(() => setWebReadinessForTests(null));
 
 const EXPORT_DIR =
   process.env.OHMIE_CURRICULUM_EXPORT_DIR ||

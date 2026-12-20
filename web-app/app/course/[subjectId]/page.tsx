@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CourseRoadmap } from "@/components/course/CourseRoadmap";
+import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { isCourseOpenOnWeb } from "@/lib/readiness/webReadiness";
 import { fetchCourse, fetchCurriculumManifest } from "@/lib/curriculum/loader";
 import type { CourseFile, SubjectSummary } from "@/lib/curriculum/types";
 
@@ -106,6 +108,20 @@ export default function CoursePage() {
     void loadData();
   }, [loadData]);
 
+  // Readiness gate: an unopened course shows Coming soon and never renders its roadmap.
+  if (subjectId && !isCourseOpenOnWeb(subjectId)) {
+    return (
+      <DesktopShell>
+        <ComingSoonPanel
+          title={subject?.name ?? "This course"}
+          body="This course is not on Ohmie Desktop yet. Electronics Chapter 1 is open now."
+          backHref="/course/electronics"
+          backLabel="Open Electronics"
+        />
+      </DesktopShell>
+    );
+  }
+
   return (
     <DesktopShell>
       <div>
@@ -122,7 +138,7 @@ export default function CoursePage() {
             </p>
             <div>
               <Link
-                href="/home"
+                href="/courses"
                 className="ohmie-btn-primary px-5 py-2.5 text-sm no-underline"
               >
                 Back to Course Catalog
@@ -146,7 +162,7 @@ export default function CoursePage() {
                 Try Again
               </button>
               <Link
-                href="/home"
+                href="/courses"
                 className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline"
               >
                 Back to Courses

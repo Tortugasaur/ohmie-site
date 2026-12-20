@@ -13,6 +13,12 @@ import {
   partitionCatalogSubjects,
   resolveActivePlayableSubject,
 } from "./catalogHelpers";
+import { afterAll, beforeAll } from "vitest";
+import { setWebReadinessForTests } from "@/lib/readiness/webReadiness";
+
+// These suites test ordering and rendering logic; readiness gating has its own tests (webReadiness.test.ts).
+beforeAll(() => setWebReadinessForTests("all-open"));
+afterAll(() => setWebReadinessForTests(null));
 
 function makeCoverage(lessons: number, wave1ReadyLessons: number) {
   return {

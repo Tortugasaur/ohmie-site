@@ -2,7 +2,8 @@
 // Covers manifest, asset manifest, courses, lessons, all Wave 1 step types, FormulaPayload,
 // GraphStillPayload (all 14 mark kinds), and D-1874 playability helpers.
 
-export const IOS_ONLY_BADGE_LABEL = "Available on iOS · Coming to web" as const;
+// Shown on every lesson, course and lab the readiness source (lib/readiness/webReadiness.ts) does not open.
+export const IOS_ONLY_BADGE_LABEL = "Coming soon" as const;
 
 export const WAVE1_STEP_TYPES = [
   "quiz",

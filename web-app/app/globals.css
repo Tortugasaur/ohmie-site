@@ -211,3 +211,88 @@ body {
     transform: none;
   }
 }
+
+/* ── "Switch it on" desktop bench (components/lesson/switchItOn) ───────────────────────────────────────────
+   Darren's design tokens for item 558, scoped to .sio-root. Text pairs verified >= 4.5:1 (lib/lesson/switchItOn/
+   contrast.test.ts): white on #1677A8 4.95:1, #3C3C3C on #58CC02 5.28:1, #5E646D on #FFFFFF 5.97:1, #2F6E00 on
+   #EEFBE2, #8A5A00 on #FFF4DC. The focus ring uses #1677A8 (4.95:1 on white), not #2EA8E6 (2.67:1, below the
+   3:1 non-text minimum). Rubik (D-1720) from the iOS app's OFL files, Latin subset. */
+@font-face {
+  font-family: "Rubik";
+  src: url("/fonts/rubik/rubik-latin-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rubik";
+  src: url("/fonts/rubik/rubik-latin-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rubik";
+  src: url("/fonts/rubik/rubik-latin-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+.sio-root {
+  --sio-paper: #FAF9F5;
+  --sio-card: #FFFFFF;
+  --sio-mat: #F3EFE6;
+  --sio-stroke: #E5E2DA;
+  --sio-ink: #3C3C3C;
+  --sio-ink-2: #5E646D;
+  --sio-electric: #2EA8E6;
+  --sio-cta: #1677A8;
+  --sio-cta-edge: #105A80;
+  --sio-cta-tint: #EAF5FC;
+  --sio-cta-text: #11648F;
+  --sio-leaf: #58CC02;
+  --sio-leaf-edge: #46A302;
+  --sio-ok-tint: #EEFBE2;
+  --sio-ok-ink: #2F6E00;
+  --sio-warn-tint: #FFF4DC;
+  --sio-warn-ink: #8A5A00;
+  --sio-warn-line: #FFB020;
+  --sio-bad-tint: #FFF4F2;
+  --sio-bad-ink: #B3261E;
+  --sio-bad-line: #FF4B4B;
+  background: var(--sio-paper);
+  color: var(--sio-ink);
+  font-family: "Rubik", "Nunito", ui-rounded, system-ui, sans-serif;
+}
+.sio-root .sio-num { font-variant-numeric: tabular-nums; }
+.sio-root :focus-visible { outline: 2px solid var(--sio-cta); outline-offset: 2px; }
+.sio-root .sio-bench-target:focus { outline: none; }
+
+.sio-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  border-radius: 16px; font-weight: 700; cursor: pointer; user-select: none; border: 0;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out, filter 120ms ease;
+}
+.sio-btn-primary { background: var(--sio-cta); color: #FFFFFF; box-shadow: 0 4px 0 var(--sio-cta-edge); }
+.sio-btn-leaf { background: var(--sio-leaf); color: var(--sio-ink); box-shadow: 0 4px 0 var(--sio-leaf-edge); }
+.sio-btn-quiet { background: var(--sio-card); color: var(--sio-ink); border: 1px solid var(--sio-stroke); box-shadow: 0 3px 0 var(--sio-stroke); }
+.sio-btn:hover:not([aria-disabled="true"]):not(:disabled) { filter: brightness(1.05); }
+.sio-btn:active:not([aria-disabled="true"]):not(:disabled) { transform: translateY(2px) scale(0.98); box-shadow: 0 2px 0 var(--sio-cta-edge); }
+.sio-btn-quiet:active:not([aria-disabled="true"]):not(:disabled) { box-shadow: 0 1px 0 var(--sio-stroke); }
+.sio-btn[aria-disabled="true"], .sio-btn:disabled {
+  background: #ECE9E1; color: var(--sio-ink-2); box-shadow: 0 4px 0 #D9D4C8; cursor: not-allowed;
+}
+
+.sio-card-enter { animation: sio-fade 150ms ease-out; }
+@keyframes sio-fade { from { opacity: 0; } to { opacity: 1; } }
+.sio-trace { animation: sio-dash 900ms linear infinite; }
+@keyframes sio-dash { to { stroke-dashoffset: -36; } }
+.sio-blade { transition: transform 120ms ease-out; }
+.sio-glow { transition: opacity 180ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sio-card-enter, .sio-trace { animation: none; }
+  .sio-blade, .sio-glow, .sio-btn { transition: none; }
+  .sio-btn:active:not([aria-disabled="true"]):not(:disabled) { transform: none; }
+}

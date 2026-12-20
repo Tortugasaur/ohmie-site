@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getLessonPlayableStatus,
   isLessonPlayableOnWeb,
+  isLessonRenderableOnWeb,
   isStepPlayableOnWeb,
   SUPPORTED_WAVE2_ENGINES,
 } from "./engines";
@@ -10,6 +11,12 @@ import {
   IOS_ONLY_BADGE_LABEL,
   type LessonStep,
 } from "./types";
+import { afterAll, beforeAll } from "vitest";
+import { setWebReadinessForTests } from "@/lib/readiness/webReadiness";
+
+// These suites test ordering and rendering logic; readiness gating has its own tests (webReadiness.test.ts).
+beforeAll(() => setWebReadinessForTests("all-open"));
+afterAll(() => setWebReadinessForTests(null));
 
 function makeStep(overrides: Partial<LessonStep> & { stepType: string }): LessonStep {
   return {
@@ -62,10 +69,10 @@ describe("Wave 2 engines registry & playability helpers", () => {
 
   it("evaluates lesson playability across wave1Ready, empty steps, and Wave 2 step coverage", () => {
     // wave1Ready always playable even with empty steps
-    expect(isLessonPlayableOnWeb({ wave1Ready: true, steps: [] })).toBe(true);
+    expect(isLessonRenderableOnWeb({ wave1Ready: true, steps: [] })).toBe(true);
 
     // non-wave1 with no steps is not playable
-    expect(isLessonPlayableOnWeb({ wave1Ready: false, steps: [] })).toBe(false);
+    expect(isLessonRenderableOnWeb({ wave1Ready: false, steps: [] })).toBe(false);
 
     const mixedLesson = {
       wave1Ready: false,
@@ -77,16 +84,18 @@ describe("Wave 2 engines registry & playability helpers", () => {
     };
 
     // Not playable with default empty registry
-    expect(isLessonPlayableOnWeb(mixedLesson)).toBe(false);
+    expect(isLessonRenderableOnWeb(mixedLesson)).toBe(false);
     // Not playable if only one of the two Wave 2 engines is supported
-    expect(isLessonPlayableOnWeb(mixedLesson, new Set(["circuitBuilder"]))).toBe(false);
-    expect(isLessonPlayableOnWeb(mixedLesson, new Set(["cppLab"]))).toBe(false);
+    expect(isLessonRenderableOnWeb(mixedLesson, new Set(["circuitBuilder"]))).toBe(false);
+    expect(isLessonRenderableOnWeb(mixedLesson, new Set(["cppLab"]))).toBe(false);
     // Playable once all required Wave 2 engines are supported
-    expect(isLessonPlayableOnWeb(mixedLesson, new Set(["circuitBuilder", "cppLab"]))).toBe(true);
+    expect(isLessonRenderableOnWeb(mixedLesson, new Set(["circuitBuilder", "cppLab"]))).toBe(true);
   });
 
   it("returns matching LessonPlayableStatus from getLessonPlayableStatus and getPlayableStatus", () => {
     const wave2Lesson = {
+      id: 1,
+      subjectID: "electronics",
       wave1Ready: false,
       steps: [
         makeStep({ stepType: "info", wave1Supported: true }),

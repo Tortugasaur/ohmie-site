@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useAuthModal } from "@/components/auth/AuthModalContext";
 import { usePaywallModal } from "@/components/billing/PaywallModalContext";
-import { LessonRunner } from "@/components/lesson/LessonRunner";
+import { LessonExperience } from "@/components/lesson/LessonExperience";
 import { OhmieAvatar } from "@/components/mascot/OhmieAvatar";
 import { DesktopShell } from "@/components/shell/DesktopShell";
 import { trackInteraction } from "@/lib/analytics/posthog";
@@ -197,7 +197,7 @@ function TryCourseContent() {
               .
             </p>
             <div className="pt-1">
-              <Link href="/home" className="ohmie-btn-primary px-6 py-2.5 text-sm no-underline">
+              <Link href="/courses" className="ohmie-btn-primary px-6 py-2.5 text-sm no-underline">
                 Browse Courses
               </Link>
             </div>
@@ -224,7 +224,7 @@ function TryCourseContent() {
               >
                 Try Again
               </button>
-              <Link href="/home" className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline">
+              <Link href="/courses" className="ohmie-btn-outline px-4 py-2.5 text-sm no-underline">
                 Browse Courses
               </Link>
             </div>
@@ -257,7 +257,7 @@ function TryCourseContent() {
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
-              <Link href="/home" className="ohmie-btn-primary px-6 py-3 text-sm no-underline">
+              <Link href="/courses" className="ohmie-btn-primary px-6 py-3 text-sm no-underline">
                 Browse Web-Ready Courses
               </Link>
               <Link href={courseHref} className="ohmie-btn-outline px-6 py-3 text-sm no-underline">
@@ -273,7 +273,7 @@ function TryCourseContent() {
   // Active latched runner (keeps celebration screen mounted when guest finishes their preview).
   if (activeSession?.lessonId === lesson.id) {
     return (
-      <LessonRunner
+      <LessonExperience
         key={lesson.id}
         lesson={lesson}
         course={course}
@@ -286,7 +286,7 @@ function TryCourseContent() {
   // Signed-in Pro learner -> launch immediately in lesson mode.
   if (auth.isSignedIn && auth.isPro) {
     return (
-      <LessonRunner
+      <LessonExperience
         key={lesson.id}
         lesson={lesson}
         course={course}
@@ -340,7 +340,7 @@ function TryCourseContent() {
                 Sign up to save your XP
               </button>
               <Link
-                href="/home"
+                href="/courses"
                 className="ohmie-btn-outline px-6 py-3 text-sm sm:text-base no-underline"
               >
                 Browse Courses
@@ -430,7 +430,7 @@ function TryCourseContent() {
 
   // Fresh guest -> launch zero-friction free preview immediately!
   return (
-    <LessonRunner
+    <LessonExperience
       key={lesson.id}
       lesson={lesson}
       course={course}

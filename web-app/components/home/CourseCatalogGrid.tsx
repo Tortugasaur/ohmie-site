@@ -16,6 +16,7 @@ import {
   type SubjectSummary,
 } from "@/lib/curriculum/types";
 import { useProgress } from "@/lib/sync/progressContext";
+import { COMING_SOON_LABEL, isCourseOpenOnWeb, openLessonKeys } from "@/lib/readiness/webReadiness";
 
 export interface CourseCatalogGridProps {
   manifest: CurriculumManifest;
@@ -42,12 +43,47 @@ function CourseCard({
   const w1 = subject.coverage.wave1ReadyLessons;
   const total = stats.totalLessons;
 
+  const openLessons = openLessonKeys().filter((key) => key.subjectId === subject.id).length;
+  const courseOpen = isPlayableSection && isCourseOpenOnWeb(subject.id);
   const playableBadgeText =
-    w1 > 0
-      ? w1 >= total && total > 0
-        ? `${w1} interactive lessons on web`
-        : `${w1} of ${total} on web`
+    openLessons > 0
+      ? `${openLessons} ${openLessons === 1 ? "lesson" : "lessons"} on desktop`
       : IOS_ONLY_BADGE_LABEL;
+  void w1;
+
+  if (!courseOpen) {
+    // Coming soon: readable, visibly grayed, and not a link, so no click or key opens the roadmap.
+    return (
+      <article
+        aria-label={`${subject.name}. ${IOS_ONLY_BADGE_LABEL}`}
+        data-readiness="coming-soon"
+        className="ohmie-card flex flex-col overflow-hidden border-dashed bg-[var(--cream)]"
+      >
+        <div className="h-1.5 w-full shrink-0 bg-[var(--cream-deep)]" />
+        <div className="p-5 flex-1 flex flex-col gap-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <span
+              className="inline-flex h-11 w-11 items-center justify-center rounded-2xl text-white shrink-0 grayscale opacity-60"
+              style={{ backgroundColor: tintHex }}
+              aria-hidden="true"
+            >
+              <SubjectIcon icon={subject.icon} size={22} />
+            </span>
+            <span className="inline-flex items-center rounded-full border border-[var(--stroke)] bg-[var(--card)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--ink-mid)]">
+              {IOS_ONLY_BADGE_LABEL}
+            </span>
+          </div>
+          <div className="flex-1 space-y-1.5">
+            <h3 className="text-lg font-black tracking-tight text-[var(--ink-mid)]">{subject.name}</h3>
+            <p className="text-sm text-[var(--ink-mid)] leading-snug line-clamp-2">{subject.blurb}</p>
+          </div>
+          <div className="text-xs font-bold text-[var(--ink-mid)] tabular-nums">
+            {total} {total === 1 ? "lesson" : "lessons"} · on iOS now
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <Link
@@ -129,7 +165,7 @@ function CourseCard({
 
         {/* Playability badge */}
         <div className="pt-1 flex items-center justify-between gap-2">
-          {w1 > 0 ? (
+          {openLessons > 0 ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--electric-tint)] px-3 py-1 text-xs font-extrabold text-[var(--electric-dk)]">
               <span
                 className="h-1.5 w-1.5 rounded-full bg-[var(--electric)]"
@@ -173,10 +209,16 @@ export function CourseCatalogGrid({ manifest }: CourseCatalogGridProps) {
 
   const includeHidden = searchParams.get("all") === "1";
 
-  const { playable, comingToWeb, totalVisible } = useMemo(
-    () => partitionCatalogSubjects(manifest.subjects, includeHidden),
-    [manifest.subjects, includeHidden],
-  );
+  // Readiness source decides which courses open (lib/readiness/webReadiness.ts); everything else is Coming soon.
+  const { playable, comingToWeb, totalVisible } = useMemo(() => {
+    const groups = partitionCatalogSubjects(manifest.subjects, includeHidden);
+    const visible = [...groups.playable, ...groups.comingToWeb];
+    return {
+      playable: visible.filter((subject) => isCourseOpenOnWeb(subject.id)),
+      comingToWeb: visible.filter((subject) => !isCourseOpenOnWeb(subject.id)),
+      totalVisible: groups.totalVisible,
+    };
+  }, [manifest.subjects, includeHidden]);
 
   const filterOptions: Array<{
     id: CatalogFilter;
@@ -184,8 +226,8 @@ export function CourseCatalogGrid({ manifest }: CourseCatalogGridProps) {
     count: number;
   }> = [
     { id: "all", label: "All", count: totalVisible },
-    { id: "playable", label: "Playable on Web", count: playable.length },
-    { id: "coming", label: "Coming to Web", count: comingToWeb.length },
+    { id: "playable", label: "Open on Desktop", count: playable.length },
+    { id: "coming", label: COMING_SOON_LABEL, count: comingToWeb.length },
   ];
 
   const handleSelectFilter = (next: CatalogFilter) => {
@@ -203,12 +245,12 @@ export function CourseCatalogGrid({ manifest }: CourseCatalogGridProps) {
       {/* Header & filter pills */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h2
+          <h1
             id="courses-heading"
             className="text-2xl font-black tracking-tight text-[var(--navy)]"
           >
-            Course Catalog
-          </h2>
+            Courses
+          </h1>
           <p className="mt-1 text-sm text-[var(--ink-mid)]">
             Interactive engineering tracks synced with your Ohmie iOS progress.
           </p>
@@ -261,7 +303,7 @@ export function CourseCatalogGrid({ manifest }: CourseCatalogGridProps) {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-[var(--electric-dk)]">
-              Playable on Web ({playable.length})
+              Open on Desktop ({playable.length})
             </h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -286,7 +328,7 @@ export function CourseCatalogGrid({ manifest }: CourseCatalogGridProps) {
                 {IOS_ONLY_BADGE_LABEL} ({comingToWeb.length})
               </h3>
               <p className="mt-0.5 text-xs text-[var(--ink-soft)]">
-                Browse any course roadmap now — full interactive benches are arriving on desktop next.
+                Each course opens on desktop once its lessons are finished and checked.
               </p>
             </div>
           </div>

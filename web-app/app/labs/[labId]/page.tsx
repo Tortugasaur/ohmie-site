@@ -8,7 +8,9 @@ import {
   LabIframeHost,
   type LabDefinition,
 } from "@/components/labs/LabIframeHost";
+import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { isLabOpenOnWeb } from "@/lib/readiness/webReadiness";
 import { trackInteraction } from "@/lib/analytics/posthog";
 
 function buildLabIframeUrl(
@@ -74,11 +76,13 @@ function LabWorkspaceContent() {
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, []);
 
+  const labOpen = lab ? isLabOpenOnWeb(lab.id) : false;
+
   useEffect(() => {
-    if (lab) {
+    if (lab && labOpen) {
       trackInteraction("labs", "workspace_opened", { labId: lab.id });
     }
-  }, [lab]);
+  }, [lab, labOpen]);
 
   const iframeSrc = useMemo(() => {
     if (!lab) return "";
@@ -88,6 +92,20 @@ function LabWorkspaceContent() {
       resetNonce,
     });
   }, [explodeView, lab, logicMode, resetNonce]);
+
+  // Readiness gate: a lab the readiness source does not open never loads its iframe.
+  if (lab && !labOpen) {
+    return (
+      <DesktopShell>
+        <ComingSoonPanel
+          title={lab.title}
+          body="This lab is not on Ohmie Desktop yet. It opens here once it has been checked."
+          backHref="/labs"
+          backLabel="Back to 3D Labs"
+        />
+      </DesktopShell>
+    );
+  }
 
   if (!lab) {
     return (
