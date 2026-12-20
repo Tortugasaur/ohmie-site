@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   CLIP_IDS,
   CLIP_NAMES,
@@ -48,7 +48,31 @@ export interface CircuitBenchProps {
   guidedTrace: boolean;
   reducedMotion: boolean;
   statusText: string;
+  /**
+   * What the electrical drawing (glow, drift, readouts, schematic, traces) sees when it differs from the hardware
+   * drawn, e.g. Inside the wire, where a clip on its post but biting plastic conducts nothing. Defaults to `bench`.
+   */
+  electrical?: BenchState;
+  /** Jumper ends still wearing their plastic jacket (Inside the wire). Omitted: every end is bare copper. */
+  jackets?: Partial<Record<ClipId, boolean>>;
+  /** When set, a clip is a button that calls this (e.g. to inspect it) instead of toggling on its post. */
+  onClipActivate?: (id: ClipId) => void;
+  selectedClip?: ClipId | null;
+  /** SVG content for the free middle of the bench (zoom windows). Replaces the schematic while it returns content. */
+  center?: (box: CenterBox) => ReactNode;
+  /** Bench controls below the drawing (e.g. the clip close-up actions). */
+  toolbar?: ReactNode;
 }
+
+/** The free middle of the bench, clear of every lead, the switch, the battery and the lamp in both layouts. */
+export interface CenterBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export const CENTER_BOX: CenterBox = { left: 284, right: 716, top: 176, bottom: 536 };
 
 const COLORS = {
   copper: "#C8763E",
@@ -86,10 +110,12 @@ function activate(event: ReactKeyboardEvent, run: () => void) {
 function Electrons({
   geometry,
   bench,
+  electrical,
   reducedMotion,
 }: {
   geometry: BenchGeometry;
   bench: BenchState;
+  electrical: BenchState;
   reducedMotion: boolean;
 }) {
   const path = useMemo(() => geometry.electronPath.filter((segment) => segment.kind !== "battery"), [geometry]);
@@ -97,7 +123,7 @@ function Electrons({
   const count = Math.floor(total / ELECTRON_SPACING);
   const refs = useRef<Array<SVGGElement | null>>([]);
   const offsetRef = useRef(0);
-  const drift = driftLevel(bench);
+  const drift = driftLevel(electrical);
   const driftRef = useRef(drift);
   driftRef.current = drift;
 
@@ -242,6 +268,35 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
   );
 }
 
+/**
+ * One jumper end. Bare: a copper neck between the insulation and the clip jaws. Jacketed: a plastic sleeve over the
+ * tip, wider than the jaws so it shows on both sides of them. Shape, not just color, tells them apart.
+ */
+function JumperEnd({ tip, inward, jacket, insulation }: { tip: Point; inward: Point; jacket: boolean; insulation: string }) {
+  const dx = inward.x - tip.x;
+  const dy = inward.y - tip.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const angle = (Math.atan2(dy / len, dx / len) * 180) / Math.PI;
+  return (
+    <g transform={`translate(${tip.x} ${tip.y}) rotate(${angle})`} aria-hidden="true">
+      {jacket ? (
+        <>
+          <rect x={-14} y={-12} width={40} height={24} rx={12} fill={insulation} stroke="#1F2329" strokeOpacity={0.45} strokeWidth={2} />
+          <line x1={-6} x2={18} y1={-5} y2={-5} stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={2.5} strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <line x1={0} x2={24} y1={0} y2={0} stroke={COLORS.copper} strokeWidth={9} strokeLinecap="round" />
+          {[-2.5, 0, 2.5].map((y) => (
+            <line key={y} x1={2} x2={22} y1={y} y2={y} stroke={COLORS.copperDark} strokeWidth={0.9} />
+          ))}
+          <circle cx={0} cy={0} r={5} fill={COLORS.copper} stroke={COLORS.copperDark} strokeWidth={1.5} />
+        </>
+      )}
+    </g>
+  );
+}
+
 export function CircuitBench({
   bench,
   onAction,
@@ -254,18 +309,26 @@ export function CircuitBench({
   guidedTrace,
   reducedMotion,
   statusText,
+  electrical,
+  jackets,
+  onClipActivate,
+  selectedClip = null,
+  center,
+  toolbar,
 }: CircuitBenchProps) {
+  const elec = electrical ?? bench;
   const geometry = useMemo(() => benchGeometry(bench.layout), [bench.layout]);
-  const glow = lampGlow(bench);
+  const glow = lampGlow(elec);
   const lit = glow > 0;
-  const values = readouts(bench);
+  const values = readouts(elec);
+  const centerContent = center ? center(CENTER_BOX) : null;
   const pushTrackRef = useRef<SVGRectElement | null>(null);
   const draggingRef = useRef(false);
 
   const { battery, switchGeo, lamp, push } = geometry;
   const m = geometry.mirrored;
   const bladeTip = bench.switchClosed ? switchGeo.contact : rotateAbout(switchGeo.contact, switchGeo.hinge, switchGeo.openAngle);
-  const traceRuns = guidedTrace || continuity ? traceFromPlus(geometry, bench) : [];
+  const traceRuns = guidedTrace || continuity ? traceFromPlus(geometry, elec) : [];
   const interactive = !locked;
 
   const pushY = push.bottom - (push.bottom - push.top) * bench.push;
@@ -317,7 +380,7 @@ export function CircuitBench({
           </radialGradient>
         </defs>
 
-        {engineering ? <Schematic geometry={geometry} bench={bench} /> : null}
+        {engineering && !centerContent ? <Schematic geometry={geometry} bench={elec} /> : null}
 
         {/* Engineering continuity highlight, under the leads. */}
         {continuity && !guidedTrace
@@ -354,10 +417,23 @@ export function CircuitBench({
               {cutaway ? (
                 <path d={d} fill="none" stroke={COLORS.copper} strokeWidth={13} strokeLinecap="round" strokeLinejoin="round" />
               ) : null}
-              {/* bare copper tips at each end */}
-              {[pts[0], pts[pts.length - 1]].map((tip, i) => (
-                <circle key={i} cx={tip.x} cy={tip.y} r={5} fill={COLORS.copper} stroke={COLORS.copperDark} strokeWidth={1.5} />
-              ))}
+              {/* bare copper tips at each end, or a plastic sleeve where the jacket was never stripped */}
+              {jackets
+                ? ([
+                    [lead.fromClip, pts[0], pts[1]],
+                    [lead.toClip, pts[pts.length - 1], pts[pts.length - 2]],
+                  ] as const).map(([clipId, tip, inward]) => (
+                    <JumperEnd
+                      key={clipId}
+                      tip={tip}
+                      inward={inward}
+                      jacket={Boolean(jackets[clipId])}
+                      insulation={lead.insulation === "supply" ? COLORS.supply : COLORS.ret}
+                    />
+                  ))
+                : [pts[0], pts[pts.length - 1]].map((tip, i) => (
+                    <circle key={i} cx={tip.x} cy={tip.y} r={5} fill={COLORS.copper} stroke={COLORS.copperDark} strokeWidth={1.5} />
+                  ))}
             </g>
           );
         })}
@@ -478,7 +554,7 @@ export function CircuitBench({
           </g>
         </g>
 
-        {cutaway ? <Electrons geometry={geometry} bench={bench} reducedMotion={reducedMotion} /> : null}
+        {cutaway ? <Electrons geometry={geometry} bench={bench} electrical={elec} reducedMotion={reducedMotion} /> : null}
 
         {/* Battery: a cell in its holder. Pressing it checks the push. */}
         <g
@@ -705,19 +781,37 @@ export function CircuitBench({
             const on = bench.clips[id];
             const tip = leadEndPoint(lead, end, on);
             const canUse = interactive && clipsEnabled;
+            const use = () => (onClipActivate ? onClipActivate(id) : onAction({ type: "toggleClip", id }));
+            const selected = selectedClip === id;
             return (
               <g
                 key={id}
-                role="switch"
-                aria-checked={on}
-                aria-label={CLIP_NAMES[id]}
+                {...(onClipActivate
+                  ? {
+                      role: "button",
+                      "aria-pressed": selected,
+                      "aria-label": `${CLIP_NAMES[id]}, ${on ? "on its post" : "off its post"}. Inspect`,
+                    }
+                  : { role: "switch", "aria-checked": on, "aria-label": CLIP_NAMES[id] })}
                 aria-disabled={canUse ? undefined : true}
                 tabIndex={canUse ? 0 : -1}
                 className="sio-bench-target"
-                onClick={() => canUse && onAction({ type: "toggleClip", id })}
-                onKeyDown={(event) => canUse && activate(event, () => onAction({ type: "toggleClip", id }))}
+                onClick={() => canUse && use()}
+                onKeyDown={(event) => canUse && activate(event, use)}
                 style={{ cursor: canUse ? "pointer" : "default" }}
               >
+                {selected ? (
+                  <circle
+                    cx={post.x}
+                    cy={post.y}
+                    r={25}
+                    fill="none"
+                    stroke={COLORS.cta}
+                    strokeWidth={3}
+                    strokeDasharray="6 5"
+                    aria-hidden="true"
+                  />
+                ) : null}
                 <circle cx={post.x} cy={post.y} r={30} fill="transparent" />
                 <circle cx={post.x} cy={post.y} r={9} fill="#D8D2C4" stroke={COLORS.steelDark} strokeWidth={2} />
                 {on ? (
@@ -745,7 +839,11 @@ export function CircuitBench({
             );
           }),
         )}
+
+        {centerContent}
       </svg>
+
+      {toolbar}
 
       {engineering ? (
         <dl className="sio-readouts" aria-label="Idealized readouts">

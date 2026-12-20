@@ -18,10 +18,11 @@ import { UNAIDED_CHECK_COPY } from "./script";
  */
 export const HINT_GENERAL: string = UNAIDED_CHECK_COPY.hintBothOpen;
 
-export interface FaultAttempt {
+/** Generic over the fault setup so other benches (Inside the wire) share the same attempt rules. */
+export interface FaultAttempt<S = FaultSetup> {
   /** Changes with every freshly dealt fault; a reset keeps it. */
   id: number;
-  setup: FaultSetup;
+  setup: S;
   /** Help was pressed at least once during this attempt. Never cleared by a reset. */
   assisted: boolean;
   /** The Help panel is showing. */
@@ -33,7 +34,7 @@ export interface FaultAttempt {
   solvedAssisted: boolean;
 }
 
-export function startAttempt(setup: FaultSetup, id: number): FaultAttempt {
+export function startAttempt<S = FaultSetup>(setup: S, id: number): FaultAttempt<S> {
   return { id, setup, assisted: false, helpOpen: false, touched: false, solved: false, solvedAssisted: false };
 }
 
@@ -42,21 +43,25 @@ export function attemptBench(attempt: FaultAttempt): BenchState {
   return benchForFault(attempt.setup);
 }
 
-export function requestHelp(attempt: FaultAttempt): FaultAttempt {
+export function requestHelp<S>(attempt: FaultAttempt<S>): FaultAttempt<S> {
   if (attempt.solved) return attempt;
   return { ...attempt, assisted: true, helpOpen: true };
 }
 
 /** Put the fault back as it was dealt. Assisted stays assisted. */
-export function resetAttempt(attempt: FaultAttempt): FaultAttempt {
+export function resetAttempt<S>(attempt: FaultAttempt<S>): FaultAttempt<S> {
   if (attempt.solved) return attempt;
   return { ...attempt, touched: false };
 }
 
 /** Record one learner change to the bench. Once solved, the attempt stays solved. */
 export function noteBenchChange(attempt: FaultAttempt, after: BenchState): FaultAttempt {
+  return noteChange(attempt, isRestored(after));
+}
+
+/** Bench-agnostic core of noteBenchChange: `solved` is whether the bench now works. */
+export function noteChange<S>(attempt: FaultAttempt<S>, solved: boolean): FaultAttempt<S> {
   if (attempt.solved) return attempt;
-  const solved = isRestored(after);
   return {
     ...attempt,
     touched: true,
@@ -66,7 +71,7 @@ export function noteBenchChange(attempt: FaultAttempt, after: BenchState): Fault
   };
 }
 
-export function hasUnaidedMastery(attempt: FaultAttempt): boolean {
+export function hasUnaidedMastery<S>(attempt: FaultAttempt<S>): boolean {
   return attempt.solved && !attempt.assisted;
 }
 
