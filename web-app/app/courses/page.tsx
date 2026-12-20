@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { CourseCatalogGrid } from "@/components/home/CourseCatalogGrid";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { fetchCurriculumManifest } from "@/lib/curriculum/loader";
 import type { CurriculumManifest } from "@/lib/curriculum/types";
 
@@ -39,8 +40,9 @@ export default function CoursesPage() {
           <CourseCatalogGrid manifest={manifest} />
         </Suspense>
       ) : (
-        <div className="ohmie-card p-6 text-sm font-bold text-[var(--ink-mid)]" aria-busy="true">
-          Loading courses…
+        <div className="ohmie-card p-6 space-y-2" aria-busy="true">
+          <p className="text-sm font-bold text-[var(--ink-mid)]">Loading courses…</p>
+          <SlowLoadNotice reloadHref="/courses" />
         </div>
       )}
     </DesktopShell>

@@ -75,6 +75,9 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Longest a page waits on session restore before treating the visitor as a guest. */
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 8_000;
+
 async function mergeGuestPreviewForUser(userId: string): Promise<void> {
   const guestStore = new GuestPreviewStore();
   const guestState = guestStore.read();
@@ -278,6 +281,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
     let unsubscribe: (() => void) | null = null;
 
+    // A stalled session restore must not hold every gated page on its loading screen: after the
+    // timeout the visitor is treated as a guest, and a late session still applies through applySession.
+    const loadingFallback = setTimeout(() => {
+      if (mounted) setLoading(false);
+    }, AUTH_BOOTSTRAP_TIMEOUT_MS);
+
     async function bootstrap() {
       try {
         const supabase = getSupabaseBrowserClient();
@@ -293,6 +302,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // Supabase env vars may be absent in headless/local preview builds; degrade cleanly to guest mode.
       } finally {
+        clearTimeout(loadingFallback);
         if (mounted) {
           setLoading(false);
         }
@@ -303,6 +313,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false;
+      clearTimeout(loadingFallback);
       unsubscribe?.();
     };
   }, [applySession]);

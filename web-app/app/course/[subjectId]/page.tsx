@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { CourseRoadmap } from "@/components/course/CourseRoadmap";
 import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { isCourseOpenOnWeb } from "@/lib/readiness/webReadiness";
 import { fetchCourse, fetchCurriculumManifest } from "@/lib/curriculum/loader";
 import type { CourseFile, SubjectSummary } from "@/lib/curriculum/types";
@@ -14,6 +15,7 @@ function RoadmapLoadingSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading course roadmap">
       <div className="h-4 w-36 rounded-md bg-[var(--cream-deep)] animate-pulse" />
+      <SlowLoadNotice />
       <div className="ohmie-card p-6 space-y-4">
         <div className="flex items-center gap-4">
           <div className="h-14 w-14 rounded-2xl bg-[var(--cream-deep)] animate-pulse" />

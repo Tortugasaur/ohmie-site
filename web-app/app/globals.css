@@ -296,3 +296,7 @@ body {
   .sio-blade, .sio-glow, .sio-btn { transition: none; }
   .sio-btn:active:not([aria-disabled="true"]):not(:disabled) { transform: none; }
 }
+
+/* Stalled-load notice: hidden, then revealed by a delayed step (no motion), so it works without JavaScript. */
+.slow-load-notice { visibility: hidden; animation: slow-load-reveal 0s step-end 12s forwards; }
+@keyframes slow-load-reveal { to { visibility: visible; } }

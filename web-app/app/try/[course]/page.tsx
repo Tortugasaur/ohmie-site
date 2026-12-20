@@ -7,12 +7,14 @@ import { useAuthModal } from "@/components/auth/AuthModalContext";
 import { usePaywallModal } from "@/components/billing/PaywallModalContext";
 import { LessonExperience } from "@/components/lesson/LessonExperience";
 import { OhmieAvatar } from "@/components/mascot/OhmieAvatar";
+import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { trackInteraction } from "@/lib/analytics/posthog";
 import { useAuth } from "@/lib/auth/session";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
 import { fetchCourse, getFirstPlayableLesson } from "@/lib/curriculum/loader";
-import { IOS_ONLY_BADGE_LABEL, type CourseFile, type Lesson } from "@/lib/curriculum/types";
+import type { CourseFile, Lesson } from "@/lib/curriculum/types";
 import {
   guestPreviewStore,
   hasCompletedGuestPreview,
@@ -44,6 +46,7 @@ function TryCourseLoadingView() {
         <p className="text-base font-extrabold text-[var(--navy)]">
           Preparing your lesson preview…
         </p>
+        <SlowLoadNotice />
       </div>
     </DesktopShell>
   );
@@ -237,35 +240,18 @@ function TryCourseContent() {
   const courseHref = `/course/${encodeURIComponent(course.subjectID)}`;
 
   if (!lesson) {
+    const requestedTitle =
+      requestedLessonId !== null
+        ? course.lessons.find((item) => item.id === requestedLessonId)?.title ?? null
+        : null;
     return (
       <DesktopShell>
-        <div className="mx-auto max-w-xl py-8 sm:py-12">
-          <div className="ohmie-card p-7 sm:p-9 text-center space-y-5">
-            <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl border-2 border-[var(--stroke)] bg-[var(--cream)]">
-              <OhmieAvatar mood="idle" size={84} alt="Ohmie mascot" />
-            </div>
-            <div className="space-y-2">
-              <span className="inline-flex items-center rounded-full border border-[var(--amber)] bg-[var(--amber-tint)] px-3 py-1 text-xs font-black tracking-wide text-[var(--amber-text)]">
-                {IOS_ONLY_BADGE_LABEL}
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-black text-[var(--navy)]">
-                {course.subjectName}
-              </h1>
-              <p className="text-sm sm:text-base font-semibold text-[var(--ink-mid)] leading-relaxed">
-                This course&apos;s interactive labs are available today on the Ohmie iOS app and are
-                coming to Ohmie Desktop soon.
-              </p>
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
-              <Link href="/courses" className="ohmie-btn-primary px-6 py-3 text-sm no-underline">
-                Browse Web-Ready Courses
-              </Link>
-              <Link href={courseHref} className="ohmie-btn-outline px-6 py-3 text-sm no-underline">
-                View Course Syllabus
-              </Link>
-            </div>
-          </div>
-        </div>
+        <ComingSoonPanel
+          title={requestedTitle ?? course.subjectName}
+          body="This lesson is still being finished for Ohmie Desktop. It opens here once it is checked."
+          backHref={courseHref}
+          backLabel={`See ${course.subjectName}`}
+        />
       </DesktopShell>
     );
   }

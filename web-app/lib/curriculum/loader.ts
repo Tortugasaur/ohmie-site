@@ -72,9 +72,24 @@ function resolveFetch(fetchImpl?: FetchLike): FetchLike {
   throw new Error("No fetch implementation available.");
 }
 
+/** A stalled curriculum request turns into an error (with Try Again) instead of an endless loading state. */
+export const CURRICULUM_FETCH_TIMEOUT_MS = 20_000;
+
 async function fetchJson<T>(url: string, fetchImpl?: FetchLike): Promise<T> {
   const doFetch = resolveFetch(fetchImpl);
-  const res = await doFetch(url);
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), CURRICULUM_FETCH_TIMEOUT_MS) : null;
+  let res: Response;
+  try {
+    res = await doFetch(url, controller ? { signal: controller.signal } : undefined);
+  } catch (err) {
+    if (controller?.signal.aborted) {
+      throw new Error("The course content took too long to load. Check your connection and try again.");
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!res.ok) {
     throw new Error(`Failed to fetch curriculum resource (${res.status}): ${url}`);
   }

@@ -8,6 +8,7 @@ import { usePaywallModal } from "@/components/billing/PaywallModalContext";
 import { LessonExperience } from "@/components/lesson/LessonExperience";
 import { OhmieAvatar } from "@/components/mascot/OhmieAvatar";
 import { DesktopShell } from "@/components/shell/DesktopShell";
+import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { trackInteraction } from "@/lib/analytics/posthog";
 import { useAuth } from "@/lib/auth/session";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
@@ -156,6 +157,7 @@ export default function LearnLessonPage() {
         >
           <OhmieAvatar mood="loading" size={88} alt="Loading your lesson" />
           <p className="text-base font-extrabold text-[var(--navy)]">Loading lesson…</p>
+          <SlowLoadNotice />
         </div>
       </DesktopShell>
     );
