@@ -384,7 +384,7 @@ export function Nook({ box, lit, on = lit }: { box: Box; lit: boolean; on?: bool
  * Next lesson's mystery, as two calm stills: a tiny red LED inside a sleeved, protected tester module clipped between
  * the new copper ends. One way round it is lit; turned around it is dark. The LED is never drawn bare across the cells.
  */
-export const TEASER_RAYS = { dx: 11, deg: [-150, -120, -90, -60, -30], r1: 14, r2: 20 } as const;
+export const TEASER_RAYS = { dx: 12, deg: [-150, -120, -90, -60, -30], r1: 14, r2: 20 } as const;
 
 export function Teaser({ box }: { box: Box }) {
   const w = box.right - box.left;

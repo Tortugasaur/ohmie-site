@@ -14,19 +14,26 @@
 //                            switch never on, skipped Predict / Why, arrow keys that never commit, samples placed with
 //                            the switch off, one layer or one switch state only, a Professor check that cannot be
 //                            rushed, clips on plastic, switch off
+//   s4-lamp-then-probe       Screen 4 finishes only with the lamp lit through both bare ends and the learner's own cover
+//                            probe, in either order; Professor's demo probe earns nothing
+//   s3-nudge-by-state        the Screen 3 nudge follows the current switch state
+//   sound-toggle             one fixed "Sound" name, aria-pressed, tooltip for the next action; only the sound
+//                            preference may be stored
 //   s2-pairs                 all 16 prediction and reason pairs x both reconcile picks: line, explanation, depth, rail fit
 //   s5-entry-no-cue          no Professor, no target ring, identical rack cells, observable-only labels
 //   s5-negatives             all three cable sets: unstripped, non-metal, bare (lights the lamp and the cover probe, never
 //                            passes), the same neutral answer for an unprobed insulated and an unprobed bare wire, clip on
 //                            jacket, switch off, stale probe after a wire change, probe independent of switch and clips
-//   s5-*                     unaided / assisted / practice / skipped outcomes, hint latch through skip and Replay, three
+//   s5-*                     unaided / assisted / recovered (+25 after a rejected Check) / practice / skipped outcomes,
+//                            hint latch and seen sets through skip and Replay, Hint 2 from observable state only, three
 //                            sets then practice across Replay, session best never lowered
 //   tick-*                   two actions in one tick, double clicks, solved bench locks
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
 //   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768, 1280x800
 //                            and 1440x900: at every screen, sub-step and clip place: hit sizes, 8 px clearance, every
 //                            control hit at its edges, labels clear of controls, rail fit, canonical copy only,
-//                            forbidden content, holder text, screenshots
+//                            forbidden content, holder text, 120x46 probe target, teaser rays, Screen 2 recap and
+//                            depth-open fit, screenshots
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -146,7 +153,8 @@ const MULBERRY = (seed) => {
   };
 };
 
-const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
+// The app-wide sound preference (lib/curriculum/sfx.ts) is the one thing the Sound button may store.
+const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).filter(([k]) => k !== "ohmie_web_sfx_muted").sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
 async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
   const ctx = await browser.newContext({
@@ -457,7 +465,7 @@ async function runGate(browser, g) {
     await Promise.race([work, limit]).finally(() => clearTimeout(timer));
     t.ok(errors.length === 0, "no console or page errors", errors.join(" | ").slice(0, 400));
     // The QA route saves nothing and sends nothing: storage as it was after load, no write requests.
-    t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
+    t.ok((await storageSnapshot(page)) === session.storage, "local storage (sound preference aside), session storage and cookies unchanged by the lesson");
     t.none(session.writes, "no write requests to the app");
     if (session.blocked.length) t.note("blockedHosts", [...new Set(session.blocked)]);
   } catch (error) {
@@ -1743,7 +1751,7 @@ gate("s5-hint2-observable", { reduced: true, timeout: 360000 }, async ({ t, page
     t.eq([s.probeChip.reading, s.hint.text], ["dark", L("l2.s5.hint2Dark")], `set ${set}: safe wire probed dark`);
     await d.check();
     s = await d.snap();
-    t.eq(s.solved?.outcome, set === 3 ? "assisted" : "assisted", `set ${set}: a hinted pass is assisted`);
+    t.eq(s.solved?.outcome, "assisted",`set ${set}: a hinted pass is assisted`);
     if (set < 3) await d.act("deal");
   }
   await copyChecks(t, page, "s5 hint2");
