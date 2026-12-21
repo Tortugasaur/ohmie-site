@@ -309,7 +309,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
   const recapLive = (result: { thisRun: RunResult; best: RunResult | null } | null) => {
     const lines = resultLines(result?.thisRun ?? null, result?.best ?? null);
-    return [IL["l1.c8.text"], lines.thisRun, lines.best].filter(Boolean).join(" ");
+    return [skipped.current ? IL["l1.c8.textSkipped"] : IL["l1.c8.text"], lines.thisRun, lines.best].filter(Boolean).join(" ");
   };
 
   const goNext = useCallback(() => {
@@ -793,7 +793,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     rail = (
       <>
         <Heading headingRef={headingRef} chips={<ModeChip label="Recap" />} position={position} positionLong={positionLong} />
-        <Professor text={IL["l1.c8.text"]} />
+        <Professor text={skipped.current ? IL["l1.c8.textSkipped"] : IL["l1.c8.text"]} />
         {lines.thisRun ? (
           <div className="il-results">
             <p className="il-result">{lines.thisRun}</p>
@@ -850,14 +850,16 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             {lock}
           </p>
         ) : null}
-        {reviewMode ? (
-          <button type="button" className="sio-btn sio-btn-quiet" onClick={skipPage}>
-            Next page
-          </button>
-        ) : null}
       </div>
     );
   }
+  // QA-only skip (?review=1) on every page before the recap, Predict included; skipping still suppresses XP.
+  const skipButton =
+    reviewMode && card.kind !== "recap" && !replay.active ? (
+      <button type="button" className="sio-btn sio-btn-quiet il-skip" onClick={skipPage}>
+        {IL["l1.runner.nextPage"]}
+      </button>
+    ) : null;
 
   return (
     <div className="sio-root sio-shell il-root" data-reduced-motion={reduced ? "true" : "false"}>
@@ -899,6 +901,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           <div className="sio-card il-card" key={`${card.id}-${replay.active ? `r${replay.count}` : "c"}`}>
             <div className="il-card-body">{rail}</div>
             {primary}
+          {skipButton}
           </div>
         </aside>
       </main>
