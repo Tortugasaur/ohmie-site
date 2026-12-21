@@ -469,8 +469,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         } else if (id === "c5") {
           const was = sideCycles(observe);
           const now = sideCycles(next);
-          if (now.plus && !was.plus) parts.push(IL["l1.c5.sideProgress.plusCounted"]);
-          if (now.minus && !was.minus) parts.push(IL["l1.c5.sideProgress.minusCounted"]);
+          // The side pill labels carry no final stop; end them so the live line reads as separate sentences.
+          if (now.plus && !was.plus) parts.push(`${IL["l1.c5.sideProgress.plusCounted"]}.`);
+          if (now.minus && !was.minus) parts.push(`${IL["l1.c5.sideProgress.minusCounted"]}.`);
           const a = c5Nudge(observe, before);
           const b = c5Nudge(next, after);
           if (b && b !== a) parts.push(C5_NUDGE_TEXT[b]);
