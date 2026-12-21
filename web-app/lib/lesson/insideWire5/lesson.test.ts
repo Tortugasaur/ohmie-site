@@ -28,7 +28,10 @@ import {
   s3Done,
   s3NudgeKey,
   s4LineKey,
+  s4LockKey,
   s4PromptKey,
+  s4TraceBtnKey,
+  skippedRunExhausted,
   probeLive,
   probeReading,
   probeStatus,
@@ -1121,5 +1124,100 @@ describe("Screen 5: pick the fort extension", () => {
     expect(a.attempt!.selected).toBe(slotOf(s, "bare"));
     const b = run(s, [A.hint, A.hint]);
     expect(b.attempt!.hintLevel).toBe(2);
+  });
+});
+
+describe("Leo's final copy wiring (5a637fb0)", () => {
+  it("labels the static worked check by what the next press does, and keeps one label for the animated check", () => {
+    const entry = atS4();
+    expect(s4TraceBtnKey(entry)).toBe("l2.s4.traceBtn");
+    const one = step(entry, A.prof);
+    expect([one.s4.demoStep, s4TraceBtnKey(one)]).toEqual([1, "l2.s4.traceNextBtn"]);
+    const two = step(one, A.prof);
+    expect([two.s4.demoStep, two.s4.demoDone, s4TraceBtnKey(two)]).toEqual([2, false, "l2.s4.traceHandoverBtn"]);
+    const three = step(two, A.prof);
+    expect([three.s4.demoDone, s4TraceBtnKey(three)]).toEqual([true, "l2.s4.traceBtn"]);
+    // Animated: the label never changes while the check runs by itself.
+    const anim1 = step(entry, A.profAnim);
+    const anim2 = step(anim1, A.profAuto);
+    expect([s4TraceBtnKey(anim1), s4TraceBtnKey(anim2), s4TraceBtnKey(step(anim2, A.profDone))]).toEqual(["l2.s4.traceBtn", "l2.s4.traceBtn", "l2.s4.traceBtn"]);
+    expect([L2["l2.s4.traceBtn"], L2["l2.s4.traceNextBtn"], L2["l2.s4.traceHandoverBtn"]]).toEqual(["Watch Professor check", "Next: Probe outer jacket", "Start your wire check"]);
+  });
+
+  it("names what is still missing under Screen 4's locked Continue, in both orders", () => {
+    expect(s4LockKey(atS4())).toBe("l2.s4.lockContinue");
+    expect(s4LockKey(run(atS4(), [A.prof, A.prof]))).toBe("l2.s4.lockContinue");
+    const repair = atS4Repair();
+    expect(s4LockKey(repair)).toBe("l2.s4.lockFixClip");
+    // Lamp first: lit only, then the probe finishes.
+    const lit = step(repair, A.clip("right", "tip"));
+    expect([isLit(lit), lit.s4.probed, lit.s4.done, s4LockKey(lit)]).toEqual([true, false, false, "l2.s4.lockProbeCover"]);
+    expect(step(lit, A.probe).s4.done).toBe(true);
+    // Probe first: probed only, then the lamp finishes.
+    const probed = step(repair, A.probe);
+    expect([isLit(probed), probed.s4.probed, probed.s4.done, s4LockKey(probed)]).toEqual([false, true, false, "l2.s4.lockLightLamp"]);
+    expect(step(probed, A.clip("right", "tip")).s4.done).toBe(true);
+    // Lit, then switched off before probing: neither again. Probed, lit, then switched off: lamp missing.
+    expect(s4LockKey(step(lit, A.sw))).toBe("l2.s4.lockFixClip");
+    expect(s4LockKey(run(repair, [A.probe, A.sw]))).toBe("l2.s4.lockLightLamp");
+    expect([L2["l2.s4.lockProbeCover"], L2["l2.s4.lockLightLamp"], L2["l2.s4.lockFixClip"]]).toEqual(["Probe the outer cover to finish.", "Light the lamp on bare copper.", "Light the lamp and probe the cover."]);
+  });
+
+  it("says further rounds stay practice after a skip once mastery is earned or no cable set is left", () => {
+    // Fresh session: a skip on Screen 5 and a solve after an earlier skip both still promise XP on a clean replay.
+    const first = step(atS5(), A.skip);
+    expect([skippedRunExhausted(first), s5View(first)!.text, first.live]).toEqual([false, L2["l2.s5.skippedRecap"], L2["l2.s5.skippedRecap"]]);
+    const earlier = solve(run(startLesson(), [A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    expect([skippedRunExhausted(earlier), s5View(earlier)!.line]).toEqual([false, L2["l2.s5.skippedPriorSolved"]]);
+
+    // Unaided mastery earned, then a skipped run: every later round is practice.
+    const mastered = solve(atS5());
+    expect(mastered.best).toBe("unaided");
+    const skipAfter = step(replayToS5(mastered), A.skip);
+    expect([skippedRunExhausted(skipAfter), s5View(skipAfter)!.text, skipAfter.live]).toEqual([true, L2["l2.s5.skippedRecapExhausted"], L2["l2.s5.skippedRecapExhausted"]]);
+    const solvedAfter = solve(run(mastered, [A.restart, A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    expect(solvedAfter.result).toEqual({ outcome: "skipped", xp: 0, kind: "practice" });
+    expect(s5View(solvedAfter)).toMatchObject({ line: L2["l2.s5.skippedPriorSolvedExhausted"], thisRun: L2["l2.s5.xpSkipped"], dealLabel: null });
+    expect(solvedAfter.live).toContain(L2["l2.s5.skippedPriorSolvedExhausted"]);
+
+    // No mastery, every set used up by skipped solves: the third skipped solve leaves nothing unseen.
+    let s = solve(run(startLesson(), [A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    expect(s5View(s)!.line).toBe(L2["l2.s5.skippedPriorSolved"]);
+    s = solve(run(s, [A.restart, A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    expect([s.seen.length, s5View(s)!.line]).toEqual([2, L2["l2.s5.skippedPriorSolved"]]);
+    s = solve(run(s, [A.restart, A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    expect([s.seen.length, s.best, skippedRunExhausted(s), s5View(s)!.line]).toEqual([3, null, true, L2["l2.s5.skippedPriorSolvedExhausted"]]);
+    // The next honest run is practice for 0 XP, and its words cite no score.
+    const practice = replayToS5(s);
+    expect([practice.attempt!.kind, s5View(practice)!.text]).toEqual(["practice", L2["l2.s5.replayTextPractice"]]);
+    expect(L2["l2.s5.replayTextPractice"]).not.toMatch(/score/i);
+    const skipPractice = step(practice, A.skip);
+    expect(s5View(skipPractice)!.text).toBe(L2["l2.s5.skippedRecapExhausted"]);
+  });
+
+  it("keeps the plain skip line while the last unseen set, left untouched, still comes back for XP", () => {
+    // Two sets used up by skipped solves, the third dealt and skipped untouched: Replay brings it back as dealt.
+    let s = solve(run(startLesson(), [A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    s = solve(run(s, [A.restart, A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]));
+    const third = replayToS5(s);
+    expect([third.seen.length, third.attempt!.kind, third.attempt!.explored]).toEqual([3, "fresh", false]);
+    const skipped = step(third, A.skip);
+    expect([skippedRunExhausted(skipped), s5View(skipped)!.text]).toEqual([false, L2["l2.s5.skippedRecap"]]);
+    const back = replayToS5(skipped);
+    expect(back.attempt!.variant).toBe(third.attempt!.variant);
+    expect(solve(back).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    // Explored and then skipped, it does not come back: nothing is left, and the line says so.
+    const explored = run(third, [A.wire(0), A.skip]);
+    expect([skippedRunExhausted(explored), s5View(explored)!.text]).toEqual([true, L2["l2.s5.skippedRecapExhausted"]]);
+    expect(replayToS5(explored).attempt!.kind).toBe("practice");
+  });
+
+  it("keeps the first +25 XP result as the session best on a tie", () => {
+    const assisted = solve(step(atS5(), A.hint));
+    expect([assisted.result!.outcome, assisted.best]).toEqual(["assisted", "assisted"]);
+    const fresh = step(assisted, A.deal);
+    const rejected = step(run(fresh, [A.wire(slotOf(fresh, "valid")), A.check]), A.clip("left", "tip"));
+    const recovered = run(rejected, [A.clip("right", "tip"), A.probe, A.check]);
+    expect([recovered.result!.outcome, recovered.result!.xp, recovered.best]).toEqual(["recovered", ASSISTED_XP, "assisted"]);
   });
 });

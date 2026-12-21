@@ -65,7 +65,7 @@ const hit = (box: Box) => {
 /** Close-up x for a gap x (Screen 4's panel shows the whole wire at 1.6x). */
 const zoom = (x: number) => 440 + (x - 440) * 1.6;
 
-export function Bench({ state, label, reduced, act }: { state: Lesson; label: string; reduced: boolean; act: (action: Action) => void }) {
+export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson; label: string; reduced: boolean; lockedBy?: string; act: (action: Action) => void }) {
   const { screen, bench, s2, s3, s4 } = state;
   const attempt = state.attempt;
   const live = controlsLive(state);
@@ -89,6 +89,11 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
   const clipLabel = (clip: ClipId) => (screen === "s5" ? (clip === "left" ? L2["l2.s5.leftClipAria"] : L2["l2.s5.rightClipAria"]) : clip === "left" ? L2["l2.s4.leftClipAria"] : L2["l2.s4.rightClipAria"]);
   const clipState = (clip: ClipId) => (screen === "s5" ? s5ClipState(clip, bench[clip]) : wireClipState(clip, bench[clip]));
 
+  // A finished Screen 5 bench takes no input: its locked controls leave the Tab order, so Tab goes from Sound straight
+  // to the rail's buttons.
+  const out = screen === "s5" && !live ? -1 : undefined;
+  const described = (...ids: Array<string | undefined>) => ids.filter(Boolean).join(" ") || undefined;
+
   const overlay = (
     <>
       <button
@@ -97,6 +102,8 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
         aria-checked={bench.switchClosed}
         aria-label={switchLabel}
         aria-disabled={!live || undefined}
+        aria-describedby={lockedBy}
+        tabIndex={out}
         className="il-hit il-hit-switch"
         data-control="switch"
         style={at(BENCH.switchCenter.x, BENCH.switchCenter.y, STAGE_W, STAGE_H, 84, 56)}
@@ -135,8 +142,9 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
                 data-clip={clip}
                 data-pos={bench[clip]}
                 aria-label={clipLabel(clip)}
-                aria-describedby={`iw5-desc-clip-${clip}`}
+                aria-describedby={described(`iw5-desc-clip-${clip}`, lockedBy)}
                 aria-disabled={!on || undefined}
+                tabIndex={out}
                 style={at(c.x, c.y, STAGE_W, STAGE_H, 44, 44)}
                 onClick={() => on && act({ type: "moveClip", clip })}
               />
@@ -150,8 +158,9 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
           className="il-hit iw5-hit-probe"
           data-control="probe"
           aria-label={screen === "s4" ? L2["l2.s4.coverProbeAria"] : L2["l2.s5.testCoverBtn"]}
-          aria-describedby="iw5-desc-probe"
+          aria-describedby={described("iw5-desc-probe", lockedBy)}
           aria-disabled={!probeLive || undefined}
+          tabIndex={out}
           style={at(PROBE.hit.x, PROBE.hit.y, STAGE_W, STAGE_H, PROBE.hit.w, PROBE.hit.h)}
           onClick={() => probeLive && act({ type: "probe" })}
         />
@@ -186,6 +195,7 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
                 data-tested={tested ? (conducts ? "lit" : "dark") : "no"}
                 aria-pressed={s2.sample === id}
                 aria-disabled={!live || undefined}
+                aria-describedby={lockedBy}
                 style={hit(TRAY[i])}
                 onClick={() => live && act({ type: "placeSample", sample: id })}
               >
@@ -222,6 +232,7 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
               aria-label={wireGeometry(kind, slot)}
               aria-pressed={attempt.selected === slot}
               aria-disabled={!live || undefined}
+              tabIndex={out}
               style={hit(RACK[slot])}
               onClick={() => live && act({ type: "selectWire", slot })}
             >

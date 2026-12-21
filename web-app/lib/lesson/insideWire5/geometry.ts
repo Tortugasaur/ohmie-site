@@ -24,8 +24,9 @@ export const HIT_MIN_PX = 44;
 export const SWITCH_MIN_PX = 48;
 /** Clearance kept between neighbouring controls, in CSS px. */
 export const HIT_CLEAR_PX = 8;
-/** Stage scales the layout is checked at: 1024 x 768, 1280 x 640, 1280 x 800 and 1440 x 900 windows. */
-export const CHECK_SCALES = [0.7, 0.78, 0.94, 1.03, 1.2] as const;
+/** Stage scales the layout is checked at: 960 x 640 (the smallest desktop window), 1024 x 768, 1280 x 640, 1280 x 800
+ * and 1440 x 900 windows. */
+export const CHECK_SCALES = [0.64, 0.7, 0.78, 0.94, 1.03, 1.2] as const;
 
 /** The interior panel footprint. Never two panels at once. */
 export const PANEL: Box = { left: 168, top: 196, right: 712, bottom: 364 };
@@ -90,14 +91,15 @@ export function clipX(screen: ScreenId, clip: ClipId, pos: ClipPos): number {
   if (screen === "s2") return clip === "left" ? SAMPLE_GAP.x0 + 8 : SAMPLE_GAP.x1 - 8;
   if (pos === "tip") return end + sign * 14;
   if (pos === "open") return end - sign * 46;
-  return end + sign * (screen === "s1" ? 90 : 74);
+  return end + sign * (screen === "s1" ? 98 : 74);
 }
 /** The clip's centre: its nose bites the wire at GAP.y; an open clip rests a little below, off the wire. */
 export const clipPoint = (screen: ScreenId, clip: ClipId, pos: ClipPos): Pt => ({ x: clipX(screen, clip, pos), y: pos === "open" ? GAP.y + 30 : GAP.y });
-/** A clip's control is centred on its body, just under the wire. */
+/** A clip's control is centred on its body, under the wire, low enough to stay 8 px clear of the cover probe above it
+ * on the smallest desktop window. */
 export const clipHitCenter = (screen: ScreenId, clip: ClipId, pos: ClipPos): Pt => {
   const p = clipPoint(screen, clip, pos);
-  return { x: p.x, y: p.y + 14 };
+  return { x: p.x, y: p.y + 18 };
 };
 
 /** Screen 2: the sample test gap (136 between the jaws). */

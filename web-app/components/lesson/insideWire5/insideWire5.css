@@ -14,6 +14,16 @@
 .iw5-root.il5-root .il-prof-head img,
 .iw5-root.il5-root .il5-step[data-step="explain"] .il-prof-head img { width: 36px; height: 36px; }
 
+/* Screen 2 choices: the focus ring shows for the keyboard only (a mouse click draws none) and is 3 px at every
+   screen density (the shared 2.5 px ring rounds down to 2 px on a 1x screen). */
+.iw5-root .il-option:focus-within { outline: none; }
+.iw5-root .il-option:has(input:focus-visible),
+.iw5-root .il-option-btn:focus-visible { outline: 3px solid var(--il-focus); outline-offset: 2px; }
+/* Engineering depth: a real gap after the arrow (an inline-flex button drops the arrow's trailing space). */
+.iw5-root .il-depth-toggle { gap: 0.35em; }
+/* The QA-only Next page button is a 44 px target like every other control. */
+.iw5-root .il-skip { min-height: 44px; }
+
 .iw5-root .iw5-stage { animation: il5-enter 260ms ease-out; }
 .iw5-root .iw5-insets { animation: il5-enter 320ms ease-out; }
 /* Screen 3: the bench steps back behind the cutaway. */
@@ -107,12 +117,29 @@
   .iw5-root .il-phases { gap: 4px; }
 }
 
+/* Narrow rail (windows 960 to 1100 px wide) on a short window (up to 680 px tall): Screen 2 Explain is the fullest
+   rail state and its lines wrap more on the 320 px rail, so its gaps and card paddings close up further. Nothing is
+   hidden and every choice keeps its 44 px target. */
+@media (min-width: 960px) and (max-width: 1100px) and (max-height: 680px) {
+  .iw5-root.il5-root .il-card-body:has(> .il5-step[data-step="explain"]) { gap: 4px; padding-top: 7px; padding-bottom: 5px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] { gap: 4px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] .il-guess { padding: 3px 10px 4px; gap: 1px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] .il-summary { padding: 3px 10px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] .il-note { padding: 3px 10px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] .il-reconcile { gap: 4px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] .il-prof { gap: 1px; }
+  .iw5-root.il5-root .il5-step[data-step="explain"] ~ .il-depth,
+  .iw5-root.il5-root .il5-step[data-step="explain"] ~ .il-depth-locked { padding-top: 2px; }
+}
+
 /* Windows 681 to 719 px tall: the shared compact rail sizes stop at 680 px, and the roomy sizes overflow the rail on
    Screen 2 Explain until about 705 px (more in forced colours, which add a border to every card). This band keeps the
    compact rail sizes, lesson-scoped, so the rail fits without scrolling. Every option keeps its 44 px target and
    Professor Ohmie's portrait keeps its 36 px (the rule near the top of this file).
-   Forced colours keep them up to 739 px: there the Screen 2 Predict step overflows the roomy sizes until about 727 px. */
-@media (min-width: 960px) and (min-height: 681px) and (max-height: 719px), (forced-colors: active) and (min-width: 960px) and (min-height: 720px) and (max-height: 739px) {
+   Forced colours keep them up to 739 px: there the Screen 2 Predict step overflows the roomy sizes until about 727 px.
+   The narrow rail (windows up to 1100 px wide) keeps them up to 759 px: there Screen 4's longest repair state (probe
+   note, switch off, clips on the jacket) overflows the roomy sizes until about 737 px, 745 px in forced colours. */
+@media (min-width: 960px) and (min-height: 681px) and (max-height: 719px), (forced-colors: active) and (min-width: 960px) and (min-height: 720px) and (max-height: 739px), (min-width: 960px) and (max-width: 1100px) and (min-height: 720px) and (max-height: 759px) {
   .iw5-root.il5-root .sio-main { padding-top: 10px; padding-bottom: 10px; }
   .iw5-root.il5-root .il-card-body { padding: 10px 12px 8px; gap: 6px; }
   .iw5-root.il5-root .il-options { gap: 4px; }
@@ -145,6 +172,7 @@
 }
 
 @media (forced-colors: active) {
+  .iw5-root .il-option:has(input:focus-visible), .iw5-root .il-option-btn:focus-visible { outline-color: Highlight; }
   .iw5-root .iw5-cell { border: 2px solid ButtonText; box-shadow: none; background: Canvas; color: ButtonText; }
   .iw5-root .iw5-cell[aria-pressed="true"] { border: 4px solid Highlight; }
   .iw5-root .iw5-cell[aria-disabled="true"] { opacity: 1; border: 2px dashed GrayText; }

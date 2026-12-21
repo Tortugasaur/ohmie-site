@@ -43,6 +43,7 @@ import {
   s4Line,
   s4LockLine,
   s4PromptKey,
+  s4TraceBtnKey,
   s5Hint,
   s5PromptKey,
   s5View,
@@ -112,6 +113,9 @@ export function InsideWire5Lesson() {
   const [state, setState] = useState<Lesson>(startLesson);
   /** The latest state, ahead of React's render: every action steps from here. */
   const latest = useRef(state);
+  /** What the polite live region says. `seq` moves on every announcement, so the same words said twice (a second
+   * rejected Check, a second probe) replace the node and are announced again. */
+  const [said, setSaid] = useState({ text: "", seq: 0 });
   const [depthOpen, setDepthOpen] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -146,6 +150,12 @@ export function InsideWire5Lesson() {
     } else if (after.s2.step !== before.s2.step) focusStep.current = true;
     else if (s5Solved && hadFocus.current) focusHeading.current = true;
 
+    // Live region. A Screen 2 step that takes focus (a new step, or the reconcile pick made from the keyboard or by a
+    // click, whose buttons then leave the page) is read once, from the focused step's own name, so the live region
+    // stays quiet for it. Picking a Predict or Why option writes no line.
+    const stepTakesFocus = focusStep.current || (action.type === "reconcile" && hadFocus.current);
+    if (action.type !== "pickPredict" && action.type !== "pickWhy") setSaid((prev) => ({ text: stepTakesFocus ? "" : after.live, seq: prev.seq + 1 }));
+
     // Sound.
     const play = (file: string) => playSoundFile(file, 0.6);
     const solvedNow = (after.screen === "s4" && after.s4.done && !before.s4.done) || s5Solved;
@@ -157,6 +167,8 @@ export function InsideWire5Lesson() {
     else if (action.type === "placeSample" || action.type === "selectWire") play(SOUNDS.clipOn);
     else if (action.type === "inspect" || action.type === "probe" || action.type === "profCheck" || action.type === "hint") play(SOUNDS.look);
     else if (action.type === "reconcile" && action.index === RECONCILE_KEY) play(SOUNDS.right);
+    // A Check fort extension that did not pass: every rejected press is heard, the second one too.
+    else if (action.type === "check") play(SOUNDS.switchDark);
     return after;
   }, []);
 
@@ -226,7 +238,7 @@ export function InsideWire5Lesson() {
   const chips: ReactNode[] = [];
   if ((screen === "s2" || screen === "s4") && !live && !done) {
     chips.push(
-      <span key="lock" className="il-chip il-chip-lock">
+      <span key="lock" className="il-chip il-chip-lock" id="iw5-controls-locked">
         <span aria-hidden="true">🔒︎</span>
         {L2["l2.status.controlsLocked"]}
       </span>,
@@ -254,6 +266,8 @@ export function InsideWire5Lesson() {
     );
   }
 
+  /** Locked stage controls say why: the "Controls locked" chip and the line under the rail's button. */
+  const lockedBy = (screen === "s2" || screen === "s4") && !live && !done ? "iw5-controls-locked il-lock-line" : undefined;
   const stageLabel = screen === "s1" ? (lit ? L2["l2.s1.sceneAriaLit"] : L2["l2.s1.sceneAriaDark"]) : `${PANE_ARIA[screen]}. ${pill}.`;
   const caption = screen === "s3" ? s3CaptionKey(state) : null;
 
@@ -266,7 +280,7 @@ export function InsideWire5Lesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} label={stageLabel} reduced={reduced} act={act} />
+      <Bench state={state} label={stageLabel} reduced={reduced} lockedBy={lockedBy} act={act} />
       {screen === "s3" ? (
         // The caption arrives with the first inspected layer; its slot is held from the start so the stage never
         // changes size.
@@ -310,7 +324,7 @@ export function InsideWire5Lesson() {
 
   const nudgeLine = (text: string | null) =>
     text ? (
-      <p className="il-feedback" data-tone="hint" data-nudge="true">
+      <p className="il-feedback" id="iw5-nudge" data-tone="hint" data-nudge="true">
         {text}
       </p>
     ) : null;
@@ -318,9 +332,9 @@ export function InsideWire5Lesson() {
   let rail: ReactNode;
   let primary: ReactNode;
   /** The standard footer: one button (Continue, the Screen 2 step button or Check fort extension) with its lock line. */
-  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void, action = "primary") => (
+  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void, action = "primary", describedBy?: string) => (
     <div className="il-primary">
-      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" data-action={action} aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={() => ready && onPress()}>
+      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" data-action={action} aria-disabled={!ready} aria-describedby={ready ? undefined : lock ? "il-lock-line" : describedBy} onClick={() => ready && onPress()}>
         {label}
       </button>
       {!ready && lock ? (
@@ -362,7 +376,10 @@ export function InsideWire5Lesson() {
       </div>
     );
     let body: ReactNode;
+    /** The step takes focus when it opens: these lines are its name, read once. */
+    let stepName: string;
     if (s2.step === "predict") {
+      stepName = "iw5-predict-stem";
       body = (
         <>
           <StudentGuess chip={L2["l2.s2.studentChipUntested"]} text={L2["l2.s2.studentBet"]} held />
@@ -374,6 +391,7 @@ export function InsideWire5Lesson() {
       );
       primary = footer(L2["l2.runner.nextStep"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "why") {
+      stepName = "iw5-why-stem";
       body = (
         <>
           {summary(false)}
@@ -385,10 +403,13 @@ export function InsideWire5Lesson() {
       );
       primary = footer(L2["l2.s2.commitTest"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "test") {
+      stepName = "iw5-test-text iw5-nudge";
       body = (
         <>
           {summary(true)}
-          <p className="il-text">{L2["l2.s2.test.text"]}</p>
+          <p className="il-text" id="iw5-test-text">
+            {L2["l2.s2.test.text"]}
+          </p>
           <Prompt text={L2[s2PromptKey(state)]} done={s2TestDone(s2)} />
           {nudgeLine(s2Nudge(state))}
         </>
@@ -396,11 +417,12 @@ export function InsideWire5Lesson() {
       primary = footer(L2["l2.runner.nextStep"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else {
       const picked = s2.reconcile !== null;
+      stepName = picked ? "iw5-picked iw5-prof-text" : "iw5-guess-text iw5-pair iw5-reconcile-stem";
       body = (
         <>
           <StudentGuess chip={L2["l2.s2.studentChipDidNotHold"]} text={L2["l2.s2.studentDidNotHold"]} held={false} />
           {summary(true)}
-          <p className="il-note il5-pair" data-pair={pairKey}>
+          <p className="il-note il5-pair" id="iw5-pair" data-pair={pairKey}>
             {L2[pairKey]}
           </p>
           <p className="il-stem" id="iw5-reconcile-stem">
@@ -410,7 +432,7 @@ export function InsideWire5Lesson() {
             {RECONCILE_OPTIONS.map((option, i) => {
               const fits = i === RECONCILE_KEY;
               return picked ? (
-                <div key={option} role="listitem" className="il-evidence" data-fits={fits ? "true" : "false"} data-picked={s2.reconcile === i ? "true" : "false"}>
+                <div key={option} role="listitem" id={s2.reconcile === i ? "iw5-picked" : undefined} className="il-evidence" data-fits={fits ? "true" : "false"} data-picked={s2.reconcile === i ? "true" : "false"}>
                   <span className="il-evidence-mark" aria-hidden="true" />
                   <span className="il-evidence-text">{option}</span>
                   <span className="il-badge" data-tone={fits ? "ok" : "bad"}>
@@ -424,7 +446,7 @@ export function InsideWire5Lesson() {
               );
             })}
           </div>
-          {picked ? <Professor text={L2["l2.s2.reconcile.explain"]} /> : null}
+          {picked ? <Professor text={L2["l2.s2.reconcile.explain"]} id="iw5-prof-text" /> : null}
         </>
       );
       primary = footer(L2["l2.runner.continue"], done, s2LockLine(state), goNext);
@@ -439,7 +461,7 @@ export function InsideWire5Lesson() {
             </li>
           ))}
         </ol>
-        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} tabIndex={-1} ref={stepRef}>
+        <div className="il5-step" role="group" aria-labelledby={stepName} data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} tabIndex={-1} ref={stepRef}>
           {body}
         </div>
         {depth(L2["l2.s2.eng"])}
@@ -494,7 +516,7 @@ export function InsideWire5Lesson() {
             aria-disabled={(s4.demoStep > 0 && !s4.instant) || undefined}
             onClick={() => act({ type: "profCheck", instant: reduced })}
           >
-            {L2["l2.s4.traceBtn"]}
+            {L2[s4TraceBtnKey(state)]}
           </button>
         ) : (
           <Prompt text={L2[s4PromptKey(state)]} done={s4.done} />
@@ -521,7 +543,7 @@ export function InsideWire5Lesson() {
           </p>
         ) : outcome === "skipped" ? null : (
           <>
-            <Prompt text={L2[s5PromptKey(state)]} />
+            <Prompt text={L2[s5PromptKey(state)]} id="iw5-s5-prompt" />
             <p className="il-observation" data-check={attempt?.feedback ?? "none"}>
               {view.line}
             </p>
@@ -576,7 +598,7 @@ export function InsideWire5Lesson() {
       </div>
     ) : (
       // Check fort extension is ready as soon as any wire lies in the gap, whichever wire it is.
-      footer(L2["l2.s5.checkExtensionBtn"], !!attempt && attempt.selected !== null, null, () => act({ type: "check" }), "check")
+      footer(L2["l2.s5.checkExtensionBtn"], !!attempt && attempt.selected !== null, null, () => act({ type: "check" }), "check", "iw5-s5-prompt")
     );
   }
 
@@ -614,8 +636,8 @@ export function InsideWire5Lesson() {
       <main className="sio-main il-main">
         <section className="sio-bench-pane" aria-label={PANE_ARIA[screen]}>
           {benchPane}
-          <p className="sr-only" aria-live="polite" data-live="true">
-            {state.live}
+          <p className="sr-only" aria-live="polite" aria-atomic="true" data-live="true" data-seq={said.seq}>
+            <span key={said.seq}>{said.text}</span>
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="iw5-heading">
@@ -633,9 +655,9 @@ export function InsideWire5Lesson() {
 
 // ── Rail pieces ─────────────────────────────────────────────────────────────────
 
-function Prompt({ text, done = false }: { text: string; done?: boolean }) {
+function Prompt({ text, done = false, id }: { text: string; done?: boolean; id?: string }) {
   return (
-    <p className="il-prompt" data-done={done ? "true" : "false"}>
+    <p className="il-prompt" id={id} data-done={done ? "true" : "false"}>
       <span aria-hidden="true" className="il-prompt-mark">
         {done ? "✓" : "→"}
       </span>
@@ -652,19 +674,21 @@ function StudentGuess({ chip, text, held }: { chip: string; text: string; held: 
         <span className="il-guess-name">{L2["l2.s2.studentGuessLabel"]}</span>
         <span className="il-guess-chip">{chip}</span>
       </div>
-      <p>{text}</p>
+      <p id={held ? undefined : "iw5-guess-text"}>{text}</p>
     </div>
   );
 }
 
-function Professor({ text }: { text: string }) {
+function Professor({ text, id }: { text: string; id?: string }) {
   return (
     <div className="il-prof">
       <div className="il-prof-head">
         <img src={PORTRAIT.professor} alt="" width={36} height={36} />
         <span>{L2["l2.char.professor"]}</span>
       </div>
-      <p className="il-prof-text">{text}</p>
+      <p className="il-prof-text" id={id}>
+        {text}
+      </p>
     </div>
   );
 }

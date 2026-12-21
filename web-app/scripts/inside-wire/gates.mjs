@@ -81,7 +81,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/insideWire5/contra
 const COPY = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l2\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(COPY).length;
-if (COPY_KEYS !== 237) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 237`);
+if (COPY_KEYS !== 243) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 243`);
 const L = (key) => {
   if (!(key in COPY)) throw new Error(`missing contract key ${key}`);
   return COPY[key];
@@ -226,10 +226,12 @@ function driver(page, { reduced = false } = {}) {
       const probeChip = q('[data-chip="probe"]');
       const off = (el) => el.getAttribute("aria-disabled") === "true";
       /** The control's description: the text of the element aria-describedby points at (never aria-description). */
-      const desc = (el) => {
-        const id = el.getAttribute("aria-describedby");
-        return id ? (document.getElementById(id)?.textContent.replace(/\s+/g, " ").trim() ?? null) : null;
-      };
+      const descOf = (el) => (el?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent.replace(/[🔒︎]/gu, "").replace(/\s+/g, " ").trim() ?? `missing #${id}`);
+      /** The control's own description (its first aria-describedby target); `lockDesc` is whatever follows it. */
+      const desc = (el) => descOf(el)[0] ?? null;
+      const named = (el) => (el?.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent.replace(/\s+/g, " ").trim() ?? null).filter(Boolean).join(" ");
+      const liveEl = q('[data-live="true"]');
+      const stepEl = q(".il5-step");
       return {
         screen: q(".iw5-root").dataset.screen,
         ended: q(".iw5-root").dataset.ended === "true",
@@ -239,6 +241,18 @@ function driver(page, { reduced = false } = {}) {
         bulbLit: q("svg.il-art .il-bulb")?.dataset.lit === "true",
         stageLabel: q("svg.il-art")?.getAttribute("aria-label") ?? null,
         live: txt('[data-live="true"]'),
+        liveSeq: Number(liveEl?.dataset.seq ?? -1),
+        liveAttrs: liveEl ? [liveEl.getAttribute("aria-live"), liveEl.getAttribute("aria-atomic")] : null,
+        stepRole: stepEl?.getAttribute("role") ?? null,
+        stepName: stepEl ? named(stepEl) : null,
+        focusOnStep: !!stepEl && a === stepEl,
+        swDesc: descOf(q('[data-control="switch"]')),
+        sampleDescs: all('[data-control="sample"]').map(descOf),
+        clipDescs: Object.fromEntries(all('[data-control="clip"]').map((e) => [e.dataset.clip, descOf(e)])),
+        probeDescs: descOf(probeBtn),
+        primaryDesc: descOf(primary),
+        profBtnLabel: txt('[data-action="prof-check"]'),
+        stageTabStops: all(".il-stage-wrap button, .il-stage button, [data-control]").filter((e, i, arr) => arr.indexOf(e) === i && e.tabIndex >= 0).map((e) => `${e.dataset.control}${e.getAttribute("aria-disabled") === "true" ? " (locked)" : ""}`),
         heading: txt(".il5-heading .sr-only"),
         mode: txt(".il5-heading .il-phase"),
         progress: q(".sio-progress")?.getAttribute("aria-label") ?? null,
@@ -694,6 +708,14 @@ const explainState = (page) =>
       overflow: Math.round(body.scrollHeight - body.clientHeight),
       scrollTop: Math.round(body.scrollTop),
       toggleTop: document.querySelector(".il-depth-toggle")?.getBoundingClientRect().top ?? null,
+      toggleGap: (() => {
+        const btn = document.querySelector(".il-depth-toggle");
+        const words = btn && [...btn.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!words) return null;
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        return Math.round((range.getBoundingClientRect().left - btn.querySelector("span").getBoundingClientRect().right) * 10) / 10;
+      })(),
       recap: [vis(".il5-step > .il-guess"), vis(".il5-step > .il-guess p"), vis(".il5-step > .il5-echo")],
       stemInTree: !!document.querySelector("#iw5-reconcile-stem") && getComputedStyle(document.querySelector("#iw5-reconcile-stem")).display !== "none",
     };
@@ -711,6 +733,7 @@ async function explainPickedChecks(t, page, d, where, mode) {
   const open = await explainState(page);
   t.ok(open.overflow <= 1 && open.scrollTop === 0, `${where}: zero rail overflow with Engineering depth open`, `${open.overflow} px`);
   t.eq(open.recap, closed.recap, `${where}: opening Engineering depth leaves the recap as it was`);
+  t.ok(closed.toggleGap >= 3 && open.toggleGap >= 3, `${where}: a gap of 3 px or more between the Engineering depth arrow and its words, closed and open`, `closed ${closed.toggleGap} px, open ${open.toggleGap} px`);
   t.ok(Math.abs(open.toggleTop - closed.toggleTop) <= 1, `${where}: the Engineering depth toggle does not move when pressed`, `${(open.toggleTop - closed.toggleTop).toFixed(1)} px`);
   const rs = await railState(page);
   t.ok(rs.buttonsInView && !rs.pageScroll[1], `${where}: Continue stays in view with depth open`, JSON.stringify(rs));
@@ -782,7 +805,7 @@ function railState(page) {
 
 function railTargets(page) {
   return page.evaluate(() =>
-    [...document.querySelectorAll(".sio-chrome a, .sio-chrome button:not(.il-skip), .sio-rail button, .sio-rail label.il-option")]
+    [...document.querySelectorAll(".sio-chrome a, .sio-chrome button, .sio-rail button, .sio-rail label.il-option")]
       .map((el) => ({ r: el.getBoundingClientRect(), name: (el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 30) }))
       .filter(({ r }) => r.width > 0 && Math.min(r.width, r.height) < 43.9)
       .map(({ r, name }) => `${name} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
@@ -2431,6 +2454,484 @@ gate("keyboard-run", {}, async ({ t, page, d, shot }) => {
   t.ok(s.focus !== "body", "focus stays in the lesson when More help goes away", s.focus);
 });
 
+// ── Gates: review repairs after c0f3582 (live region, focus, locked controls, narrow rails, final copy) ─────────────
+
+/** Counts DOM changes inside the polite live region from now on. */
+const watchLive = (page) =>
+  page.evaluate(() => {
+    window.__iwLive?.disconnect();
+    window.__iwLiveMuts = 0;
+    window.__iwLive = new MutationObserver((list) => (window.__iwLiveMuts += list.length));
+    window.__iwLive.observe(document.querySelector('[data-live="true"]'), { childList: true, subtree: true, characterData: true });
+  });
+const liveMuts = (page) => page.evaluate(() => window.__iwLiveMuts);
+/** Records every sound the lesson starts from now on (file names). */
+const watchSounds = (page) =>
+  page.evaluate(() => {
+    window.__iwPlayed = [];
+    if (window.__iwPlayPatched) return;
+    window.__iwPlayPatched = true;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.__iwPlayed.push((this.currentSrc || this.src).split("/").pop());
+      return play.call(this);
+    };
+  });
+const played = (page) => page.evaluate(() => window.__iwPlayed.splice(0));
+
+// The same action twice gives the same words twice: each press must change the live region (so it is announced again)
+// and each rejected Check must be heard.
+gate("live-repeats", { reduced: true, timeout: 360000 }, async ({ t, page, d }) => {
+  let s = await d.snap();
+  t.eq(s.liveAttrs, ["polite", "true"], "the live region is polite and atomic");
+  /** Runs `press` twice and checks both presses changed the live region and left the expected words in it. */
+  const twice = async (name, press, want) => {
+    for (const n of [1, 2]) {
+      const before = (await d.snap()).liveSeq;
+      await watchLive(page);
+      await press();
+      await d.settle(80);
+      const after = await d.snap();
+      t.ok((await liveMuts(page)) >= 1 && after.liveSeq === before + 1, `${name}, press ${n}: the live region changes, so the line is announced${n === 2 ? " again" : ""}`, `mutations ${await liveMuts(page)}, seq ${before} -> ${after.liveSeq}`);
+      t.eq(after.live, want, `${name}, press ${n}: the line`);
+    }
+  };
+  await d.toS4();
+  for (let i = 0; i < 3; i += 1) await d.act("prof-check");
+  await twice("s4 cover probe", d.probe, L("l2.s4.coverProbeResult"));
+
+  await d.clip("right");
+  await d.primary();
+  await d.waitScreen("s5");
+  await d.settle(120);
+  const shapes = await d.shapes();
+  const safe = shapes.indexOf("tips");
+  const bare = shapes.indexOf("strand");
+  await watchSounds(page);
+  // Lamp dark: a wire in the gap, clips off.
+  await d.wire(safe);
+  await played(page);
+  await twice("s5 Check with the lamp dark", d.check, L("l2.s5.rejectDark"));
+  t.eq(await played(page), ["ff_probe_dead.wav", "ff_probe_dead.wav"], "both rejected Checks are heard");
+  // Lamp lit, cover unprobed.
+  await d.setClip("left", "tip");
+  await d.setClip("right", "tip");
+  await played(page);
+  await twice("s5 Check with the cover untested", d.check, L("l2.s5.rejectCoverUntested"));
+  t.eq(await played(page), ["ff_probe_dead.wav", "ff_probe_dead.wav"], "both rejected Checks are heard (cover untested)");
+  await twice("s5 cover probe, dark", d.probe, fill(L("l2.s5.probeDarkLive"), { wire: WIRES[safe] }));
+  // Bare wire: lit, probe lit.
+  await d.connect(bare);
+  await twice("s5 cover probe, lit", d.probe, fill(L("l2.s5.probeLitLive"), { wire: WIRES[bare] }));
+  await played(page);
+  await twice("s5 Check on exposed metal", d.check, L("l2.s5.rejectBareUnsafe"));
+  t.eq(await played(page), ["ff_probe_dead.wav", "ff_probe_dead.wav"], "both rejected Checks are heard (exposed metal)");
+  // Six rejected Checks later the safe wire still passes, as a recovery.
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l2.s5.xpRecovered")]], "after the rejected Checks the pass pays the +25 XP recovery");
+});
+
+// Screen 2: a new step (and the reconcile pick) moves focus to the step, which is a named group. Its name is read once
+// from focus; the live region stays quiet for it, so nothing is said twice.
+for (const how of ["pointer", "keyboard"]) {
+  gate(`s2-step-focus-${how}`, { reduced: true }, async ({ t, page, d }) => {
+    const press = async (selector) => {
+      if (how === "pointer") return d.poke(selector);
+      await page.locator(selector).first().focus();
+      await page.keyboard.press("Enter");
+      await d.settle();
+    };
+    const quietStep = async (where, lines) => {
+      const s = await d.snap();
+      t.eq([s.focusOnStep, s.stepRole, s.stepName], [true, "group", lines.join(" ")], `${where}: focus is on the step, a group named by its own lines`);
+      t.eq(s.live, "", `${where}: the live region stays quiet, so the lines are not said twice`);
+      return s;
+    };
+    await d.passS1();
+    let s = await d.snap();
+    t.eq([s.live, s.stepRole, s.stepName], [L("l2.s2.entryLive"), "group", L("l2.s2.predict.stem")], "Screen 2 entry: announced once, the Predict step is a named group");
+    const seq = s.liveSeq;
+    await d.pick("predict", 3);
+    t.eq((await d.snap()).liveSeq, seq, "picking a prediction announces nothing");
+    await press('[data-primary="true"]');
+    await quietStep("Predict to Why", [L("l2.s2.why.stem")]);
+    await d.pick("why", 0);
+    await press('[data-primary="true"]');
+    await quietStep("Why to Test", [L("l2.s2.test.text")]);
+    await d.sample("foil");
+    s = await d.snap();
+    t.eq(s.live, fill(L("l2.s2.liveSampleLit"), { sample: SAMPLES.foil }), "a sample across the gap is announced by the live region");
+    for (const id of ["clip", "wood", "rubber"]) await d.sample(id);
+    await press('[data-primary="true"]');
+    await quietStep("Test to Explain", [L("l2.s2.studentDidNotHold"), L("l2.s2.fb.uncertainExplored"), L("l2.s2.reconcile.stem")]);
+    await noDisclosureChecks(t, page, "focused Explain step");
+    await press('[data-reconcile="1"]');
+    s = await quietStep("after the reconcile pick", [`${L("l2.s2.reconcile.opt1")}${L("l2.s2.badgeCheck")}`, L("l2.s2.reconcile.explain")]);
+    t.eq([s.prof, s.primary.ready], [L("l2.s2.reconcile.explain"), true], "the explanation is open and Continue is ready");
+    // Test with the switch off: the nudge is part of the step's name.
+    await d.reload();
+    await d.passS1({ leaveOff: true });
+    await d.toS2Test({ predict: 2, why: 1 });
+    s = await d.snap();
+    t.eq([s.focusOnStep, s.stepName, s.live], [true, `${L("l2.s2.test.text")} ${L("l2.s2.test.nudgeSwitchOn")}`, ""], "Test opened with the switch off: the step's name carries the switch nudge");
+  });
+}
+
+// Focus rings on the Screen 2 choices: 3 px for the keyboard at 1x pixel density, none for a mouse click.
+for (const mode of [{ name: "normal" }, { name: "forced", forced: true }]) {
+  gate(`s2-focus-rings-${mode.name}`, { reduced: true, forced: !!mode.forced }, async ({ t, page, d }) => {
+    const ring = (selector) =>
+      page.evaluate((selector) => {
+        const el = document.querySelector(selector);
+        const cs = getComputedStyle(el);
+        return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), dpr: devicePixelRatio };
+      }, selector);
+    const shown = (r) => r.style === "solid" && r.width >= 2.5;
+    await d.passS1();
+    for (const group of ["predict", "why"]) {
+      // Mouse: a click on an option draws no ring.
+      await d.poke(`.il-options label.il-option:nth-child(2)`);
+      let r = await ring(`.il-options label.il-option:nth-child(2)`);
+      t.ok(!shown(r) && (r.style === "none" || r.width === 0), `${group}: a mouse click on an option draws no focus ring`, JSON.stringify(r));
+      // Keyboard: arrow to the next option.
+      await page.keyboard.press("ArrowDown");
+      await d.settle();
+      r = await ring(`.il-options label.il-option:has(input:focus)`);
+      t.ok(shown(r) && r.dpr === 1, `${group}: the keyboard focus ring is solid and 2.5 px or more at 1x`, JSON.stringify(r));
+      await d.primary();
+    }
+    await d.testSamples();
+    await d.primary();
+    await d.poke('[data-primary="true"]');
+    await page.keyboard.press("Shift+Tab");
+    await d.settle();
+    let s = await d.snap();
+    let r = await ring("[data-reconcile]:focus");
+    t.ok(shown(r), "reconcile choice: the keyboard focus ring is solid and 2.5 px or more at 1x", `${JSON.stringify(r)} focus ${s.focus}`);
+    const box = await page.locator('[data-reconcile="0"]').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    r = await ring('[data-reconcile="0"]');
+    t.ok(!shown(r), "reconcile choice: a mouse press draws no focus ring", JSON.stringify(r));
+    await page.mouse.up();
+  });
+}
+
+// Locked controls say why, and a finished Screen 5 leaves no dead Tab stops.
+gate("locked-controls-described", { query: "?review=1", reduced: true, timeout: 360000 }, async ({ t, page, d }) => {
+  const LOCKED = L("l2.status.controlsLocked");
+  await d.passS1();
+  let s = await d.snap();
+  t.eq([s.swLocked, s.swDesc, s.sampleDescs], [true, [LOCKED, L("l2.s2.lockPredict")], Array(4).fill([LOCKED, L("l2.s2.lockPredict")])], "Screen 2 Predict: the locked switch and samples are described by the lock chip and the lock line");
+  await d.pick("predict", 2);
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.swDesc, s.sampleDescs[0]], [[LOCKED, L("l2.s2.lockWhy")], [LOCKED, L("l2.s2.lockWhy")]], "Screen 2 Why: the same, with the Why lock line");
+  await d.pick("why", 1);
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.swLocked, s.swDesc, s.sampleDescs], [false, [], Array(4).fill([])], "Screen 2 Test: live controls carry no lock description");
+  await d.testSamples();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  await d.passS3();
+  s = await d.snap();
+  const lock4 = [LOCKED, L("l2.s4.lockContinue")];
+  t.eq([s.swDesc, s.clipDescs, s.probeDescs], [lock4, { left: [fill(L("l2.s5.clipStateJacket"), { side: SIDES.left }), ...lock4], right: [fill(L("l2.s5.clipStateJacket"), { side: SIDES.right }), ...lock4] }, [PROBE_TEXT.none, ...lock4]], "Screen 4 entry: the locked switch, clips and probe are described by the lock chip and the lock line");
+  t.none([...s.swDesc, ...Object.values(s.clipDescs).flat(), ...s.probeDescs].filter((x) => x.startsWith("missing #")), "every description points at text on the page");
+  await d.profCheck();
+  s = await d.snap();
+  t.eq([s.swDesc, s.clipDescs.left.length, s.probeDescs], [[], 1, [PROBE_TEXT.none]], "Screen 4 repair: live controls carry only their own description");
+  await d.probe();
+  await d.clip("right");
+  await d.primary();
+  await d.waitScreen("s5");
+  await d.settle(120);
+  s = await d.snap();
+  t.eq([s.primary.ready, s.primaryDesc], [false, [L("l2.s5.prompt")]], "Screen 5 entry: the locked Check fort extension is described by the task line");
+  await d.wire(0);
+  s = await d.snap();
+  t.eq([s.primary.ready, s.primaryDesc], [true, []], "a wire in the gap: Check is ready and carries no lock description");
+  t.none(await railTargets(page), "every top bar and rail target is 44 px or more, the QA Next page button included");
+
+  // Solved: Tab goes from Sound straight to the rail's buttons.
+  const tabOrder = async (count) => {
+    await page.locator('[data-action="sound"]').focus();
+    const order = [];
+    for (let i = 0; i < count; i += 1) {
+      await page.keyboard.press("Tab");
+      order.push((await d.snap()).focus);
+    }
+    return order;
+  };
+  await d.solve();
+  s = await d.snap();
+  t.eq(s.stageTabStops, [], "Screen 5 solved: no stage control is left in the Tab order");
+  t.eq(await tabOrder(3), ["deal", "coming-soon", "restart"], "Screen 5 solved: Tab from Sound goes to the next-set button, the locked next lesson and Replay");
+  // Skipped recap (the bench still shows its rack and probe, all locked).
+  await d.act("restart");
+  await d.toS5();
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.ended, s.rack.length, s.rack.every((c) => c.locked), s.stageTabStops], [true, 4, true, []], "Screen 5 skipped: rack, probe, clips and switch are locked and out of the Tab order");
+  t.eq(await tabOrder(2), ["coming-soon", "restart"], "Screen 5 skipped: Tab from Sound goes to the rail's buttons");
+});
+
+// Screen 4, final copy: the static check's button says what the next press does, and the lock line under Continue
+// names what is still missing, in both orders.
+gate("s4-static-labels-and-locks", { reduced: true }, async ({ t, page, d, shot }) => {
+  await d.toS4();
+  let s = await d.snap();
+  t.eq([s.profBtnLabel, s.lock, s.profSteps, s.live], [L("l2.s4.traceBtn"), L("l2.s4.lockContinue"), ["todo", "todo"], L("l2.s4.entryLive")], "entry: Watch Professor check, locked until the check and the repair");
+  await shot("s4-static-press0");
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profBtnLabel, s.profBtn, s.lock, s.profSteps], [L("l2.s4.traceNextBtn"), { waiting: false }, L("l2.s4.lockContinue"), ["current", "todo"]], "press 1: step 1 on show, the button now says Next: Probe outer jacket");
+  await shot("s4-static-press1");
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profBtnLabel, s.profBtn, s.lock, s.profSteps], [L("l2.s4.traceHandoverBtn"), { waiting: false }, L("l2.s4.lockContinue"), ["done", "current"]], "press 2: step 2 on show, the button now says Start your wire check");
+  await copyChecks(t, page, "s4 static step 2");
+  await railFits(t, page, "s4 static step 2");
+  await shot("s4-static-press2");
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profBtnLabel, s.profBtn, s.lock, s.profSteps, s.lit], [null, null, L("l2.s4.lockFixClip"), ["done", "done"], false], "press 3: the bench is handed over; lamp dark and cover unprobed, so the lock asks for both");
+  // Lamp first.
+  await d.clip("right");
+  s = await d.snap();
+  t.eq([s.lit, s.probeChip.reading, s.primary.ready, s.lock, s.primaryDesc], [true, "none", false, L("l2.s4.lockProbeCover"), [L("l2.s4.lockProbeCover")]], "lamp lit, cover unprobed: the lock asks for the cover probe");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.lock], [false, L("l2.s4.lockFixClip")], "switched off before probing: the lock asks for both again");
+  await d.sw();
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.primary.ready, s.lock, s.prompt], [true, null, L("l2.s4.promptSolved")], "lamp first, probe second: finished, no lock line");
+  // Probe first.
+  await d.reload();
+  await d.toS4();
+  for (let i = 0; i < 3; i += 1) await d.act("prof-check");
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.lit, s.probeChip.reading, s.primary.ready, s.lock], [false, "dark", false, L("l2.s4.lockLightLamp")], "cover probed, lamp dark: the lock asks for the lamp");
+  await d.clip("left");
+  s = await d.snap();
+  t.eq([s.lit, s.lock], [false, L("l2.s4.lockLightLamp")], "a clip moved onto the jacket: still asks for the lamp");
+  await shot("s4-lock-light-lamp");
+  await d.clip("left");
+  await d.clip("right");
+  s = await d.snap();
+  t.eq([s.lit, s.primary.ready, s.lock], [true, true, null], "probe first, lamp second: finished, no lock line");
+});
+
+// The animated check keeps one label and rests while it runs.
+gate("s4-animated-label", {}, async ({ t, d }) => {
+  await d.toS4();
+  await d.act("prof-check");
+  let s = await d.snap();
+  t.eq([s.profBtnLabel, s.profBtn], [L("l2.s4.traceBtn"), { waiting: true }], "animated check, step 1: the one label, resting");
+  await d.settle(1500);
+  s = await d.snap();
+  t.eq([s.profSteps, s.profBtnLabel, s.profBtn], [["done", "current"], L("l2.s4.traceBtn"), { waiting: true }], "animated check, step 2: the same label, still resting");
+});
+
+// Skipped runs, final copy: once unaided mastery is earned or no cable set is left, the skip lines say further rounds
+// stay practice for 0 XP; until then they still invite a clean replay.
+gate("s5-skipped-exhausted", { query: "?review=1", reduced: true, timeout: 480000 }, async ({ t, page, d, shot }) => {
+  const skipToS5 = async () => {
+    for (let i = 0; i < 4; i += 1) await d.act("skip");
+    await d.waitScreen("s5");
+    await d.settle(120);
+  };
+  // No mastery: three skipped solves. The first two still promise XP; the third leaves no set.
+  for (let n = 1; n <= 3; n += 1) {
+    await skipToS5();
+    if (n === 1) {
+      await d.act("skip");
+      let r = await d.snap();
+      t.eq([r.text, r.live, r.results], [L("l2.s5.skippedRecap"), L("l2.s5.skippedRecap"), [L("l2.s5.xpSkipped")]], "first skip on Screen 5: the plain recap, a clean run can still earn XP");
+      await d.act("restart");
+      await skipToS5();
+    }
+    await d.solve();
+    const s = await d.snap();
+    const line = n < 3 ? "l2.s5.skippedPriorSolved" : "l2.s5.skippedPriorSolvedExhausted";
+    t.eq([s.solved, s.results, s.deal], [{ outcome: "skipped", line: L(line) }, [L("l2.s5.xpSkipped")], null], `skipped solve ${n}: ${n < 3 ? "a clean replay can still earn XP" : "no set is left, further rounds stay practice for 0 XP"}`);
+    t.has(s.live, L(line), `skipped solve ${n}: the same line is announced`);
+    if (n === 3) {
+      await copyChecks(t, page, "s5 skipped solve, exhausted");
+      await railFits(t, page, "s5 skipped solve, exhausted");
+      await shot("s5-skipped-solved-exhausted");
+    }
+    await d.act("restart");
+  }
+  await skipToS5();
+  let s = await d.snap();
+  t.eq(s.text, L("l2.s5.replayTextPractice"), "the fourth entry is practice");
+  t.lacks(s.rail, ["score", "Score"], "the practice entry cites no score: none was earned");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.live, s.results], [L("l2.s5.skippedRecapExhausted"), L("l2.s5.skippedRecapExhausted"), [L("l2.s5.xpSkipped")]], "a skip on the practice round: further rounds stay practice for 0 XP");
+  await copyChecks(t, page, "s5 skipped recap, exhausted");
+  await shot("s5-skipped-recap-exhausted");
+});
+
+gate("s5-skipped-after-mastery", { query: "?review=1", reduced: true, timeout: 360000 }, async ({ t, d }) => {
+  await d.toS5();
+  await d.solve();
+  let s = await d.snap();
+  t.eq(s.solved?.outcome, "unaided", "unaided mastery first");
+  await d.act("restart");
+  for (let i = 0; i < 4; i += 1) await d.act("skip");
+  await d.waitScreen("s5");
+  await d.settle(120);
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "skipped", line: L("l2.s5.skippedPriorSolvedExhausted") }, [L("l2.s5.xpSkipped"), L("l2.s5.bestUnaided")]], "a skipped solve after mastery: practice only from here, session best kept");
+  await d.act("restart");
+  for (let i = 0; i < 4; i += 1) await d.act("skip");
+  await d.waitScreen("s5");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results], [L("l2.s5.skippedRecapExhausted"), [L("l2.s5.xpSkipped"), L("l2.s5.bestUnaided")]], "a skip on Screen 5 after mastery: the exhausted recap, session best kept");
+});
+
+// Narrow rails. Screen 2 on a short window (960 to 1100 wide, 640 to 680 tall) and Screen 4's longest repair states
+// (probe note, switch off, clips on the jacket) from 640 to 800 tall, every pixel, in normal and forced colours.
+const railProbe = (page) =>
+  page.evaluate(() => {
+    const body = document.querySelector(".il-card-body");
+    const br = body.getBoundingClientRect();
+    const se = document.scrollingElement;
+    const shown = (el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+    const parts = [...body.querySelectorAll("p, li, button, label, .il-evidence, .il-prof, .il-guess, .il-summary")].filter(shown).map((el) => el.getBoundingClientRect());
+    const buttons = [...document.querySelectorAll(".il-primary button")].map((b) => b.getBoundingClientRect());
+    const targets = [...document.querySelectorAll(".sio-rail button, .sio-rail label.il-option")].filter(shown).map((el) => el.getBoundingClientRect());
+    return {
+      overflow: Math.round(body.scrollHeight - body.clientHeight),
+      scrollTop: Math.round(body.scrollTop),
+      pageScroll: Math.max(0, se.scrollHeight - innerHeight, se.scrollWidth - innerWidth, Math.round(se.scrollTop)),
+      buttonsInView: buttons.length > 0 && buttons.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth),
+      clipped: parts.filter((r) => r.bottom > br.bottom + 1 || r.top < br.top - 1 || r.right > br.right + 1 || r.left < br.left - 1).length,
+      minTarget: targets.length ? Math.min(...targets.map((r) => Math.min(r.width, r.height))) : null,
+    };
+  });
+/** Resizes through every window size given and lists the ones where the rail does not fit. */
+async function railSweep(page, d, widths, heights, base) {
+  const bad = [];
+  let count = 0;
+  for (const width of widths)
+    for (const height of heights) {
+      await page.setViewportSize({ width, height });
+      await d.settle(40);
+      const m = await railProbe(page);
+      count += 1;
+      const why = [];
+      if (m.overflow > 1) why.push(`rail overflow ${m.overflow} px`);
+      if (m.scrollTop !== 0) why.push(`rail scrolled ${m.scrollTop} px`);
+      if (m.pageScroll) why.push(`page scrolls ${m.pageScroll} px`);
+      if (!m.buttonsInView) why.push("rail button out of view");
+      if (m.clipped) why.push(`${m.clipped} parts clipped`);
+      if (m.minTarget !== null && m.minTarget < 43.9) why.push(`target ${m.minTarget} px`);
+      if (why.length) bad.push(`${width}x${height}: ${why.join(", ")}`);
+    }
+  await page.setViewportSize(base);
+  await d.settle(120);
+  return { bad, count };
+}
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+for (const scheme of BAND_SCHEMES) {
+  const opts = { forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, timeout: 720000 };
+  gate(`s2-narrow-short-${scheme.name}`, { ...opts, width: 1024, height: 660 }, async ({ t, page, d, shot }) => {
+    const base = { width: 1024, height: 660 };
+    const sweep = () => railSweep(page, d, [960, 1024, 1100], range(640, 680), base);
+    let first = true;
+    for (const [p, w, r] of [[3, 0, 1], [1, 2, 0], [2, 1, 0]]) {
+      if (!first) await d.reload();
+      const where = `predict ${p}, why ${w}, pick ${r}`;
+      await d.passS1();
+      if (first) {
+        let b = await sweep();
+        t.none(b.bad, `Predict step: the narrow rail fits at ${b.count} window sizes (960 to 1100 wide, 640 to 680 tall)`);
+        await d.pick("predict", p);
+        await d.primary();
+        b = await sweep();
+        t.none(b.bad, `Why step: the narrow rail fits at ${b.count} window sizes`);
+        await d.pick("why", w);
+        await d.primary();
+      } else await d.toS2Test({ predict: p, why: w });
+      await d.testSamples();
+      let b = await sweep();
+      t.none(b.bad, `${where}: Test step, all tested: the narrow rail fits at ${b.count} window sizes`);
+      await d.primary();
+      b = await sweep();
+      t.none(b.bad, `${where}: before the pick the narrow rail fits with no scroll or clipping at ${b.count} window sizes`);
+      const s = await d.snap();
+      t.eq([s.reconcileBtns, (await explainState(page)).recap], [2, [true, true, true]], `${where}: both choices and both recap cards are on show before the pick`);
+      if (first) {
+        await page.setViewportSize({ width: 1024, height: 640 });
+        await shot("s2-1024x640-before-pick");
+        await page.setViewportSize(base);
+        await d.settle(120);
+      }
+      await d.poke(`[data-reconcile="${r}"]`);
+      await d.settle(120);
+      b = await sweep();
+      t.none(b.bad, `${where}: after the pick, depth closed, the narrow rail fits at ${b.count} window sizes`);
+      await d.poke(".il-depth-toggle");
+      await d.settle(140);
+      b = await sweep();
+      t.none(b.bad, `${where}: after the pick, depth open, the narrow rail fits at ${b.count} window sizes`);
+      if (first) {
+        await page.setViewportSize({ width: 1024, height: 640 });
+        await shot("s2-1024x640-depth-open");
+        await page.setViewportSize(base);
+        await d.settle(120);
+      }
+      first = false;
+    }
+  });
+  gate(`s4-detour-fit-${scheme.name}`, { ...opts, width: 1024, height: 730 }, async ({ t, page, d, shot }) => {
+    const base = { width: 1024, height: 730 };
+    const sweep = () => railSweep(page, d, [960, 1024, 1100, 1280], range(640, 800), base);
+    const stop = async (name, want) => {
+      const s = await d.snap();
+      t.eq([s.prompt, s.s4line, s.probeNote], want, `${name}: the chip, the repair line and the probe note on show`);
+      const b = await sweep();
+      t.none(b.bad, `${name}: the rail fits with no scroll or clipping at ${b.count} window sizes (960 to 1280 wide, 640 to 800 tall)`);
+    };
+    const NOTE = L("l2.s4.coverProbeNote");
+    await d.toS4();
+    let b = await sweep();
+    t.none(b.bad, `entry: the rail fits at ${b.count} window sizes`);
+    await d.act("prof-check");
+    await d.act("prof-check");
+    b = await sweep();
+    t.none(b.bad, `worked check, step 2 with the probe note: the rail fits at ${b.count} window sizes`);
+    await d.act("prof-check");
+    await stop("repair as dealt", [L("l2.s4.prompt"), null, NOTE]);
+    await d.sw();
+    await stop("switch off, right clip on the jacket", [L("l2.s4.promptSwitchAndClips"), L("l2.s4.wrongSwitchAndJacket"), NOTE]);
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await shot("s4-detour-1024x720");
+    await page.setViewportSize(base);
+    await d.settle(120);
+    await d.clip("left");
+    await stop("switch off, both clips on the jacket", [L("l2.s4.promptSwitchAndClips"), L("l2.s4.wrongSwitchAndJacket"), NOTE]);
+    await d.sw();
+    await stop("switch on, both clips on the jacket", [L("l2.s4.promptBothClips"), L("l2.s4.wrongBothOnJacket"), NOTE]);
+    await d.probe();
+    await d.clip("right");
+    await stop("probed, left clip on the jacket", [L("l2.s4.promptLeftClip"), L("l2.s4.wrongLeftOnJacket"), NOTE]);
+    await d.clip("left");
+    await stop("finished after a detour", [L("l2.s4.promptSolved"), L("l2.s4.successRestored"), NOTE]);
+  });
+}
+
 // ── Gates: tours (geometry, rail, copy, modes) ────────────────────────────────
 
 const MODES = [
@@ -2438,6 +2939,10 @@ const MODES = [
   { name: "1280x640-reduced", width: 1280, height: 640, reduced: true },
   { name: "1280x640-forced", width: 1280, height: 640, forced: true },
   { name: "1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true },
+  { name: "960x640", width: 960, height: 640 },
+  { name: "960x640-forced-dark", width: 960, height: 640, forced: true, scheme: "dark" },
+  { name: "1024x640-forced", width: 1024, height: 640, forced: true },
+  { name: "1024x740", width: 1024, height: 740 },
   { name: "1024x768", width: 1024, height: 768 },
   { name: "1024x768-forced", width: 1024, height: 768, forced: true },
   { name: "1280x681-forced", width: 1280, height: 681, forced: true },

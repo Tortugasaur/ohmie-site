@@ -487,7 +487,23 @@ export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
   return key ? L2[key] : null;
 };
-export const s4LockLine = (state: Lesson): string => (state.s4.demoDone ? L2["l2.s4.lockFixClip"] : L2["l2.s4.lockContinue"]);
+/** The line under Screen 4's locked Continue. During the worked check: watch, then fix and probe. During the repair
+ * it names what is still missing: the cover probe (lamp lit), the lit lamp (cover probed), or both. */
+export function s4LockKey(state: Lesson): L2Key {
+  if (!state.s4.demoDone) return "l2.s4.lockContinue";
+  const lit = isLit(state);
+  if (lit && !state.s4.probed) return "l2.s4.lockProbeCover";
+  if (state.s4.probed && !lit) return "l2.s4.lockLightLamp";
+  return "l2.s4.lockFixClip";
+}
+export const s4LockLine = (state: Lesson): string => L2[s4LockKey(state)];
+/** The worked check button. Static steps (reduced motion) take three presses, so the label says what the next press
+ * does: start the check, show the jacket probe, hand the bench over. The animated check keeps one label. */
+export function s4TraceBtnKey(state: Lesson): L2Key {
+  const { s4 } = state;
+  if (!s4.instant || s4.demoDone) return "l2.s4.traceBtn";
+  return s4.demoStep === 1 ? "l2.s4.traceNextBtn" : s4.demoStep === 2 ? "l2.s4.traceHandoverBtn" : "l2.s4.traceBtn";
+}
 
 /** Screen 5 hint for the bench as it stands (only after the learner asked). */
 export function s5HintKey(state: Lesson): L2Key | null {
@@ -556,18 +572,28 @@ export function s5EntryText(state: Lesson): string {
   return a.viaDeal ? L2["l2.s5.replayTextFresh"] : L2["l2.s5.text"];
 }
 
+/** After a skipped run, can a later round still pay XP? Not once unaided mastery is earned. Not once every cable set
+ * has appeared, unless the unsolved set left on the bench comes back as it was dealt (see enterScreen). */
+export function skippedRunExhausted(state: Lesson): boolean {
+  if (state.best === "unaided") return true;
+  if (unseenVariants(state.seen).length > 0) return false;
+  const a = state.attempt;
+  const returns = !!a && !a.solved && a.kind !== "practice" && (!a.explored || a.assisted || a.rejects > 0);
+  return !returns;
+}
+
 export function s5View(state: Lesson): S5View | null {
   const a = state.attempt;
   if (state.screen !== "s5") return null;
   const outcome = state.result?.outcome ?? null;
   if (outcome === "skipped" && !a?.solved) {
-    return { text: L2["l2.s5.skippedRecap"], line: "", solved: false, thisRun: L2["l2.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+    return { text: L2[skippedRunExhausted(state) ? "l2.s5.skippedRecapExhausted" : "l2.s5.skippedRecap"], line: "", solved: false, thisRun: L2["l2.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   }
   if (!a) return null;
   const text = s5EntryText(state);
   if (!a.solved || !outcome) return { text, line: L2[s5LineKey(a.feedback)], solved: false, thisRun: null, best: null, dealLabel: null };
   // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
-  if (outcome === "skipped") return { text, line: L2["l2.s5.skippedPriorSolved"], solved: true, thisRun: L2["l2.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { text, line: L2[skippedRunExhausted(state) ? "l2.s5.skippedPriorSolvedExhausted" : "l2.s5.skippedPriorSolved"], solved: true, thisRun: L2["l2.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   const unseenLeft = unseenVariants(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
@@ -837,7 +863,8 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       // QA only (the component offers it with ?review=1): moves on without the screen's work and voids this run's XP.
       if (state.screen === "s5") {
         if (state.attempt?.solved || state.result) return state;
-        return { ...state, skipped: true, result: { outcome: "skipped", xp: 0, kind: state.attempt?.kind ?? "first" }, live: L2["l2.s5.skippedRecap"] };
+        const next = { ...state, skipped: true, result: { outcome: "skipped" as const, xp: 0, kind: state.attempt?.kind ?? "first" } };
+        return { ...next, live: L2[skippedRunExhausted(next) ? "l2.s5.skippedRecapExhausted" : "l2.s5.skippedRecap"] };
       }
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }

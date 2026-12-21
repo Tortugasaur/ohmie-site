@@ -202,7 +202,7 @@
         {
           "id": "l2.canvas.coverProbeAria",
           "role": "option",
-          "new": "Two-tip battery cover check probe"
+          "new": "Battery-powered wire cover check probe"
         },
         {
           "id": "l2.canvas.coverUntested",
@@ -702,7 +702,7 @@
         {
           "id": "l2.s4.entryLive",
           "role": "bench_explanation",
-          "new": "Guided check. Watch Professor Ohmie test both wire ends and the outer jacket, then fix Student Ohmie's clip."
+          "new": "Guided check. Watch Professor Ohmie test both wire ends and the outer jacket, then fix and probe Student Ohmie's wire."
         },
         {
           "id": "l2.s4.textModel",
@@ -723,6 +723,16 @@
           "id": "l2.s4.traceBtn",
           "role": "option",
           "new": "Watch Professor check"
+        },
+        {
+          "id": "l2.s4.traceNextBtn",
+          "role": "option",
+          "new": "Next: Probe outer jacket"
+        },
+        {
+          "id": "l2.s4.traceHandoverBtn",
+          "role": "option",
+          "new": "Start your wire check"
         },
         {
           "id": "l2.s4.traceBtnAria",
@@ -782,12 +792,12 @@
         {
           "id": "l2.s4.promptSolved",
           "role": "bench_prompt",
-          "new": "Both bare ends connected and lamp lit."
+          "new": "Lamp lit and outer cover checked."
         },
         {
           "id": "l2.s4.promptProbeCover",
           "role": "bench_prompt",
-          "new": "Probe the outer cover to finish check."
+          "new": "Probe the outer cover to finish."
         },
         {
           "id": "l2.s4.nudgeProbeCover",
@@ -827,12 +837,22 @@
         {
           "id": "l2.s4.lockContinue",
           "role": "bench_prompt",
-          "new": "Watch the check, then fix the clip."
+          "new": "Watch the check, then fix and probe."
         },
         {
           "id": "l2.s4.lockFixClip",
           "role": "bench_prompt",
           "new": "Light the lamp and probe the cover."
+        },
+        {
+          "id": "l2.s4.lockProbeCover",
+          "role": "bench_prompt",
+          "new": "Probe the outer cover to finish."
+        },
+        {
+          "id": "l2.s4.lockLightLamp",
+          "role": "bench_prompt",
+          "new": "Light the lamp on bare copper."
         },
         {
           "id": "l2.s4.success",
@@ -1062,7 +1082,7 @@
         {
           "id": "l2.s5.solvedRecovered",
           "role": "bench_explanation",
-          "new": "Fort nook lit after a retry. Try a fresh cable set to prove first-try unaided mastery."
+          "new": "Fort nook lit after a retry. Pass a fresh cable set on your first Check without hints to prove unaided mastery."
         },
         {
           "id": "l2.s5.solvedRecoveredExhausted",
@@ -1072,7 +1092,7 @@
         {
           "id": "l2.s5.solvedAssisted",
           "role": "bench_explanation",
-          "new": "Fort nook lit with hints. Try a fresh set of cables without hints to prove unaided mastery."
+          "new": "Fort nook lit with hints. Pass a fresh cable set on your first Check without hints to prove unaided mastery."
         },
         {
           "id": "l2.s5.solvedAssistedExhausted",
@@ -1082,22 +1102,22 @@
         {
           "id": "l2.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice extension passed without hints. Every cable set already appeared this session, so this round stays practice with 0 new XP."
+          "new": "Practice extension passed without hints. Every cable set already appeared this session, so this round stays practice for 0 XP."
         },
         {
           "id": "l2.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice extension passed with hints. Every cable set already appeared this session, so this round stays practice with 0 new XP."
+          "new": "Practice extension passed with hints. Every cable set already appeared this session, so this round stays practice for 0 XP."
         },
         {
           "id": "l2.s5.solvedPracticeMasteredNoHint",
           "role": "bench_explanation",
-          "new": "Practice extension passed without hints. Your +30 XP unaided mastery score stays saved."
+          "new": "Practice extension passed without hints. Your +30 XP unaided mastery score stays in this session."
         },
         {
           "id": "l2.s5.solvedPracticeMasteredAssisted",
           "role": "bench_explanation",
-          "new": "Practice extension passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+          "new": "Practice extension passed with hints. Your +30 XP unaided mastery score stays in this session, and you can practice again."
         },
         {
           "id": "l2.s5.xpUnaided",
@@ -1122,7 +1142,7 @@
         {
           "id": "l2.s5.xpPracticeMastered",
           "role": "bench_prompt",
-          "new": "This run: Extra practice · Prior score kept"
+          "new": "This run: Extra practice · Session best kept"
         },
         {
           "id": "l2.s5.xpSkipped",
@@ -1155,6 +1175,16 @@
           "new": "Safe extension connected, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
         },
         {
+          "id": "l2.s5.skippedRecapExhausted",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Further rounds stay practice for 0 XP. Next mystery: a tiny LED that works one way."
+        },
+        {
+          "id": "l2.s5.skippedPriorSolvedExhausted",
+          "role": "bench_explanation",
+          "new": "Safe extension connected, but an earlier screen was skipped in preview. Further rounds this session stay practice for 0 XP."
+        },
+        {
           "id": "l2.s5.tryFreshBtn",
           "role": "option",
           "new": "Try a fresh cable set"
@@ -1167,17 +1197,17 @@
         {
           "id": "l2.s5.replayTextFresh",
           "role": "teaching_page",
-          "new": "A fresh bundle of four cables sits on the bench. Test them and connect the safe insulated wire without hints."
+          "new": "A fresh cable set sits on the bench. Test freely, then pass your first Check without hints for unaided mastery."
         },
         {
           "id": "l2.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every cable set already appeared this session. Connect the safe insulated wire for practice without changing your session score."
+          "new": "Practice round: every cable set already appeared this session. Test the four cables and connect the safe insulated wire for 0 XP."
         },
         {
           "id": "l2.s5.replayTextPracticeMastered",
           "role": "teaching_page",
-          "new": "Extra practice: test this bundle and connect the safe insulated wire while keeping your unaided mastery score."
+          "new": "Extra practice: test this cable set and connect the safe insulated wire while keeping this session's mastery score."
         },
         {
           "id": "l2.s5.nextMystery",
