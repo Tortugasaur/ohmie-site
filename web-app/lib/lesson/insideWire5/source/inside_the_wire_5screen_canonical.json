@@ -1,0 +1,1056 @@
+{
+  "lessons": [
+    {
+      "id": 2,
+      "title": "Inside the Wire (Five-Screen Canonical Teaching Contract)",
+      "pieces": [
+        {
+          "id": "l2.meta.chapter",
+          "role": "option",
+          "new": "Electronics · Path & Loop"
+        },
+        {
+          "id": "l2.meta.title",
+          "role": "option",
+          "new": "Inside the Wire"
+        },
+        {
+          "id": "l2.char.student",
+          "role": "option",
+          "new": "Student Ohmie"
+        },
+        {
+          "id": "l2.char.professor",
+          "role": "option",
+          "new": "Professor Ohmie"
+        },
+        {
+          "id": "l2.runner.continue",
+          "role": "option",
+          "new": "Continue"
+        },
+        {
+          "id": "l2.runner.nextStep",
+          "role": "option",
+          "new": "Next"
+        },
+        {
+          "id": "l2.runner.depthToggle",
+          "role": "option",
+          "new": "Engineering depth"
+        },
+        {
+          "id": "l2.runner.depthLocked",
+          "role": "bench_prompt",
+          "new": "Finish this screen for Engineering depth."
+        },
+        {
+          "id": "l2.runner.upNext",
+          "role": "option",
+          "new": "Up next"
+        },
+        {
+          "id": "l2.runner.nextTitle",
+          "role": "option",
+          "new": "The One-Way Light"
+        },
+        {
+          "id": "l2.runner.nextComingSoon",
+          "role": "bench_prompt",
+          "new": "Continue: The One-Way Light · Coming soon"
+        },
+        {
+          "id": "l2.runner.replayStart",
+          "role": "option",
+          "new": "Replay from start"
+        },
+        {
+          "id": "l2.runner.nextPage",
+          "role": "option",
+          "new": "Next page"
+        },
+        {
+          "id": "l2.runner.exitAria",
+          "role": "option",
+          "new": "Exit to Home"
+        },
+        {
+          "id": "l2.runner.qaBadge",
+          "role": "option",
+          "new": "Private QA preview"
+        },
+        {
+          "id": "l2.runner.soundOnAria",
+          "role": "option",
+          "new": "Turn sound on"
+        },
+        {
+          "id": "l2.runner.soundOffAria",
+          "role": "option",
+          "new": "Turn sound off"
+        },
+        {
+          "id": "l2.runner.progressAria",
+          "role": "option",
+          "new": "Screen {current} of {total}"
+        },
+        {
+          "id": "l2.mode.explore",
+          "role": "option",
+          "new": "Explore"
+        },
+        {
+          "id": "l2.mode.discover",
+          "role": "option",
+          "new": "Discover"
+        },
+        {
+          "id": "l2.mode.model",
+          "role": "option",
+          "new": "Model"
+        },
+        {
+          "id": "l2.mode.guided",
+          "role": "option",
+          "new": "Guided check"
+        },
+        {
+          "id": "l2.mode.check",
+          "role": "option",
+          "new": "Check"
+        },
+        {
+          "id": "l2.status.lampLit",
+          "role": "option",
+          "new": "Switch on · Lamp lit"
+        },
+        {
+          "id": "l2.status.lampDarkSwitchOn",
+          "role": "option",
+          "new": "Switch on · Lamp dark"
+        },
+        {
+          "id": "l2.status.lampOff",
+          "role": "option",
+          "new": "Switch off · Lamp off"
+        },
+        {
+          "id": "l2.status.controlsLocked",
+          "role": "option",
+          "new": "Controls locked"
+        },
+        {
+          "id": "l2.canvas.batteryPack",
+          "role": "option",
+          "new": "Two AA cells"
+        },
+        {
+          "id": "l2.canvas.switchOff",
+          "role": "option",
+          "new": "Switch: off"
+        },
+        {
+          "id": "l2.canvas.switchOn",
+          "role": "option",
+          "new": "Switch: on"
+        },
+        {
+          "id": "l2.canvas.bareCopper",
+          "role": "option",
+          "new": "Bare copper tip"
+        },
+        {
+          "id": "l2.canvas.plasticJacket",
+          "role": "option",
+          "new": "Plastic jacket"
+        },
+        {
+          "id": "l2.canvas.testGap",
+          "role": "option",
+          "new": "Sample test gap"
+        },
+        {
+          "id": "l2.canvas.coverProbe",
+          "role": "option",
+          "new": "Cover check probe"
+        },
+        {
+          "id": "l2.canvas.coverSafe",
+          "role": "option",
+          "new": "Cover check: insulated"
+        },
+        {
+          "id": "l2.canvas.coverExposed",
+          "role": "option",
+          "new": "Cover check: exposed metal"
+        },
+        {
+          "id": "l2.s1.paneAria",
+          "role": "option",
+          "new": "Fort lamp extension wire clip scene"
+        },
+        {
+          "id": "l2.s1.switchAria",
+          "role": "option",
+          "new": "Fort lamp switch"
+        },
+        {
+          "id": "l2.s1.clipJacketAria",
+          "role": "option",
+          "new": "Clip on plastic jacket"
+        },
+        {
+          "id": "l2.s1.clipCopperAria",
+          "role": "option",
+          "new": "Clip on bare copper tip"
+        },
+        {
+          "id": "l2.s1.sceneAriaDark",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's fort lamp stays dark because the extension clip grips the outer plastic jacket instead of the bare copper tip."
+        },
+        {
+          "id": "l2.s1.sceneAriaLit",
+          "role": "bench_explanation",
+          "new": "The clip grips the bare copper tip and the fort lamp lights up Student Ohmie's blanket fort."
+        },
+        {
+          "id": "l2.s1.text",
+          "role": "first_page",
+          "new": "Student Ohmie clipped an extension onto the plastic wire jacket, and the fort lamp stayed dark. Move the clip to bare copper."
+        },
+        {
+          "id": "l2.s1.prompt",
+          "role": "bench_prompt",
+          "new": "Move the clip to bare copper."
+        },
+        {
+          "id": "l2.s1.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the switch on to test."
+        },
+        {
+          "id": "l2.s1.afterLit",
+          "role": "teaching_page",
+          "new": "Touching bare copper lit the fort lamp. The plastic jacket blocked the path. Test everyday objects next to see what else lights it."
+        },
+        {
+          "id": "l2.s1.afterLitDark",
+          "role": "teaching_page",
+          "new": "The fort lamp is dark again. Move the clip back to bare copper with the switch on, or continue to test materials."
+        },
+        {
+          "id": "l2.s1.liveCopperLit",
+          "role": "bench_explanation",
+          "new": "Clip moved to bare copper. The metal path closed and the fort lamp lit up."
+        },
+        {
+          "id": "l2.s1.liveCopperSwitchOff",
+          "role": "bench_explanation",
+          "new": "Clip moved to bare copper, but the switch is off. Flip the switch on to light the lamp."
+        },
+        {
+          "id": "l2.s1.liveJacketDark",
+          "role": "bench_explanation",
+          "new": "Clip moved onto the plastic jacket. The jacket blocked the path and the lamp went dark."
+        },
+        {
+          "id": "l2.s1.liveSwitchOff",
+          "role": "bench_explanation",
+          "new": "Fort lamp switch turned off. The lamp is dark."
+        },
+        {
+          "id": "l2.s1.liveSwitchOnJacket",
+          "role": "bench_explanation",
+          "new": "Switch is on, but the clip still grips the plastic jacket. Move the clip to bare copper."
+        },
+        {
+          "id": "l2.s1.lockContinue",
+          "role": "bench_prompt",
+          "new": "Light the lamp on bare copper first."
+        },
+        {
+          "id": "l2.s2.paneAria",
+          "role": "option",
+          "new": "Everyday material test bench"
+        },
+        {
+          "id": "l2.s2.entryLive",
+          "role": "bench_explanation",
+          "new": "Material test bench. Four everyday samples wait beside the fort lamp gap. Pick a prediction first."
+        },
+        {
+          "id": "l2.s2.studentGuessLabel",
+          "role": "option",
+          "new": "Student Ohmie's guess"
+        },
+        {
+          "id": "l2.s2.studentChipUntested",
+          "role": "option",
+          "new": "Untested"
+        },
+        {
+          "id": "l2.s2.studentChipDidNotHold",
+          "role": "option",
+          "new": "Didn't hold"
+        },
+        {
+          "id": "l2.s2.studentBet",
+          "role": "bench_explanation",
+          "new": "Student Ohmie thinks plastic was a fluke and a stiff dry wood stick will still light the fort lamp."
+        },
+        {
+          "id": "l2.s2.studentDidNotHold",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's guess did not hold. Dry wood and rubber left the lamp dark while foil and steel lit it."
+        },
+        {
+          "id": "l2.s2.stepPredict",
+          "role": "option",
+          "new": "Predict"
+        },
+        {
+          "id": "l2.s2.stepWhy",
+          "role": "option",
+          "new": "Why?"
+        },
+        {
+          "id": "l2.s2.stepTest",
+          "role": "option",
+          "new": "Test"
+        },
+        {
+          "id": "l2.s2.stepExplain",
+          "role": "option",
+          "new": "Explain"
+        },
+        {
+          "id": "l2.s2.yourPrediction",
+          "role": "option",
+          "new": "Your prediction"
+        },
+        {
+          "id": "l2.s2.yourReason",
+          "role": "option",
+          "new": "Your reason"
+        },
+        {
+          "id": "l2.s2.sampleFoil",
+          "role": "option",
+          "new": "Aluminum foil"
+        },
+        {
+          "id": "l2.s2.sampleClip",
+          "role": "option",
+          "new": "Steel paperclip"
+        },
+        {
+          "id": "l2.s2.sampleWood",
+          "role": "option",
+          "new": "Dry wood stick"
+        },
+        {
+          "id": "l2.s2.sampleRubber",
+          "role": "option",
+          "new": "Rubber eraser"
+        },
+        {
+          "id": "l2.s2.sampleTestedLit",
+          "role": "option",
+          "new": "Tested · Lamp lit"
+        },
+        {
+          "id": "l2.s2.sampleTestedDark",
+          "role": "option",
+          "new": "Tested · Lamp dark"
+        },
+        {
+          "id": "l2.s2.sampleUntested",
+          "role": "option",
+          "new": "Not tested yet"
+        },
+        {
+          "id": "l2.s2.predict.stem",
+          "role": "stem",
+          "new": "If you clip a dry wood stick across the gap with the switch on, what happens?"
+        },
+        {
+          "id": "l2.s2.predict.opt0",
+          "role": "option",
+          "new": "The lamp lights brightly"
+        },
+        {
+          "id": "l2.s2.predict.opt1",
+          "role": "option",
+          "new": "The lamp glows dimly"
+        },
+        {
+          "id": "l2.s2.predict.opt2",
+          "role": "option",
+          "new": "The lamp stays dark"
+        },
+        {
+          "id": "l2.s2.predict.opt3",
+          "role": "option",
+          "new": "I am not sure yet"
+        },
+        {
+          "id": "l2.s2.lockPredict",
+          "role": "bench_prompt",
+          "new": "Pick a prediction to continue."
+        },
+        {
+          "id": "l2.s2.why.stem",
+          "role": "stem",
+          "new": "Why do you think that happens?"
+        },
+        {
+          "id": "l2.s2.why.opt0",
+          "role": "option",
+          "new": "Any stiff solid completes the loop"
+        },
+        {
+          "id": "l2.s2.why.opt1",
+          "role": "option",
+          "new": "Wood blocks current from passing"
+        },
+        {
+          "id": "l2.s2.why.opt2",
+          "role": "option",
+          "new": "Wood lets partial current through"
+        },
+        {
+          "id": "l2.s2.why.opt3",
+          "role": "option",
+          "new": "I want to test and see"
+        },
+        {
+          "id": "l2.s2.commitTest",
+          "role": "option",
+          "new": "Test the samples"
+        },
+        {
+          "id": "l2.s2.lockWhy",
+          "role": "bench_prompt",
+          "new": "Pick a reason to test samples."
+        },
+        {
+          "id": "l2.s2.test.text",
+          "role": "teaching_page",
+          "new": "Clip each everyday sample across the gap while the switch is on. Watch which materials light the fort lamp."
+        },
+        {
+          "id": "l2.s2.test.prompt",
+          "role": "bench_prompt",
+          "new": "Test all four samples across the gap."
+        },
+        {
+          "id": "l2.s2.test.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Switch on, then test all four samples."
+        },
+        {
+          "id": "l2.s2.test.nudgeSwitchOn",
+          "role": "bench_explanation",
+          "new": "Flip the switch on first so each sample gets a real test in the powered lamp loop."
+        },
+        {
+          "id": "l2.s2.test.lockContinue",
+          "role": "bench_prompt",
+          "new": "Test all four samples first."
+        },
+        {
+          "id": "l2.s2.liveSampleLit",
+          "role": "bench_explanation",
+          "new": "{sample} clipped across the gap. The lamp lit up, so current passed through {sample}."
+        },
+        {
+          "id": "l2.s2.liveSampleDark",
+          "role": "bench_explanation",
+          "new": "{sample} clipped across the gap. The lamp stayed dark, so {sample} blocked current."
+        },
+        {
+          "id": "l2.s2.liveSampleSwitchOff",
+          "role": "bench_explanation",
+          "new": "{sample} is in the gap, but the switch is off. Flip the switch on to test it."
+        },
+        {
+          "id": "l2.s2.fb.bothMatched",
+          "role": "bench_explanation",
+          "new": "Your prediction and reason matched the bench. Dry wood blocked current and left the lamp dark."
+        },
+        {
+          "id": "l2.s2.fb.outcomeOnly",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the dark lamp, though dry wood blocked current completely instead of letting it pass."
+        },
+        {
+          "id": "l2.s2.fb.outcomeUncertainWhy",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the bench, and testing all four samples showed why wood stayed dark."
+        },
+        {
+          "id": "l2.s2.fb.reasonOnly",
+          "role": "bench_explanation",
+          "new": "Your reason was on track, though dry wood left the lamp completely dark."
+        },
+        {
+          "id": "l2.s2.fb.uncertainWithReason",
+          "role": "bench_explanation",
+          "new": "Testing settled your open guess, and your reason matched how wood blocked current."
+        },
+        {
+          "id": "l2.s2.fb.uncertainExplored",
+          "role": "bench_explanation",
+          "new": "Testing all four samples settled the guess. Metals lit the lamp while wood and rubber stayed dark."
+        },
+        {
+          "id": "l2.s2.fb.neitherMatched",
+          "role": "bench_explanation",
+          "new": "Dry wood left the lamp completely dark, surprising both your guess and Student Ohmie."
+        },
+        {
+          "id": "l2.s2.reconcile.stem",
+          "role": "stem",
+          "new": "Which pattern matched the samples that lit the fort lamp?"
+        },
+        {
+          "id": "l2.s2.reconcile.opt0",
+          "role": "option",
+          "new": "Metal samples let current through"
+        },
+        {
+          "id": "l2.s2.reconcile.opt1",
+          "role": "option",
+          "new": "Stiff solids let current through"
+        },
+        {
+          "id": "l2.s2.badgeFits",
+          "role": "option",
+          "new": "Fits evidence"
+        },
+        {
+          "id": "l2.s2.badgeCheck",
+          "role": "option",
+          "new": "Check evidence"
+        },
+        {
+          "id": "l2.s2.lockReconcile",
+          "role": "bench_prompt",
+          "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "l2.s2.reconcile.explain",
+          "role": "bench_explanation",
+          "new": "Materials like copper, aluminum, and steel are conductors. Materials like plastic, rubber, and dry wood are insulators that block current."
+        },
+        {
+          "id": "l2.s2.eng",
+          "role": "bench_explanation",
+          "new": "Conductors let electric charge move freely through the material. Insulators hold charges tightly so a circuit stays isolated."
+        },
+        {
+          "id": "l2.s3.paneAria",
+          "role": "option",
+          "new": "Copper core and plastic jacket model"
+        },
+        {
+          "id": "l2.s3.entryLive",
+          "role": "bench_explanation",
+          "new": "Inside the wire. Compare how charges behave in the copper core and plastic jacket with the switch off and on."
+        },
+        {
+          "id": "l2.s3.text",
+          "role": "teaching_page",
+          "new": "Zoom into the exact same wire. Inspect the copper core and plastic jacket, then toggle the switch to compare both layers."
+        },
+        {
+          "id": "l2.s3.prompt",
+          "role": "bench_prompt",
+          "new": "Inspect both layers and toggle the switch."
+        },
+        {
+          "id": "l2.s3.inspectCopperBtn",
+          "role": "option",
+          "new": "Inspect copper core"
+        },
+        {
+          "id": "l2.s3.inspectJacketBtn",
+          "role": "option",
+          "new": "Inspect plastic jacket"
+        },
+        {
+          "id": "l2.s3.switchAria",
+          "role": "option",
+          "new": "Wire model switch"
+        },
+        {
+          "id": "l2.s3.chipLayersNeeded",
+          "role": "option",
+          "new": "Both layers: needed"
+        },
+        {
+          "id": "l2.s3.chipLayersDone",
+          "role": "option",
+          "new": "Both layers: inspected"
+        },
+        {
+          "id": "l2.s3.chipSwitchNeeded",
+          "role": "option",
+          "new": "Switch test: needed"
+        },
+        {
+          "id": "l2.s3.chipSwitchDone",
+          "role": "option",
+          "new": "Switch test: done"
+        },
+        {
+          "id": "l2.s3.copperCaptionOff",
+          "role": "bench_explanation",
+          "new": "Copper core: loose outer charges sit ready inside the metal. With the switch off, they stay in place."
+        },
+        {
+          "id": "l2.s3.copperCaptionOn",
+          "role": "bench_explanation",
+          "new": "Copper core: with the switch on, loose outer charges shift together along the metal to light the lamp."
+        },
+        {
+          "id": "l2.s3.jacketCaptionOff",
+          "role": "bench_explanation",
+          "new": "Plastic jacket: charges stay tightly bound to their atoms. With the switch off, nothing shifts along the cover."
+        },
+        {
+          "id": "l2.s3.jacketCaptionOn",
+          "role": "bench_explanation",
+          "new": "Plastic jacket: even with the switch on, tightly bound charges cannot move along the cover. The jacket blocks current."
+        },
+        {
+          "id": "l2.s3.nudgeSwitchBoth",
+          "role": "bench_explanation",
+          "new": "Both wire layers inspected. Toggle the switch off and on to compare charge motion in both states."
+        },
+        {
+          "id": "l2.s3.nudgeSwitchOff",
+          "role": "bench_explanation",
+          "new": "Both wire layers inspected with the switch on. Flip the switch off to see charges stop."
+        },
+        {
+          "id": "l2.s3.nudgeSwitchOn",
+          "role": "bench_explanation",
+          "new": "Both wire layers inspected with the switch off. Flip the switch on to see copper charges shift."
+        },
+        {
+          "id": "l2.s3.nudgeLayers",
+          "role": "bench_explanation",
+          "new": "Switch states compared. Inspect both the copper core and the plastic jacket to finish."
+        },
+        {
+          "id": "l2.s3.lockContinue",
+          "role": "bench_prompt",
+          "new": "Inspect both layers and toggle switch."
+        },
+        {
+          "id": "l2.s3.explain",
+          "role": "bench_explanation",
+          "new": "A real wire pairs both materials. Bare copper ends carry current inside the loop, while the insulating jacket covers the middle safely."
+        },
+        {
+          "id": "l2.s3.eng",
+          "role": "bench_explanation",
+          "new": "Metallic bonding leaves conduction electrons free to move through copper. Covalent bonds in polymer insulation keep electrons localized and prevent stray paths."
+        },
+        {
+          "id": "l2.s4.paneAria",
+          "role": "option",
+          "new": "Guided wire ends and cover bench"
+        },
+        {
+          "id": "l2.s4.entryLive",
+          "role": "bench_explanation",
+          "new": "Guided check. Watch Professor Ohmie test both wire ends and the outer jacket, then fix Student Ohmie's clip."
+        },
+        {
+          "id": "l2.s4.textModel",
+          "role": "teaching_page",
+          "new": "Before trusting an extension wire, check both bare ends and its outer cover. Follow Professor Ohmie's two-step wire check first."
+        },
+        {
+          "id": "l2.s4.step1Label",
+          "role": "option",
+          "new": "Step 1: Test end-to-end metal path"
+        },
+        {
+          "id": "l2.s4.step2Label",
+          "role": "option",
+          "new": "Step 2: Probe the outer jacket"
+        },
+        {
+          "id": "l2.s4.traceBtn",
+          "role": "option",
+          "new": "Watch Professor check"
+        },
+        {
+          "id": "l2.s4.traceBtnAria",
+          "role": "bench_prompt",
+          "new": "Step through Professor Ohmie's two-step wire check"
+        },
+        {
+          "id": "l2.s4.liveModelDone",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie confirmed the bare ends conduct and the outer jacket insulates. On Student Ohmie's wire, the right clip sits on plastic."
+        },
+        {
+          "id": "l2.s4.textRepair",
+          "role": "teaching_page",
+          "new": "Professor Ohmie checked both ends and the cover, spotting the right clip gripping the plastic jacket instead of bare copper."
+        },
+        {
+          "id": "l2.s4.leftClipAria",
+          "role": "option",
+          "new": "Left wire clip placement"
+        },
+        {
+          "id": "l2.s4.rightClipAria",
+          "role": "option",
+          "new": "Right wire clip placement"
+        },
+        {
+          "id": "l2.s4.coverProbeAria",
+          "role": "option",
+          "new": "Test outer jacket cover"
+        },
+        {
+          "id": "l2.s4.prompt",
+          "role": "bench_prompt",
+          "new": "Move the right clip to bare copper."
+        },
+        {
+          "id": "l2.s4.promptLeftClip",
+          "role": "bench_prompt",
+          "new": "Move the left clip to bare copper."
+        },
+        {
+          "id": "l2.s4.promptBothClips",
+          "role": "bench_prompt",
+          "new": "Move both clips onto bare copper."
+        },
+        {
+          "id": "l2.s4.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the switch on to light it."
+        },
+        {
+          "id": "l2.s4.promptSwitchAndClips",
+          "role": "bench_prompt",
+          "new": "Switch on and clip both bare ends."
+        },
+        {
+          "id": "l2.s4.promptSolved",
+          "role": "bench_prompt",
+          "new": "Both bare ends connected and lamp lit."
+        },
+        {
+          "id": "l2.s4.wrongLeftOnJacket",
+          "role": "bench_explanation",
+          "new": "The left clip is on the plastic jacket. Both clips need bare copper contact to complete the path."
+        },
+        {
+          "id": "l2.s4.wrongBothOnJacket",
+          "role": "bench_explanation",
+          "new": "Both clips sit on the plastic jacket. Move each clip onto its stripped bare copper tip."
+        },
+        {
+          "id": "l2.s4.wrongSwitchOff",
+          "role": "bench_explanation",
+          "new": "Both clips grip bare copper, but the switch is off. Flip the switch on to light the fort lamp."
+        },
+        {
+          "id": "l2.s4.wrongSwitchAndJacket",
+          "role": "bench_explanation",
+          "new": "The switch is off and at least one clip touches plastic. Flip the switch on and clip both bare copper ends."
+        },
+        {
+          "id": "l2.s4.coverProbeResult",
+          "role": "bench_explanation",
+          "new": "Cover probe stayed dark. The outer jacket insulates the middle of the wire safely."
+        },
+        {
+          "id": "l2.s4.lockContinue",
+          "role": "bench_prompt",
+          "new": "Watch the check, then fix the clip."
+        },
+        {
+          "id": "l2.s4.lockFixClip",
+          "role": "bench_prompt",
+          "new": "Connect both bare ends to continue."
+        },
+        {
+          "id": "l2.s4.success",
+          "role": "bench_explanation",
+          "new": "Fixed. Moving the right clip from plastic onto bare copper closed the path while the jacket kept the middle insulated."
+        },
+        {
+          "id": "l2.s4.successRestored",
+          "role": "bench_explanation",
+          "new": "Fixed. With the switch on and both clips on bare copper, the insulated extension lights the lamp safely."
+        },
+        {
+          "id": "l2.s5.paneAria",
+          "role": "option",
+          "new": "Independent insulated extension selection bench"
+        },
+        {
+          "id": "l2.s5.entryLive",
+          "role": "bench_explanation",
+          "new": "Independent check. Test the four extension candidates, pick the safe insulated wire, and connect both bare ends to the fort lamp."
+        },
+        {
+          "id": "l2.s5.text",
+          "role": "teaching_page",
+          "new": "Student Ohmie needs a safe extension for the back fort nook. Test the four cables, then connect the working insulated wire."
+        },
+        {
+          "id": "l2.s5.prompt",
+          "role": "bench_prompt",
+          "new": "Choose and connect the safe insulated wire."
+        },
+        {
+          "id": "l2.s5.wireLabelA",
+          "role": "option",
+          "new": "Wire A"
+        },
+        {
+          "id": "l2.s5.wireLabelB",
+          "role": "option",
+          "new": "Wire B"
+        },
+        {
+          "id": "l2.s5.wireLabelC",
+          "role": "option",
+          "new": "Wire C"
+        },
+        {
+          "id": "l2.s5.wireLabelD",
+          "role": "option",
+          "new": "Wire D"
+        },
+        {
+          "id": "l2.s5.testCoverBtn",
+          "role": "option",
+          "new": "Probe outer cover"
+        },
+        {
+          "id": "l2.s5.checkExtensionBtn",
+          "role": "option",
+          "new": "Check fort extension"
+        },
+        {
+          "id": "l2.s5.neutralInitial",
+          "role": "bench_explanation",
+          "new": "Pick a candidate wire, connect both ends with the switch on, and check its cover before confirming."
+        },
+        {
+          "id": "l2.s5.rejectDark",
+          "role": "bench_explanation",
+          "new": "The fort lamp is dark. Check the switch, clip placement on both ends, and whether this cable conducts end to end."
+        },
+        {
+          "id": "l2.s5.rejectBareUnsafe",
+          "role": "bench_explanation",
+          "new": "The lamp lit, but the cover probe lit too. Exposed metal along the middle has no insulating jacket."
+        },
+        {
+          "id": "l2.s5.probeDarkLive",
+          "role": "bench_explanation",
+          "new": "Cover probe stayed dark on {wire}. The outer cover blocks current."
+        },
+        {
+          "id": "l2.s5.probeLitLive",
+          "role": "bench_explanation",
+          "new": "Cover probe lit on {wire}. Bare metal is exposed along the middle with no insulating jacket."
+        },
+        {
+          "id": "l2.s5.showHintBtn",
+          "role": "option",
+          "new": "Show hint"
+        },
+        {
+          "id": "l2.s5.moreHelpBtn",
+          "role": "option",
+          "new": "More help"
+        },
+        {
+          "id": "l2.s5.hint1",
+          "role": "bench_explanation",
+          "new": "Hint 1: A safe extension passes both tests. Its bare ends light the lamp, and its middle cover keeps the cover probe dark."
+        },
+        {
+          "id": "l2.s5.hint2Switch",
+          "role": "bench_explanation",
+          "new": "Hint 2: Flip the fort lamp switch on so you can test which candidate conducts end to end."
+        },
+        {
+          "id": "l2.s5.hint2Bare",
+          "role": "bench_explanation",
+          "new": "Hint 2: This cable has bare metal down the middle. Pick a cable whose cover probe stays dark while its bare ends light the lamp."
+        },
+        {
+          "id": "l2.s5.hint2Dark",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check both ends of each cable. Reject any cable with plastic over a tip or a non-metal core, and clip onto bare copper."
+        },
+        {
+          "id": "l2.s5.solvedUnaided",
+          "role": "bench_explanation",
+          "new": "Fort nook lit unaided. You chose the insulated copper wire and connected both bare ends without hints."
+        },
+        {
+          "id": "l2.s5.solvedAssisted",
+          "role": "bench_explanation",
+          "new": "Fort nook lit with hints. Try a fresh set of cables without hints to prove unaided mastery."
+        },
+        {
+          "id": "l2.s5.solvedAssistedExhausted",
+          "role": "bench_explanation",
+          "new": "Fort nook lit with hints. Every cable set appeared this session, so further rounds stay practice and keep your +25 XP score."
+        },
+        {
+          "id": "l2.s5.solvedPracticeNoHint",
+          "role": "bench_explanation",
+          "new": "Practice extension passed without hints. Because every cable set already appeared this session, this repeat stays practice and keeps your prior score."
+        },
+        {
+          "id": "l2.s5.solvedPracticeAssisted",
+          "role": "bench_explanation",
+          "new": "Practice extension passed with hints. Your earlier session score stays kept, and you can practice another set anytime."
+        },
+        {
+          "id": "l2.s5.solvedPracticeMasteredNoHint",
+          "role": "bench_explanation",
+          "new": "Practice extension passed without hints. Your +30 XP unaided mastery score stays saved."
+        },
+        {
+          "id": "l2.s5.solvedPracticeMasteredAssisted",
+          "role": "bench_explanation",
+          "new": "Practice extension passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+        },
+        {
+          "id": "l2.s5.xpUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided mastery"
+        },
+        {
+          "id": "l2.s5.xpAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l2.s5.xpPracticeOnly",
+          "role": "bench_prompt",
+          "new": "This run: Practice repeat · Prior score kept"
+        },
+        {
+          "id": "l2.s5.xpPracticeMastered",
+          "role": "bench_prompt",
+          "new": "This run: Extra practice · Prior score kept"
+        },
+        {
+          "id": "l2.s5.xpSkipped",
+          "role": "bench_prompt",
+          "new": "This run: Preview skip · 0 XP"
+        },
+        {
+          "id": "l2.s5.bestUnaided",
+          "role": "option",
+          "new": "Session best: +30 XP (unaided)"
+        },
+        {
+          "id": "l2.s5.bestAssisted",
+          "role": "option",
+          "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l2.s5.skippedRecap",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: a tiny LED that works one way."
+        },
+        {
+          "id": "l2.s5.skippedPriorSolved",
+          "role": "bench_explanation",
+          "new": "Safe extension connected, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l2.s5.tryFreshBtn",
+          "role": "option",
+          "new": "Try a fresh cable set"
+        },
+        {
+          "id": "l2.s5.practiceAnotherBtn",
+          "role": "option",
+          "new": "Practice another cable set"
+        },
+        {
+          "id": "l2.s5.replayTextFresh",
+          "role": "teaching_page",
+          "new": "A fresh bundle of four cables sits on the bench. Test them and connect the safe insulated wire without hints."
+        },
+        {
+          "id": "l2.s5.replayTextPractice",
+          "role": "teaching_page",
+          "new": "Practice round: every cable set already appeared this session. Connect the safe insulated wire while keeping your earlier score."
+        },
+        {
+          "id": "l2.s5.replayTextPracticeMastered",
+          "role": "teaching_page",
+          "new": "Extra practice: test this bundle and connect the safe insulated wire while keeping your unaided mastery score."
+        },
+        {
+          "id": "l2.s5.nextMystery",
+          "role": "teaching_page",
+          "new": "A tiny red LED clipped onto the new copper ends lights one way, yet turning it around leaves it dark."
+        },
+        {
+          "id": "l2.s5.nookRestoredLive",
+          "role": "bench_explanation",
+          "new": "The safe insulated extension lit the back reading nook of Student Ohmie's blanket fort."
+        }
+      ],
+      "questions": [
+        {
+          "id": "L2_S2_Predict",
+          "kind": "multipleChoice",
+          "stem": "If you clip a dry wood stick across the gap with the switch on, what happens?",
+          "options": [
+            "The lamp lights brightly",
+            "The lamp glows dimly",
+            "The lamp stays dark",
+            "I am not sure yet"
+          ],
+          "correctIndex": 2
+        },
+        {
+          "id": "L2_S2_Why",
+          "kind": "multipleChoice",
+          "stem": "Why do you think that happens?",
+          "options": [
+            "Any stiff solid completes the loop",
+            "Wood blocks current from passing",
+            "Wood lets partial current through",
+            "I want to test and see"
+          ],
+          "correctIndex": 1
+        },
+        {
+          "id": "L2_S2_Reconcile",
+          "kind": "multipleChoice",
+          "stem": "Which pattern matched the samples that lit the fort lamp?",
+          "options": [
+            "Metal samples let current through",
+            "Stiff solids let current through"
+          ],
+          "correctIndex": 0
+        }
+      ]
+    }
+  ]
+}
