@@ -1,0 +1,274 @@
+// Instant Loop five screens: art geometry shared by the stage layers and pinned by geometry.test.ts.
+// One series loop in every view: battery + → plus-side wire → bulb → minus-side wire → switch → battery −.
+
+import { CLIP_IDS, type ClipId, type WireId } from "./lesson";
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** A clip on a wire: `vertical` turns its frame a quarter turn (frame x runs down the wire). */
+export interface ClipPoint extends Pt {
+  vertical: boolean;
+}
+/** Where an open clip's lifted jaw sits, in the clip's own frame (before the vertical turn). */
+export interface JawPose {
+  tx: number;
+  ty: number;
+  rot: number;
+  mirror?: boolean;
+}
+
+/** Half the bare gap left in the wire at an open clip, along the wire. */
+export const CLIP_GAP = 11;
+/** Hit boxes never render smaller than this many CSS px (globals.css .il-hit). */
+export const CLIP_MIN_PX = 44;
+export const SWITCH_MIN_PX = 48;
+
+export function polylineLength(points: readonly Pt[]): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  return total;
+}
+
+export const polylineD = (points: readonly Pt[]): string => points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+
+/** Cut a wire at a point on it, leaving `gap` bare on each side (0 = the two halves meet under a closed clip). */
+export function splitWire(points: readonly Pt[], at: Pt, gap: number): [Pt[], Pt[]] {
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len === 0) continue;
+    const t = ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / (len * len);
+    const off = Math.abs((at.x - a.x) * (b.y - a.y) - (at.y - a.y) * (b.x - a.x)) / len;
+    if (t < 0 || t > 1 || off > 0.5) continue;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
+    return [
+      [...points.slice(0, i), { x: at.x - ux * gap, y: at.y - uy * gap }],
+      [{ x: at.x + ux * gap, y: at.y + uy * gap }, ...points.slice(i)],
+    ];
+  }
+  throw new Error(`clip point ${at.x},${at.y} is not on the wire`);
+}
+
+/** The open jaw as drawn in its own frame: grip block, two prong tips and the outline its hit area must cover. */
+export const JAW_SHAPE = {
+  grip: { x: -19, y: 0 },
+  prongTop: { x: 16, y: -11 },
+  prongBottom: { x: 16, y: 11 },
+  outline: [
+    { x: -27, y: -7 },
+    { x: -11, y: -7 },
+    { x: -11, y: 7 },
+    { x: -27, y: 7 },
+    { x: 17, y: -12 },
+    { x: 17, y: 12 },
+    { x: 8, y: -6 },
+    { x: 8, y: 6 },
+  ],
+} as const;
+
+/** A point of the open jaw's frame in art coordinates (jaw pose, then the clip's turn and position). */
+export function jawPoint(clip: ClipPoint, pose: JawPose, p: Pt): Pt {
+  const r = (pose.rot * Math.PI) / 180;
+  let x = p.x * Math.cos(r) - p.y * Math.sin(r);
+  const y0 = p.x * Math.sin(r) + p.y * Math.cos(r);
+  if (pose.mirror) x = -x;
+  x += pose.tx;
+  const y = y0 + pose.ty;
+  return clip.vertical ? { x: clip.x - y, y: clip.y + x } : { x: clip.x + x, y: clip.y + y };
+}
+
+/** The padded art-space box around a drawn open jaw: the clip's button also takes clicks here. */
+export function openJawBox(clip: ClipPoint, pose: JawPose, pad = 3): Box {
+  const pts = JAW_SHAPE.outline.map((p) => jawPoint(clip, pose, p));
+  return {
+    left: Math.min(...pts.map((p) => p.x)) - pad,
+    top: Math.min(...pts.map((p) => p.y)) - pad,
+    right: Math.max(...pts.map((p) => p.x)) + pad,
+    bottom: Math.max(...pts.map((p) => p.y)) + pad,
+  };
+}
+
+export const jawTransform = (pose: JawPose): string => `translate(${pose.tx} ${pose.ty})${pose.mirror ? " scale(-1 1)" : ""} rotate(${pose.rot})`;
+
+/** A control's square hit box in art units at a stage scale: `size` art units or the CSS minimum, whichever is larger. */
+export function hitBox(center: Pt, scale: number, size = 44, minPx = CLIP_MIN_PX): Box {
+  const half = Math.max(size, minPx / scale) / 2;
+  return { left: center.x - half, top: center.y - half, right: center.x + half, bottom: center.y + half };
+}
+
+export const boxesOverlap = (a: Box, b: Box, clearance = 0): boolean =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > -clearance && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > -clearance;
+
+// ── Screen 2: the fort lamp, magnified 1.95x and cut away (780 x 612; the lamp sits OX right of the old 600 frame) ──
+
+export const CUT_W = 780;
+export const CUT_H = 612;
+const OX = 90;
+const cut = (x: number, y: number): Pt => ({ x: x + OX, y });
+
+export const CUTAWAY = {
+  ox: OX,
+  pivot: cut(372, 446),
+  contact: cut(448, 446),
+  rocker: cut(410, 512),
+  rockerHit: { w: 124, h: 70 },
+  bulb: { cx: 300 + OX, cy: 150, r: 34, socket: { left: 272.5 + OX, right: 327.5 + OX, top: 186, bottom: 230 } },
+  /** Plus-side wire: battery + (top cell, right end) → left stem → bulb left pad. */
+  plus: [cut(254, 460), cut(280, 460), cut(280, 230)],
+  /** Minus-side wire, first run: bulb right pad → right stem → switch pivot. */
+  minusA: [cut(320, 230), cut(320, 446), cut(372, 446)],
+  /** Minus-side wire, second run: switch contact → bottom run → battery − (bottom cell, right end). */
+  minusB: [cut(448, 446), cut(484, 446), cut(484, 554), cut(300, 554), cut(300, 502), cut(258, 502)],
+} as const;
+
+/** One quick-disconnect clip per internal wire, staggered along the stems so their centres sit well apart. */
+export const WIRE_CLIPS: Record<WireId, ClipPoint> = {
+  plus: { ...cut(280, 266), vertical: true },
+  minus: { ...cut(320, 404), vertical: true },
+};
+/** The plus clip lifts to the left of the stem, the minus clip to the right, each away from the other wire. */
+export const WIRE_JAW_POSE: Record<WireId, JawPose> = {
+  plus: { tx: -4, ty: 24, rot: 28 },
+  minus: { tx: -4, ty: -24, rot: -28 },
+};
+
+// ── Screens 3-5: the same parts unfolded into a flat rectangular loop (640 x 450) ───────────────────────────────
+
+export const LOOP_W = 640;
+export const LOOP_H = 450;
+
+export const LOOP = {
+  pivot: { x: 540, y: 262 },
+  switchContact: { x: 540, y: 178 },
+  switchCenter: { x: 540, y: 220 },
+  bladeLength: 84,
+  housing: { x: 498, y: 164, w: 84, h: 112 },
+  batteryPlus: { x: 196, y: 252 },
+  batteryMinus: { x: 196, y: 318 },
+  bulb: { cx: 320, cy: 52, r: 28, socket: { left: 292.5, right: 347.5, top: 78, bottom: 106 } },
+  /** Plus-side wire: battery + → bulb left pad. */
+  plus: [
+    { x: 196, y: 252 },
+    { x: 250, y: 252 },
+    { x: 250, y: 120 },
+    { x: 300, y: 120 },
+    { x: 300, y: 104 },
+  ] as Pt[],
+  /** Minus-side wire, first run: bulb right pad → switch contact. */
+  minusA: [
+    { x: 340, y: 104 },
+    { x: 340, y: 120 },
+    { x: 540, y: 120 },
+    { x: 540, y: 178 },
+  ] as Pt[],
+  /** Minus-side wire, second run: switch pivot → battery −. */
+  minusB: [
+    { x: 540, y: 262 },
+    { x: 540, y: 400 },
+    { x: 250, y: 400 },
+    { x: 250, y: 318 },
+    { x: 196, y: 318 },
+  ] as Pt[],
+} as const;
+
+/** Through the bulb: left pad, lead-in, filament, lead-in, right pad. */
+const FILAMENT: Pt[] = [
+  { x: 300, y: 104 },
+  { x: 300, y: 82 },
+  { x: 308.2, y: 75 },
+  { x: 308.2, y: 50.6 },
+  { x: 314.4, y: 58.2 },
+  { x: 320, y: 45.8 },
+  { x: 325.6, y: 58.2 },
+  { x: 331.8, y: 50.6 },
+  { x: 331.8, y: 75 },
+  { x: 340, y: 82 },
+  { x: 340, y: 104 },
+];
+
+/** Screen 3's four trace segments in loop order (il5.s3.seg1Aria..seg4Aria). Segment 4 starts at the switch contact;
+ * the blade between contact and pivot is drawn by the stage at its current angle. */
+export const TRACE_PATHS: Pt[][] = [LOOP.plus, FILAMENT, LOOP.minusA, LOOP.minusB];
+/** Where each segment's stage button sits (centre), clear of the switch and of each other. */
+export const TRACE_HITS: Pt[] = [
+  { x: 250, y: 186 },
+  { x: 320, y: 52 },
+  { x: 440, y: 120 },
+  { x: 360, y: 400 },
+];
+
+/** Six clips on the loop, clockwise from battery plus. */
+export const LOOP_CLIPS: Record<ClipId, ClipPoint> = {
+  batteryPlus: { x: 222, y: 252, vertical: false },
+  lampIn: { x: 274, y: 120, vertical: false },
+  lampOut: { x: 368, y: 120, vertical: false },
+  switchBulb: { x: 540, y: 150, vertical: true },
+  switchBattery: { x: 540, y: 330, vertical: true },
+  batteryMinus: { x: 222, y: 318, vertical: false },
+};
+/** Which wire run each clip sits on. */
+export const LOOP_CLIP_WIRE: Record<ClipId, "plus" | "minusA" | "minusB"> = {
+  batteryPlus: "plus",
+  lampIn: "plus",
+  lampOut: "minusA",
+  switchBulb: "minusA",
+  switchBattery: "minusB",
+  batteryMinus: "minusB",
+};
+/** Battery clips stand straight up (plus) or down (minus), clear of the holder; lampOut is mirrored clear of the socket. */
+export const LOOP_JAW_POSE: Record<ClipId, JawPose> = {
+  batteryPlus: { tx: 0, ty: -30, rot: -90 },
+  lampIn: { tx: -4, ty: -24, rot: -28 },
+  lampOut: { tx: 4, ty: -24, rot: -28, mirror: true },
+  switchBulb: { tx: -4, ty: -24, rot: -28 },
+  switchBattery: { tx: -4, ty: -24, rot: -28 },
+  batteryMinus: { tx: 0, ty: 30, rot: 90 },
+};
+
+/** The model switch's hit box: the full housing when no clips are live (Screen 3); with clips it spans the room left
+ * between the two switch clips' boxes (2-unit margin) so the three never share a pixel at any stage scale. */
+export function loopSwitchHit(scale: number, clips: boolean): { cy: number; w: number; h: number } {
+  const w = Math.max(76, SWITCH_MIN_PX / scale);
+  if (!clips) return { cy: LOOP.switchCenter.y, w, h: 112 };
+  const half = Math.max(22, CLIP_MIN_PX / 2 / scale);
+  const top = LOOP_CLIPS.switchBulb.y + half + 2;
+  const bottom = LOOP_CLIPS.switchBattery.y - half - 2;
+  return { cy: (top + bottom) / 2, w, h: Math.max(SWITCH_MIN_PX / scale, Math.min(112, bottom - top)) };
+}
+
+/** An open loop clip's jaw hit area, trimmed so it never reaches into the switch's box. */
+export function loopJawHit(id: ClipId, scale: number): Box {
+  const box = openJawBox(LOOP_CLIPS[id], LOOP_JAW_POSE[id]);
+  const sw = loopSwitchHit(scale, true);
+  const swBox: Box = { left: LOOP.switchCenter.x - sw.w / 2, right: LOOP.switchCenter.x + sw.w / 2, top: sw.cy - sw.h / 2, bottom: sw.cy + sw.h / 2 };
+  if (boxesOverlap(box, swBox)) {
+    if (LOOP_CLIPS[id].y < sw.cy) box.bottom = Math.min(box.bottom, swBox.top - 1);
+    else box.top = Math.max(box.top, swBox.bottom + 1);
+  }
+  return box;
+}
+
+/** Screen 5 More help: the whole wire run on one side of the bulb, never a single clip. */
+export const HINT_REGION: Record<"plus" | "minus", Pt[]> = {
+  plus: LOOP.plus.slice(0, 4),
+  minus: [{ x: 340, y: 120 }, { x: 540, y: 120 }, { x: 540, y: 400 }, { x: 250, y: 400 }, { x: 250, y: 318 }, { x: 196, y: 318 }],
+};
+
+/** Screen 4 worked trace: from battery + through the bulb up to the loose clip, and from battery − back up to it. */
+const GUIDED = LOOP_CLIPS.lampOut;
+export const PROF_TRACE: Pt[][] = [
+  [...LOOP.plus, ...FILAMENT.slice(1), { x: 340, y: 120 }, { x: GUIDED.x - CLIP_GAP - 3, y: 120 }],
+  [...[...LOOP.minusB].reverse(), { x: 540, y: 178 }, { x: 540, y: 120 }, { x: GUIDED.x + CLIP_GAP + 3, y: 120 }],
+];
+
+export { CLIP_IDS };
