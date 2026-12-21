@@ -76,11 +76,19 @@
 
 /* Rail additions. */
 .l4-checks { display: flex; flex-wrap: wrap; gap: 6px; }
-.l4-zones { display: grid; gap: 6px; }
+.l4-zones { display: grid; gap: 8px; }
 .l4-root .l4-zone-btn { min-height: 44px; padding: 6px 14px; font-size: 14.5px; justify-content: flex-start; gap: 8px; text-align: left; width: 100%; }
 .l4-root .l4-zone-btn[aria-pressed="true"] { border-color: #12658C; background: #E3F1F8; color: #0B4A68; }
 .l4-zone-mark { flex: none; width: 1.1em; text-align: center; font-weight: 800; }
 .l4-root .il-option { min-height: 44px; }
+/* 8 px between neighbouring controls on the rail, at every size. */
+.l4-root .il-options, .l4-root .il-reconcile, .l4-root .il-primary.il-primary-stack { gap: 8px; }
+.l4-root .il-depth-toggle { margin-bottom: 2px; }
+/* Once the explanation is picked, the two recap cards step back so Professor Ohmie's line fits without scrolling. */
+.l4-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
+.l4-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
+/* Professor Ohmie's portrait: decorative, 36 px, right rail only (Darren, private preview). */
+.l4-root.il5-root .il-prof .il-prof-head img.l4-prof-img { width: 36px; height: 36px; }
 
 /* The narrow rail (352 and 316 px) and short windows take the compact sizes on every screen. */
 @media (max-width: 1399px), (max-height: 820px) {
@@ -90,10 +98,9 @@
   .l4-root .il-text { font-size: 14.5px; line-height: 1.34; }
   .l4-root .il-stem { font-size: 14.5px; line-height: 1.3; }
   .l4-root .il-option { font-size: 14px; padding: 4px 10px; line-height: 1.25; }
-  .l4-root .il-options { gap: 4px; }
   .l4-root .il-guess { padding: 6px 10px 7px; gap: 3px; }
   .l4-root .il-guess p { font-size: 13.5px; line-height: 1.3; }
-  .l4-root .il-guess-head img, .l4-root .il-prof-head img { width: 22px; height: 22px; }
+  .l4-root .il-guess-head img { width: 22px; height: 22px; }
   .l4-root .il-summary { padding: 5px 10px; gap: 1px; font-size: 13px; line-height: 1.3; }
   .l4-root .il-note, .l4-root .il-feedback, .l4-root .il-prompt { padding: 6px 10px; font-size: 13.5px; line-height: 1.3; }
   .l4-root .il-evidence { padding: 5px 8px; font-size: 13px; }
@@ -111,9 +118,6 @@
   .l4-root .il-observation { font-size: 13.5px; line-height: 1.32; }
   .l4-root .l4-zone-btn { font-size: 14px; }
   .l4-root .il-chip { font-size: 12px; padding: 3px 8px; }
-  /* Once the explanation is picked, the two recap cards step back so Professor Ohmie's line fits without scrolling. */
-  .l4-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
-  .l4-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
 }
 @media (max-width: 1199px) {
   .l4-root .sio-chrome { padding: 0 12px; gap: 10px; }
@@ -127,7 +131,8 @@
 }
 
 @media (forced-colors: active) {
-  .l4-root .l4-bench { box-shadow: none; border: 1px solid CanvasText; }
+  /* An outline, not a border: the stage keeps every pixel, so hole cells stay 44 px. */
+  .l4-root .l4-bench { box-shadow: none; outline: 1px solid CanvasText; outline-offset: -1px; }
   .l4-hole { forced-color-adjust: none; border: 0; background: transparent; }
   .l4-hole:hover:not([aria-disabled="true"]) { background: transparent; outline: 2px dashed Highlight; outline-offset: -4px; }
   .l4-root .l4-hole:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; box-shadow: none; }
@@ -140,6 +145,8 @@
   .l4-switch[data-on="true"] .l4-switch-knob { background: Highlight; }
   .l4-placing, .l4-caption { border: 1.5px solid CanvasText; }
   .l4-root .il-pill[data-cutoff="true"] { border: 2px dashed CanvasText; }
+  /* Forced colours draw a border on every card: the Explain step closes its gaps to keep the rail on one page. */
+  .l4-root .il5-step[data-step="explain"] { gap: 4px; }
   /* Art keeps its drawn colours (the stage opts out of forced colours), with the state marks in system colours. */
   .l4-copper rect:first-child { fill: CanvasText; stroke: CanvasText; }
   .l4-copper .l4-jaw { fill: Canvas; stroke: Canvas; }

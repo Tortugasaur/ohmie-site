@@ -70,7 +70,7 @@ const union = (a: Box, b: Box): Box => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 
-export function Bench({ state, layout, label, act, announce }: { state: Lesson; layout: Layout; label: string; act: (action: Action) => void; announce: (text: string) => void }) {
+export function Bench({ state, peek, layout, label, act, announce }: { state: Lesson; /** The latest state, ahead of this render: a second press in one tick sees the first. */ peek: () => Lesson; layout: Layout; label: string; act: (action: Action) => void; announce: (text: string) => void }) {
   const { screen, bench } = state;
   const live = controlsLive(state);
   const [cursor, setCursor] = useState<HoleId>("a1");
@@ -107,10 +107,11 @@ export function Bench({ state, layout, label, act, announce }: { state: Lesson; 
 
   const pressHole = (id: HoleId) => {
     setCursor(id);
-    if (!live) return;
-    if (screen === "s1" || screen === "s2") return act({ type: "tapHole", hole: id });
-    if (bench.hand) return act({ type: "tapHole", hole: id });
-    const seated = legAt(id, bench.placed);
+    const now = peek();
+    if (!controlsLive(now)) return;
+    if (now.screen === "s1" || now.screen === "s2") return act({ type: "tapHole", hole: id });
+    if (now.bench.hand) return act({ type: "tapHole", hole: id });
+    const seated = legAt(id, now.bench.placed);
     if (seated && menuPart !== seated.part) {
       wantFocus.current = "menu";
       setMenu(seated.part);

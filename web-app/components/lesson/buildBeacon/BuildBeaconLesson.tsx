@@ -60,7 +60,7 @@ import { Bench } from "./Bench";
 import "./buildBeacon.css";
 
 const SOUNDS = { switch: "ff_mode.wav", switchDark: "ff_probe_dead.wav", seat: "ff_fix.wav", lift: "ff_open.wav", look: "ff_look.wav", lit: "ff_found.wav", right: "answer_right.wav" } as const;
-const PORTRAIT = { student: "/lesson/instant-loop/student-ohmie-rest-72.png", professor: "/lesson/instant-loop/professor-ohmie-72.png" } as const;
+const PORTRAIT = { student: "/lesson/instant-loop/student-ohmie-rest-72.png", professor: "/lesson/instant-loop/professor-ohmie-80.png" } as const;
 /** Screen 4: how long each step of the worked build rests before the next arrives by itself. */
 const PROF_STEP_MS = 1300;
 /** Screen 4: how long Professor Ohmie's lit beacon stays before the board is handed over. */
@@ -234,7 +234,7 @@ export function BuildBeaconLesson() {
   if (screen === "s3") chips.push(chip("cutaway", state.s3.sawCutaway, L4["l4.s3.chipCutawayNeeded"], L4["l4.s3.chipCutawayDone"]), chip("zones", s3ZonesDone(state.s3), L4["l4.s3.chipZonesNeeded"], L4["l4.s3.chipZonesDone"]));
 
   const benchPane = (
-    <div className="il-bench il5-bench l4-bench" data-screen={screen} data-layout={layoutId} data-bench-state={benchState}>
+    <div className="il-bench il5-bench l4-bench" data-screen={screen} data-layout={layoutId} data-bench-state={benchState} data-power={state.bench.power?.plus} data-blocked={state.bench.blocked.length ? state.bench.blocked.join(",") : undefined}>
       <div className="il-bench-top l4-bench-top">
         <span className="il-pill" data-lit={lit || (screen !== "s4" && screen !== "s5" && pill === L4["l4.status.probeConnected"]) ? "true" : "false"} data-cutoff={benchState === "cutoff" ? "true" : undefined}>
           <span className="il-pill-dot" aria-hidden="true" />
@@ -242,7 +242,7 @@ export function BuildBeaconLesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} layout={layout} label={`${PANE_ARIA[screen]}. ${pill}.`} act={act} announce={setNote} />
+      <Bench state={state} peek={() => latest.current} layout={layout} label={`${PANE_ARIA[screen]}. ${pill}.`} act={act} announce={setNote} />
     </div>
   );
 
@@ -277,10 +277,12 @@ export function BuildBeaconLesson() {
       </p>
     );
 
-  /** The standard footer: one button (Continue or the Screen 2 step button) with its lock line. */
+  /** The standard footer: one button (Continue or the Screen 2 step button) with its lock line. A press always reaches
+   * the model, which ignores it while the screen's work is unfinished, so a press in the same tick as the action
+   * that finishes the screen still counts. */
   const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void) => (
     <div className="il-primary">
-      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={() => ready && onPress()}>
+      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={onPress}>
         {label}
       </button>
       {!ready && lock ? (
@@ -622,7 +624,7 @@ function Professor({ text }: { text: string }) {
   return (
     <div className="il-prof">
       <div className="il-prof-head">
-        <img src={PORTRAIT.professor} alt="" width={30} height={30} />
+        <img className="l4-prof-img" src={PORTRAIT.professor} alt="" width={36} height={36} />
         <span>{L4["l4.char.professor"]}</span>
       </div>
       <p className="il-prof-text">{text}</p>
