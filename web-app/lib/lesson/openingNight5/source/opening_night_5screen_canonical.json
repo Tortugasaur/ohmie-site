@@ -61,8 +61,8 @@
         },
         {
           "id": "l5.runner.nextLockedAria",
-          "role": "option",
-          "new": "Why Brightness Changes is locked"
+          "role": "bench_prompt",
+          "new": "Continue: Why Brightness Changes · Coming soon (locked)"
         },
         {
           "id": "l5.runner.replayStart",
@@ -287,7 +287,7 @@
         {
           "id": "l5.clip.liveToCopperDark",
           "role": "bench_explanation",
-          "new": "{clip} moved to bare copper. The beacon is dark."
+          "new": "{clip} moved to bare copper. The beacon remains dark."
         },
         {
           "id": "l5.clip.liveToJacketWentDark",
@@ -318,6 +318,16 @@
           "id": "l5.part.jumperLeg2",
           "role": "option",
           "new": "Jumper wire end 2"
+        },
+        {
+          "id": "l5.part.powerFeedPlus",
+          "role": "option",
+          "new": "Plus power feed wire"
+        },
+        {
+          "id": "l5.part.powerFeedMinus",
+          "role": "option",
+          "new": "Minus power feed wire"
         },
         {
           "id": "l5.part.ledLongLeg",
@@ -610,6 +620,16 @@
           "new": "Switch on, then test the repairs."
         },
         {
+          "id": "l5.s2.test.promptClipCopper",
+          "role": "bench_prompt",
+          "new": "Move every power clip onto bare copper."
+        },
+        {
+          "id": "l5.s2.test.promptCutoff",
+          "role": "bench_prompt",
+          "new": "Clear the safety cutoff on the board."
+        },
+        {
           "id": "l5.s2.test.nudgeSwitchOn",
           "role": "bench_explanation",
           "new": "Flip the beacon switch on first so you can observe the effect of each repair under power."
@@ -617,7 +637,22 @@
         {
           "id": "l5.s2.test.nudgeSecondFault",
           "role": "bench_explanation",
-          "new": "The LED faces the right way now, yet the beacon stayed dark because the jumper sits in the wrong row. Fix the jumper next."
+          "new": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next."
+        },
+        {
+          "id": "l5.s2.test.nudgeClipPlastic",
+          "role": "bench_explanation",
+          "new": "The off-row jumper is fixed, but a power clip grips the plastic jacket. Move that clip onto bare copper."
+        },
+        {
+          "id": "l5.s2.test.nudgeCutoff",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short."
+        },
+        {
+          "id": "l5.s2.test.nudgeStillOpen",
+          "role": "bench_explanation",
+          "new": "The beacon is still dark. Check bare copper clips, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s2.test.lockContinue",
@@ -727,7 +762,7 @@
         {
           "id": "l5.s3.prompt",
           "role": "bench_prompt",
-          "new": "Step through all four check points."
+          "new": "Step through all four checkpoints."
         },
         {
           "id": "l5.s3.stepBtn",
@@ -757,7 +792,7 @@
         {
           "id": "l5.s3.check1Caption",
           "role": "bench_explanation",
-          "new": "Check 1: Confirm the power switch is on and the two AA cells sit seated in the holder."
+          "new": "Check 1: Confirm the power switch is on and the two AA cells sit firmly in the holder."
         },
         {
           "id": "l5.s3.check2Caption",
@@ -797,7 +832,7 @@
         {
           "id": "l5.s3.eng",
           "role": "bench_explanation",
-          "new": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable root-cause routine used on real prototypes."
+          "new": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable troubleshooting routine used on real prototypes."
         },
         {
           "id": "l5.s4.paneAria",
@@ -827,7 +862,7 @@
         {
           "id": "l5.s4.traceBtnAria",
           "role": "bench_prompt",
-          "new": "Watch Professor Ohmie run the four-point check"
+          "new": "Watch Professor check the four points"
         },
         {
           "id": "l5.s4.liveModelDone",
@@ -942,7 +977,7 @@
         {
           "id": "l5.s5.entryLive",
           "role": "bench_explanation",
-          "new": "Opening night rescue. Two faults keep this changed entrance beacon dark. Run the four-point check and restore the light."
+          "new": "Opening night rescue. Two faults keep this bumped entrance beacon dark. Run the four-point check and restore the light."
         },
         {
           "id": "l5.s5.text",
@@ -1032,7 +1067,7 @@
         {
           "id": "l5.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice rescue passed with hints. Your earlier session score stays kept, and you can practice another board anytime."
+          "new": "Practice rescue passed with hints. Your earlier session score stays saved, and you can practice another board anytime."
         },
         {
           "id": "l5.s5.solvedPracticeMasteredNoHint",

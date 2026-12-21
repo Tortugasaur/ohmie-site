@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 627fc943).
+// come from the generated copy contract (Leo's canonical copy 8886080f).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -195,6 +195,7 @@ export const endAt = (board: Board, h: Hole): EndId | null => END_IDS.find((id) 
 /** Screens 2 and 3 use this beacon; Screen 4's rounds start from it. */
 export const BENCH_BOARD: Board = goodBoard("L", 4);
 /** Screen 2: a reversed LED and a return jumper one row off. */
+const S2_GOOD: Board = BENCH_BOARD;
 export const S2_FAULTS: readonly Fault[] = [{ type: "led" }, { type: "move", end: "jmpA", hole: "c7" }];
 /** Screen 4: one fault per round, in the order of the check. */
 export const ROUND_FAULTS: readonly Fault[] = [{ type: "clip", lead: "plus" }, { type: "move", end: "jmpA", hole: "c7" }, { type: "led" }];
@@ -247,10 +248,14 @@ export const clipStateLabel = (board: Board, lead: LeadId): string =>
   fillLine(L5[board.clips[lead] === "copper" ? "l5.clip.stateCopper" : "l5.clip.stateJacket"], { clip: clipLabel(lead) });
 const ledHoles = (board: Board) => ({ longHole: holeLabel(board.ends[longLegEnd(board)]), shortHole: holeLabel(board.ends[shortLegEnd(board)]) });
 export const ledOrientationLabel = (board: Board): string => fillLine(L5["l5.part.ledOrientationAria"], ledHoles(board));
+/** The power feed wire fixed in this hole, if one is. */
+export const powerFeedAt = (board: Board, h: Hole): LeadId | null => LEAD_IDS.find((lead) => powerHole(board.side, lead) === h) ?? null;
 /** A hole tile: its place, and the leg in it if there is one. */
 export function holeTileLabel(board: Board, h: Hole): string {
   const end = END_IDS.find((id) => board.ends[id] === h);
-  return end ? fillLine(L5["l5.canvas.holeOccupiedAria"], { hole: holeLabel(h), part: legLabel(board, end) }) : holeLabel(h);
+  const feed = powerFeedAt(board, h);
+  const part = end ? legLabel(board, end) : feed ? L5[feed === "plus" ? "l5.part.powerFeedPlus" : "l5.part.powerFeedMinus"] : null;
+  return part ? fillLine(L5["l5.canvas.holeOccupiedAria"], { hole: holeLabel(h), part }) : holeLabel(h);
 }
 export const legPlaceLabel = (board: Board, end: EndId): string => fillLine(L5["l5.part.legPosAria"], { leg: legLabel(board, end), hole: holeLabel(board.ends[end]) });
 export const SWITCH_NAME: Record<ScreenId, string> = {
@@ -545,9 +550,27 @@ export function s2FeedbackKey(predict: number, why: number): L5Key {
 const CUTOFF_KEY = (c: Circuit): L5Key | null => (c === "unprotected" ? "l5.s5.rejectUnprotected" : c === "shorted" ? "l5.s5.rejectShort" : null);
 
 /** Screen 2 Test: the action chip. */
+/** Screen 2 Test, switch on and beacon dark: what the board as it stands still needs, worked out from its
+ * connections and never from the order the learner took. */
+type S2Need = "cutoff" | "jumper" | "clip" | "open";
+function s2Need(board: Board): S2Need | null {
+  if (!board.switchOn || boardLit(board)) return null;
+  if (cutoff(board)) return "cutoff";
+  // The return jumper is in place when it joins the strip it was built on to the minus rail, whichever end is where.
+  const nets = [netOf(board.ends.jmpA), netOf(board.ends.jmpB)];
+  const jumperHome = nets.includes(netOf(S2_GOOD.ends.jmpA)) && nets.includes(netOf(S2_GOOD.ends.jmpB));
+  if (!board.ledFlipped && !jumperHome) return "jumper";
+  if (jumperHome && LEAD_IDS.some((lead) => board.clips[lead] !== "copper")) return "clip";
+  return "open";
+}
+
 export function s2Prompt(state: Lesson): string {
   if (!state.board.switchOn) return L5["l5.s2.test.promptSwitchOn"];
-  return state.s2.seenDark ? L5["l5.s2.test.promptJumper"] : L5["l5.s2.test.prompt"];
+  if (!state.s2.seenDark) return L5["l5.s2.test.prompt"];
+  const need = s2Need(state.board);
+  if (need === "cutoff") return L5["l5.s2.test.promptCutoff"];
+  if (need === "clip") return L5["l5.s2.test.promptClipCopper"];
+  return need === "open" ? L5["l5.s2.test.prompt"] : L5["l5.s2.test.promptJumper"];
 }
 
 /** Screen 2 Test: the one line for the board as it stands, or null. */
@@ -555,12 +578,10 @@ export function s2LineKey(state: Lesson): L5Key | null {
   if (state.screen !== "s2" || state.s2.step !== "test") return null;
   if (state.s2.tested) return "l5.s2.liveBothFixedLit";
   if (!state.board.switchOn) return "l5.s2.test.nudgeSwitchOn";
-  const c = evaluate(state.board);
-  const stop = CUTOFF_KEY(c);
-  if (stop) return stop;
-  // The LED-specific nudge is true only while the LED still faces forward and the loop is open elsewhere.
-  if (state.s2.seenDark && c === "open" && !state.board.ledFlipped) return "l5.s2.test.nudgeSecondFault";
-  return null;
+  const need = s2Need(state.board);
+  if (need === "cutoff") return "l5.s2.test.nudgeCutoff";
+  if (!state.s2.seenDark || need === null) return null;
+  return need === "jumper" ? "l5.s2.test.nudgeSecondFault" : need === "clip" ? "l5.s2.test.nudgeClipPlastic" : "l5.s2.test.nudgeStillOpen";
 }
 
 const CHECK_BTN: readonly L5Key[] = ["l5.s3.check1Btn", "l5.s3.check2Btn", "l5.s3.check3Btn", "l5.s3.check4Btn"];
@@ -754,7 +775,9 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
  * did (changeLine, from the board before and after), the cutoff status if it tripped, and the screen's own line for
  * the board as it now stands. */
 function stepBoardChange(state: Lesson, board: Board): Lesson {
-  const pill = say(changeLine(state.board, board), cutoff(board) ? `${boardPill(board)}.` : null);
+  // One thing is said once: what the change did, then at most one line about the board. The status pill is not
+  // repeated (the action line already says lit or dark, and the cutoff lines name the cutoff themselves).
+  const moved = changeLine(state.board, board);
   const lit = boardLit(board);
 
   if (state.screen === "s2") {
@@ -764,13 +787,14 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
     const seenDark = state.s2.seenDark || darkFirstFix;
     const next: Lesson = { ...state, board, s2: { ...state.s2, seenDark, tested: seenDark && lit } };
     const key = s2LineKey(next);
-    return { ...next, live: say(pill, darkFirstFix ? L5["l5.s2.liveOneFixedDark"] : null, key ? L5[key] : null) };
+    return { ...next, live: say(moved, key ? L5[key] : null) };
   }
 
   if (state.screen === "s4") {
     const next: Lesson = { ...state, board, s4: { ...state.s4, roundDone: lit } };
     const key = s4LineKey(next);
-    return { ...next, live: say(pill, key ? L5[key] : null) };
+    // A finished round is its success line alone.
+    return { ...next, live: lit && key ? L5[key] : say(moved, key ? L5[key] : null) };
   }
 
   // Screen 5.
@@ -779,7 +803,8 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   const attempt: Attempt = { ...a, touched: true, solved: lit, moves: a.moves + 1 };
   if (!lit) {
     const next: Lesson = { ...state, board, attempt };
-    return { ...next, live: say(pill, L5[s5ObservationKey(next)]) };
+    // A partial repair speaks only the hardware action; the neutral line stays on screen. A cutoff adds its line.
+    return { ...next, live: say(moved, cutoff(board) ? L5[s5ObservationKey(next)] : null) };
   }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
@@ -788,7 +813,7 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
   const next: Lesson = { ...state, board, attempt, result, best, seen };
   const view = s5Result(next);
-  return { ...next, live: say(pill, L5["l5.s5.fortRelitLive"], view?.line, view?.thisRun) };
+  return { ...next, live: say(L5["l5.s5.fortRelitLive"], view?.line, view?.thisRun) };
 }
 
 const benchScreen = (state: Lesson): boolean => state.screen === "s2" || state.screen === "s4" || state.screen === "s5";

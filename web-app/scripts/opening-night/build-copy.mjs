@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const COPY_FILE = "opening_night_5screen_canonical.json";
-export const PINNED_SHA256 = "627fc9433ebda69f03060d9f7bc919d32abd488f49ae7051a6b36d50f8d36e7f";
+export const PINNED_SHA256 = "8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../lib/lesson/openingNight5");
 export const canonicalPath = join(root, "source", COPY_FILE);
 export const contractPath = join(root, "contract.ts");

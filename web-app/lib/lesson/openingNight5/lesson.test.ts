@@ -14,6 +14,8 @@ import {
   boardLit,
   canAdvance,
   changeLine,
+  powerFeedAt,
+  s2Prompt,
   clipStateLabel,
   holeLabel,
   holeTileLabel,
@@ -192,7 +194,8 @@ describe("the four Screen 5 layouts", () => {
       const moved = changeLine(start.board, half.board)!;
       expect(moved).toMatch(/The beacon (remains|is) dark\.$/);
       expect(moved).not.toMatch(LEAK);
-      expect(half.live).toBe(`${moved} ${L5["l5.s5.neutralStillDark"]}`);
+      // Spoken: the hardware action alone. The neutral line is on screen only.
+      expect(half.live).toBe(moved);
       // Every control name on the half-fixed board is geometry only.
       for (const name of benchNames(half.board)) expect(name).not.toMatch(LEAK);
       for (const name of benchNames(start.board)) expect(name).not.toMatch(LEAK);
@@ -276,7 +279,7 @@ describe("Screen 2", () => {
     expect(flipped.s2.seenDark).toBe(true);
     expect(isLit(flipped)).toBe(false);
     expect(flipped.s2.tested).toBe(false);
-    expect(flipped.live).toContain(L5["l5.s2.liveOneFixedDark"]);
+    expect(flipped.live).toBe(`${changeLine(test().board, flipped.board)} ${L5["l5.s2.test.nudgeSecondFault"]}`);
     expect(s2LineKey(flipped)).toBe("l5.s2.test.nudgeSecondFault");
     expect(controls(flipped)).toBe("all");
     expect(canAdvance(flipped)).toBe(false);
@@ -307,7 +310,8 @@ describe("Screen 2", () => {
     const s = run(test(), [{ type: "flipLed" }, { type: "flipLed" }, { type: "moveEnd", end: "jmpA", hole: "c6" }]);
     expect(evaluate(s.board)).toBe("reversed");
     expect(s.s2.tested).toBe(false);
-    expect(s2LineKey(s)).toBeNull();
+    // The jumper is home and the LED is backwards again: the line no longer blames the jumper.
+    expect(s2LineKey(s)).toBe("l5.s2.test.nudgeStillOpen");
   });
 
   it("wrap-up and Engineering depth stay shut until the reconcile pick; either pick finishes", () => {
@@ -623,6 +627,11 @@ describe("Screen 5 credit", () => {
   });
 });
 
+/** Sentences said more than once in one announcement. */
+const repeats = (live: string): string[] => {
+  const parts = live.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+  return parts.filter((x, i) => parts.indexOf(x) !== i);
+};
 /** Words that would tell a learner which part is at fault or how many faults there are. */
 const LEAK = /\b(wrong|reversed|backwards?|faults?|faulty|incorrect|bad|broken|fixed|fix|correct|misplaced|off-row)\b|\b(one|two|\d) (left|to go)\b/i;
 /** Every name the Screen 5 bench gives assistive technology for a board. (Screen 2 names its switch "Two-fault": that screen says so up front.) */
@@ -672,7 +681,7 @@ describe("names and live announcements from the copy", () => {
     expect(changeLine(good, noClip)).toBe("Plus-side power clip moved to plastic jacket. The beacon went dark.");
     const two = variantBoard("A");
     const oneFixed = { ...two, clips: { ...two.clips, plus: "copper" as const } };
-    expect(changeLine(two, oneFixed)).toBe("Plus-side power clip moved to bare copper. The beacon is dark.");
+    expect(changeLine(two, oneFixed)).toBe("Plus-side power clip moved to bare copper. The beacon remains dark.");
     expect(changeLine(oneFixed, two)).toBe("Plus-side power clip moved to plastic jacket. The beacon remains dark.");
     const minusOff = { ...two, clips: { ...two.clips, minus: "plastic" as const } };
     expect(changeLine(two, minusOff)).toBe("Minus-side power clip moved to plastic jacket. The beacon remains dark.");
@@ -698,7 +707,11 @@ describe("names and live announcements from the copy", () => {
         const next = step(s, action);
         expect(next).not.toBe(s);
         const line = changeLine(s.board, next.board)!;
-        expect(next.live.startsWith(line)).toBe(true);
+        const solvedS5 = next.screen === "s5" && !!next.attempt?.solved;
+        const roundWon = next.screen === "s4" && next.s4.roundDone;
+        // A Screen 5 solve and a finished guided round speak their own line alone; every other change opens with what it did.
+        expect(solvedS5 ? next.live.startsWith(L5["l5.s5.fortRelitLive"]) : roundWon ? !next.live.includes(line) : next.live.startsWith(line)).toBe(true);
+        expect(repeats(next.live)).toEqual([]);
         const lit = boardLit(next.board);
         expect(/lit up\.$/.test(line)).toBe(lit);
         if (!lit && boardLit(s.board)) expect(line).toMatch(/went dark\.$|turned off\. The entrance beacon is dark\.$/);
@@ -732,6 +745,68 @@ describe("names and live announcements from the copy", () => {
   it("the safety cutoff is still announced", () => {
     const bypass = run(toS5("A"), [{ type: "moveEnd", end: "ledA", hole: "L+2" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
     expect(statusPill(bypass)).toBe(L5["l5.status.cutoffTripped"]);
-    expect(bypass.live).toBe(`Plus-side power clip moved to bare copper. The beacon is dark. ${L5["l5.status.cutoffTripped"]}. ${L5["l5.s5.rejectUnprotected"]}`);
+    expect(bypass.live).toBe(`Plus-side power clip moved to bare copper. The beacon remains dark. ${L5["l5.s5.rejectUnprotected"]}`);
+    expect(repeats(bypass.live)).toEqual([]);
+  });
+});
+
+describe("review 9b17332 repairs", () => {
+  const s2Test = () => run(toS2(), [{ type: "pickPredict", index: 2 }, { type: "advance" }, { type: "pickWhy", index: 1 }, { type: "advance" }]);
+
+  it("Screen 2 diagnoses the board as it stands, not the order taken", () => {
+    // Astra's case: flip the LED, pull the plus clip onto plastic, then move the jumper home.
+    const flipped = step(s2Test(), { type: "flipLed" });
+    expect(s2LineKey(flipped)).toBe("l5.s2.test.nudgeSecondFault");
+    expect(s2Prompt(flipped)).toBe(L5["l5.s2.test.promptJumper"]);
+    const clipOff = step(flipped, { type: "toggleClip", lead: "plus" });
+    expect(s2LineKey(clipOff)).toBe("l5.s2.test.nudgeSecondFault");
+    const jumperHome = step(clipOff, { type: "moveEnd", end: "jmpA", hole: "c6" });
+    expect(isLit(jumperHome)).toBe(false);
+    expect(s2LineKey(jumperHome)).toBe("l5.s2.test.nudgeClipPlastic");
+    expect(s2Prompt(jumperHome)).toBe(L5["l5.s2.test.promptClipCopper"]);
+    expect(jumperHome.live).toBe(`Jumper wire end 1 moved to row 6, column c. The beacon remains dark. ${L5["l5.s2.test.nudgeClipPlastic"]}`);
+    const lit = step(jumperHome, { type: "toggleClip", lead: "plus" });
+    expect(lit.s2.tested).toBe(true);
+    expect(lit.live).toBe(`Plus-side power clip moved to bare copper. The beacon lit up. ${L5["l5.s2.liveBothFixedLit"]}`);
+    // The jumper home by its other end, or on another hole of the same strip, still counts as home.
+    const other = run(flipped, [{ type: "moveEnd", end: "jmpA", hole: "d6" }]);
+    expect(isLit(other)).toBe(true);
+    // A cutoff says so and asks for it to be cleared.
+    const short = run(flipped, [{ type: "moveEnd", end: "jmpA", hole: "L+1" }]);
+    expect(statusPill(short)).toBe(L5["l5.status.cutoffTripped"]);
+    expect(s2LineKey(short)).toBe("l5.s2.test.nudgeCutoff");
+    expect(s2Prompt(short)).toBe(L5["l5.s2.test.promptCutoff"]);
+    expect(repeats(short.live)).toEqual([]);
+    // Something else opened the loop with the jumper still off-row and the LED turned back: no blame on one part.
+    const back = run(flipped, [{ type: "flipLed" }]);
+    expect(s2LineKey(back)).toBe("l5.s2.test.nudgeStillOpen");
+  });
+
+  it("a finished guided round speaks its success line alone", () => {
+    const s = run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }, { type: "toggleClip", lead: "plus" }]);
+    expect(s.s4.roundDone).toBe(true);
+    expect(s.live).toBe(L5[s4LineKey(s)!]);
+  });
+
+  it("the two power feed wires are named in their rail holes on every layout", () => {
+    expect(holeTileLabel(BENCH_BOARD, "L+10")).toBe("Left plus rail, row 10, occupied by plus power feed wire");
+    expect(holeTileLabel(BENCH_BOARD, "L-10")).toBe("Left minus rail, row 10, occupied by minus power feed wire");
+    for (const id of VARIANT_IDS) {
+      const b = variantBoard(id);
+      expect(powerFeedAt(b, `${b.side}+10`)).toBe("plus");
+      expect(powerFeedAt(b, `${b.side}-10`)).toBe("minus");
+      expect(powerFeedAt(b, `${b.side === "L" ? "R" : "L"}+10`)).toBeNull();
+      expect(ALL_HOLES.filter((h) => powerFeedAt(b, h)).length).toBe(2);
+    }
+  });
+
+  it("a Screen 5 solve does not say the beacon lit twice", () => {
+    for (const id of VARIANT_IDS) {
+      const done = run(toS5(id), FIX[id]);
+      expect(done.attempt!.solved).toBe(true);
+      expect(done.live.startsWith(L5["l5.s5.fortRelitLive"])).toBe(true);
+      expect(done.live).not.toContain("The beacon lit up.");
+      expect(repeats(done.live)).toEqual([]);
+    }
   });
 });

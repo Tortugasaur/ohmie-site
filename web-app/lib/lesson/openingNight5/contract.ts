@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 627fc9433ebda69f03060d9f7bc919d32abd488f49ae7051a6b36d50f8d36e7f.
+// Copy SHA-256 8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -13,7 +13,7 @@ export const L5 = {
   "l5.runner.upNext": "Up next",
   "l5.runner.nextTitle": "Why Brightness Changes",
   "l5.runner.nextComingSoon": "Continue: Why Brightness Changes · Coming soon",
-  "l5.runner.nextLockedAria": "Why Brightness Changes is locked",
+  "l5.runner.nextLockedAria": "Continue: Why Brightness Changes · Coming soon (locked)",
   "l5.runner.replayStart": "Replay from start",
   "l5.runner.nextPage": "Next page",
   "l5.runner.exitAria": "Exit to Home",
@@ -58,13 +58,15 @@ export const L5 = {
   "l5.clip.stateCopper": "{clip} on bare copper",
   "l5.clip.stateJacket": "{clip} on plastic jacket",
   "l5.clip.liveToCopperLit": "{clip} moved to bare copper. The beacon lit up.",
-  "l5.clip.liveToCopperDark": "{clip} moved to bare copper. The beacon is dark.",
+  "l5.clip.liveToCopperDark": "{clip} moved to bare copper. The beacon remains dark.",
   "l5.clip.liveToJacketWentDark": "{clip} moved to plastic jacket. The beacon went dark.",
   "l5.clip.liveToJacketDark": "{clip} moved to plastic jacket. The beacon remains dark.",
   "l5.part.resistorLeg1": "Series resistor leg 1",
   "l5.part.resistorLeg2": "Series resistor leg 2",
   "l5.part.jumperLeg1": "Jumper wire end 1",
   "l5.part.jumperLeg2": "Jumper wire end 2",
+  "l5.part.powerFeedPlus": "Plus power feed wire",
+  "l5.part.powerFeedMinus": "Minus power feed wire",
   "l5.part.ledLongLeg": "LED longer leg (+)",
   "l5.part.ledShortLeg": "LED shorter leg, flat edge (−)",
   "l5.part.legPosAria": "{leg} in {hole}",
@@ -123,8 +125,13 @@ export const L5 = {
   "l5.s2.test.prompt": "Flip the LED, then fix the jumper.",
   "l5.s2.test.promptJumper": "Keep the LED fix and move jumper.",
   "l5.s2.test.promptSwitchOn": "Switch on, then test the repairs.",
+  "l5.s2.test.promptClipCopper": "Move every power clip onto bare copper.",
+  "l5.s2.test.promptCutoff": "Clear the safety cutoff on the board.",
   "l5.s2.test.nudgeSwitchOn": "Flip the beacon switch on first so you can observe the effect of each repair under power.",
-  "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, yet the beacon stayed dark because the jumper sits in the wrong row. Fix the jumper next.",
+  "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next.",
+  "l5.s2.test.nudgeClipPlastic": "The off-row jumper is fixed, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
+  "l5.s2.test.nudgeCutoff": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short.",
+  "l5.s2.test.nudgeStillOpen": "The beacon is still dark. Check bare copper clips, shared five-hole strips, and LED orientation.",
   "l5.s2.test.lockContinue": "Test fixing both faults first.",
   "l5.s2.liveOneFixedDark": "First fault fixed, yet the beacon stays dark. A second fault still blocks the loop.",
   "l5.s2.liveBothFixedLit": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon.",
@@ -146,13 +153,13 @@ export const L5 = {
   "l5.s3.paneAria": "Four-point systematic circuit check model",
   "l5.s3.entryLive": "Professor Ohmie's four-point check. Walk through all four checkpoints around the breadboard beacon in order.",
   "l5.s3.text": "Random guessing wastes time when two faults hide together. Step through Professor Ohmie's four-point check around the exact same beacon.",
-  "l5.s3.prompt": "Step through all four check points.",
+  "l5.s3.prompt": "Step through all four checkpoints.",
   "l5.s3.stepBtn": "Check next point",
   "l5.s3.check1Btn": "1. Switch on",
   "l5.s3.check2Btn": "2. Bare copper contact",
   "l5.s3.check3Btn": "3. Shared breadboard strips",
   "l5.s3.check4Btn": "4. LED clues and resistor",
-  "l5.s3.check1Caption": "Check 1: Confirm the power switch is on and the two AA cells sit seated in the holder.",
+  "l5.s3.check1Caption": "Check 1: Confirm the power switch is on and the two AA cells sit firmly in the holder.",
   "l5.s3.check2Caption": "Check 2: Confirm every clip and jumper touches bare copper, never the outer plastic jacket.",
   "l5.s3.check3Caption": "Check 3: Trace each shared five-hole strip and make sure no leg sits off by a row or across the trench.",
   "l5.s3.check4Caption": "Check 4: Confirm the series resistor is in line and the LED longer leg faces plus while its flat edge faces minus.",
@@ -160,13 +167,13 @@ export const L5 = {
   "l5.s3.chipChecksDone": "Four checks: complete",
   "l5.s3.lockContinue": "Walk through all four checkpoints first.",
   "l5.s3.explain": "Checking switch, bare metal contact, shared strips, and LED orientation in order catches every fault without undoing good wiring.",
-  "l5.s3.eng": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable root-cause routine used on real prototypes.",
+  "l5.s3.eng": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable troubleshooting routine used on real prototypes.",
   "l5.s4.paneAria": "Guided three-fault practice bench",
   "l5.s4.switchAria": "Guided practice beacon switch",
   "l5.s4.entryLive": "Guided practice. Fix a clip on plastic, a wrong breadboard row, and a reversed LED one by one.",
   "l5.s4.textModel": "Practice the checklist on three single faults before the two-fault rescue. Watch Professor Ohmie spot the first fault, then fix all three.",
   "l5.s4.traceBtn": "Watch Professor check",
-  "l5.s4.traceBtnAria": "Watch Professor Ohmie run the four-point check",
+  "l5.s4.traceBtnAria": "Watch Professor check the four points",
   "l5.s4.liveModelDone": "Professor Ohmie checked the switch and spotted the power clip gripping plastic insulation on Round 1. Fix each practice fault in turn.",
   "l5.s4.chipRound1Needed": "1. Insulation: needed",
   "l5.s4.chipRound1Done": "1. Insulation: fixed",
@@ -189,7 +196,7 @@ export const L5 = {
   "l5.s4.lockContinue": "Finish all three guided repairs first.",
   "l5.s5.paneAria": "Independent two-fault opening night bench",
   "l5.s5.switchAria": "Opening night beacon switch",
-  "l5.s5.entryLive": "Opening night rescue. Two faults keep this changed entrance beacon dark. Run the four-point check and restore the light.",
+  "l5.s5.entryLive": "Opening night rescue. Two faults keep this bumped entrance beacon dark. Run the four-point check and restore the light.",
   "l5.s5.text": "Friends are at the fort door and two faults keep the beacon dark. Run the four-point check and fix both faults.",
   "l5.s5.prompt": "Find and fix both beacon faults.",
   "l5.s5.neutralInitial": "The entrance beacon is dark. Check switch, bare copper contacts, shared breadboard strips, and LED orientation in order.",
@@ -207,7 +214,7 @@ export const L5 = {
   "l5.s5.solvedAssisted": "Fort entrance lit with hints. Try a fresh two-fault board without hints to prove unaided mastery.",
   "l5.s5.solvedAssistedExhausted": "Fort entrance lit with hints. Every two-fault board appeared this session, so further rounds stay practice and keep your +25 XP score.",
   "l5.s5.solvedPracticeNoHint": "Practice rescue passed without hints. Because every two-fault board already appeared this session, this repeat stays practice and keeps your prior score.",
-  "l5.s5.solvedPracticeAssisted": "Practice rescue passed with hints. Your earlier session score stays kept, and you can practice another board anytime.",
+  "l5.s5.solvedPracticeAssisted": "Practice rescue passed with hints. Your earlier session score stays saved, and you can practice another board anytime.",
   "l5.s5.solvedPracticeMasteredNoHint": "Practice rescue passed without hints. Your +30 XP unaided mastery score stays saved.",
   "l5.s5.solvedPracticeMasteredAssisted": "Practice rescue passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "l5.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
@@ -235,7 +242,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "627fc9433ebda69f03060d9f7bc919d32abd488f49ae7051a6b36d50f8d36e7f";
+export const L5_COPY_SHA256 = "8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;
