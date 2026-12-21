@@ -1,3 +1,4 @@
+import type { TwoGapsNudge } from "./goals";
 // "Switch it on" desktop guest lesson: the eight cards beside the persistent bench.
 //
 // Teaching copy is Lesson Leo's final spec for Collin item 558 (2026-12-20), used word for word: card text, prompts,
@@ -22,6 +23,7 @@ export type CardMode = "Explore" | "Predict" | "Diagnose" | "Check" | "Recap";
 export type Character = "professor" | "student";
 
 /** What the learner has to do on the bench before Continue unlocks. */
+export type SideProgressLabels = { plusNeeded: string; plusCounted: string; minusNeeded: string; minusCounted: string };
 export type BenchGoal = "lampOn" | "offThenOn" | "pushHighAndZero" | "twoGaps" | "restore";
 
 interface CardBase {
@@ -49,7 +51,9 @@ export interface ActionCard extends CardBase {
   engineering: string | null;
   /** Shown when the goal is half met in a way the card has to point out (Card 5 without a return-side gap). */
   /** Card 5's state-dependent nudges (Leo, 2026-12-20 review): see goals.ts twoGapsNudge. */
-  nudge: { tryReturn: string; closeToRestore: string; litFirst: string } | null;
+  nudge: Record<TwoGapsNudge, string> | null;
+  /** Card 5's visible side pills (l1.c5.progress.*, msg_aa64cf4ba68d): needed / counted per side of the bulb. */
+  sideProgress?: SideProgressLabels;
   /** Card 3 (pushHighAndZero) threshold nudges, each shown only while its condition holds. */
   pushNudge?: { closedFirst: string; needHigh: string; needZero: string; bothThresholds: string };
   /** Card 3: the idealized-lamp caveat, shown once a low push has lit the lamp (Core included). */
@@ -224,18 +228,27 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     cutaway: true,
     pushControl: true,
     revealLoop: true,
-    text: "Current needs one unbroken loop, called a closed circuit. A single gap anywhere creates an open circuit and stops the whole loop.",
-    prompt: "Open two different gaps on the loop.",
+    // l1.c5.* (Neon High msg_88f1cd07ffe2, Card 5 rule confirmed in msg_aa64cf4ba68d): one powered cycle per side of the
+    // bulb, one clip at a time, with finite-speed wording ("after a brief change").
+    text: "Current needs one unbroken loop, called a closed circuit. Test one gap at a time on each side of the lamp while it is lit.",
+    prompt: "Open and reclose one clip at a time.",
     goal: "twoGaps",
     actionFeedback:
-      "Any gap stops steady current everywhere at once. Charges have nowhere to keep flowing past a break, so an open circuit halts the entire loop.",
-    // l1.c5.eng and l1.c5.nudge.otherSide / litFirst (Neon supplement msg_baa2e3c2aa00, groups 3, 4 and 6)
+      "After a brief change, steady current drops to zero everywhere in the loop. Charges have nowhere to keep flowing past an open break.",
     engineering:
-      "In a single series loop, steady current is uniform everywhere. Opening any wire breaks continuity, dropping current to zero through every element.",
+      "After a brief field change, steady current drops to zero through every element in this series loop because opening any wire breaks continuity.",
     nudge: {
-      tryReturn: "Try a gap on the other side of the lamp.",
-      closeToRestore: "Close the clip to restore the loop.",
       litFirst: "Light the lamp first with the switch on and push up, then open a clip.",
+      oneAtATime: "Reclose the open clip first, then test one gap at a time.",
+      closeToRestore: "Close the clip to restore the loop.",
+      countedPlus: "Plus-side open and reclose counted. Test one clip on the minus side.",
+      countedMinus: "Minus-side open and reclose counted. Test one clip on the plus side.",
+    },
+    sideProgress: {
+      plusNeeded: "Plus-side cycle: needed",
+      plusCounted: "Plus-side cycle: counted",
+      minusNeeded: "Minus-side cycle: needed",
+      minusCounted: "Minus-side cycle: counted",
     },
   },
   {
@@ -362,8 +375,7 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
           rows.push({ where: at("engineeringCarried"), text: card.engineeringCarried, max: 30 });
         }
         if (card.nudge) {
-          rows.push({ where: at("nudge.tryReturn"), text: card.nudge.tryReturn, max: 25 });
-          rows.push({ where: at("nudge.closeToRestore"), text: card.nudge.closeToRestore, max: 25 });
+          for (const [key, text] of Object.entries(card.nudge)) rows.push({ where: at(`nudge.${key}`), text, max: 25 });
         }
         break;
       case "predict":

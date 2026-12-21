@@ -9,11 +9,11 @@ import {
   type BenchState,
 } from "./circuit";
 import {
-  needsReturnSideGap,
   partialFixToShow,
   pushThresholdNudge,
   startGoal,
   trackGoal,
+  sideCycles,
   twoGapsNudge,
   type GoalProgress,
 } from "./goals";
@@ -90,36 +90,55 @@ describe("Card 5: two gaps", () => {
     { type: "toggleClip", id },
   ];
 
-  it("needs two different gaps opened and re-closed, one past the bulb", () => {
+  it("needs one powered cycle on each side of the bulb, in either order (msg_aa64cf4ba68d)", () => {
     expect(run("twoGaps", start, [...openClose("batteryPlus"), ...openClose("lampOut")]).progress.done).toBe(true);
     expect(run("twoGaps", start, [...openClose("batteryMinus"), ...openClose("switchIn")]).progress.done).toBe(true);
   });
 
-  it("does not count the same gap twice", () => {
+  it("never finishes with two clips on the same side, or the same clip twice", () => {
+    const minusOnly = run("twoGaps", start, [...openClose("lampOut"), ...openClose("batteryMinus")]);
+    expect(minusOnly.progress.done).toBe(false);
+    expect(sideCycles(minusOnly.progress)).toEqual({ plus: false, minus: true });
+    expect(run("twoGaps", start, [...openClose("batteryPlus"), ...openClose("lampIn")]).progress.done).toBe(false);
     expect(run("twoGaps", start, [...openClose("lampOut"), ...openClose("lampOut")]).progress.done).toBe(false);
+    expect(
+      run("twoGaps", start, [...openClose("lampOut"), ...openClose("batteryMinus"), ...openClose("switchIn")]).progress.done,
+    ).toBe(true);
   });
 
-  it("nudges toward the return side after two supply-side gaps", () => {
-    const { progress } = run("twoGaps", start, [...openClose("batteryPlus"), ...openClose("lampIn")]);
-    expect(progress.done).toBe(false);
-    expect(needsReturnSideGap(progress)).toBe(true);
-    const after = run("twoGaps", start, [
-      ...openClose("batteryPlus"),
-      ...openClose("lampIn"),
-      ...openClose("batteryMinus"),
+  it("overlapping gaps count for neither side and ask for one clip at a time", () => {
+    const both = run("twoGaps", start, [
+      { type: "toggleClip", id: "lampIn" },
+      { type: "toggleClip", id: "lampOut" },
     ]);
-    expect(after.progress.done).toBe(true);
+    expect(twoGapsNudge(both.progress, both.bench)).toBe("oneAtATime");
+    const reclosed = run("twoGaps", both.bench, [
+      { type: "toggleClip", id: "lampOut" },
+      { type: "toggleClip", id: "lampIn" },
+    ]);
+    const all = run("twoGaps", start, [
+      { type: "toggleClip", id: "lampIn" },
+      { type: "toggleClip", id: "lampOut" },
+      { type: "toggleClip", id: "lampOut" },
+      { type: "toggleClip", id: "lampIn" },
+    ]);
+    expect(reclosed.bench.clips.lampIn && reclosed.bench.clips.lampOut).toBe(true);
+    expect(all.progress.reclosed).toEqual([]);
+    expect(all.progress.done).toBe(false);
   });
 
-  it("Leo's state-dependent nudge: try the return side, then close the clip, never a false line", () => {
-    const supplyDone = [...openClose("batteryPlus"), ...openClose("lampIn")];
-    const a = run("twoGaps", start, supplyDone);
-    expect(twoGapsNudge(a.progress, a.bench)).toBe("tryReturn");
-    // The reviewer's case: the return clip is open now, so "try a gap past the bulb" would be stale.
-    const b = run("twoGaps", start, [...supplyDone, { type: "toggleClip", id: "lampOut" }]);
+  it("names the counted side and the side still needed, then closes the clip, never a stale line", () => {
+    const plusFirst = run("twoGaps", start, openClose("batteryPlus"));
+    expect(twoGapsNudge(plusFirst.progress, plusFirst.bench)).toBe("countedPlus");
+    const minusFirst = run("twoGaps", start, openClose("batteryMinus"));
+    expect(twoGapsNudge(minusFirst.progress, minusFirst.bench)).toBe("countedMinus");
+    // Another clip on the counted side keeps the counted line: it cannot finish the card.
+    const sameSide = run("twoGaps", start, [...openClose("batteryPlus"), { type: "toggleClip", id: "lampIn" }]);
+    expect(twoGapsNudge(sameSide.progress, sameSide.bench)).toBe("countedPlus");
+    const b = run("twoGaps", start, [...openClose("batteryPlus"), { type: "toggleClip", id: "lampOut" }]);
     expect(b.progress.done).toBe(false);
     expect(twoGapsNudge(b.progress, b.bench)).toBe("closeToRestore");
-    const c = run("twoGaps", start, [...supplyDone, ...openClose("lampOut")]);
+    const c = run("twoGaps", start, [...openClose("batteryPlus"), ...openClose("lampOut")]);
     expect(c.progress.done).toBe(true);
     expect(twoGapsNudge(c.progress, c.bench)).toBeNull();
   });
@@ -130,7 +149,7 @@ describe("Card 5: two gaps", () => {
     const first = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }]);
     expect(twoGapsNudge(first.progress, first.bench)).toBeNull();
     const two = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }, { type: "toggleClip", id: "switchIn" }]);
-    expect(twoGapsNudge(two.progress, two.bench)).toBeNull();
+    expect(twoGapsNudge(two.progress, two.bench)).toBe("oneAtATime");
   });
 
   it("waits until every gap is closed again", () => {
@@ -295,7 +314,7 @@ describe("Card 5 powered cycles (Astra P1, Darren 3A)", () => {
     ]);
     expect(twoGapsNudge(r.progress, r.bench)).toBe("closeToRestore");
     const noPush = applyBenchAction(r.bench, { type: "setPush", push: 0 });
-    expect(twoGapsNudge(r.progress, noPush)).toBeNull();
+    expect(twoGapsNudge(r.progress, noPush)).toBe("countedPlus"); // not closeToRestore: reclosing cannot relight at zero push
   });
 });
 

@@ -8,7 +8,6 @@ import {
   isReturnSideClip,
   openClips,
   openings,
-  RETURN_SIDE_CLIPS,
   partialFixState,
   type BenchAction,
   type BenchState,
@@ -106,6 +105,8 @@ export function trackGoal(
       if (action.type === "toggleClip" || action.type === "setClip") {
         const id = action.id;
         if (!after.clips[id] && before.clips[id]) {
+          // One clip at a time (msg_aa64cf4ba68d): a second opening voids the cycle of any clip still open.
+          if (openClips(before).length > 0) next.opened = next.opened.filter((item) => before.clips[item]);
           if (isLampLit(before)) {
             next.opened = uniquePush(next.opened, id);
             next.unlitOpen = false;
@@ -174,42 +175,45 @@ export function pushThresholdNudge(
   return null;
 }
 
-/** Leo: two distinct gaps opened and re-closed, at least one on the return side past the bulb. */
-export function twoGapsMet(progress: Pick<GoalProgress, "reclosed">): boolean {
-  return progress.reclosed.length >= 2 && progress.reclosed.some(isReturnSideClip);
+/** Leo msg_aa64cf4ba68d: one powered lit-open-reclose-lit cycle on each side of the bulb, one clip at a time. */
+export function sideCycles(progress: Pick<GoalProgress, "reclosed">): { plus: boolean; minus: boolean } {
+  return {
+    plus: progress.reclosed.some((id) => !isReturnSideClip(id)),
+    minus: progress.reclosed.some(isReturnSideClip),
+  };
 }
 
+/** Card 5 is met once both sides have a counted cycle; two clips on the same side never finish it. */
+export function twoGapsMet(progress: Pick<GoalProgress, "reclosed">): boolean {
+  const { plus, minus } = sideCycles(progress);
+  return plus && minus;
+}
+
+export type TwoGapsNudge = "litFirst" | "oneAtATime" | "closeToRestore" | "countedPlus" | "countedMinus";
+
 /**
- * Card 5's state-dependent nudge (Leo, 2026-12-20 review). The gaps must be re-closed to finish, so:
- * - "closeToRestore" while the only opening on the loop is a clip opened during this card whose re-close would finish
- *   the card (it is then true that closing that clip restores the loop);
- * - "tryReturn" once two supply-side gaps are done and no return-side clip is open yet.
+ * Card 5's state-dependent nudge (Leo, 2026-12-20 review; msg_88f1cd07ffe2 with msg_aa64cf4ba68d), read from the bench
+ * as it is now:
+ * - "litFirst" while the latest clip was opened on a dark lamp and the lamp still cannot light;
+ * - "oneAtATime" while two or more clips are open (a second clip opened before the first was reclosed);
+ * - "closeToRestore" while the only opening is a clip opened during this card whose reclose would finish the card;
+ * - "countedPlus" / "countedMinus" once one side's cycle counts and the other side still needs one.
  */
-export function twoGapsNudge(
-  progress: GoalProgress,
-  bench: BenchState,
-): "tryReturn" | "closeToRestore" | "litFirst" | null {
+export function twoGapsNudge(progress: GoalProgress, bench: BenchState): TwoGapsNudge | null {
   if (progress.goal !== "twoGaps" || progress.done) return null;
   if (progress.unlitOpen && (!bench.switchClosed || bench.push === 0)) return "litFirst";
   const open = openings(bench);
+  if (open.filter((o) => o.kind === "clip").length >= 2) return "oneAtATime";
   if (open.length === 1 && open[0].kind === "clip" && bench.push > 0) {
     const id = open[0].id;
     if (progress.opened.includes(id) && twoGapsMet({ reclosed: uniquePush(progress.reclosed, id) })) {
       return "closeToRestore";
     }
   }
-  if (needsReturnSideGap(progress) && !RETURN_SIDE_CLIPS.some((id) => !bench.clips[id])) return "tryReturn";
+  const { plus, minus } = sideCycles(progress);
+  if (plus && !minus) return "countedPlus";
+  if (minus && !plus) return "countedMinus";
   return null;
-}
-
-/** Card 5's nudge: two gaps done but none past the bulb. */
-export function needsReturnSideGap(progress: GoalProgress): boolean {
-  return (
-    progress.goal === "twoGaps" &&
-    !progress.done &&
-    progress.reclosed.length >= 2 &&
-    !progress.reclosed.some(isReturnSideClip)
-  );
 }
 
 /** The partial-fix line for an unaided fault, only once the learner has acted. */

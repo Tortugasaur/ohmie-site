@@ -31,7 +31,7 @@ import {
   type BenchAction,
   type BenchState,
 } from "@/lib/lesson/switchItOn/circuit";
-import { startGoal, trackGoal, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
+import { sideCycles, startGoal, trackGoal, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
 import {
   FRESH_REPLAY,
   bestOf,
@@ -59,6 +59,7 @@ import {
   instantLoopCards,
   type InstantLoopVariant,
   type LessonCard,
+  type SideProgressLabels,
   type UnaidedCheckCopy,
 } from "@/lib/lesson/switchItOn/script";
 import { desktopPreviewStore } from "@/lib/readiness/desktopPreviewStore";
@@ -823,6 +824,20 @@ function RailLabel({ label, professor = false }: { label: string; professor?: bo
   );
 }
 
+/**
+ * Card 5's two visible side pills (l1.c5.progress.*): each reads "needed" until a powered lit-open-reclose-lit cycle on
+ * that side of the bulb counts. Text carries the state (forced colors and screen readers), the fill only repeats it.
+ */
+function SideProgress({ labels, goal }: { labels: SideProgressLabels; goal: GoalProgress }) {
+  const { plus, minus } = sideCycles(goal);
+  return (
+    <ul className="sio-side-progress" aria-label="Gap tests">
+      <li data-state={plus ? "counted" : "needed"}>{plus ? labels.plusCounted : labels.plusNeeded}</li>
+      <li data-state={minus ? "counted" : "needed"}>{minus ? labels.minusCounted : labels.minusNeeded}</li>
+    </ul>
+  );
+}
+
 /** A small drawn arrow for the battery lamp prompt (Darren item 622: crisp SVG, not a text glyph). */
 function PromptArrow() {
   return (
@@ -981,6 +996,7 @@ function CardBody(props: CardBodyProps) {
     const guidance = (
       <>
         <Prompt text={card.prompt} done={goalDone} drawnArrow={lamp} />
+        {card.sideProgress && goal ? <SideProgress labels={card.sideProgress} goal={goal} /> : null}
         {nudge ? (
           <p className="sio-feedback" data-tone="hint">
             {nudge}
