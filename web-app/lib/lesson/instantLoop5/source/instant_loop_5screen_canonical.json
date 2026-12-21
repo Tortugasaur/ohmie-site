@@ -260,6 +260,11 @@
           "new": "The fort book is bright. Peek inside the lamp next to see how its hidden parts make that light happen."
         },
         {
+          "id": "il5.s1.afterLitOff",
+          "role": "teaching_page",
+          "new": "The fort book is dark again with the switch off. You can flip it back on, or continue to peek inside the lamp."
+        },
+        {
           "id": "il5.s1.liveLit",
           "role": "bench_explanation",
           "new": "The fort lamp lights up, brightening Student Ohmie's book."
@@ -362,7 +367,7 @@
         {
           "id": "il5.s2.predict.stem",
           "role": "stem",
-          "new": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?"
+          "new": "If the minus-side wire comes loose while the switch is on, what happens to the lamp?"
         },
         {
           "id": "il5.s2.predict.opt0",
@@ -433,6 +438,11 @@
           "id": "il5.s2.test.prompt",
           "role": "bench_prompt",
           "new": "Open and reconnect the minus-side wire."
+        },
+        {
+          "id": "il5.s2.test.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Switch on, then test the minus-side wire."
         },
         {
           "id": "il5.s2.test.lockContinue",
@@ -602,12 +612,12 @@
         {
           "id": "il5.s3.text",
           "role": "teaching_page",
-          "new": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit, then flip the switch off and on."
+          "new": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit and test the switch both ways."
         },
         {
           "id": "il5.s3.prompt",
           "role": "bench_prompt",
-          "new": "Trace the path, then toggle switch."
+          "new": "Trace the path and test the switch."
         },
         {
           "id": "il5.s3.traceStepBtn",
@@ -652,17 +662,27 @@
         {
           "id": "il5.s3.chipSwitchNeeded",
           "role": "option",
-          "new": "Switch off and on: needed"
+          "new": "Switch test: needed"
         },
         {
           "id": "il5.s3.chipSwitchDone",
           "role": "option",
-          "new": "Switch off and on: done"
+          "new": "Switch test: done"
         },
         {
           "id": "il5.s3.nudgeSwitch",
           "role": "bench_explanation",
-          "new": "Full path traced. Flip the switch off and on to compare an open circuit with a closed circuit."
+          "new": "Full path traced. Test the switch both ways to compare an open circuit with a closed circuit."
+        },
+        {
+          "id": "il5.s3.nudgeSwitchOpen",
+          "role": "bench_explanation",
+          "new": "Full path traced and closed circuit seen. Flip the switch off to see the open circuit."
+        },
+        {
+          "id": "il5.s3.nudgeSwitchClose",
+          "role": "bench_explanation",
+          "new": "Full path traced and open circuit seen. Flip the switch on to see the closed circuit."
         },
         {
           "id": "il5.s3.nudgeTrace",
@@ -782,7 +802,7 @@
         {
           "id": "il5.s4.textRepair",
           "role": "teaching_page",
-          "new": "Professor Ohmie found the open clip at the bulb return end. Reconnect it to close the circuit and light the lamp."
+          "new": "Professor Ohmie's trace checked the switch and both wires, finding the open clip at the bulb return end."
         },
         {
           "id": "il5.s4.prompt",
@@ -792,12 +812,42 @@
         {
           "id": "il5.s4.promptCloseLoop",
           "role": "bench_prompt",
-          "new": "Close the remaining gap to light the lamp."
+          "new": "Reconnect every open clip to light the lamp."
+        },
+        {
+          "id": "il5.s4.promptCloseAllClips",
+          "role": "bench_prompt",
+          "new": "Reconnect every open clip."
+        },
+        {
+          "id": "il5.s4.promptSwitchAndReturn",
+          "role": "bench_prompt",
+          "new": "Switch on and reconnect the return clip."
+        },
+        {
+          "id": "il5.s4.promptSwitchAndAllClips",
+          "role": "bench_prompt",
+          "new": "Switch on and reconnect every open clip."
+        },
+        {
+          "id": "il5.s4.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the switch on to light the lamp."
+        },
+        {
+          "id": "il5.s4.promptSolved",
+          "role": "bench_prompt",
+          "new": "Circuit closed and lamp lit."
         },
         {
           "id": "il5.s4.wrongSwitch",
           "role": "bench_explanation",
-          "new": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop."
+          "new": "Turn the switch back on and reconnect the loose bulb return clip to close the loop."
+        },
+        {
+          "id": "il5.s4.wrongSwitchAndMultipleClips",
+          "role": "bench_explanation",
+          "new": "The switch is off and multiple clips are open. Turn the switch on and reconnect every open clip, including the bulb return clip."
         },
         {
           "id": "il5.s4.wrongSwitchAfterFix",
@@ -807,7 +857,7 @@
         {
           "id": "il5.s4.wrongSwitchAndOtherClip",
           "role": "bench_explanation",
-          "new": "The bulb return clip is connected, but the switch is off and another clip is open. Turn the switch on and reconnect every open clip."
+          "new": "The bulb return clip is connected, but the switch is off and the loop stays open. Switch on and reconnect every open clip."
         },
         {
           "id": "il5.s4.wrongOtherClip",
@@ -817,12 +867,17 @@
         {
           "id": "il5.s4.wrongOtherClipAfterFix",
           "role": "bench_explanation",
-          "new": "The bulb return clip is connected, but the loop still has a gap. Reconnect every open clip to light the lamp."
+          "new": "The bulb return clip is connected, but the loop is still open. Reconnect every open clip to light the lamp."
         },
         {
           "id": "il5.s4.lockContinue",
           "role": "bench_prompt",
-          "new": "Watch the trace and fix the clip."
+          "new": "Watch the trace, then close the circuit."
+        },
+        {
+          "id": "il5.s4.lockCloseCircuit",
+          "role": "bench_prompt",
+          "new": "Close the circuit to continue."
         },
         {
           "id": "il5.s4.success",
@@ -1019,7 +1074,7 @@
         {
           "id": "S2_Predict",
           "kind": "multipleChoice",
-          "stem": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?",
+          "stem": "If the minus-side wire comes loose while the switch is on, what happens to the lamp?",
           "options": [
             "The lamp stays bright",
             "The lamp dims halfway",

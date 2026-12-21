@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { IL5, IL5_CANONICAL_SHA256, IL5_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3";
+const APPROVED_SHA256 = "02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/instantLoop5");
 const uiDir = join(root, "components/lesson/instantLoop5");
@@ -35,7 +35,7 @@ describe("canonical copy", () => {
   });
 
   it("generates contract.ts key for key and value for value", () => {
-    expect(pieces).toHaveLength(202);
+    expect(pieces).toHaveLength(213);
     expect(Object.keys(IL5)).toEqual(pieces.map((p) => p.id));
     for (const piece of pieces) expect((IL5 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
   });

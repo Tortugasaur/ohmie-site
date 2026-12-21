@@ -39,7 +39,7 @@ const CONTACT = LOOP.switchContact;
 const sideOf = (id: ClipId): "plus" | "minus" => (isPlusSide(id) ? "plus" : "minus");
 const clipsOn = (loop: Loop, wire: "plus" | "minusA" | "minusB") => CLIP_IDS.filter((id) => LOOP_CLIP_WIRE[id] === wire).map((id) => ({ point: LOOP_CLIPS[id], open: !loop.clips[id] }));
 
-function SwitchHit({ checked, locked, clips, onToggle }: { checked: boolean; locked: boolean; clips: boolean; onToggle: () => void }) {
+function SwitchHit({ checked, locked, inert, clips, onToggle }: { checked: boolean; locked: boolean; inert: boolean; clips: boolean; onToggle: () => void }) {
   const scale = useStageScale();
   const box = loopSwitchHit(scale, clips);
   return (
@@ -49,6 +49,7 @@ function SwitchHit({ checked, locked, clips, onToggle }: { checked: boolean; loc
       aria-checked={checked}
       aria-label={IL5["il5.s3.switchAria"]}
       aria-disabled={locked || undefined}
+      tabIndex={inert ? -1 : undefined}
       className="il-hit il-hit-switch"
       data-control="switch"
       style={at(LOOP.switchCenter.x, box.cy, LOOP_W, LOOP_H, box.w, box.h)}
@@ -128,6 +129,8 @@ export interface LoopModelProps {
   /** Screen 4: Professor's worked trace step, and whether its step 2 sweep has reached the gap. */
   profStep?: 0 | 1 | 2;
   profDone?: boolean;
+  /** Screen 4: the worked trace is shown as static highlights (it began under reduced motion, or motion is reduced now). */
+  profStatic?: boolean;
   /** Screen 5 More help: the wire run to band. Never a single clip. */
   hintRegion?: "plus" | "minus" | null;
   /** Screen 5 solved: show the fort book and the teaser. */
@@ -136,7 +139,7 @@ export interface LoopModelProps {
   onClip: (clip: ClipId) => void;
 }
 
-export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, profStep = 0, profDone = false, hintRegion = null, solved = false, onSwitch, onClip }: LoopModelProps) {
+export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, profStep = 0, profDone = false, profStatic = false, hintRegion = null, solved = false, onSwitch, onClip }: LoopModelProps) {
   const lit = loopLit(loop);
   // The blade hangs from the pivot (where the bulb's wire arrives) and swings in off the contact when the switch opens.
   const angle = loop.switchClosed ? 0 : -24;
@@ -154,8 +157,10 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
             drag.current = null;
             return;
           }
-          if (phase === "down" || !drag.current) drag.current = { last: point, next: traced };
+          // A move counts only inside a press that began on the stage (the Stage passes one pointer's pressed moves).
+          if (phase === "down") drag.current = { last: point, next: traced };
           const state = drag.current;
+          if (!state) return;
           state.next = Math.max(state.next, traced);
           const steps = Math.max(1, Math.ceil(Math.hypot(point.x - state.last.x, point.y - state.last.y) / 6));
           for (let i = 1; i <= steps && state.next < TRACE_SEGMENTS; i += 1) {
@@ -172,8 +177,8 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
   const overlay = (
     <>
       <ScaleProbe target={scale} />
-      <SwitchHit checked={loop.switchClosed} locked={locked} clips={clipsLive} onToggle={onSwitch} />
-      {clipsLive ? <ClipHits loop={loop} locked={locked} onClip={onClip} /> : null}
+      <SwitchHit checked={loop.switchClosed} locked={locked} inert={solved} clips={clipsLive} onToggle={onSwitch} />
+      {clipsLive ? <ClipHits loop={loop} locked={locked} inert={solved} onClip={onClip} /> : null}
       {screen === "s3"
         ? TRACE_HITS.map((p, i) => (
             <button
@@ -214,7 +219,10 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       {/* Screen 5 More help: the whole run on one side of the bulb */}
       {screen === "s5" && hintRegion ? (
         <g aria-hidden="true" className="il5-hint-region" data-hint-region={hintRegion}>
-          <path d={polylineD(HINT_REGION[hintRegion])} fill="none" stroke={COLORS.target} strokeOpacity={0.3} strokeWidth={34} strokeLinejoin="round" strokeLinecap="round" />
+          {/* The band and its centre line are both cut at every open clip on the run: neither bridges a gap. */}
+          {hintCenterline(hintRegion, loop).map((run, i) => (
+            <path key={`band-${i}`} className="il5-hint-band" d={polylineD(run)} fill="none" stroke={COLORS.target} strokeOpacity={0.3} strokeWidth={34} strokeLinejoin="round" strokeLinecap="butt" />
+          ))}
           {hintCenterline(hintRegion, loop).map((run, i) => (
             <path key={i} className="il5-hint-line" d={polylineD(run)} fill="none" stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" opacity={0.9} />
           ))}
@@ -252,7 +260,7 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       {screen === "s4" && profStep === 2 ? (
         <g aria-hidden="true" className="il5-prof-trace">
           {profTrace(loop).map((points, i) => (
-            <TracePath key={i} d={polylineD(points)} sweep />
+            <TracePath key={i} d={polylineD(points)} sweep={!profDone && !profStatic} />
           ))}
           {profDone && !loop.clips[GUIDED_CLIP] ? (
             <g className="il5-target">
@@ -277,7 +285,7 @@ function ScaleProbe({ target }: { target: { current: number } }) {
   return null;
 }
 
-function ClipHits({ loop, locked, onClip }: { loop: Loop; locked: boolean; onClip: (clip: ClipId) => void }) {
+function ClipHits({ loop, locked, inert, onClip }: { loop: Loop; locked: boolean; inert: boolean; onClip: (clip: ClipId) => void }) {
   const scale = useStageScale();
   return (
     <>
@@ -289,6 +297,7 @@ function ClipHits({ loop, locked, onClip }: { loop: Loop; locked: boolean; onCli
           label={CLIP_NAMES[id]}
           on={loop.clips[id]}
           locked={locked}
+          inert={inert}
           jaw={loop.clips[id] ? null : loopJawHit(id, scale)}
           stageW={LOOP_W}
           stageH={LOOP_H}

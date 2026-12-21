@@ -1,5 +1,5 @@
 // GENERATED from source/instant_loop_5screen_canonical.json by scripts/instant-loop/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const IL5 = {
   "il5.meta.chapter": "Electronics · Path & Loop",
@@ -53,6 +53,7 @@ export const IL5 = {
   "il5.s1.text": "Student Ohmie is trying to read inside a dark blanket fort. Flip the switch on the lamp base to light the book.",
   "il5.s1.prompt": "Flip the base switch on.",
   "il5.s1.afterLit": "The fort book is bright. Peek inside the lamp next to see how its hidden parts make that light happen.",
+  "il5.s1.afterLitOff": "The fort book is dark again with the switch off. You can flip it back on, or continue to peek inside the lamp.",
   "il5.s1.liveLit": "The fort lamp lights up, brightening Student Ohmie's book.",
   "il5.s1.liveOff": "The fort lamp turns off, leaving Student Ohmie's book dark again.",
   "il5.s1.lockContinue": "Flip the base switch on first.",
@@ -73,7 +74,7 @@ export const IL5 = {
   "il5.s2.stepExplain": "Explain",
   "il5.s2.yourPrediction": "Your prediction",
   "il5.s2.yourReason": "Your reason",
-  "il5.s2.predict.stem": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?",
+  "il5.s2.predict.stem": "If the minus-side wire comes loose while the switch is on, what happens to the lamp?",
   "il5.s2.predict.opt0": "The lamp stays bright",
   "il5.s2.predict.opt1": "The lamp dims halfway",
   "il5.s2.predict.opt2": "The lamp goes dark",
@@ -88,6 +89,7 @@ export const IL5 = {
   "il5.s2.lockWhy": "Pick a reason to open clips.",
   "il5.s2.test.text": "Disconnect and reconnect the minus-side wire while the switch is on to test Student Ohmie's guess. You can test the plus wire too.",
   "il5.s2.test.prompt": "Open and reconnect the minus-side wire.",
+  "il5.s2.test.promptSwitchOn": "Switch on, then test the minus-side wire.",
   "il5.s2.test.lockContinue": "Test the minus-side wire first.",
   "il5.s2.test.nudgeSwitchOn": "Flip the base switch on first so you can see how opening a wire affects the lit lamp.",
   "il5.s2.test.nudgeReconnect": "The lamp went dark with that wire loose. Reconnect it to see the light return.",
@@ -121,8 +123,8 @@ export const IL5 = {
   "il5.s3.paneAria": "Unfolded fort lamp loop model",
   "il5.s3.switchAria": "Lamp model switch",
   "il5.s3.entryLive": "The same fort lamp unfolded into a simpler loop model. Trace the full path and toggle the switch.",
-  "il5.s3.text": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit, then flip the switch off and on.",
-  "il5.s3.prompt": "Trace the path, then toggle switch.",
+  "il5.s3.text": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit and test the switch both ways.",
+  "il5.s3.prompt": "Trace the path and test the switch.",
   "il5.s3.traceStepBtn": "Trace next segment",
   "il5.s3.traceStepAria": "Trace next loop segment around the circuit",
   "il5.s3.seg1Aria": "Segment 1: battery plus to bulb",
@@ -131,9 +133,11 @@ export const IL5 = {
   "il5.s3.seg4Aria": "Segment 4: switch to battery minus",
   "il5.s3.chipTraceNeeded": "Path trace: needed",
   "il5.s3.chipTraceDone": "Path trace: done",
-  "il5.s3.chipSwitchNeeded": "Switch off and on: needed",
-  "il5.s3.chipSwitchDone": "Switch off and on: done",
-  "il5.s3.nudgeSwitch": "Full path traced. Flip the switch off and on to compare an open circuit with a closed circuit.",
+  "il5.s3.chipSwitchNeeded": "Switch test: needed",
+  "il5.s3.chipSwitchDone": "Switch test: done",
+  "il5.s3.nudgeSwitch": "Full path traced. Test the switch both ways to compare an open circuit with a closed circuit.",
+  "il5.s3.nudgeSwitchOpen": "Full path traced and closed circuit seen. Flip the switch off to see the open circuit.",
+  "il5.s3.nudgeSwitchClose": "Full path traced and open circuit seen. Flip the switch on to see the closed circuit.",
   "il5.s3.nudgeTrace": "You compared open and closed switch states. Trace all four path segments around the loop to finish.",
   "il5.s3.liveTraced": "Full path traced from battery plus, through the bulb and switch, back to battery minus.",
   "il5.s3.liveOpen": "Switch off. The switch opens a gap in the loop, creating an open circuit so the lamp turns off.",
@@ -157,15 +161,22 @@ export const IL5 = {
   "il5.s4.traceBtn": "Watch Professor trace",
   "il5.s4.traceBtnAria": "Step through Professor Ohmie's two-step loop trace",
   "il5.s4.liveModelDone": "Professor Ohmie checked the switch and traced both wires. The minus-side clip at the bulb return end is loose.",
-  "il5.s4.textRepair": "Professor Ohmie found the open clip at the bulb return end. Reconnect it to close the circuit and light the lamp.",
+  "il5.s4.textRepair": "Professor Ohmie's trace checked the switch and both wires, finding the open clip at the bulb return end.",
   "il5.s4.prompt": "Reconnect the loose return clip.",
-  "il5.s4.promptCloseLoop": "Close the remaining gap to light the lamp.",
-  "il5.s4.wrongSwitch": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop.",
+  "il5.s4.promptCloseLoop": "Reconnect every open clip to light the lamp.",
+  "il5.s4.promptCloseAllClips": "Reconnect every open clip.",
+  "il5.s4.promptSwitchAndReturn": "Switch on and reconnect the return clip.",
+  "il5.s4.promptSwitchAndAllClips": "Switch on and reconnect every open clip.",
+  "il5.s4.promptSwitchOn": "Flip the switch on to light the lamp.",
+  "il5.s4.promptSolved": "Circuit closed and lamp lit.",
+  "il5.s4.wrongSwitch": "Turn the switch back on and reconnect the loose bulb return clip to close the loop.",
+  "il5.s4.wrongSwitchAndMultipleClips": "The switch is off and multiple clips are open. Turn the switch on and reconnect every open clip, including the bulb return clip.",
   "il5.s4.wrongSwitchAfterFix": "The bulb return clip is connected, but the switch is off. Flip the switch on to close the loop.",
-  "il5.s4.wrongSwitchAndOtherClip": "The bulb return clip is connected, but the switch is off and another clip is open. Turn the switch on and reconnect every open clip.",
+  "il5.s4.wrongSwitchAndOtherClip": "The bulb return clip is connected, but the switch is off and the loop stays open. Switch on and reconnect every open clip.",
   "il5.s4.wrongOtherClip": "Keep the other clips closed and reconnect every open clip around the loop, including the bulb return clip.",
-  "il5.s4.wrongOtherClipAfterFix": "The bulb return clip is connected, but the loop still has a gap. Reconnect every open clip to light the lamp.",
-  "il5.s4.lockContinue": "Watch the trace and fix the clip.",
+  "il5.s4.wrongOtherClipAfterFix": "The bulb return clip is connected, but the loop is still open. Reconnect every open clip to light the lamp.",
+  "il5.s4.lockContinue": "Watch the trace, then close the circuit.",
+  "il5.s4.lockCloseCircuit": "Close the circuit to continue.",
   "il5.s4.success": "Fixed. Checking the switch and tracing both wires found the loose return clip. Closing it restored one complete closed circuit.",
   "il5.s4.successRestored": "Fixed. With the switch on and every clip connected, the closed circuit lights the fort lamp again.",
   "il5.s5.paneAria": "Independent repair lamp model",
@@ -208,7 +219,7 @@ export const IL5 = {
 
 export type Il5Key = keyof typeof IL5;
 
-export const IL5_CANONICAL_SHA256 = "b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3";
+export const IL5_CANONICAL_SHA256 = "02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const IL5_QUESTIONS = {"S2_Predict":{"correctIndex":2,"options":4},"S2_Why":{"correctIndex":1,"options":4},"S2_Reconcile":{"correctIndex":0,"options":2}} as const;

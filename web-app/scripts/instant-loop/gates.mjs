@@ -16,6 +16,17 @@
 //                            and never draws across a gap
 //   s2-rail-*                Screen 2 Explain for all 16 answer pairs x both reconcile picks x both test routes: lines,
 //                            locks and a rail that fits, at 1280x640 in four modes and at three more window sizes
+//   s4-astra-hold            the held repair sequence (battery plus opened, switch off, return clip repaired, switch
+//                            on, battery plus repaired) and the switch-only case: Professor's paragraph stays history,
+//                            chip, guidance, lock line and spoken line all follow the loop
+//   s4-matrix-*              all 128 switch and clip configurations by live clicks at 1280x640 in four modes: bucket,
+//                            chip, guidance, lock, spoken line, ring, Continue and a rail that fits
+//   s4-motion-change         reduced motion double clicks and a motion preference change in the middle of the demo
+//   s123-predicates          copy v4 state predicates on Screens 1-3 (lit then off, carried-off switch, switch test)
+//   s3-pen-hover             a hovering pen traces nothing; a pen in contact does
+//   focus-order, s2-evidence-colors, tick-footer, rail-cliffs   keyboard order from the lesson's own focus, a finished
+//                            bench out of the Tab order, focus ring widths, no green on the explanation that does not
+//                            fit, a footer press in the same tick, and rail fit on both sides of every layout breakpoint
 //   s5-*                     no cue on entry, unaided / assisted / practice / skipped outcomes, practice only after
 //                            unaided mastery, hint latch through skip and Replay from start, exhausted setups, skipped
 //                            solves that keep their spot fresh, session best never lowered
@@ -54,7 +65,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/instantLoop5/contr
 const IL5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(il5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(IL5).length;
-if (COPY_KEYS !== 202) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 202`);
+if (COPY_KEYS !== 213) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 213`);
 const L = (key) => {
   if (!(key in IL5)) throw new Error(`missing contract key ${key}`);
   return IL5[key];
@@ -199,6 +210,10 @@ function driver(page, { reduced = false } = {}) {
         text: txt(".il-card-body .il-text"),
         prof: txt(".il-prof-text"),
         nudge: txt('[data-nudge="true"]'),
+        retry: txt('[data-retry="true"]'),
+        sweeps: all(".il5-sweep").length,
+        sweepAnims: document.getAnimations().filter((an) => an.animationName === "il5-sweep" && an.playState === "running").length,
+        tracePaths: all(".il5-prof-trace .il5-trace").length,
         s4line: txt('[data-s4-line="true"]'),
         profSteps: all(".il5-prof-steps li").map((e) => e.dataset.state),
         profBtn: !!q('[data-action="prof-trace"]'),
@@ -300,7 +315,6 @@ function driver(page, { reduced = false } = {}) {
   };
   const profTrace = async () => {
     await act("prof-trace");
-    if (reduced) await act("prof-trace");
     await page.waitForSelector(".il5-target", { timeout: 6000 });
     await settle(80);
   };
@@ -591,16 +605,17 @@ function cueProbe(page) {
   });
 }
 
-/** Clip controls whose centre lies on the drawn hint band (the wide stroke of its first path). */
+/** Clip controls whose centre lies on the drawn hint band (the wide strokes of its runs, which stop at every gap). */
 function regionClips(page) {
   return page.evaluate(() => {
-    const band = document.querySelector(".il5-hint-region path");
-    if (!band) return null;
-    const inverse = band.getScreenCTM().inverse();
+    const bands = [...document.querySelectorAll(".il5-hint-band")];
+    if (!bands.length) return null;
+    const inverse = bands[0].getScreenCTM().inverse();
     return [...document.querySelectorAll(".il-hit-clip")]
       .filter((b) => {
         const r = b.getBoundingClientRect();
-        return band.isPointInStroke(new DOMPoint(r.left + r.width / 2, r.top + r.height / 2).matrixTransform(inverse));
+        const point = new DOMPoint(r.left + r.width / 2, r.top + r.height / 2).matrixTransform(inverse);
+        return bands.some((band) => band.isPointInStroke(point));
       })
       .map((b) => b.dataset.clip);
   });
@@ -746,6 +761,12 @@ gate("s1-no-credit", {}, async ({ t, page, d, shot }) => {
   await d.sw();
   s = await d.snap();
   t.eq([s.pill, s.live, s.primary.ready], [L("il5.status.lampOff"), L("il5.s1.liveOff"), true], "switching off again keeps Continue open (the lamp was lit once)");
+  t.eq([s.text, s.prompt, s.lock], [L("il5.s1.afterLitOff"), null, null], "lit then off: the rail says the book is dark again (never that it is bright), with Continue still open");
+  await shot("s1-lit-then-off");
+  await d.sw();
+  t.eq((await d.snap()).text, L("il5.s1.afterLit"), "on again: the rail says the book is bright");
+  await d.sw();
+  t.eq((await d.snap()).text, L("il5.s1.afterLitOff"), "off again: dark again");
   await d.primary();
   await d.waitScreen("s2");
   s = await d.snap();
@@ -754,6 +775,11 @@ gate("s1-no-credit", {}, async ({ t, page, d, shot }) => {
   await d.toS2Test();
   s = await d.snap();
   t.eq([s.step, s.nudge, s.primary.ready], ["test", L("il5.s2.test.nudgeSwitchOn"), false], "a lamp left off reaches Test with the switch-on line");
+  t.eq(s.prompt, L("il5.s2.test.promptSwitchOn"), "a lamp left off: the Test chip asks for the switch first");
+  await shot("s2-test-carried-off");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.prompt, s.nudge, s.retry, s.lit], [L("il5.s2.test.prompt"), null, null, true], "switched on: the chip is the wire test, with no nudge");
 });
 
 gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
@@ -803,11 +829,14 @@ gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
   await shot("s2-test-open");
   await d.clip("minus");
   s = await d.snap();
-  t.eq([s.lit, s.primary.ready, s.nudge, s.promptDone], [true, false, null, "false"], "no credit: the wire was opened while the lamp was already off");
+  t.eq([s.lit, s.primary.ready, s.promptDone], [true, false, "false"], "no credit: the wire was opened while the lamp was already off");
+  t.eq([s.retry, s.text, s.live], [L("il5.s2.test.text"), null, `${relit("minus")} ${L("il5.s2.test.text")}`], "that attempt could not count: the test instruction is shown once, as the nudge, and spoken");
+  await shot("s2-test-retry-nudge");
   // No credit: both wires open at once. Each state says what to do next.
   await d.clip("plus");
   s = await d.snap();
   t.eq([s.nudge, s.live], [L("il5.s2.test.nudgeReconnect"), `${wireOpen("plus")} ${L("il5.s2.test.nudgeReconnect")}`], "a clean powered open: the lamp went dark, said once");
+  t.eq([s.retry, s.text], [null, L("il5.s2.test.text")], "the retry nudge clears with the next change; the instruction is plain text again");
   await d.clip("minus");
   s = await d.snap();
   t.eq([s.open.sort(), s.pill, s.nudge], [["minus", "plus"], DARK, L("il5.s2.test.nudgeReconnectBoth")], "both wires open: the line says both are loose");
@@ -818,7 +847,7 @@ gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
   t.eq([s.nudge, s.lit], [L("il5.s2.test.nudgeReconnectRemaining"), false], "one of two reconnected: the remaining wire is asked for");
   await d.clip("plus");
   s = await d.snap();
-  t.eq([s.lit, s.primary.ready, s.nudge], [true, false, null], "no credit: the other wire was opened and closed mid-cycle");
+  t.eq([s.lit, s.primary.ready, s.retry, s.text], [true, false, L("il5.s2.test.text"), null], "no credit: the other wire was opened and closed mid-cycle, and the nudge says how to test");
   await d.clip("minus");
   await d.clip("plus");
   await d.clip("minus");
@@ -1015,7 +1044,8 @@ gate("s3-trace-then-switch", {}, async ({ t, page, d, shot }) => {
   t.eq((await d.snap()).screen, "s3", "trace only cannot continue");
   await d.sw();
   s = await d.snap();
-  t.eq([s.pill, s.live, s.primary.ready, s.bulbLit], [L("il5.status.openCircuit"), L("il5.s3.liveOpen"), false, "false"], "switch off: open circuit, lamp off, still locked");
+  t.eq([s.pill, s.live, s.primary.ready, s.bulbLit], [L("il5.status.openCircuit"), `${L("il5.s3.liveOpen")} ${L("il5.s3.nudgeSwitchClose")}`, false, "false"], "switch off: open circuit, lamp off, still locked");
+  t.eq(s.nudge, L("il5.s3.nudgeSwitchClose"), "open seen: the line asks for the closed circuit only");
   await shot("s3-open");
   await d.sw();
   s = await d.snap();
@@ -1121,21 +1151,22 @@ gate("s4-no-credit", {}, async ({ t, page, d, shot }) => {
   await page.waitForSelector(".il5-target", { timeout: 6000 });
   s = await d.snap();
   t.eq([s.profSteps, s.profBtn, s.prof, s.lockedChip, s.prompt], [["done", "done"], false, L("il5.s4.textRepair"), false, L("il5.s4.prompt")], "step 2 follows by itself, then the repair opens");
-  t.eq(s.live, `${L("il5.s4.liveModelDone")} ${L("il5.s4.textRepair")}`, "the worked trace result is announced when the sweep ends");
+  t.eq(s.live, `${L("il5.s4.liveModelDone")} ${L("il5.s4.prompt")}`, "the worked trace result is announced when the sweep ends, with the one live action");
+  t.eq(s.lock, L("il5.s4.lockCloseCircuit"), "after the trace the lock line asks only for the circuit");
   t.ok(s.focus !== "body", "focus is kept inside the lesson when the trace button goes", s.focus);
   // Detour 1: switch off, then the clip. The line follows the loop as it stands.
   await d.sw();
   s = await d.snap();
-  t.eq([s.s4line, s.pill, s.target], [L("il5.s4.wrongSwitch"), L("il5.status.lampOff"), true], "switch off: targeted line; the ring stays on the clip that is still open");
+  t.eq([s.s4line, s.pill, s.target, s.prompt], [L("il5.s4.wrongSwitch"), L("il5.status.lampOff"), true, L("il5.s4.promptSwitchAndReturn")], "switch off: targeted line and chip; the ring stays on the clip that is still open");
   await d.clip(GUIDED);
   s = await d.snap();
   t.eq([s.open, s.primary.ready, s.bulbLit], [[], false, "false"], "no credit: clip closed with the switch off");
-  t.eq([s.s4line, s.prompt, s.target], [L("il5.s4.wrongSwitchAfterFix"), L("il5.s4.promptCloseLoop"), false], "the line and the prompt now ask for the switch (not for a clip that is already on); the ring is gone");
+  t.eq([s.s4line, s.prompt, s.target], [L("il5.s4.wrongSwitchAfterFix"), L("il5.s4.promptSwitchOn"), false], "the line and the prompt now ask for the switch (not for a clip that is already on); the ring is gone");
   t.eq(s.live, `${fill(L("il5.clip.stateClosed"), { name: CLIP_NAME[GUIDED] })} ${L("il5.s4.wrongSwitchAfterFix")}`, "that state is announced");
   await shot("s4-clip-on-switch-off");
   await d.sw();
   s = await d.snap();
-  t.eq([s.primary.ready, s.s4line, s.pill, s.target, s.prompt], [true, L("il5.s4.successRestored"), L("il5.status.closedCircuit"), false, L("il5.s4.prompt")], "restored after a detour: the plainer success line");
+  t.eq([s.primary.ready, s.s4line, s.pill, s.target, s.prompt], [true, L("il5.s4.successRestored"), L("il5.status.closedCircuit"), false, L("il5.s4.promptSolved")], "restored after a detour: the plainer success line");
   await d.clip(GUIDED);
   await d.sw();
   s = await d.snap();
@@ -1147,15 +1178,15 @@ gate("s4-no-credit", {}, async ({ t, page, d, shot }) => {
 gate("s4-other-clip", { reduced: true }, async ({ t, page, d }) => {
   await d.toS4();
   await d.act("prof-trace");
-  await d.settle(2900);
+  await d.settle(300);
   let s = await d.snap();
-  t.eq([s.profSteps, s.profBtn, s.target, s.open], [["current", "todo"], true, false, [GUIDED]], "reduced motion: step 1 stays until the button is pressed again");
+  t.eq([s.profSteps, s.profBtn, s.target, s.open, s.lockedChip], [["current", "todo"], true, false, [GUIDED], true], "reduced motion: step 1 is a static highlight, bench locked");
   await d.clip(GUIDED);
   t.eq((await d.snap()).open, [GUIDED], "reduced motion: clips locked on step 1");
-  await d.act("prof-trace");
+  await page.waitForSelector(".il5-target", { timeout: 6000 });
   s = await d.snap();
-  t.eq([s.profSteps, s.target, s.profBtn, s.lockedChip], [["done", "done"], true, false, false], "reduced motion: the second press shows step 2 and the target, and the repair opens at once");
-  t.eq(s.live, `${L("il5.s4.step2Label")}. ${L("il5.s4.liveModelDone")} ${L("il5.s4.textRepair")}`, "reduced motion: step 2 and the result are announced together");
+  t.eq([s.profSteps, s.target, s.profBtn, s.lockedChip, s.sweeps, s.sweepAnims], [["done", "done"], true, false, false, 0, 0], "reduced motion: step 2 and the target follow by themselves with nothing sweeping, then the repair opens");
+  t.eq(s.live, `${L("il5.s4.liveModelDone")} ${L("il5.s4.prompt")}`, "reduced motion: the result is announced with the one live action");
   await d.clip("switchBattery");
   s = await d.snap();
   t.eq([s.s4line, s.open.sort(), s.target], [L("il5.s4.wrongOtherClip"), [GUIDED, "switchBattery"].sort(), true], "another clip opened: targeted line");
@@ -1163,10 +1194,10 @@ gate("s4-other-clip", { reduced: true }, async ({ t, page, d }) => {
   await d.clip(GUIDED);
   s = await d.snap();
   t.eq([s.primary.ready, s.lit, s.target], [false, false, false], "no credit: the loose clip closed while another is open; the ring leaves the closed clip");
-  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongOtherClipAfterFix"), L("il5.s4.promptCloseLoop")], "the line and the prompt ask for the remaining gap");
+  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongOtherClipAfterFix"), L("il5.s4.promptCloseLoop")], "the line and the prompt ask for every open clip");
   await d.sw();
   s = await d.snap();
-  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongSwitchAndOtherClip"), L("il5.s4.promptCloseLoop")], "switch off as well: the line names both");
+  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongSwitchAndOtherClip"), L("il5.s4.promptSwitchAndAllClips")], "switch off as well: the line and the chip name both");
   await d.sw();
   t.eq((await d.snap()).s4line, L("il5.s4.wrongOtherClipAfterFix"), "switch back on: the remaining gap again");
   await d.clip("switchBattery");
@@ -1181,7 +1212,7 @@ gate("s4-clean", {}, async ({ t, d, shot }) => {
   await shot("s4-target");
   await d.clip(GUIDED);
   const s = await d.snap();
-  t.eq([s.s4line, s.primary.ready, s.target, s.promptDone, s.prompt], [L("il5.s4.success"), true, false, "true", L("il5.s4.prompt")], "a clean repair gets the trace-method success line");
+  t.eq([s.s4line, s.primary.ready, s.target, s.promptDone, s.prompt], [L("il5.s4.success"), true, false, "true", L("il5.s4.promptSolved")], "a clean repair gets the trace-method success line and the solved chip");
   t.eq(s.live, `${fill(L("il5.clip.stateClosed"), { name: CLIP_NAME[GUIDED] })} ${L("il5.s4.success")}`, "the repair is announced");
   await d.primary();
   await d.waitScreen("s5");
@@ -1203,17 +1234,22 @@ gate("s4-rapid-input", {}, async ({ t, page, d }) => {
     s = await d.snap();
     const steps = s.profSteps.join(",");
     if (seen.at(-1) !== steps) seen.push(steps);
-    // The first burst that lands after the sweep may legitimately close the clip: that ends the loop.
+    // The first burst that lands after the sweep may legitimately close the clip and, in the same tick, press the
+    // Continue that the repair just opened: that ends the loop.
     if (s.ring || s.open.join() !== GUIDED || !s.sw || s.screen !== "s4" || Date.now() - started > 9000) break;
     await d.settle(30);
   }
   const ms = Date.now() - started;
   t.ok(ms >= 2300 && ms < 9000, `nothing on the bench changed for ${bursts} bursts of presses on the button, the loose clip, the switch and Continue: the repair opens only after both waits (about 2.4 s)`, `${ms} ms, open ${s.open}, switch ${s.sw}`);
-  t.eq(seen, ["current,todo", "done,current", "done,done"], "the trace still shows step 1, then step 2, then done");
-  t.note("rapidInput", { bursts, ms });
-  if (s.open.length) await d.clip(GUIDED);
-  s = await d.snap();
-  t.eq([s.s4line, s.sw, s.open, s.primary.ready], [L("il5.s4.success"), true, [], true], "one press on the loose clip after the trace repairs it cleanly; the switch was never flipped");
+  t.eq(seen.slice(0, 2), ["current,todo", "done,current"], "the trace still shows step 1, then step 2");
+  t.note("rapidInput", { bursts, ms, endedOn: s.screen });
+  if (s.screen === "s5") {
+    t.eq([s.heading, s.open.length], [SCREEN_OF(5), 1], "the burst that landed after the trace repaired the clip and pressed the Continue it opened: Screen 5, one fresh fault");
+  } else {
+    if (s.open.length) await d.clip(GUIDED);
+    s = await d.snap();
+    t.eq([s.s4line, s.sw, s.open, s.primary.ready], [L("il5.s4.success"), true, [], true], "one press on the loose clip after the trace repairs it cleanly; the switch was never flipped");
+  }
 });
 
 // Professor's trace and the target ring follow the loop as it stands: never a line across an open clip or the open
@@ -1350,7 +1386,9 @@ gate("s5-hints-assisted", {}, async ({ t, page, d, shot }) => {
   await d.act("hint");
   s = await d.snap();
   t.eq([s.hint, s.region, s.hintBtn], [{ level: "2", text: L(side === "plus" ? "il5.s5.hint2Plus" : "il5.s5.hint2Minus") }, side, null], "hint 2: the whole wire run on the loose side; no third hint");
-  t.eq(await regionClips(page), CLIP_IDS.filter((id) => PLUS.has(id) === (side === "plus")), "the band covers every clip on that side, never one clip");
+  t.eq(await regionClips(page), CLIP_IDS.filter((id) => PLUS.has(id) === (side === "plus") && id !== loose), "the band covers every connected clip on that side (the whole run, never one clip)");
+  const band = await overlayProbe(page, ".il5-hint-band");
+  t.ok(band.bad.length === 0 && band.paths >= 2 && band.length > 60, "the band's tint stops on both sides of the gap too (it never bridges it)", `${band.paths} paths, ${band.length} long, ${band.bad.join(" | ")}`);
   const line = await overlayProbe(page, ".il5-hint-line");
   t.ok(line.bad.length === 0 && line.paths >= 2 && line.length > 60, "the band's dashed centre line stops on both sides of the gap (it never bridges it)", `${line.paths} paths, ${line.length} long, ${line.bad.join(" | ")}`);
   gapChecks(t, await gapProbe(page), "hint 2");
@@ -1558,8 +1596,7 @@ gate("tick-s2", { reduced: true }, async ({ t, d }) => {
   await d.sameTick(['.il-hit-clip[data-clip="minus"]', '.il-hit-clip[data-clip="minus"]', '[data-primary="true"]']);
   await d.settle(120);
   s = await d.snap();
-  t.eq([s.step, s.primary.ready], ["test", true], "a clean open and reconnect then Next in one tick: the cycle counts, the Next that was still locked when pressed does not");
-  await d.primary();
+  t.eq([s.step, s.primary.ready, s.lock], ["explain", false, L("il5.s2.lockReconcile")], "a clean open and reconnect then Next in one tick: applied in order, so the cycle counts and then Next moves on (one step only)");
   await d.sameTick(['[data-reconcile="1"]', '[data-reconcile="0"]']);
   await d.settle(120);
   s = await d.snap();
@@ -1918,6 +1955,629 @@ for (const [w, h, mode, tag] of [
     t.note("sizes", sizes);
   });
 }
+
+// ── Gates: round 3 (copy v4 predicates, Astra's hold, 128 configurations, pointer, motion, focus, layout cliffs) ──
+
+/** Screen 4 after the worked trace: bucket, chip key and guidance key for a loop, written out here independently of
+ * lesson.ts (v4-predicates.md, the eight buckets). */
+function s4Expect(sw, open) {
+  const guidedOn = !open.includes(GUIDED);
+  const others = open.filter((id) => id !== GUIDED).length;
+  if (sw && open.length === 0) return { bucket: 1, prompt: "il5.s4.promptSolved", line: null };
+  if (sw && !guidedOn && others === 0) return { bucket: 2, prompt: "il5.s4.prompt", line: null };
+  if (sw && !guidedOn) return { bucket: 3, prompt: "il5.s4.promptCloseAllClips", line: "il5.s4.wrongOtherClip" };
+  if (sw && guidedOn) return { bucket: 4, prompt: "il5.s4.promptCloseLoop", line: "il5.s4.wrongOtherClipAfterFix" };
+  if (!guidedOn && others === 0) return { bucket: 5, prompt: "il5.s4.promptSwitchAndReturn", line: "il5.s4.wrongSwitch" };
+  if (!guidedOn) return { bucket: 6, prompt: "il5.s4.promptSwitchAndAllClips", line: "il5.s4.wrongSwitchAndMultipleClips" };
+  if (open.length === 0) return { bucket: 7, prompt: "il5.s4.promptSwitchOn", line: "il5.s4.wrongSwitchAfterFix" };
+  return { bucket: 8, prompt: "il5.s4.promptSwitchAndAllClips", line: "il5.s4.wrongSwitchAndOtherClip" };
+}
+const s4Pill = (sw, open) => L(!sw ? "il5.status.lampOff" : open.length === 0 ? "il5.status.closedCircuit" : "il5.status.lampDarkSwitchOn");
+const clipSaid = (id, on) => fill(L(on ? "il5.clip.stateClosed" : "il5.clip.stateOpen"), { name: CLIP_NAME[id] });
+
+/** One Screen 4 state against the loop, as a list of mismatches. `changed` is the control just pressed. */
+function s4Mismatches(s, sw, open, changed, { success = "il5.s4.successRestored" } = {}) {
+  const want = s4Expect(sw, open);
+  const lit = sw && open.length === 0;
+  const bad = [];
+  const line = lit ? L(success) : want.line ? L(want.line) : null;
+  if (s.sw !== sw || [...s.open].sort().join() !== [...open].sort().join()) bad.push(`bench is switch ${s.sw} open ${s.open}`);
+  if (s.prof !== L("il5.s4.textRepair")) bad.push(`Professor paragraph "${s.prof}"`);
+  if (s.prompt !== L(want.prompt)) bad.push(`chip "${s.prompt}"`);
+  if (s.promptDone !== String(lit)) bad.push(`chip done ${s.promptDone}`);
+  if (s.s4line !== line) bad.push(`guidance "${s.s4line}"`);
+  if (s.lock !== (lit ? null : L("il5.s4.lockCloseCircuit"))) bad.push(`lock line "${s.lock}"`);
+  if (s.primary.ready !== lit) bad.push(`Continue ready ${s.primary.ready}`);
+  if (s.lit !== lit || s.bulbLit !== String(lit)) bad.push(`lamp lit ${s.lit}/${s.bulbLit}`);
+  if (s.pill !== s4Pill(sw, open)) bad.push(`pill "${s.pill}"`);
+  if (s.ring !== open.includes(GUIDED)) bad.push(`ring ${s.ring}`);
+  if (changed) {
+    const said = changed === "switch" ? `${s4Pill(sw, open)}.` : clipSaid(changed, !open.includes(changed));
+    if (s.live !== `${said} ${line ?? L(want.prompt)}`) bad.push(`spoken "${s.live}"`);
+  }
+  return { bad, bucket: want.bucket };
+}
+
+gate("s4-astra-hold", { width: 1280, height: 640 }, async ({ t, page, d, shot }) => {
+  await d.toS4();
+  let s = await d.snap();
+  t.eq([s.prof, s.lock, s.prompt], [L("il5.s4.textModel"), L("il5.s4.lockContinue"), null], "before the trace: the model paragraph and the watch-the-trace lock line; no action chip yet");
+  await d.profTrace();
+  let sw = true;
+  let open = [GUIDED];
+  const check = async (where, changed, opts) => {
+    s = await d.snap();
+    const { bad, bucket } = s4Mismatches(s, sw, open, changed, opts);
+    t.none(bad, `${where} (bucket ${bucket}): historical Professor paragraph, chip, guidance, lock line, spoken line, ring, pill and Continue all agree with the loop`);
+    t.lacks(`${s.rail} ${s.live}`, ["Leave the switch on", "Reconnect it to close the circuit", "Close the remaining gap"], `${where}: no retired instruction`);
+    const o = await overlayProbe(page, ".il5-prof-trace path");
+    t.ok(o.bad.length === 0 && (o.paths >= 2 || (sw && open.length === 0)), `${where}: the worked trace stops at every real gap`, `${o.paths} paths, ${o.bad.join(" | ")}`);
+    await railFits(t, page, where);
+    return s;
+  };
+  await check("trace ended, return clip loose", null);
+  t.eq(s.live, `${L("il5.s4.liveModelDone")} ${L("il5.s4.prompt")}`, "the demo ends with what was found and the one live action");
+  // Astra's sequence: battery plus opened, switch off, return clip repaired, switch on, battery plus repaired.
+  await d.clip("batteryPlus");
+  open = [GUIDED, "batteryPlus"];
+  await check("1 battery plus opened", "batteryPlus");
+  await d.sw();
+  sw = false;
+  await check("2 switch off: three breaks", "switch");
+  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongSwitchAndMultipleClips"), L("il5.s4.promptSwitchAndAllClips")], "three breaks: the switch and every open clip are asked for (never one clip that 'closes the loop')");
+  await shot("astra-2-three-breaks");
+  await d.clip(GUIDED);
+  open = ["batteryPlus"];
+  await check("3 return clip repaired, switch still off", GUIDED);
+  await shot("astra-3-return-on-switch-off");
+  await d.sw();
+  sw = true;
+  await check("4 switch on: battery plus is the only break", "switch");
+  t.lacks(`${s.prof} ${s.prompt} ${s.s4line} ${s.lock}`, ["Reconnect the loose return clip", "reconnect the loose bulb return clip", "including the bulb return clip", "Reconnect it"], "with the return clip connected, nothing visible asks for it again");
+  t.eq([s.primary.ready, s.lit], [false, false], "still dark and locked: the return repair alone earns nothing");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s4", "Continue does nothing with battery plus open");
+  await shot("astra-4-only-battery-plus-open");
+  // Following the on-screen instruction never reopens the return clip: the chip and line ask for open clips only.
+  await d.clip("batteryPlus");
+  open = [];
+  await check("5 battery plus repaired", "batteryPlus");
+  t.eq([s.primary.ready, s.s4line, s.prompt, s.lockedChip], [true, L("il5.s4.successRestored"), L("il5.s4.promptSolved"), false], "the correct final repair is what lights the bulb and opens Continue");
+  await shot("astra-5-solved");
+  await d.clip(GUIDED);
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.open, s.sw, s.primary.ready], [[], true, true], "the solved bench is locked");
+  // The switch-only case.
+  await d.reload();
+  await d.toS4();
+  await d.profTrace();
+  await d.sw();
+  sw = false;
+  open = [GUIDED];
+  await check("switch off, return clip loose", "switch");
+  t.eq([s.s4line, s.prompt], [L("il5.s4.wrongSwitch"), L("il5.s4.promptSwitchAndReturn")], "switch off with the return clip loose: turn it back on and reconnect (never 'leave the switch on')");
+  await d.clip(GUIDED);
+  open = [];
+  await check("switch alone remaining", GUIDED);
+  t.eq([s.s4line, s.prompt, s.ring, s.primary.ready], [L("il5.s4.wrongSwitchAfterFix"), L("il5.s4.promptSwitchOn"), false, false], "switch alone remaining: only the switch is asked for");
+  await shot("astra-switch-only");
+  await d.sw();
+  sw = true;
+  await check("switch on: solved", "switch");
+  await d.primary();
+  await d.waitScreen("s5");
+  t.eq((await d.snap()).heading, SCREEN_OF(5), "the repaired lamp continues to Screen 5");
+});
+
+// All 128 configurations by live clicks, in Gray-code order from the starting fault (only the return clip open),
+// ending on the one solved state. Bit 0 is the return clip, bits 1-5 the other clips, bit 6 the switch.
+const MATRIX_BITS = [GUIDED, ...MASTERY, "switch"];
+for (const [tag, mode] of [
+  ["normal", {}],
+  ["reduced", { reduced: true }],
+  ["forced", { forced: true }],
+  ["forced-reduced", { forced: true, reduced: true }],
+]) {
+  gate(`s4-matrix-${tag}`, { width: 1280, height: 640, ...mode, timeout: 400000 }, async ({ t, page, d, shot }) => {
+    await d.toS4();
+    await d.profTrace();
+    const counts = {};
+    const bad = [];
+    const overflow = [];
+    const traceBad = [];
+    const seen = new Set();
+    let worst = 0;
+    const stateOf = (g) => ({ sw: (g & 64) === 0, open: MATRIX_BITS.slice(0, 6).filter((_, i) => g & (1 << i)) });
+    const visit = async (g, changed) => {
+      const { sw, open } = stateOf(g);
+      const s = await d.snap();
+      const r = s4Mismatches(s, sw, open, changed, { success: "il5.s4.successRestored" });
+      counts[r.bucket] = (counts[r.bucket] ?? 0) + 1;
+      seen.add(g);
+      for (const b of r.bad) bad.push(`${sw ? "on" : "off"} [${open.join(",")}]: ${b}`);
+      const rail = await railState(page);
+      worst = Math.max(worst, rail.overflow);
+      if (rail.overflow > 1 || !rail.buttonsInView || rail.pageScroll[0] || rail.pageScroll[1]) overflow.push(`${sw ? "on" : "off"} [${open.join(",")}]: ${rail.overflow} px`);
+      const o = await overlayProbe(page, ".il5-prof-trace path");
+      if (o.bad.length) traceBad.push(`${sw ? "on" : "off"} [${open.join(",")}]: ${o.bad.join(", ")}`);
+      return s;
+    };
+    await visit(1, null);
+    for (let k = 2; k <= 128; k += 1) {
+      const g = (k % 128) ^ ((k % 128) >> 1);
+      const prev = (k - 1) ^ ((k - 1) >> 1);
+      const bit = Math.log2(g ^ prev);
+      const control = MATRIX_BITS[bit];
+      if (control === "switch") await d.sw();
+      else await d.clip(control);
+      const s = await visit(g, control);
+      if (k === 44 || k === 90) await shot(`matrix-${k}-bucket-${s4Expect(s.sw, s.open).bucket}`);
+    }
+    t.eq(seen.size, 128, "all 128 switch and clip configurations were reached by live clicks");
+    t.eq(counts, { 1: 1, 2: 1, 3: 31, 4: 31, 5: 1, 6: 31, 7: 1, 8: 31 }, "the eight buckets hold 1 + 1 + 31 + 31 + 1 + 31 + 1 + 31 configurations");
+    t.none(bad, "every configuration: historical Professor paragraph, action chip, guidance line, lock line, spoken line, target ring, pill, bulb and Continue agree with the switch and the open clips");
+    t.none(overflow, "every configuration: the rail fits at 1280x640 without scrolling");
+    t.none(traceBad, "every configuration: the worked trace never crosses an open clip or the open switch");
+    t.note("worstRailOverflow", worst);
+    const s = await d.snap();
+    t.eq([s.primary.ready, s.s4line, s.sw, s.open], [true, L("il5.s4.successRestored"), true, []], "the walk ends on the only lit configuration, and only there is Continue open");
+    geoChecks(t, await geoProbe(page), "solved bench", { forced: !!mode.forced });
+  });
+}
+
+// Reduced motion double clicks, and a motion preference change in the middle of the worked trace.
+gate("s4-motion-change", { reduced: true, timeout: 300000 }, async ({ t, page, d, shot }) => {
+  const untilTarget = async (started) => {
+    await page.waitForSelector(".il5-target", { timeout: 8000 });
+    return Date.now() - started;
+  };
+  const lockedNow = async (where) => {
+    await d.clip(GUIDED);
+    await d.sw();
+    const s = await d.snap();
+    t.eq([s.open, s.sw, s.lockedChip, s.ring, s.primary.ready], [[GUIDED], true, true, false, false], `${where}: the bench is locked, nothing rings the clip, a clip press and a switch press change nothing`);
+    return s;
+  };
+  // A: reduced motion, a double click and a triple press in one tick.
+  await d.toS4();
+  let started = Date.now();
+  const box = await page.locator('[data-action="prof-trace"]').boundingBox();
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await d.sameTick(['[data-action="prof-trace"]', '[data-action="prof-trace"]', '[data-action="prof-trace"]']);
+  await d.settle(60);
+  let s = await lockedNow("reduced motion, double click");
+  t.eq([s.profSteps, s.profSwitch, s.sweeps], [["current", "todo"], true, 0], "reduced motion: a double click and three more presses stay on step 1 (the switch check is not skipped)");
+  await shot("reduced-double-click-step1");
+  await d.settle(700);
+  s = await lockedNow("reduced motion, 0.9 s in");
+  t.eq(s.profSteps, ["current", "todo"], "reduced motion: step 1 holds");
+  let ms = await untilTarget(started);
+  s = await d.snap();
+  t.ok(ms >= 2300, `reduced motion: the repair opens only after both static steps have had their time (about 2.4 s)`, `${ms} ms`);
+  t.eq([s.profSteps, s.sweeps, s.sweepAnims, s.tracePaths > 0, s.lockedChip], [["done", "done"], 0, 0, true, false], "reduced motion: static trace, nothing animates, then the bench opens");
+  t.note("reducedDoubleClickMs", ms);
+  // B: started under reduced motion, preference changed to motion after the first press, then pressed again.
+  await d.reload();
+  await d.toS4();
+  started = Date.now();
+  await d.act("prof-trace");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await d.settle(40);
+  await d.sameTick(['[data-action="prof-trace"]']);
+  await d.settle(40);
+  s = await lockedNow("static start, motion turned on, pressed again (40 ms sample)");
+  t.eq([s.profSteps, s.sweeps, s.sweepAnims], [["current", "todo"], 0, 0], "the second press does not jump to step 2 and no sweep starts");
+  t.eq(await page.evaluate(() => document.querySelector(".il5-root").dataset.reducedMotion), "false", "the preference change was seen by the lesson");
+  const samples = [];
+  for (;;) {
+    s = await d.snap();
+    samples.push([Date.now() - started, s.profSteps.join(), s.lockedChip, s.ring, s.sweeps, s.sweepAnims]);
+    if (s.ring || Date.now() - started > 8000) break;
+    await d.clip(GUIDED);
+    await d.settle(60);
+  }
+  ms = Date.now() - started;
+  t.ok(ms >= 2300 && s.ring, "a demo begun static keeps its clock: the bench opens only after about 2.4 s", `${ms} ms`);
+  t.none(samples.filter(([, , locked, ring, sweeps, anims]) => (!locked || ring) && (sweeps > 0 || anims > 0)).map((x) => x.join(" ")), "controls never unlock while a sweep is drawn or running");
+  t.none(samples.filter(([, , , , sweeps, anims]) => sweeps > 0 || anims > 0).map((x) => x.join(" ")), "a demo begun static stays static after the preference change (no sweep at any sample)");
+  t.eq((await d.snap()).open, [GUIDED], "the presses on the loose clip during the demo changed nothing");
+  t.note("staticStartSamples", samples.length);
+  await shot("static-start-motion-on-done");
+  await d.clip(GUIDED);
+  t.eq((await d.snap()).s4line, L("il5.s4.success"), "after the demo one press repairs the clip cleanly");
+  // C: started with motion, preference changed to reduced during step 2.
+  await d.reload();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await d.toS4();
+  started = Date.now();
+  await d.act("prof-trace");
+  await page.waitForFunction(() => document.querySelectorAll(".il5-prof-steps li")[1]?.dataset.state === "current", null, { timeout: 5000 });
+  await d.settle(200);
+  s = await d.snap();
+  t.ok(s.sweeps > 0 && s.sweepAnims > 0, "with motion, step 2 sweeps", `${s.sweeps} paths, ${s.sweepAnims} running`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await d.settle(60);
+  s = await lockedNow("animated start, motion reduced during step 2");
+  t.eq([s.sweeps, s.sweepAnims, s.tracePaths > 0], [0, 0, true], "the sweep stops and the trace is shown whole");
+  ms = await untilTarget(started);
+  t.ok(ms >= 2300, "the bench still opens only when step 2 has had its time", `${ms} ms`);
+  s = await d.snap();
+  t.eq([s.sweeps, s.sweepAnims, s.lockedChip], [0, 0, false], "after the demo nothing sweeps (later edits redraw the trace without replaying it)");
+  // After the demo, a clip edit that adds trace runs never replays the sweep, with motion on again.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await d.clip("batteryMinus");
+  await d.clip("lampIn");
+  s = await d.snap();
+  t.eq([s.sweeps, s.sweepAnims], [0, 0], "edits after the demo redraw the trace at once: no sweep runs while the controls are live");
+});
+
+gate("s123-predicates", {}, async ({ t, page, d, shot }) => {
+  // Screen 2 with the lamp carried off: the stem is true either way and the Test chip asks for the switch first.
+  await d.passS1({ leaveOff: true });
+  let s = await d.snap();
+  t.eq([s.sw, s.pill], [false, L("il5.status.lampOff")], "the lamp arrives off");
+  t.has(s.rail, L("il5.s2.predict.stem"), "the prediction stem (while the switch is on) is shown");
+  await d.toS2Test();
+  s = await d.snap();
+  t.eq([s.prompt, s.nudge], [L("il5.s2.test.promptSwitchOn"), L("il5.s2.test.nudgeSwitchOn")], "Test, lamp off: switch-first chip and line");
+  await d.clip("minus");
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.prompt, s.primary.ready, s.promptDone], [L("il5.s2.test.promptSwitchOn"), false, "false"], "a wire cycle with the switch off earns nothing and the chip still asks for the switch");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.prompt, s.lit, s.retry], [L("il5.s2.test.prompt"), true, L("il5.s2.test.text")], "switched on after wires moved in the dark: the wire-test chip, and the instruction as the nudge");
+  await d.clip("minus");
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.primary.ready, s.promptDone, s.prompt, s.retry], [true, "true", L("il5.s2.test.prompt"), null], "a clean powered cycle completes the test");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.prompt, s.promptDone, s.primary.ready], [L("il5.s2.test.prompt"), "true", true], "switched off after the test: the chip stays the finished test (never switch-first again), Next stays open");
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  // Screen 3, arrived with the switch off.
+  s = await d.snap();
+  t.eq([s.sw, s.pill, s.text, s.prompt], [false, L("il5.status.openCircuit"), L("il5.s3.text"), L("il5.s3.prompt")], "the lamp unfolds off; the text and chip ask for the trace and a switch test in either order");
+  t.eq(s.chips, { trace: "todo", switch: "todo" }, "both jobs open");
+  t.eq(await page.evaluate(() => document.querySelector('.il-chip[data-chip="switch"]').textContent.trim()), L("il5.s3.chipSwitchNeeded"), "the chip reads Switch test: needed");
+  for (let i = 0; i < 4; i += 1) await d.act("trace");
+  s = await d.snap();
+  t.eq([s.nudge, s.live], [L("il5.s3.nudgeSwitch"), `${L("il5.s3.seg4Aria")}. ${L("il5.s3.liveTraced")} ${L("il5.s3.nudgeSwitch")}`], "traced, switch untouched: test the switch both ways");
+  await shot("s3-off-traced");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.nudge, s.live, s.primary.ready], [true, L("il5.s3.nudgeSwitchOpen"), `${L("il5.s3.liveClosed")} ${L("il5.s3.nudgeSwitchOpen")}`, false], "switched on first (closed seen): the line asks for the open circuit, shown and spoken");
+  await shot("s3-closed-seen");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.nudge, s.primary.ready, s.chips, s.live], [null, true, { trace: "done", switch: "done" }, `${L("il5.s3.liveOpen")} ${L("il5.s3.explain")}`], "then off: both states seen, Continue opens with the switch off");
+  t.eq(await page.evaluate(() => document.querySelector('.il-chip[data-chip="switch"]').textContent.trim()), L("il5.s3.chipSwitchDone"), "the chip reads Switch test: done");
+  // Screen 3, arrived with the switch on: off first.
+  await d.reload();
+  await d.toS3();
+  for (let i = 0; i < 4; i += 1) await d.act("trace");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.nudge, s.live], [false, L("il5.s3.nudgeSwitchClose"), `${L("il5.s3.liveOpen")} ${L("il5.s3.nudgeSwitchClose")}`], "switched off first (open seen): the line asks for the closed circuit");
+  await d.sw();
+  t.eq((await d.snap()).primary.ready, true, "then on: done");
+});
+
+/** Pen input through CDP: a hover (no contact, zero buttons) or a contact drag, through art points. */
+async function penPath(page, points, { contact }) {
+  const cdp = await page.context().newCDPSession(page);
+  const pts = [];
+  for (const p of points) pts.push(await artPoint(page, p));
+  const send = (type, p, extra = {}) => cdp.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, pointerType: "pen", button: "none", buttons: 0, ...extra });
+  await send("mouseMoved", pts[0]);
+  if (contact) await send("mousePressed", pts[0], { button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i < pts.length; i += 1) {
+    for (let k = 1; k <= 10; k += 1) {
+      const q = { x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / 10, y: pts[i - 1].y + ((pts[i].y - pts[i - 1].y) * k) / 10 };
+      await send("mouseMoved", q, contact ? { button: "left", buttons: 1 } : {});
+    }
+  }
+  if (contact) await send("mouseReleased", pts.at(-1), { button: "left", buttons: 0, clickCount: 1 });
+  await cdp.detach();
+  await page.waitForTimeout(80);
+}
+
+gate("s3-pen-hover", {}, async ({ t, page, d, shot }) => {
+  await d.toS3();
+  await page.evaluate(() => {
+    window.__pen = { hover: 0, contact: 0, untrusted: 0 };
+    document.querySelector(".il-stage").addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.pointerType !== "pen") return;
+        if (!e.isTrusted) window.__pen.untrusted += 1;
+        else if (e.buttons === 0) window.__pen.hover += 1;
+        else window.__pen.contact += 1;
+      },
+      true,
+    );
+  });
+  // Astra's repro: a hovering pen over the four segments, then the switch twice.
+  await penPath(page, [{ x: 250, y: 186 }, { x: 320, y: 46 }, { x: 440, y: 120 }, { x: 300, y: 400 }], { contact: false });
+  await penPath(page, WIRE_PATH, { contact: false });
+  let pen = await page.evaluate(() => window.__pen);
+  let s = await d.snap();
+  t.ok(pen.hover >= 20 && pen.contact === 0 && pen.untrusted === 0, "the browser delivered trusted pen moves with zero buttons (a hover)", JSON.stringify(pen));
+  t.eq([s.traced, s.chips.trace], [0, "todo"], "a hovering pen over all four segments and along the whole loop traces nothing");
+  await d.sw();
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.primary.ready, s.chips], [false, { trace: "todo", switch: "done" }], "hover then two switch presses: Continue stays locked (no trace credit)");
+  await shot("pen-hover-no-credit");
+  // A mouse hover after a finished press traces nothing either (the press ended with its release).
+  await mousePath(page, WIRE_PATH.slice(0, 2));
+  await mousePath(page, WIRE_PATH, { press: false });
+  t.eq((await d.snap()).traced, 0, "a short press that traces nothing, then a hover along the loop: still nothing");
+  // A pen in contact traces, in order.
+  await penPath(page, WIRE_PATH, { contact: true });
+  pen = await page.evaluate(() => window.__pen);
+  s = await d.snap();
+  t.ok(pen.contact >= 20, "the browser delivered pen moves in contact", JSON.stringify(pen));
+  t.eq([s.traced, s.chips, s.primary.ready], [4, { trace: "done", switch: "done" }, true], "a pen drag in contact along the loop traces all four segments");
+  // The keyboard and button alternatives are untouched.
+  await d.reload();
+  await d.toS3();
+  await penPath(page, WIRE_PATH, { contact: false });
+  await d.act("trace");
+  await d.poke('.il-hit-seg[data-seg="1"]');
+  t.eq((await d.snap()).traced, 2, "after a pen hover, the step button and the numbered segment button still trace");
+});
+
+gate("s2-evidence-colors", { reduced: true }, async ({ t, page, d, shot }) => {
+  const GREEN = "rgb(143, 212, 94)";
+  const rows = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".il-evidence")].map((e) => {
+        const c = getComputedStyle(e);
+        return { fits: e.dataset.fits, picked: e.dataset.picked, border: c.borderTopColor, bg: c.backgroundColor, badge: e.querySelector(".il-badge").dataset.tone };
+      }),
+    );
+  await d.toS2();
+  await d.toS2Test();
+  await d.clip("minus");
+  await d.clip("minus");
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  let r = await rows();
+  t.eq([r[0].fits, r[0].picked, r[1].fits, r[1].picked, r[1].badge], ["true", "true", "false", "false", "bad"], "right pick: the other row is the one that does not fit");
+  t.ok(r[1].border !== GREEN && r[1].bg !== "rgb(246, 253, 240)", "the unpicked explanation that does not fit has no green border or tint next to its Check evidence badge", JSON.stringify(r[1]));
+  t.ok(r[0].border === "rgb(22, 119, 168)", "the picked explanation that fits keeps its picked (blue) border", r[0].border);
+  await shot("evidence-right-pick");
+  await d.reload();
+  await d.toS2();
+  await d.toS2Test();
+  await d.clip("minus");
+  await d.clip("minus");
+  await d.primary();
+  await d.poke('[data-reconcile="1"]');
+  r = await rows();
+  t.ok(r[0].border === GREEN && r[0].picked === "false", "wrong pick: the unpicked explanation that fits is the green one", JSON.stringify(r[0]));
+  t.ok(r[1].border === "rgb(229, 72, 77)" && r[1].picked === "true", "wrong pick: the picked explanation that does not fit is red", JSON.stringify(r[1]));
+  await shot("evidence-wrong-pick");
+});
+
+gate("focus-order", { reduced: true }, async ({ t, page, d, shot }) => {
+  const active = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      return !a || a === document.body ? "body" : a.id || a.dataset.control || a.dataset.clip || (a.dataset.seg !== undefined ? `seg${a.dataset.seg}` : "") || a.dataset.action || (a.dataset.primary ? "primary" : "") || (a.dataset.step ? "step" : "") || a.name || a.className;
+    });
+  const tab = async () => {
+    await page.keyboard.press("Tab");
+    await d.settle(40);
+    return active();
+  };
+  const benchStops = () => page.evaluate(() => [...document.querySelectorAll(".sio-bench-pane .il-hit")].filter((e) => e.tabIndex === 0).length);
+  // Screen 2 Predict: the bench is locked, so Tab from the heading goes on to the options.
+  await d.passS1();
+  t.eq(await active(), "il5-heading", "Screen 2: the lesson puts focus on the heading");
+  t.eq(await tab(), "il5-predict", "Predict (bench locked): Tab goes to the options, not the locked bench");
+  t.eq(await page.evaluate(() => getComputedStyle(document.activeElement.closest(".il-option")).outlineWidth), "3px", "at 1x the focused option's ring is 3 px (never under 2.5 px)");
+  await page.keyboard.press("Space");
+  await d.primary();
+  await d.pick("why", 1);
+  await d.primary();
+  t.eq(await active(), "step", "Test: focus on the step prompt");
+  t.eq(await tab(), "switch", "Test (bench live): Tab from the prompt goes to the bench's first control");
+  t.eq([await tab(), await tab()].sort(), ["minus", "plus"], "then the two wire clips");
+  const afterBench = await tab();
+  t.ok(afterBench === "primary" || afterBench.includes("btn") || afterBench === "body" || afterBench.includes("sio"), "then on into the rail", afterBench);
+  await page.keyboard.press("Shift+Tab");
+  await d.settle(40);
+  t.ok(["minus", "plus"].includes(await active()), "Shift+Tab goes back to the bench");
+  await d.clip("minus");
+  await d.clip("minus");
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  await d.settle(120);
+  t.eq(await active(), "il5-heading", "Screen 3: focus on the heading");
+  t.eq(await tab(), "switch", "Screen 3: Tab from the heading goes to the model switch");
+  t.eq(await tab(), "seg0", "then the next segment");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await d.settle(40);
+  t.ok((await active()) !== "body", "Shift+Tab from the bench leaves backwards without a trap", await active());
+  await d.passS3();
+  t.eq(await active(), "il5-heading", "Screen 4: focus on the heading");
+  t.eq(await tab(), "prof-trace", "Screen 4 before the trace (bench locked): Tab goes to Watch Professor trace");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".il5-target", { timeout: 6000 });
+  await d.settle(120);
+  t.eq(await active(), "il5-heading", "when the trace button goes, focus is put on the heading");
+  t.eq(await tab(), "switch", "Screen 4 after the trace: Tab from the heading goes to the bench");
+  await d.clip(GUIDED);
+  await d.primary();
+  await d.waitScreen("s5");
+  await d.settle(120);
+  t.eq([await active(), await benchStops()], ["il5-heading", 7], "Screen 5: focus on the heading; switch and six clips are Tab stops");
+  t.eq(await tab(), "switch", "Screen 5: Tab from the heading goes to the bench");
+  // Solve by keyboard: the bench locks, focus moves to the heading, and the finished bench leaves the Tab order.
+  const loose = (await d.snap()).open[0];
+  await d.tabTo(`.il-hit-clip[data-clip="${loose}"]`);
+  await page.keyboard.press("Space");
+  await d.settle(150);
+  const s = await d.snap();
+  t.eq([!!s.solved, await active(), await benchStops()], [true, "il5-heading", 0], "solved: focus on the heading and no finished bench control left in the Tab order");
+  t.eq(await tab(), "deal", "Tab from the heading goes straight to the next action");
+  const stops = [];
+  for (let i = 0; i < 12; i += 1) stops.push(await tab());
+  t.none(stops.filter((x) => x === "switch" || CLIP_IDS.includes(x)), "Tab never lands on the locked bench after the solve");
+  await shot("focus-solved");
+});
+
+gate("tick-footer", { reduced: true }, async ({ t, d }) => {
+  await d.sameTick(['[data-primary="true"]']);
+  await d.settle(80);
+  t.eq((await d.snap()).screen, "s1", "a locked Continue pressed alone does nothing");
+  await d.sameTick(['[data-primary="true"]', '[data-control="switch"]', '[data-primary="true"]']);
+  await d.waitScreen("s2");
+  let s = await d.snap();
+  t.eq([s.screen, s.sw, s.step], ["s2", true, "predict"], "locked press, switch, Continue in one tick: only the press after the switch counts, and it moves one screen");
+  await d.toS2Test();
+  await d.sameTick(['[data-primary="true"]', '.il-hit-clip[data-clip="plus"]', '.il-hit-clip[data-clip="plus"]', '[data-primary="true"]']);
+  await d.settle(80);
+  s = await d.snap();
+  t.eq([s.step, s.primary.ready], ["test", false], "a plus-only cycle and Next in one tick: no credit, still on Test");
+  await d.sameTick(['.il-hit-clip[data-clip="minus"]', '[data-primary="true"]', '.il-hit-clip[data-clip="minus"]']);
+  await d.settle(80);
+  s = await d.snap();
+  t.eq([s.step, s.primary.ready], ["test", true], "Next pressed while the wire is still open does nothing; the reconnect after it earns the credit");
+  await d.sameTick(['[data-primary="true"]', '[data-primary="true"]', '[data-reconcile="0"]', '[data-primary="true"]']);
+  await d.settle(80);
+  s = await d.snap();
+  t.eq([s.screen, s.step, s.reconcileBtns], ["s2", "explain", 2], "a double Next lands on Explain once; the reconcile buttons did not exist in that tick, so nothing was picked or skipped");
+  await d.sameTick(['[data-reconcile="0"]', '.il-hit-clip[data-clip="minus"]', '[data-primary="true"]']);
+  await d.settle(80);
+  s = await d.snap();
+  t.eq([s.screen, s.primary.ready, s.lock], ["s2", false, L("il5.s2.explain.lockReconnectBeforeUnfold")], "pick, open a wire, Continue in one tick: Continue is refused with the wire open");
+  await d.sameTick(['.il-hit-clip[data-clip="minus"]', '[data-primary="true"]']);
+  await d.waitScreen("s3");
+  t.eq((await d.snap()).heading, SCREEN_OF(3), "reconnect and Continue in one tick: the whole lamp unfolds");
+});
+
+// Rail fit on both sides of every layout breakpoint, for the fullest rail states. The supported floor is 1024x640.
+gate("rail-cliffs", { reduced: true, timeout: 600000 }, async ({ t, page, d, shot }) => {
+  const WIDTHS = [1024, 1100, 1101, 1152, 1280, 1366, 1400, 1401, 1440, 1920];
+  const HEIGHTS = [640, 660, 680, 681, 700, 720, 760, 761, 768, 800, 820, 821, 860, 900, 1000, 1001, 1080];
+  const table = {};
+  const bad = [];
+  let worst = { overflow: 0, at: "" };
+  const sweep = async (name) => {
+    table[name] = {};
+    for (const h of HEIGHTS) {
+      for (const w of WIDTHS) {
+        await page.setViewportSize({ width: w, height: h });
+        await d.settle(30);
+        await page.evaluate(() => {
+          document.querySelector(".il-card-body").scrollTop = 0;
+        });
+        const r = await railState(page);
+        const heading = await page.evaluate(() => {
+          const b = document.querySelector(".il-card-body").getBoundingClientRect();
+          const h2 = document.querySelector("#il5-heading").getBoundingClientRect();
+          return h2.top >= b.top - 0.5;
+        });
+        if (r.overflow > 0) table[name][`${w}x${h}`] = r.overflow;
+        if (r.overflow > worst.overflow) worst = { overflow: r.overflow, at: `${name} ${w}x${h}` };
+        if (r.overflow > 1 || !r.buttonsInView || r.pageScroll[0] || r.pageScroll[1] || !heading) bad.push(`${name} ${w}x${h}: overflow ${r.overflow} px${r.buttonsInView ? "" : ", footer out of view"}${heading ? "" : ", heading clipped"}`);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await d.settle(40);
+  };
+  await d.sw();
+  await d.sw();
+  await sweep("s1 lit then off");
+  await d.sw();
+  await d.primary();
+  await d.waitScreen("s2");
+  await sweep("s2 predict");
+  await d.pick("predict", 1);
+  await d.primary();
+  await sweep("s2 why");
+  await d.pick("why", 1);
+  await d.primary();
+  await sweep("s2 test");
+  await d.clip("minus");
+  await d.clip("plus");
+  await sweep("s2 test both open");
+  await d.clip("minus");
+  await d.clip("plus");
+  await sweep("s2 test retry nudge");
+  await d.clip("plus");
+  await d.clip("plus");
+  await sweep("s2 test plus-only nudge");
+  await d.clip("minus");
+  await d.clip("minus");
+  await d.clip("plus");
+  await sweep("s2 test reconnect lock");
+  await d.clip("plus");
+  await d.primary();
+  await sweep("s2 explain before the pick");
+  await d.poke('[data-reconcile="0"]');
+  await sweep("s2 explain picked");
+  await page.locator(".il-depth-toggle").click();
+  await sweep("s2 explain picked, depth open");
+  await d.clip("minus");
+  await sweep("s2 explain wire open, depth open");
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await shot("explain-wire-open-depth-open-1280x640");
+  await page.setViewportSize({ width: 1101, height: 821 });
+  await shot("explain-wire-open-depth-open-1101x821");
+  await page.locator(".il-depth-toggle").click();
+  await sweep("s2 explain wire open");
+  await d.clip("minus");
+  await page.setViewportSize({ width: 1101, height: 821 });
+  await shot("explain-picked-1101x821");
+  await page.setViewportSize({ width: 1280, height: 681 });
+  await d.primary();
+  await d.waitScreen("s3");
+  for (let i = 0; i < 4; i += 1) await d.act("trace");
+  await sweep("s3 traced, switch nudge");
+  await d.sw();
+  await d.sw();
+  await page.locator(".il-depth-toggle").click();
+  await sweep("s3 done, depth open");
+  await d.primary();
+  await d.waitScreen("s4");
+  await sweep("s4 start");
+  await d.profTrace();
+  await d.clip("batteryPlus");
+  await d.sw();
+  await sweep("s4 switch off, return and another clip open");
+  await d.clip(GUIDED);
+  await sweep("s4 switch off, return on, another clip open");
+  await d.sw();
+  await d.clip("batteryPlus");
+  await sweep("s4 restored");
+  await d.primary();
+  await d.waitScreen("s5");
+  await d.act("hint");
+  await d.act("hint");
+  await sweep("s5 hint 2");
+  await d.solve();
+  await sweep("s5 solved with hints");
+  t.none(bad, `every fullest rail state fits at ${WIDTHS.length} widths x ${HEIGHTS.length} heights (1024-1920 by 640-1080), on both sides of the 680, 760, 820, 1000, 1100 and 1400 px breakpoints, with the heading in view`);
+  t.note("worstRailOverflow", worst);
+  t.note("railOverflowOverZero", table);
+  // Predict just above the old 680 px rule (was 14 px over at 1280x681).
+  await d.reload();
+  await page.setViewportSize({ width: 1280, height: 681 });
+  await d.passS1();
+  await railFits(t, page, "Predict at 1280x681");
+  await shot("predict-1280x681");
+});
 
 // ── Run ───────────────────────────────────────────────────────────────────────
 

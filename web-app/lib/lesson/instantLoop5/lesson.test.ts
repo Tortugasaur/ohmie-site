@@ -1,6 +1,6 @@
 // Instant Loop five screens: Leo's mastery rules and every "must never earn credit" case, on the pure model.
 import { describe, expect, it } from "vitest";
-import { IL5 } from "./contract";
+import { IL5, type Il5Key } from "./contract";
 import {
   CLIP_IDS,
   GUIDED_CLIP,
@@ -11,15 +11,24 @@ import {
   earnsUnaidedMastery,
   isLit,
   isPlusSide,
+  lampLit,
   openClips,
   s2FeedbackKey,
   s2LockLine,
   s2Nudge,
   s2Observed,
+  s2RetryText,
   s2StudentKey,
+  s2TestPrompt,
   s3Done,
+  s3Nudge,
+  s4Bucket,
   s4Line,
+  s4LineKey,
+  s4LockLine,
   s4Prompt,
+  s4PromptKey,
+  s4Spoken,
   s5Hint,
   unseenMasteryClips,
   s5View,
@@ -48,7 +57,7 @@ const A = {
   rec: (index: number): Action => ({ type: "reconcile", index }),
   seg: (index: number): Action => ({ type: "traceSegment", index }),
   traceNext: { type: "traceNext" } as Action,
-  /** Static steps (reduced motion): one press each, the repair opens at once. */
+  /** Started under reduced motion: static steps on the same clock. */
   prof: { type: "profTrace", instant: true } as Action,
   /** Animated trace: the press only starts it. */
   profAnim: { type: "profTrace" } as Action,
@@ -65,7 +74,9 @@ const S1_DONE: Action[] = [A.sw, A.cont];
 const S2_TO_TEST: Action[] = [A.predict(2), A.adv, A.why(1), A.adv];
 const S2_DONE: Action[] = [...S2_TO_TEST, A.wire("minus"), A.wire("minus"), A.adv, A.rec(0), A.cont];
 const S3_DONE: Action[] = [A.traceNext, A.traceNext, A.traceNext, A.traceNext, A.sw, A.sw, A.cont];
-const S4_DONE: Action[] = [A.prof, A.prof, A.clip(GUIDED_CLIP), A.cont];
+const S4_DONE: Action[] = [A.prof, A.profAuto, A.profDone, A.clip(GUIDED_CLIP), A.cont];
+/** Screen 4 with the worked trace finished. */
+const READY: Action[] = [A.prof, A.profAuto, A.profDone];
 const TO_S5: Action[] = [...S1_DONE, ...S2_DONE, ...S3_DONE, ...S4_DONE];
 const atS2 = () => run(startLesson(), S1_DONE);
 const atS2Test = () => run(atS2(), S2_TO_TEST);
@@ -310,6 +321,116 @@ describe("Screen 2: predict, why, test, explain", () => {
   });
 });
 
+describe("Copy v4 state predicates on Screens 1 to 3", () => {
+  it("Screen 1 keeps its credit when the lamp is switched back off (the rail's words follow hasLit and the lamp)", () => {
+    let s = startLesson();
+    expect([s.hasLit, lampLit(s.lamp)]).toEqual([false, false]);
+    s = step(s, A.sw);
+    expect([s.hasLit, lampLit(s.lamp)]).toEqual([true, true]);
+    s = step(s, A.sw);
+    expect([s.hasLit, lampLit(s.lamp), screenDone(s)]).toEqual([true, false, true]);
+    expect(s.live).toBe(IL5["il5.s1.liveOff"]);
+    expect(step(s, A.cont).screen).toBe("s2");
+  });
+
+  it("Screen 2 Test asks for the switch first only while the lamp is off and the test is not done", () => {
+    const off = run(startLesson(), [A.sw, A.sw, A.cont, ...S2_TO_TEST]);
+    expect(off.lamp.switchClosed).toBe(false);
+    expect(s2TestPrompt(off)).toBe(IL5["il5.s2.test.promptSwitchOn"]);
+    const on = step(off, A.sw);
+    expect(s2TestPrompt(on)).toBe(IL5["il5.s2.test.prompt"]);
+    // Switched off again before the test: the switch comes first again.
+    expect(s2TestPrompt(step(on, A.sw))).toBe(IL5["il5.s2.test.promptSwitchOn"]);
+    // Once the minus-side wire is tested, the chip is the done test, switch on or off.
+    const tested = run(on, [A.wire("minus"), A.wire("minus")]);
+    expect(s2Observed(tested.s2)).toBe(true);
+    expect(s2TestPrompt(tested)).toBe(IL5["il5.s2.test.prompt"]);
+    expect(s2TestPrompt(step(tested, A.sw))).toBe(IL5["il5.s2.test.prompt"]);
+    // The normal entry (switch on) never shows the switch chip.
+    expect(s2TestPrompt(atS2Test())).toBe(IL5["il5.s2.test.prompt"]);
+  });
+
+  it("Screen 2 Test: an attempt that cannot count is answered with the test instruction as a nudge", () => {
+    const test = atS2Test();
+    expect(s2RetryText(test)).toBeNull();
+    // (a) Minus opened, plus opened, minus closed, plus closed: the lamp relights with no credit.
+    let s = run(test, [A.wire("minus"), A.wire("plus"), A.wire("minus")]);
+    expect(s2RetryText(s)).toBeNull();
+    s = step(s, A.wire("plus"));
+    expect([lampLit(s.lamp), s2Observed(s.s2), canAdvance(s)]).toEqual([true, false, false]);
+    expect(s2Nudge(s)).toBeNull();
+    expect(s2RetryText(s)).toBe(IL5["il5.s2.test.text"]);
+    expect(s.live.endsWith(` ${IL5["il5.s2.test.text"]}`)).toBe(true);
+    // (b) Minus opened, switch off, switch on, minus closed: relit, no credit.
+    s = run(test, [A.wire("minus"), A.sw, A.sw]);
+    expect(s2RetryText(s)).toBeNull();
+    s = step(s, A.wire("minus"));
+    expect([lampLit(s.lamp), s2Observed(s.s2)]).toEqual([true, false]);
+    expect(s2RetryText(s)).toBe(IL5["il5.s2.test.text"]);
+    // Wires moved in the dark, relit by the switch.
+    s = run(test, [A.sw, A.wire("minus"), A.wire("minus")]);
+    expect(s2RetryText(s)).toBeNull();
+    s = step(s, A.sw);
+    expect([lampLit(s.lamp), s2Observed(s.s2)]).toEqual([true, false]);
+    expect(s2RetryText(s)).toBe(IL5["il5.s2.test.text"]);
+    expect(s.live).toBe(`${IL5["il5.status.lampLit"]}. ${IL5["il5.s2.test.text"]}`);
+    // The next clean cycle clears the nudge and earns the credit, with no penalty.
+    s = step(s, A.wire("minus"));
+    expect(s2RetryText(s)).toBeNull();
+    s = step(s, A.wire("minus"));
+    expect([s2Observed(s.s2), s2RetryText(s), canAdvance(s)]).toEqual([true, null, true]);
+  });
+
+  it("Screen 2 Test: no retry nudge for a plain switch-on, a clean cycle, or once the minus wire has its credit", () => {
+    const off = run(startLesson(), [A.sw, A.sw, A.cont, ...S2_TO_TEST]);
+    expect(s2RetryText(step(off, A.sw))).toBeNull();
+    expect(s2RetryText(run(off, [A.sw, A.sw, A.sw]))).toBeNull();
+    const test = atS2Test();
+    // A clean plus-only cycle has its own line (test the minus wire next), not the retry nudge.
+    let s = run(test, [A.wire("plus"), A.wire("plus")]);
+    expect(s2Nudge(s)).toBe(IL5["il5.s2.test.nudgeTestMinus"]);
+    expect(s2RetryText(s)).toBeNull();
+    // After the plus credit, a voided minus attempt keeps that one line (never two nudges).
+    s = run(s, [A.wire("minus"), A.sw, A.sw, A.wire("minus")]);
+    expect(s.s2.retry).toBe(true);
+    expect(s2Nudge(s)).toBe(IL5["il5.s2.test.nudgeTestMinus"]);
+    expect(s2RetryText(s)).toBeNull();
+    // With the minus credit, voided attempts say nothing more.
+    s = run(test, [A.wire("minus"), A.wire("minus"), A.wire("minus"), A.wire("plus"), A.wire("minus"), A.wire("plus")]);
+    expect([s2Observed(s.s2), s.s2.retry, s2RetryText(s), s2Nudge(s)]).toEqual([true, false, null, null]);
+    // Never while the lamp is dark, and never on Explain.
+    for (const actions of [[A.wire("minus")], [A.sw], [A.wire("minus"), A.wire("plus")], [A.sw, A.wire("plus")]]) expect(s2RetryText(run(test, actions))).toBeNull();
+    const explain = run(test, [A.wire("minus"), A.wire("minus"), A.adv, A.wire("minus"), A.wire("plus"), A.wire("minus"), A.wire("plus")]);
+    expect([explain.s2.step, explain.s2.retry, s2RetryText(explain)]).toEqual(["explain", false, null]);
+  });
+
+  it("Screen 3 names the switch state still missing once the path is traced, for either starting position", () => {
+    const traced: Action[] = [A.traceNext, A.traceNext, A.traceNext, A.traceNext];
+    // Arrived with the switch on: nothing seen yet, then off (open seen), then on (done).
+    let s = run(atS3(), traced);
+    expect(s.loop.switchClosed).toBe(true);
+    expect(s3Nudge(s.s3)).toBe(IL5["il5.s3.nudgeSwitch"]);
+    expect(s.live.endsWith(` ${IL5["il5.s3.nudgeSwitch"]}`)).toBe(true);
+    s = step(s, A.sw);
+    expect(s3Nudge(s.s3)).toBe(IL5["il5.s3.nudgeSwitchClose"]);
+    s = step(s, A.sw);
+    expect([s3Nudge(s.s3), s3Done(s.s3)]).toEqual([null, true]);
+    // Arrived with the switch off: on first (closed seen), then off.
+    s = run(run(startLesson(), [A.sw, A.cont, ...S2_TO_TEST, A.wire("minus"), A.wire("minus"), A.adv, A.rec(0), A.sw, A.cont]), traced);
+    expect(s.loop.switchClosed).toBe(false);
+    expect(s3Nudge(s.s3)).toBe(IL5["il5.s3.nudgeSwitch"]);
+    s = step(s, A.sw);
+    expect(s3Nudge(s.s3)).toBe(IL5["il5.s3.nudgeSwitchOpen"]);
+    s = step(s, A.sw);
+    expect([s3Nudge(s.s3), s3Done(s.s3)]).toEqual([null, true]);
+    // One switch state seen before the trace ends: the trace's last segment speaks the matching line.
+    s = run(atS3(), [A.sw, ...traced]);
+    expect(s.live.endsWith(` ${IL5["il5.s3.nudgeSwitchClose"]}`)).toBe(true);
+    // The switch job done first keeps the trace nudge.
+    expect(s3Nudge(run(atS3(), [A.sw, A.sw]).s3)).toBe(IL5["il5.s3.nudgeTrace"]);
+  });
+});
+
 describe("Screen 3: trace the loop and toggle the switch", () => {
   it("carries the rocker state from the lamp", () => {
     expect(atS3().loop.switchClosed).toBe(true);
@@ -367,7 +488,7 @@ describe("Screen 4: worked trace, then one guided repair", () => {
   });
 
   it("no repair is possible before Professor Ohmie's trace is finished", () => {
-    for (const s of [atS4(), step(atS4(), A.prof), step(atS4(), A.profAnim), run(atS4(), [A.profAnim, A.profAuto])]) {
+    for (const s of [atS4(), step(atS4(), A.prof), step(atS4(), A.profAnim), run(atS4(), [A.profAnim, A.profAuto]), run(atS4(), [A.prof, A.profAuto])]) {
       expect(controlsLive(s)).toBe(false);
       const after = run(s, [A.clip(GUIDED_CLIP), A.sw, A.clip("lampIn")]);
       expect(after.loop).toEqual(s.loop);
@@ -376,51 +497,50 @@ describe("Screen 4: worked trace, then one guided repair", () => {
     }
   });
 
-  it("an animated trace cannot be rushed: extra presses do nothing and the repair waits for the sweep to end", () => {
-    // Double and triple presses in one tick: still on step 1, bench locked.
-    let s = run(atS4(), [A.profAnim, A.profAnim, A.profAnim, A.clip(GUIDED_CLIP)]);
-    expect(s.s4).toMatchObject({ traceStep: 1, instant: false, demoDone: false, done: false });
-    expect(openClips(s.loop)).toEqual([GUIDED_CLIP]);
-    // The end-of-sweep signal means nothing before step 2.
-    expect(step(s, A.profDone)).toEqual(s);
-    s = step(s, A.profAuto);
-    expect(s.s4).toMatchObject({ traceStep: 2, demoDone: false });
-    expect(s.live).not.toContain(IL5["il5.s4.liveModelDone"]);
-    // Step 2 is sweeping: presses, clips and the switch are all ignored.
-    const rushed = run(s, [A.profAnim, A.prof, A.clip(GUIDED_CLIP), A.sw, A.cont]);
-    expect(rushed).toEqual(s);
-    expect(s4Line(s)).toBeNull();
-    s = step(s, A.profDone);
-    expect(s.s4.demoDone).toBe(true);
-    expect(s.live).toContain(IL5["il5.s4.liveModelDone"]);
-    expect(s.live).toContain(IL5["il5.s4.textRepair"]);
-    expect(controlsLive(s)).toBe(true);
-    expect(step(s, A.profDone)).toEqual(s);
-    s = step(s, A.clip(GUIDED_CLIP));
-    expect(s.s4.done).toBe(true);
-    expect(s4Line(s)).toBe(IL5["il5.s4.success"]);
+  it("the worked trace cannot be rushed: extra presses do nothing and the repair waits for step 2 to end", () => {
+    // Double and triple presses in one tick, with motion or with static steps: still on step 1, bench locked.
+    for (const press of [A.profAnim, A.prof]) {
+      let s = run(atS4(), [press, press, A.prof, A.profAnim, A.clip(GUIDED_CLIP)]);
+      expect(s.s4).toMatchObject({ traceStep: 1, instant: press === A.prof, demoDone: false, done: false });
+      expect(openClips(s.loop)).toEqual([GUIDED_CLIP]);
+      expect(controlsLive(s)).toBe(false);
+      // The end-of-step-2 signal means nothing before step 2.
+      expect(step(s, A.profDone)).toEqual(s);
+      s = step(s, A.profAuto);
+      expect(s.s4).toMatchObject({ traceStep: 2, demoDone: false });
+      expect(s.live).toBe(`${IL5["il5.s4.step2Label"]}.`);
+      // Step 2 is running: presses, clips and the switch are all ignored.
+      expect(run(s, [A.profAnim, A.prof, A.profAuto, A.clip(GUIDED_CLIP), A.sw, A.cont])).toEqual(s);
+      expect(s4Line(s)).toBeNull();
+      s = step(s, A.profDone);
+      expect(s.s4.demoDone).toBe(true);
+      // The demo ends with what Professor Ohmie found and the one live action, said once.
+      expect(s.live).toBe(`${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.prompt"]}`);
+      expect(s.live).not.toContain(IL5["il5.s4.textRepair"]);
+      expect(controlsLive(s)).toBe(true);
+      expect(step(s, A.profDone)).toEqual(s);
+      s = step(s, A.clip(GUIDED_CLIP));
+      expect(s.s4.done).toBe(true);
+      expect(s4Line(s)).toBe(IL5["il5.s4.success"]);
+    }
   });
 
-  it("static steps (reduced motion) take one press each and open the repair at once", () => {
-    let s = step(atS4(), A.prof);
-    expect(s.s4).toMatchObject({ traceStep: 1, instant: true, demoDone: false });
-    expect(controlsLive(s)).toBe(false);
-    s = step(s, A.prof);
-    expect(s.s4).toMatchObject({ traceStep: 2, demoDone: true });
-    expect(s.live).toContain(IL5["il5.s4.liveModelDone"]);
-    expect(controlsLive(s)).toBe(true);
+  it("the presentation chosen at the start (static or animated) holds for the whole demo", () => {
+    // A later press with the other motion setting neither restarts the trace nor changes its presentation.
+    expect(run(atS4(), [A.prof, A.profAnim]).s4).toMatchObject({ traceStep: 1, instant: true });
+    expect(run(atS4(), [A.profAnim, A.prof]).s4).toMatchObject({ traceStep: 1, instant: false });
+    expect(run(atS4(), [A.prof, A.profAuto, A.profAnim, A.profDone]).s4).toMatchObject({ traceStep: 2, instant: true, demoDone: true });
   });
 
   it("the automatic second step never starts the trace by itself", () => {
     expect(step(atS4(), A.profAuto).s4.traceStep).toBe(0);
     expect(step(atS4(), A.profDone).s4).toEqual(atS4().s4);
     const s = run(atS4(), [A.prof, A.profAuto, A.profAuto, A.prof]);
-    expect(s.s4.traceStep).toBe(2);
-    expect(s.live).toContain(IL5["il5.s4.liveModelDone"]);
+    expect(s.s4).toMatchObject({ traceStep: 2, demoDone: false });
   });
 
   it("credits the repair only with the switch on and every clip closed", () => {
-    let s = run(atS4(), [A.prof, A.prof, A.sw]);
+    let s = run(atS4(), [...READY, A.sw]);
     expect(s4Line(s)).toBe(IL5["il5.s4.wrongSwitch"]);
     s = step(s, A.clip(GUIDED_CLIP));
     expect(s.s4.done).toBe(false);
@@ -429,7 +549,7 @@ describe("Screen 4: worked trace, then one guided repair", () => {
     expect(s.s4.done).toBe(true);
     expect(s4Line(s)).toBe(IL5["il5.s4.successRestored"]);
 
-    s = run(atS4(), [A.prof, A.prof, A.clip("batteryPlus")]);
+    s = run(atS4(), [...READY, A.clip("batteryPlus")]);
     expect(s4Line(s)).toBe(IL5["il5.s4.wrongOtherClip"]);
     s = step(s, A.clip(GUIDED_CLIP));
     expect(s.s4.done).toBe(false);
@@ -439,42 +559,140 @@ describe("Screen 4: worked trace, then one guided repair", () => {
     expect(s4Line(s)).toBe(IL5["il5.s4.successRestored"]);
   });
 
-  it("guides from the loop as it stands: no line asks for a clip that is already connected", () => {
-    const ready = run(atS4(), [A.prof, A.prof]);
-    expect(s4Line(ready)).toBeNull();
-    expect(s4Prompt(ready)).toBe(IL5["il5.s4.prompt"]);
-    const cases: Array<[Action[], string, string]> = [
-      [[A.sw], "il5.s4.wrongSwitch", "il5.s4.prompt"],
-      [[A.sw, A.clip("lampIn")], "il5.s4.wrongSwitch", "il5.s4.prompt"],
-      [[A.sw, A.clip(GUIDED_CLIP)], "il5.s4.wrongSwitchAfterFix", "il5.s4.promptCloseLoop"],
-      [[A.sw, A.clip("lampIn"), A.clip(GUIDED_CLIP)], "il5.s4.wrongSwitchAndOtherClip", "il5.s4.promptCloseLoop"],
-      [[A.clip("batteryMinus")], "il5.s4.wrongOtherClip", "il5.s4.prompt"],
-      [[A.clip("batteryMinus"), A.clip(GUIDED_CLIP)], "il5.s4.wrongOtherClipAfterFix", "il5.s4.promptCloseLoop"],
-    ];
-    for (const [actions, line, prompt] of cases) {
-      const s = run(ready, actions);
+  it("Astra's hold: battery plus opened, switch off, return repaired, switch on reads true at every step", () => {
+    const ready = run(atS4(), READY);
+    const expectState = (s: Lesson, bucket: string, prompt: Il5Key, line: Il5Key | null, spoken: string) => {
+      expect(s4Bucket(s.loop), spoken).toBe(bucket);
+      expect(s4Prompt(s), spoken).toBe(IL5[prompt]);
+      expect(s4Line(s), spoken).toBe(line ? IL5[line] : null);
+      expect(s.live, spoken).toBe(spoken);
       expect(s.s4.done).toBe(false);
-      expect(s4Line(s), line).toBe(IL5[line as keyof typeof IL5]);
-      expect(s.live, line).toContain(IL5[line as keyof typeof IL5]);
-      expect(s4Prompt(s), line).toBe(IL5[prompt as keyof typeof IL5]);
-    }
-    // Every state of the bench: a line that says the return clip is connected is shown only when it is, and a line
-    // that asks for it only when it is open.
+      expect(s4LockLine(s)).toBe(IL5["il5.s4.lockCloseCircuit"]);
+      expect(step(s, A.cont).screen).toBe("s4");
+    };
+    const said = (name: ClipId, on: boolean) => IL5[on ? "il5.clip.stateClosed" : "il5.clip.stateOpen"].replace("{name}", IL5[`il5.clip.${name}`]);
+    // 1 Battery plus opened: the return clip and one more are open.
+    let s = step(ready, A.clip("batteryPlus"));
+    expectState(s, "returnAndOthers", "il5.s4.promptCloseAllClips", "il5.s4.wrongOtherClip", `${said("batteryPlus", false)} ${IL5["il5.s4.wrongOtherClip"]}`);
+    // 2 Switch off: three breaks. Nothing says "leave the switch on", nothing promises one clip closes the loop.
+    s = step(s, A.sw);
+    expectState(s, "switchReturnAndOthers", "il5.s4.promptSwitchAndAllClips", "il5.s4.wrongSwitchAndMultipleClips", `${IL5["il5.status.lampOff"]}. ${IL5["il5.s4.wrongSwitchAndMultipleClips"]}`);
+    // 3 Return clip repaired with the switch still off and battery plus still open.
+    s = step(s, A.clip(GUIDED_CLIP));
+    expectState(s, "switchAndOthers", "il5.s4.promptSwitchAndAllClips", "il5.s4.wrongSwitchAndOtherClip", `${said(GUIDED_CLIP, true)} ${IL5["il5.s4.wrongSwitchAndOtherClip"]}`);
+    // 4 Switch on: the only break is battery plus. No instruction asks for the return clip again.
+    s = step(s, A.sw);
+    expectState(s, "othersOnly", "il5.s4.promptCloseLoop", "il5.s4.wrongOtherClipAfterFix", `${IL5["il5.status.lampDarkSwitchOn"]}. ${IL5["il5.s4.wrongOtherClipAfterFix"]}`);
+    for (const text of [s4Prompt(s), s4Line(s)!, s.live]) expect(text).not.toContain("return clip.");
+    // 5 The correct final repair is the only thing that lights the lamp.
+    s = step(s, A.clip("batteryPlus"));
+    expect(s.s4.done).toBe(true);
+    expect(s4Prompt(s)).toBe(IL5["il5.s4.promptSolved"]);
+    expect(s.live).toBe(`${said("batteryPlus", true)} ${IL5["il5.s4.successRestored"]}`);
+    expect(step(s, A.cont).screen).toBe("s5");
+    // The switch-only case: everything connected, switch off.
+    s = run(ready, [A.clip(GUIDED_CLIP)]);
+    expect(s.s4.done).toBe(true);
+    s = run(ready, [A.sw, A.clip(GUIDED_CLIP)]);
+    expectState(s, "switchOnly", "il5.s4.promptSwitchOn", "il5.s4.wrongSwitchAfterFix", `${said(GUIDED_CLIP, true)} ${IL5["il5.s4.wrongSwitchAfterFix"]}`);
+    // Back at the starting fault after a detour: the chip is spoken, so the spoken and visible words agree.
+    s = run(ready, [A.clip("lampIn"), A.clip("lampIn")]);
+    expectState(s, "returnOnly", "il5.s4.prompt", null, `${said("lampIn", true)} ${IL5["il5.s4.prompt"]}`);
+  });
+
+  it("all 128 configurations: one bucket each, with prompt, line, lock, spoken words and Continue that agree with the loop", () => {
+    const ready = run(atS4(), READY);
+    const TABLE: Record<string, { prompt: Il5Key; line: Il5Key | null; count: number }> = {
+      solved: { prompt: "il5.s4.promptSolved", line: "il5.s4.success", count: 1 },
+      returnOnly: { prompt: "il5.s4.prompt", line: null, count: 1 },
+      returnAndOthers: { prompt: "il5.s4.promptCloseAllClips", line: "il5.s4.wrongOtherClip", count: 31 },
+      othersOnly: { prompt: "il5.s4.promptCloseLoop", line: "il5.s4.wrongOtherClipAfterFix", count: 31 },
+      switchAndReturn: { prompt: "il5.s4.promptSwitchAndReturn", line: "il5.s4.wrongSwitch", count: 1 },
+      switchReturnAndOthers: { prompt: "il5.s4.promptSwitchAndAllClips", line: "il5.s4.wrongSwitchAndMultipleClips", count: 31 },
+      switchOnly: { prompt: "il5.s4.promptSwitchOn", line: "il5.s4.wrongSwitchAfterFix", count: 1 },
+      switchAndOthers: { prompt: "il5.s4.promptSwitchAndAllClips", line: "il5.s4.wrongSwitchAndOtherClip", count: 31 },
+    };
+    const counts: Record<string, number> = {};
     for (let mask = 0; mask < 128; mask += 1) {
       const loop = { switchClosed: (mask & 64) === 0, clips: Object.fromEntries(CLIP_IDS.map((id, i) => [id, (mask & (1 << i)) === 0])) as Record<ClipId, boolean> };
-      const s: Lesson = { ...ready, loop };
-      const line = s4Line(s);
-      const afterFix = [IL5["il5.s4.wrongSwitchAfterFix"], IL5["il5.s4.wrongSwitchAndOtherClip"], IL5["il5.s4.wrongOtherClipAfterFix"]];
-      const beforeFix = [IL5["il5.s4.wrongSwitch"], IL5["il5.s4.wrongOtherClip"]];
-      if (loop.clips[GUIDED_CLIP]) expect(beforeFix, `mask ${mask}`).not.toContain(line);
-      else expect(afterFix, `mask ${mask}`).not.toContain(line);
-      if (!loop.switchClosed) expect(line, `mask ${mask}`).not.toBeNull();
-      expect(s4Prompt(s)).toBe(loop.clips[GUIDED_CLIP] ? IL5["il5.s4.promptCloseLoop"] : IL5["il5.s4.prompt"]);
+      const open = openClips(loop);
+      const guidedOn = loop.clips[GUIDED_CLIP];
+      const others = open.filter((id) => id !== GUIDED_CLIP).length;
+      // The bucket, derived here independently of the model.
+      const bucket = loop.switchClosed
+        ? open.length === 0
+          ? "solved"
+          : !guidedOn
+            ? others === 0
+              ? "returnOnly"
+              : "returnAndOthers"
+            : "othersOnly"
+        : !guidedOn
+          ? others === 0
+            ? "switchAndReturn"
+            : "switchReturnAndOthers"
+          : open.length === 0
+            ? "switchOnly"
+            : "switchAndOthers";
+      counts[bucket] = (counts[bucket] ?? 0) + 1;
+      const where = `mask ${mask} ${bucket}`;
+      const lit = loop.switchClosed && open.length === 0;
+      const s: Lesson = { ...ready, loop, s4: { ...ready.s4, done: lit } };
+      const row = TABLE[bucket];
+      expect(s4Bucket(loop), where).toBe(bucket);
+      expect(s4PromptKey(s), where).toBe(row.prompt);
+      expect(s4LineKey(s), where).toBe(row.line);
+      expect(s4LineKey({ ...s, s4: { ...s.s4, detour: true } }), where).toBe(lit ? "il5.s4.successRestored" : row.line);
+      expect(s4Spoken(s), where).toBe(IL5[row.line ?? row.prompt]);
+      expect(s4LockLine(s), where).toBe(IL5["il5.s4.lockCloseCircuit"]);
+      expect(screenDone(s), where).toBe(lit);
+      expect(isLit(s), where).toBe(lit);
+      // The words against the loop: what each instruction asks for is really missing, and nothing missing is left out.
+      const words = `${IL5[row.prompt]} ${row.line ? IL5[row.line] : ""}`;
+      const asksSwitch = /switch (back )?on|Switch on|Flip the switch on/.test(words);
+      const saysSwitchIsOn = /Leave the switch on|Keep the switch on/.test(words);
+      const asksEvery = /every open clip/.test(words);
+      const saysReturnConnected = /return clip is connected/.test(words);
+      const asksReturn = /reconnect the (loose )?(bulb )?return clip|including the bulb return clip/i.test(words);
+      if (!lit) {
+        expect(asksSwitch, where).toBe(!loop.switchClosed);
+        expect(saysSwitchIsOn, where).toBe(false);
+        expect(asksEvery, where).toBe(others > 0);
+        expect(saysReturnConnected, where).toBe(guidedOn && (others > 0 || !loop.switchClosed));
+        expect(asksReturn, where).toBe(!guidedOn);
+        if (others > 0 || !loop.switchClosed) expect(words, where).not.toBe(`${IL5["il5.s4.prompt"]} `);
+      } else {
+        expect(words, where).not.toMatch(/[Rr]econnect|Switch on|Flip/);
+      }
+      // Reached by real actions from the starting fault, the spoken line ends with the same guidance.
+      const actions: Action[] = [];
+      if (!loop.switchClosed) actions.push(A.sw);
+      for (const id of CLIP_IDS) if (loop.clips[id] !== ready.loop.clips[id]) actions.push(A.clip(id));
+      // The guided clip last, so no path passes through the solved (locked) state on the way.
+      actions.sort((x, y) => Number(x.type === "toggleClip" && x.clip === GUIDED_CLIP) - Number(y.type === "toggleClip" && y.clip === GUIDED_CLIP));
+      if (actions.length > 0) {
+        const walked = run(ready, actions);
+        expect(walked.loop, where).toEqual(loop);
+        expect(walked.s4.done, where).toBe(lit);
+        const line = s4Line(walked);
+        expect(walked.live.endsWith(` ${line ?? s4Prompt(walked)}`), where).toBe(true);
+        expect(controlsLive(walked), where).toBe(!lit);
+        expect(step(walked, A.cont).screen, where).toBe(lit ? "s5" : "s4");
+      }
     }
+    expect(counts).toEqual(Object.fromEntries(Object.entries(TABLE).map(([k, v]) => [k, v.count])));
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(128);
+  });
+
+  it("before the trace ends the lock line asks for the trace; after it, only for the circuit", () => {
+    for (const s of [atS4(), step(atS4(), A.prof), run(atS4(), [A.prof, A.profAuto])]) expect(s4LockLine(s)).toBe(IL5["il5.s4.lockContinue"]);
+    expect(s4LockLine(run(atS4(), READY))).toBe(IL5["il5.s4.lockCloseCircuit"]);
+    // The historical worked-example paragraph never tells the learner to do anything.
+    expect(IL5["il5.s4.textRepair"]).not.toMatch(/\b(reconnect|close|flip|turn|switch on)\b/i);
   });
 
   it("the sole guided repair gets the method line, and the bench locks once fixed", () => {
-    const s = run(atS4(), [A.prof, A.prof, A.clip(GUIDED_CLIP)]);
+    const s = run(atS4(), [...READY, A.clip(GUIDED_CLIP)]);
     expect(s4Line(s)).toBe(IL5["il5.s4.success"]);
     expect(statusPill(s)).toBe(IL5["il5.status.closedCircuit"]);
     expect(run(s, [A.clip(GUIDED_CLIP), A.sw]).loop).toEqual(s.loop);

@@ -10,7 +10,7 @@
 // ref and applies each action to it at once, so two actions in one tick (a double click, a hint and a clip) both
 // count in order. All learner-facing words come from the copy contract. The QA route saves nothing.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
 import { reviewSkipAllowed } from "@/lib/lesson/lessonGates";
@@ -26,15 +26,19 @@ import {
   controlsLive,
   depthUnlocked,
   isLit,
+  lampLit,
   s2FeedbackKey,
   s2LockLine,
   s2Nudge,
   s2Observed,
+  s2RetryText,
   s2StudentKey,
+  s2TestPrompt,
   s3Nudge,
   s3SwitchDone,
   s3TraceDone,
   s4Line,
+  s4LockLine,
   s4Prompt,
   s5Hint,
   s5View,
@@ -70,7 +74,8 @@ const PORTRAIT = {
 const ZOOM_MS = 460;
 /** Screen 4: how long the worked trace rests on step 1 before it moves to step 2 by itself. */
 const PROF_STEP_MS = 1300;
-/** Screen 4: the step 2 sweep (globals.css il5-sweep). The repair opens when it has reached the gap. */
+/** Screen 4: the step 2 sweep (globals.css il5-sweep), or the static step 2 highlight under reduced motion. The
+ * repair opens when it has ended. */
 const PROF_SWEEP_MS = 1100;
 const UNSURE = 3;
 
@@ -187,16 +192,28 @@ export function InstantLoop5Lesson() {
     [dispatch],
   );
 
-  // Screen 4: the animated worked trace moves from step 1 to step 2 by itself, and the repair opens only when the
-  // step 2 sweep has reached the gap. No press can shorten either wait (the model ignores it). Under reduced motion
-  // each step is a static highlight, the learner presses the button again, and the repair opens at once.
+  // Screen 4: the worked trace moves from step 1 to step 2 by itself, and the repair opens only when step 2 has run
+  // its time. No press can shorten either wait (the model ignores it). Under reduced motion the steps are static
+  // highlights on the same clock. The presentation is fixed when the trace starts (s4.instant) and the clock does not
+  // read the motion preference, so a preference change in the middle of the demo cannot open the bench early.
   const traceStep = state.screen === "s4" ? state.s4.traceStep : 0;
-  const traceWaiting = state.screen === "s4" && !state.s4.instant && !state.s4.demoDone;
+  const traceWaiting = state.screen === "s4" && !state.s4.demoDone;
   useEffect(() => {
     if (!traceWaiting || traceStep === 0) return;
-    const timer = window.setTimeout(() => dispatch({ type: traceStep === 1 ? "profTraceAuto" : "profTraceDone" }), reduced ? 0 : traceStep === 1 ? PROF_STEP_MS : PROF_SWEEP_MS);
+    const timer = window.setTimeout(() => dispatch({ type: traceStep === 1 ? "profTraceAuto" : "profTraceDone" }), traceStep === 1 ? PROF_STEP_MS : PROF_SWEEP_MS);
     return () => window.clearTimeout(timer);
-  }, [dispatch, reduced, traceStep, traceWaiting]);
+  }, [dispatch, traceStep, traceWaiting]);
+
+  /** Focus put on the heading or the Screen 2 prompt by the lesson sits in the rail, after the bench in the page. A
+   * forward Tab from there goes to the bench's first live control, so the keyboard order is bench, then rail. */
+  const tabToBench = useCallback((event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.target !== event.currentTarget) return;
+    if (!controlsLive(latest.current)) return;
+    const first = rootRef.current?.querySelector<HTMLElement>('.sio-bench-pane .il-hit:not([aria-disabled="true"])');
+    if (!first) return;
+    event.preventDefault();
+    first.focus();
+  }, []);
 
   useLayoutEffect(() => {
     if (focusHeading.current) {
@@ -287,6 +304,7 @@ export function InstantLoop5Lesson() {
         onSegment={(i) => act({ type: "traceSegment", index: i })}
         profStep={state.s4.traceStep}
         profDone={state.s4.demoDone}
+        profStatic={state.s4.instant || reduced}
         hintRegion={hint?.region ?? null}
         solved={!!view?.solved}
         onSwitch={() => act({ type: "toggleSwitch" })}
@@ -316,7 +334,7 @@ export function InstantLoop5Lesson() {
   // ── Rail ───────────────────────────────────────────────────────────────────────
   const heading = (
     <div className="il-meta">
-      <h2 className="il-position il5-heading" id="il5-heading" tabIndex={-1} ref={headingRef}>
+      <h2 className="il-position il5-heading" id="il5-heading" tabIndex={-1} ref={headingRef} onKeyDown={tabToBench}>
         <span className="il-phase" data-state="current">
           {MODE_NAMES[screen]}
         </span>
@@ -346,10 +364,12 @@ export function InstantLoop5Lesson() {
 
   let rail: ReactNode;
   let primary: ReactNode;
-  /** The standard footer: one button (Continue or the Screen 2 step button) with its lock line. */
+  /** The standard footer: one button (Continue or the Screen 2 step button) with its lock line. `ready` is how the
+   * button looks; the press itself is judged by the model on the latest state, so a press in the same tick as the
+   * action that unlocked it counts, and a press on a locked button does nothing. */
   const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void) => (
     <div className="il-primary">
-      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={() => ready && onPress()}>
+      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={onPress}>
         {label}
       </button>
       {!ready && lock ? (
@@ -365,7 +385,9 @@ export function InstantLoop5Lesson() {
       <>
         {heading}
         {state.hasLit ? (
-          <p className="il-text">{IL5["il5.s1.afterLit"]}</p>
+          <p className="il-text" data-s1={lampLit(state.lamp) ? "lit" : "off"}>
+            {IL5[lampLit(state.lamp) ? "il5.s1.afterLit" : "il5.s1.afterLitOff"]}
+          </p>
         ) : (
           <>
             <p className="il-text">{IL5["il5.s1.text"]}</p>
@@ -418,11 +440,19 @@ export function InstantLoop5Lesson() {
       primary = footer(IL5["il5.s2.commitTest"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "test") {
       const nudge = s2Nudge(state);
+      const retry = s2RetryText(state);
       body = (
         <>
           {summary(true)}
-          <p className="il-text">{IL5["il5.s2.test.text"]}</p>
-          <Prompt text={IL5["il5.s2.test.prompt"]} done={s2Observed(s2)} />
+          {/* After an attempt that could not count, the same instruction is shown as the nudge. */}
+          {retry ? (
+            <p className="il-feedback" data-tone="hint" data-nudge="true" data-retry="true">
+              {retry}
+            </p>
+          ) : (
+            <p className="il-text">{IL5["il5.s2.test.text"]}</p>
+          )}
+          <Prompt text={s2TestPrompt(state)} done={s2Observed(s2)} />
           {nudge ? (
             <p className="il-feedback" data-tone="hint" data-nudge="true">
               {nudge}
@@ -483,7 +513,7 @@ export function InstantLoop5Lesson() {
             </li>
           ))}
         </ol>
-        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} data-reconnect={s2.step === "explain" && s2Nudge(state) ? "true" : undefined} tabIndex={-1} ref={stepRef}>
+        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} data-reconnect={s2.step === "explain" && s2Nudge(state) ? "true" : undefined} data-depth={depthOpen ? "true" : undefined} tabIndex={-1} ref={stepRef} onKeyDown={tabToBench}>
           {body}
         </div>
         {depth(IL5["il5.s2.eng"])}
@@ -532,14 +562,13 @@ export function InstantLoop5Lesson() {
           })}
         </ol>
         {!s4.demoDone ? (
-          // An animated trace runs by itself once started, so the button rests until it ends. Static steps (reduced
-          // motion) take one press each.
+          // The trace runs by itself once started (with motion or as static steps), so the button rests until it ends.
           <button
             type="button"
             className="sio-btn sio-btn-quiet il-btn-secondary"
             data-action="prof-trace"
             aria-description={IL5["il5.s4.traceBtnAria"]}
-            aria-disabled={(s4.traceStep > 0 && !s4.instant) || undefined}
+            aria-disabled={s4.traceStep > 0 || undefined}
             onClick={() => act({ type: "profTrace", instant: reduced })}
           >
             {IL5["il5.s4.traceBtn"]}
@@ -554,7 +583,7 @@ export function InstantLoop5Lesson() {
         ) : null}
       </>
     );
-    primary = footer(IL5["il5.runner.continue"], done, IL5["il5.s4.lockContinue"], goNext);
+    primary = footer(IL5["il5.runner.continue"], done, s4LockLine(state), goNext);
   } else {
     const attempt = state.attempt;
     const outcome = state.result?.outcome ?? null;

@@ -4,7 +4,9 @@
 //   S2 Discover  inside the same lamp: Predict, Why?, Test (one clean powered open and reconnect of the minus-side wire;
 //                the plus wire is optional), Explain (one reconcile pick). Every wire is back on before the next step.
 //   S3 Model     the same lamp unfolded into a flat loop: trace four segments, see the switch open and close the circuit
-//   S4 Guided    Professor Ohmie's two-step trace finds the loose lampOut clip; the learner reconnects it
+//   S4 Guided    Professor Ohmie's two-step trace finds the loose lampOut clip; the learner reconnects it. Every
+//                instruction after the trace (prompt chip, guidance line, lock line, spoken line) is derived from the
+//                switch and the set of open clips, so all 128 configurations read true
 //   S5 Check     one differently located loose clip, no cues; two opt-in hint levels; assisted, practice and skipped
 //                runs never count as unaided mastery
 //
@@ -84,6 +86,12 @@ export interface S2 {
   observed: WireId[];
   /** First and only reconcile pick. */
   reconcile: number | null;
+  /** Test: since the lamp was last lit, something happened that cannot earn credit (a wire moved while the lamp was
+   * dark, or the switch moved during a waiting cycle). */
+  voided: boolean;
+  /** Test: the lamp just relit after a voided attempt and the minus-side wire still has no credit, so the rail
+   * repeats the test instruction as a nudge. Cleared by the next change. */
+  retry: boolean;
 }
 
 export interface S3 {
@@ -97,7 +105,8 @@ export interface S3 {
 export interface S4 {
   /** Professor's worked trace: 0 not started, 1 "Confirm switch is on", 2 "Trace both lamp wires". */
   traceStep: 0 | 1 | 2;
-  /** The trace was started with static steps (reduced motion): the learner presses for step 2 and nothing sweeps. */
+  /** The trace was started under reduced motion: its steps are static highlights and nothing sweeps, for the whole
+   * demo, whatever the motion preference does meanwhile. The timing is the same either way. */
   instant: boolean;
   /** The step 2 sweep has finished. The repair opens only now, however fast the learner presses. */
   demoDone: boolean;
@@ -165,8 +174,8 @@ export type Action =
   | { type: "reconcile"; index: number }
   | { type: "traceSegment"; index: number }
   | { type: "traceNext" }
-  /** Watch Professor trace. `instant` (reduced motion): static steps, one press each. Otherwise the press only starts
-   * the trace; step 2 and the end of its sweep arrive by themselves. */
+  /** Watch Professor trace. The press only starts the trace; step 2 and its end arrive by themselves, so no press can
+   * shorten it. `instant` (reduced motion) pins a static presentation for this demo. */
   | { type: "profTrace"; instant?: boolean }
   /** The animated worked trace reaching its second step by itself (never starts the trace). */
   | { type: "profTraceAuto" }
@@ -179,7 +188,7 @@ export type Action =
   | { type: "restart" };
 
 const allClips = (on = true): Record<ClipId, boolean> => Object.fromEntries(CLIP_IDS.map((id) => [id, on])) as Record<ClipId, boolean>;
-const FRESH_S2: S2 = { step: "predict", predict: null, why: null, cycle: null, observed: [], reconcile: null };
+const FRESH_S2: S2 = { step: "predict", predict: null, why: null, cycle: null, observed: [], reconcile: null, voided: false, retry: false };
 const FRESH_S3: S3 = { traced: 0, sawOpen: false, sawClosed: false };
 const FRESH_S4: S4 = { traceStep: 0, instant: false, demoDone: false, detour: false, done: false };
 
@@ -334,6 +343,15 @@ export const s2Nudge = (state: Lesson): string | null => {
   return key ? IL5[key] : null;
 };
 
+/** Screen 2 Test action chip: the switch comes first while the lamp arrived off and the test is not done. */
+export const s2TestPrompt = (state: Lesson): string =>
+  !state.lamp.switchClosed && !s2Observed(state.s2) ? IL5["il5.s2.test.promptSwitchOn"] : IL5["il5.s2.test.prompt"];
+
+/** Screen 2 Test: the lamp relit after an attempt that could not count and no other line explains it, so the test
+ * instruction itself is shown as the nudge. */
+export const s2RetryText = (state: Lesson): string | null =>
+  state.screen === "s2" && state.s2.step === "test" && state.s2.retry && s2NudgeKey(state) === null ? IL5["il5.s2.test.text"] : null;
+
 /** The line under a disabled Screen 2 step button. */
 export function s2LockLine(state: Lesson): string {
   const { s2, lamp } = state;
@@ -347,32 +365,76 @@ export function s2LockLine(state: Lesson): string {
 /** Screen 3: the line that says what is still missing once one of the two jobs is done. */
 export function s3Nudge(s3: S3): string | null {
   if (s3Done(s3)) return null;
-  if (s3TraceDone(s3)) return IL5["il5.s3.nudgeSwitch"];
+  if (s3TraceDone(s3)) return IL5[s3.sawClosed && !s3.sawOpen ? "il5.s3.nudgeSwitchOpen" : s3.sawOpen && !s3.sawClosed ? "il5.s3.nudgeSwitchClose" : "il5.s3.nudgeSwitch"];
   if (s3SwitchDone(s3)) return IL5["il5.s3.nudgeTrace"];
   return null;
 }
 
+/** Screen 4 after the worked trace: the eight buckets that partition all 128 switch and clip configurations.
+ *   1 solved                    switch on, nothing open
+ *   2 returnOnly                switch on, only the return clip open (the screen's starting fault)
+ *   3 returnAndOthers           switch on, the return clip and at least one other clip open
+ *   4 othersOnly                switch on, the return clip connected, at least one other clip open
+ *   5 switchAndReturn           switch off, only the return clip open
+ *   6 switchReturnAndOthers     switch off, the return clip and at least one other clip open
+ *   7 switchOnly                switch off, nothing open
+ *   8 switchAndOthers           switch off, the return clip connected, at least one other clip open */
+export type S4Bucket = "solved" | "returnOnly" | "returnAndOthers" | "othersOnly" | "switchAndReturn" | "switchReturnAndOthers" | "switchOnly" | "switchAndOthers";
+
+export function s4Bucket(loop: Loop): S4Bucket {
+  const guidedOn = loop.clips[GUIDED_CLIP];
+  const others = openClips(loop).filter((id) => id !== GUIDED_CLIP).length;
+  if (loop.switchClosed) {
+    if (guidedOn) return others === 0 ? "solved" : "othersOnly";
+    return others === 0 ? "returnOnly" : "returnAndOthers";
+  }
+  if (guidedOn) return others === 0 ? "switchOnly" : "switchAndOthers";
+  return others === 0 ? "switchAndReturn" : "switchReturnAndOthers";
+}
+
+const S4_PROMPT: Record<S4Bucket, Il5Key> = {
+  solved: "il5.s4.promptSolved",
+  returnOnly: "il5.s4.prompt",
+  returnAndOthers: "il5.s4.promptCloseAllClips",
+  othersOnly: "il5.s4.promptCloseLoop",
+  switchAndReturn: "il5.s4.promptSwitchAndReturn",
+  switchReturnAndOthers: "il5.s4.promptSwitchAndAllClips",
+  switchOnly: "il5.s4.promptSwitchOn",
+  switchAndOthers: "il5.s4.promptSwitchAndAllClips",
+};
+const S4_LINE: Record<Exclude<S4Bucket, "solved">, Il5Key | null> = {
+  returnOnly: null,
+  returnAndOthers: "il5.s4.wrongOtherClip",
+  othersOnly: "il5.s4.wrongOtherClipAfterFix",
+  switchAndReturn: "il5.s4.wrongSwitch",
+  switchReturnAndOthers: "il5.s4.wrongSwitchAndMultipleClips",
+  switchOnly: "il5.s4.wrongSwitchAfterFix",
+  switchAndOthers: "il5.s4.wrongSwitchAndOtherClip",
+};
+
+/** Screen 4 action chip for the loop as it stands (shown once the worked trace has ended). */
+export const s4PromptKey = (state: Lesson): Il5Key => S4_PROMPT[s4Bucket(state.loop)];
+export const s4Prompt = (state: Lesson): string => IL5[s4PromptKey(state)];
+
 /** Screen 4 repair line: guidance for the loop as it stands while open, the success line once fixed. */
 export function s4LineKey(state: Lesson): Il5Key | null {
   const { s4, loop } = state;
-  if (s4.done) return s4.detour ? "il5.s4.successRestored" : "il5.s4.success";
   if (!s4.demoDone) return null;
-  const guidedOn = loop.clips[GUIDED_CLIP];
-  const open = openClips(loop);
-  if (!loop.switchClosed) {
-    if (!guidedOn) return "il5.s4.wrongSwitch";
-    return open.length === 0 ? "il5.s4.wrongSwitchAfterFix" : "il5.s4.wrongSwitchAndOtherClip";
-  }
-  if (!guidedOn) return open.some((id) => id !== GUIDED_CLIP) ? "il5.s4.wrongOtherClip" : null;
-  return open.length > 0 ? "il5.s4.wrongOtherClipAfterFix" : null;
+  const bucket = s4Bucket(loop);
+  if (bucket === "solved") return s4.detour ? "il5.s4.successRestored" : "il5.s4.success";
+  return S4_LINE[bucket];
 }
 export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
   return key ? IL5[key] : null;
 };
 
-/** Screen 4 action chip: the loose return clip while it is open, the remaining gap once it is on. */
-export const s4Prompt = (state: Lesson): string => (state.loop.clips[GUIDED_CLIP] && !state.s4.done ? IL5["il5.s4.promptCloseLoop"] : IL5["il5.s4.prompt"]);
+/** The line under Screen 4's disabled Continue. */
+export const s4LockLine = (state: Lesson): string => IL5[state.s4.demoDone ? "il5.s4.lockCloseCircuit" : "il5.s4.lockContinue"];
+
+/** Screen 4 spoken guidance after a change: the guidance line, or the action chip when the loop is back at its
+ * starting fault, so what is spoken and what is shown always agree. */
+export const s4Spoken = (state: Lesson): string => s4Line(state) ?? s4Prompt(state);
 
 /** Screen 5 hint for the loop as it stands (only after the learner asked). Never names a clip. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; region: "plus" | "minus" | null } | null {
@@ -501,22 +563,31 @@ function stepS2Wire(state: Lesson, wire: WireId): Lesson {
   const lamp: Lamp = { ...state.lamp, wires: { ...state.lamp.wires, [wire]: !state.lamp.wires[wire] } };
   const opened = !lamp.wires[wire];
   const nowLit = lampLit(lamp);
-  let { cycle, observed } = state.s2;
+  let { cycle, observed, voided } = state.s2;
+  let retry = false;
   let live: string;
   if (opened) {
     // A clean cycle starts only from a lit lamp: this wire's opening is what turned it dark.
     cycle = wasLit ? wire : null;
+    voided = !wasLit;
     live = fill(IL5["il5.clip.stateOpen"], { name: WIRE_NAMES[wire] });
   } else {
     if (cycle === wire && nowLit && !observed.includes(wire)) observed = [...observed, wire];
+    if (cycle !== wire) voided = true;
     cycle = null;
     live = nowLit ? fill(IL5["il5.s2.liveReconnectedLit"], { clip: WIRE_NAMES[wire] }) : fill(IL5["il5.clip.stateClosed"], { name: WIRE_NAMES[wire] });
+    if (nowLit) {
+      // The lamp is lit again. If that attempt could not count and the minus-side wire has no credit, say so.
+      retry = voided && !observed.includes("minus") && state.s2.step === "test";
+      voided = false;
+    }
   }
-  const next = { ...state, lamp, s2: { ...state.s2, cycle, observed } };
+  const next = { ...state, lamp, s2: { ...state.s2, cycle, observed, voided, retry } };
   const key = s2NudgeKey(next);
   // The plain reconnect nudge already says the lamp went dark: the darkening is announced once.
   if (opened && wasLit && key !== "il5.s2.test.nudgeReconnect") live = fill(IL5["il5.s2.liveOpenedDark"], { clip: WIRE_NAMES[wire] });
-  return { ...next, live: key ? `${live} ${IL5[key]}` : live };
+  const tail = key ? IL5[key] : s2RetryText(next);
+  return { ...next, live: tail ? `${live} ${tail}` : live };
 }
 
 function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; live: string }): Lesson {
@@ -525,8 +596,7 @@ function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; liv
     const soleFix = changed.clip === GUIDED_CLIP;
     const detour = state.s4.detour || !soleFix;
     const next = { ...state, loop, s4: { ...state.s4, detour, done: lit } };
-    const line = s4Line(next);
-    return { ...next, live: line ? `${changed.live} ${line}` : changed.live };
+    return { ...next, live: `${changed.live} ${s4Spoken(next)}` };
   }
   // Screen 5.
   const a = state.attempt;
@@ -553,15 +623,21 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const lit = lampLit(lamp);
         if (state.screen === "s1") return { ...state, lamp, hasLit: state.hasLit || lit, live: lit ? IL5["il5.s1.liveLit"] : IL5["il5.s1.liveOff"] };
         // Any switch change voids a powered open that is waiting for its reconnect. Credit already earned stays.
-        const next = { ...state, lamp, s2: { ...state.s2, cycle: null } };
-        const nudge = s2Nudge(next);
+        // A relight by the switch after wires moved in the dark is an attempt that could not count.
+        const relit = lampLit(lamp);
+        const voided = relit ? false : state.s2.voided || state.s2.cycle !== null;
+        const retry = relit && (state.s2.voided || state.s2.cycle !== null) && !state.s2.observed.includes("minus") && state.s2.step === "test";
+        const next = { ...state, lamp, s2: { ...state.s2, cycle: null, voided, retry } };
+        const nudge = s2Nudge(next) ?? s2RetryText(next);
         return { ...next, live: nudge ? `${statusPill(next)}. ${nudge}` : `${statusPill(next)}.` };
       }
       const loop = { ...state.loop, switchClosed: !state.loop.switchClosed };
       if (state.screen === "s3") {
         const s3 = { ...state.s3, sawOpen: state.s3.sawOpen || !loop.switchClosed, sawClosed: state.s3.sawClosed || loop.switchClosed };
         const base = loop.switchClosed ? IL5["il5.s3.liveClosed"] : IL5["il5.s3.liveOpen"];
-        const tail = !s3SwitchDone(s3) || s3SwitchDone(state.s3) ? null : s3Done(s3) ? IL5["il5.s3.explain"] : s3Nudge(s3);
+        // Said with the change: the explanation when this toggle finishes the screen, else the line for what is still
+        // missing (the other switch state once the path is traced, or the trace once both states are seen).
+        const tail = s3SwitchDone(state.s3) ? null : s3Done(s3) ? IL5["il5.s3.explain"] : s3Nudge(s3);
         return { ...state, loop, s3, live: tail ? `${base} ${tail}` : base };
       }
       return stepLoopChange(state, loop, { live: `${statusPillFor(state, loop)}.` });
@@ -584,7 +660,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (!canAdvance(state)) return state;
       const { s2 } = state;
       if (s2.step === "predict") return { ...state, s2: { ...s2, step: "why" }, live: IL5["il5.s2.why.stem"] };
-      if (s2.step === "why") return { ...state, s2: { ...s2, step: "test" }, live: `${IL5["il5.s2.test.text"]} ${IL5["il5.s2.test.simNote"]}` };
+      if (s2.step === "why") return { ...state, s2: { ...s2, step: "test", voided: false, retry: false }, live: `${IL5["il5.s2.test.text"]} ${IL5["il5.s2.test.simNote"]}` };
       const fb = IL5[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)];
       return { ...state, s2: { ...s2, step: "explain" }, live: `${IL5[s2StudentKey(s2.observed)]} ${fb} ${IL5["il5.s2.reconcile.stem"]}` };
     }
@@ -604,25 +680,20 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (!s3TraceDone(s3)) return { ...state, s3, live: `${name}.` };
       return { ...state, s3, live: [`${name}.`, IL5["il5.s3.liveTraced"], s3Done(s3) ? IL5["il5.s3.explain"] : s3Nudge(s3)].filter(Boolean).join(" ") };
     }
-    case "profTrace":
+    case "profTrace": {
+      // The press only starts the trace. Step 2 and its end arrive by themselves (profTraceAuto, profTraceDone), with
+      // motion or without, so a second press, a double click or a held key never shortens the worked example.
+      if (state.screen !== "s4" || state.s4.traceStep !== 0) return state;
+      return { ...state, s4: { ...state.s4, traceStep: 1, instant: !!action.instant }, live: `${IL5["il5.s4.step1Label"]}.` };
+    }
     case "profTraceAuto": {
-      if (state.screen !== "s4" || state.s4.traceStep === 2) return state;
-      if (action.type === "profTraceAuto" && state.s4.traceStep !== 1) return state;
-      const starting = state.s4.traceStep === 0;
-      const instant = starting ? action.type === "profTrace" && !!action.instant : state.s4.instant;
-      // An animated trace runs by itself once started: a second press never jumps the switch check.
-      if (action.type === "profTrace" && !starting && !instant) return state;
-      if (starting) return { ...state, s4: { ...state.s4, traceStep: 1, instant }, live: `${IL5["il5.s4.step1Label"]}.` };
-      // Step 2. Static steps finish at once; the animated sweep finishes with profTraceDone.
-      return {
-        ...state,
-        s4: { ...state.s4, traceStep: 2, demoDone: instant },
-        live: instant ? `${IL5["il5.s4.step2Label"]}. ${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.textRepair"]}` : `${IL5["il5.s4.step2Label"]}.`,
-      };
+      if (state.screen !== "s4" || state.s4.traceStep !== 1) return state;
+      return { ...state, s4: { ...state.s4, traceStep: 2 }, live: `${IL5["il5.s4.step2Label"]}.` };
     }
     case "profTraceDone": {
       if (state.screen !== "s4" || state.s4.traceStep !== 2 || state.s4.demoDone) return state;
-      return { ...state, s4: { ...state.s4, demoDone: true }, live: `${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.textRepair"]}` };
+      const next = { ...state, s4: { ...state.s4, demoDone: true } };
+      return { ...next, live: `${IL5["il5.s4.liveModelDone"]} ${s4Prompt(next)}` };
     }
     case "hint": {
       const a = state.attempt;

@@ -79,6 +79,7 @@ export function Stage({
   onPress?: (point: Pt, phase: "down" | "move" | "up") => void;
 }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const activePointer = useRef<number | null>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -96,7 +97,22 @@ export function Stage({
   }, [width, height]);
   const press = (phase: "down" | "move" | "up") => (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!onPress) return;
-    if (phase === "move" && event.pointerType === "mouse" && (event.buttons & 1) === 0) return;
+    // One pointer at a time, and only while it is pressed: the press starts with a primary-button or contact down on
+    // the stage, moves count only from that same pointer with its primary button or contact still down (so a
+    // hovering pen or mouse, or a second finger, traces nothing), and its up, cancel or leave ends it.
+    if (phase === "down") {
+      if (!event.isPrimary || event.button !== 0) return;
+      activePointer.current = event.pointerId;
+    } else {
+      if (activePointer.current !== event.pointerId) return;
+      if (phase === "up" || (event.buttons & 1) === 0) {
+        activePointer.current = null;
+        if (phase === "move") {
+          onPress({ x: 0, y: 0 }, "up");
+          return;
+        }
+      }
+    }
     const r = event.currentTarget.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
     onPress({ x: ((event.clientX - r.left) / r.width) * width, y: ((event.clientY - r.top) / r.height) * height }, phase);
@@ -364,6 +380,7 @@ export function ClipHit({
   label,
   on,
   locked,
+  inert = false,
   jaw,
   stageW,
   stageH,
@@ -374,6 +391,8 @@ export function ClipHit({
   label: string;
   on: boolean;
   locked: boolean;
+  /** Out of the Tab order (a finished bench that takes no more input). */
+  inert?: boolean;
   /** Art-space box of the raised jaw (open clips only). */
   jaw: Box | null;
   stageW: number;
@@ -388,6 +407,7 @@ export function ClipHit({
       aria-checked={on}
       aria-label={label}
       aria-disabled={locked || undefined}
+      tabIndex={inert ? -1 : undefined}
       className="il-hit il-hit-clip"
       data-open={!on || undefined}
       data-clip={id}
