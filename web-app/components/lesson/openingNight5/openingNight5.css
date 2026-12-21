@@ -29,6 +29,9 @@
 .on5-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .on5-upnext { display: flex; flex-direction: column; gap: 4px; }
 .on5-tease { display: block; width: 100%; max-width: 300px; height: auto; }
+/* Explain: once the pick is made the recap steps back, so the wrap-up and Engineering depth fit the rail. */
+.on5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
+.on5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
 .on5-root .il-feedback[data-still="true"] { animation: on5-still 700ms steps(1, end); }
 
 /* Stage drawing */

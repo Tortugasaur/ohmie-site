@@ -141,7 +141,7 @@ async function audit(t, label) {
       spots: q(".on5-view [data-check]").map((e) => ({ name: `check${e.getAttribute("data-check")}`, ...box(e.querySelector(".on5-hit-box")) })),
       holes: q(".on5-view [data-hole]").map((e) => ({ name: e.getAttribute("data-hole"), ...box(e.querySelector(".on5-hit-box")) })),
       inspect: q('[data-action="inspect"]').map(box),
-      labels: q(".on5-view svg text").map((e) => parseFloat(getComputedStyle(e).fontSize) * (e.ownerSVGElement.getBoundingClientRect().width / e.ownerSVGElement.viewBox.baseVal.width)),
+      labels: q(".on5-view svg text").map((e) => parseFloat(getComputedStyle(e).fontSize) * (e.getScreenCTM()?.a ?? 1)),
       texts,
       anims: document.getAnimations().map((a) => ({ d: a.effect?.getComputedTiming().duration ?? 0, n: a.effect?.getComputedTiming().iterations ?? 1 })),
     };
@@ -367,6 +367,8 @@ for (const window of ["1280x640", "1024x768"])
             rail: document.querySelector(".il-card").innerText,
           }));
         const expectNeutral = async (label, observation) => {
+          // Pointer off the board: hover is the same on every tile and is not what is being compared.
+          await page.mouse.move(2, 2);
           const c = await cues();
           t.eq(c.prof, 0, `${label}: Professor shown`);
           t.eq(c.zone, 0, `${label}: zone ring shown`);
