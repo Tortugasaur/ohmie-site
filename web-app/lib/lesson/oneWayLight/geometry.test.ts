@@ -1,0 +1,259 @@
+// The One-Way Light: hit boxes, labels and insets, checked in art space at every stage scale the lesson is drawn at
+// and at all four turns of the tester. The browser gates repeat the same checks on the rendered DOM.
+import { describe, expect, it } from "vitest";
+import { splitWire } from "@/lib/lesson/instantLoop5/geometry";
+import {
+  CARD,
+  CARD_H,
+  CARD_K,
+  CARD_W,
+  CLIP_MIN_PX,
+  CLUE_MIN_PX,
+  FLIP_MIN_PX,
+  HIT_CLEAR_PX,
+  HOLDER,
+  LED,
+  LEG_DELTA,
+  LOOP,
+  LOOP_CLIPS,
+  PART_RING,
+  PLUS_PATH,
+  S1,
+  S2,
+  S3,
+  S3_LEG_DELTA,
+  S4,
+  S5,
+  SMALL_PROTECTION,
+  STAGE_H,
+  STAGE_W,
+  SWITCH_MIN_PX,
+  TURN,
+  boxesOverlap,
+  calloutBox,
+  cardBox,
+  clipCenter,
+  hitBox,
+  jawBox,
+  ledHitCenter,
+  loopControls,
+  loopExtent,
+  loopGlyphs,
+  loopLabels,
+  onCard,
+  place,
+  sideOf,
+  switchCenter,
+  turn,
+  type Box,
+  type Placement,
+} from "./geometry";
+import { CLIP_IDS, CLUE_IDS, OPPOSITE, VARIANTS, VARIANT_IDS, type PlusSide } from "./lesson";
+
+/** CSS px per art unit: 1024 x 768 draws the stage at about 0.74, 1440 x 900 at about 1.2. */
+const SCALES = [0.7, 0.74, 0.8, 0.9, 1, 1.1, 1.2, 1.3];
+const SIDES: PlusSide[] = ["left", "bottom", "right", "top"];
+const pairs = <T,>(items: T[]): Array<[T, T]> => items.flatMap((a, i) => items.slice(i + 1).map((b) => [a, b] as [T, T]));
+const inside = (box: Box) => box.left >= 0 && box.top >= 0 && box.right <= STAGE_W && box.bottom <= STAGE_H;
+/** A worded stage button: at most 172 CSS px wide and 56 tall (oneWayLight.css; the browser gates measure the real ones). */
+const wordedBox = (c: { x: number; y: number }, scale: number): Box => ({ left: c.x - 86 / scale, right: c.x + 86 / scale, top: c.y - 28 / scale, bottom: c.y + 28 / scale });
+
+describe("the tester turns, never mirrors", () => {
+  it("puts battery plus, the plus post and the plus clamp on the named side at every turn", () => {
+    for (const plus of SIDES) {
+      expect(sideOf({ x: HOLDER.plusMark.x, y: 0 }, plus)).toBe(plus);
+      expect(sideOf({ x: HOLDER.minusMark.x, y: 0 }, plus)).toBe(OPPOSITE[plus]);
+      const post = onCard(CARD.plusPost.x, CARD.plusPost.y);
+      const minusPost = onCard(CARD.minusPost.x, CARD.minusPost.y);
+      expect(sideOf({ x: post.x - minusPost.x, y: 0 }, plus)).toBe(plus);
+      const clamp = onCard(CARD.plusClamp.left, CARD.row);
+      const minusClamp = onCard(CARD.minusClamp.right, CARD.row);
+      expect(sideOf({ x: clamp.x - minusClamp.x, y: 0 }, plus)).toBe(plus);
+      // A forward LED's longer leg sits at the plus clamp: left of the LED's centre line in the card's own frame.
+      expect(sideOf({ x: -LED.pitch, y: 0 }, plus)).toBe(plus);
+    }
+  });
+
+  it("is a rigid turn: handedness is kept, so the layout is never a mirror image", () => {
+    for (const plus of SIDES) {
+      const a = turn({ x: 1, y: 0 }, plus);
+      const b = turn({ x: 0, y: 1 }, plus);
+      expect(a.x * b.y - a.y * b.x).toBe(1);
+    }
+    expect(Object.values(TURN).sort((a, b) => a - b)).toEqual([0, 90, 180, 270]);
+    // Screen 5 never uses the layout the learner has already seen worked (plus on the left).
+    expect(VARIANT_IDS.map((id) => VARIANTS[id].plus)).not.toContain("left");
+  });
+});
+
+describe("the protected LED test card", () => {
+  it("keeps the protection capsule in the plus path, with bare copper entering and leaving", () => {
+    expect(CARD.capsule.right - CARD.capsule.left).toBe(34);
+    expect(CARD.capsule.bottom - CARD.capsule.top).toBe(14);
+    expect(CARD.stripIn.right).toBe(CARD.capsule.left);
+    expect(CARD.stripOut.left).toBe(CARD.capsule.right);
+    expect(CARD.stripOut.right).toBe(CARD.plusClamp.left);
+    // At least 8 CSS px of strip on each side at the smallest stage (full-size loop).
+    for (const strip of [CARD.stripIn, CARD.stripOut]) expect((strip.right - strip.left) * CARD_K * 0.7).toBeGreaterThanOrEqual(8);
+    // Post, strip, capsule, strip and clamp follow each other left to right, all left of the longer leg.
+    expect(CARD.plusPost.x + CARD.plusPost.half).toBeLessThanOrEqual(CARD.stripIn.left);
+    expect(CARD.plusClamp.right).toBeLessThan(LED.axis - LED.pitch / 2);
+    expect(CARD.minusClamp.left).toBeGreaterThan(LED.axis + LED.pitch / 2);
+  });
+
+  it("shows both leg tips in the open window, the longer one clearly lower", () => {
+    const { window: w } = CARD;
+    for (const x of [LED.axis - LED.pitch / 2, LED.axis + LED.pitch / 2]) expect(x > w.left + 2 && x < w.right - 2).toBe(true);
+    for (const tip of [LED.longTip, LED.shortTip]) expect(tip > w.top + 8 && tip < w.bottom - 4).toBe(true);
+    expect(CARD.plusClamp.bottom).toBeLessThan(w.top);
+    // At least 12 CSS px of difference at 1024 x 768 on the full-size loop, and on Screen 3's magnified LED.
+    expect(LEG_DELTA * CARD_K * 0.74).toBeGreaterThanOrEqual(12);
+    expect(S3_LEG_DELTA * 0.74).toBeGreaterThanOrEqual(12);
+    expect(CARD_W).toBe(150);
+    expect(CARD_H).toBe(224);
+    expect(LED.dome.cy - LED.dome.r - 26).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("loop scenes: controls, labels and art", () => {
+  const scenes: Array<{ name: string; at: Placement; clips: boolean; led: boolean; extra?: Box[]; worded?: { x: number; y: number } }> = [
+    { name: "s1 tester", at: S1.tester, clips: false, led: false },
+    { name: "s2", at: S2.loop, clips: false, led: false, worded: S2.flip },
+    { name: "s3 tester", at: S3.tester, clips: false, led: false, worded: S3.flip },
+    { name: "s4", at: S4.loop, clips: true, led: true, extra: [{ left: S4.doorway.x, top: S4.doorway.y, right: S4.doorway.x + S4.doorway.w, bottom: S4.doorway.y + S4.doorway.h }] },
+    ...SIDES.map((plus) => ({
+      name: `s5 ${plus}`,
+      at: S5.loop(plus),
+      clips: true,
+      led: true,
+      extra: [S5.doorway, S5.teaser].map((b) => ({ left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h })),
+    })),
+  ];
+
+  it("clip points sit on their wires", () => {
+    expect(() => splitWire(LOOP.plus, LOOP_CLIPS.plus, 0)).not.toThrow();
+    expect(() => splitWire(LOOP.minusA, LOOP_CLIPS.minus, 0)).not.toThrow();
+    expect(PLUS_PATH[0]).toEqual(HOLDER.plus);
+  });
+
+  for (const scene of scenes) {
+    it(`${scene.name}: every control is on the stage and ${HIT_CLEAR_PX} px clear of the others`, () => {
+      for (const scale of SCALES) {
+        const controls = loopControls(scene.at, scale, scene);
+        if (scene.worded) controls.push({ id: "worded", box: wordedBox(scene.worded, scale) });
+        for (const c of controls) expect(inside(c.box), `${c.id} at ${scale}`).toBe(true);
+        for (const [a, b] of pairs(controls)) expect(boxesOverlap(a.box, b.box, HIT_CLEAR_PX / scale), `${a.id} / ${b.id} at ${scale}`).toBe(false);
+        // An open clip's raised jaw never reaches another control.
+        if (scene.clips)
+          for (const id of CLIP_IDS) {
+            const jaw = jawBox(id, scene.at);
+            expect(inside(jaw)).toBe(true);
+            for (const c of controls.filter((c) => c.id !== `clip-${id}`)) expect(boxesOverlap(jaw, c.box, HIT_CLEAR_PX / scale), `${id} jaw / ${c.id} at ${scale}`).toBe(false);
+          }
+      }
+    });
+
+    it(`${scene.name}: labels stay on the stage, clear of controls, of each other and of the insets`, () => {
+      for (const scale of SCALES) {
+        const small = scene.at.k < 1;
+        const labels = small ? [{ id: "protection", box: calloutBox(SMALL_PROTECTION, scale) }] : Object.entries(loopLabels(scene.at)).map(([id, spec]) => ({ id, box: calloutBox(spec, scale) }));
+        const controls = loopControls(scene.at, scale, scene);
+        if (scene.worded) controls.push({ id: "worded", box: wordedBox(scene.worded, scale) });
+        for (const l of labels) {
+          expect(inside(l.box), `${l.id} at ${scale}`).toBe(true);
+          for (const c of controls) expect(boxesOverlap(l.box, c.box, 4 / scale), `${l.id} / ${c.id} at ${scale}`).toBe(false);
+          for (const e of scene.extra ?? []) expect(boxesOverlap(l.box, e, 2), `${l.id} / inset at ${scale}`).toBe(false);
+          // No label covers the LED or the capsule.
+          const led = place(onCard(LED.axis, LED.dome.cy), scene.at);
+          const cap = place(onCard((CARD.capsule.left + CARD.capsule.right) / 2, CARD.row), scene.at);
+          for (const p of [led, cap]) expect(boxesOverlap(l.box, { left: p.x - 14, top: p.y - 14, right: p.x + 14, bottom: p.y + 14 }), `${l.id} over a part at ${scale}`).toBe(false);
+        }
+        for (const [a, b] of pairs(labels)) expect(boxesOverlap(a.box, b.box, 2), `${a.id} / ${b.id} at ${scale}`).toBe(false);
+      }
+    });
+
+    it(`${scene.name}: the loop and its insets fit the stage without touching`, () => {
+      const extent = loopExtent(scene.at);
+      expect(inside(extent)).toBe(true);
+      for (const e of scene.extra ?? []) {
+        expect(inside(e)).toBe(true);
+        expect(boxesOverlap(extent, e, 8)).toBe(false);
+      }
+      for (const g of loopGlyphs(scene.at)) expect(g.at.x > 0 && g.at.x < STAGE_W && g.at.y > 0 && g.at.y < STAGE_H).toBe(true);
+    });
+  }
+
+  it("rings sit on their parts", () => {
+    expect(PART_RING.plusClip.at).toEqual(LOOP_CLIPS.plus);
+    expect(PART_RING.minusClip.at).toEqual(LOOP_CLIPS.minus);
+    const led = PART_RING.led.at;
+    expect(led.x > cardBox.left && led.x < cardBox.right && led.y > cardBox.top && led.y < cardBox.bottom).toBe(true);
+    for (const plus of SIDES) {
+      const at = S5.loop(plus);
+      expect(place(PART_RING.switch.at, at)).toEqual(switchCenter(at));
+      expect(Math.hypot(place(PART_RING.led.at, at).x - ledHitCenter(at).x, place(PART_RING.led.at, at).y - ledHitCenter(at).y)).toBeLessThan(8);
+      for (const id of CLIP_IDS) expect(clipCenter(id, at)).toEqual(place(LOOP_CLIPS[id], at));
+    }
+  });
+});
+
+describe("Screen 1: two stations", () => {
+  it("keeps the bulb flip, both switches and both titles apart at every scale", () => {
+    for (const scale of SCALES) {
+      const controls = [
+        { id: "flip-bulb", box: wordedBox(S1.flip, scale) },
+        { id: "bulb-switch", box: hitBox(switchCenter(S1.bulb), scale, SWITCH_MIN_PX, SWITCH_MIN_PX) },
+        { id: "led-switch", box: hitBox(switchCenter(S1.tester), scale, SWITCH_MIN_PX, SWITCH_MIN_PX) },
+      ];
+      for (const c of controls) expect(inside(c.box), `${c.id} at ${scale}`).toBe(true);
+      for (const [a, b] of pairs(controls)) expect(boxesOverlap(a.box, b.box, HIT_CLEAR_PX / scale), `${a.id} / ${b.id} at ${scale}`).toBe(false);
+      const labels = [calloutBox(S1.titles.bulb, scale), calloutBox(S1.titles.tester, scale), calloutBox(SMALL_PROTECTION, scale)];
+      for (const l of labels) {
+        expect(inside(l)).toBe(true);
+        for (const c of controls) expect(boxesOverlap(l, c.box, 4 / scale), `label / ${c.id} at ${scale}`).toBe(false);
+      }
+      for (const [a, b] of pairs(labels)) expect(boxesOverlap(a, b, 2)).toBe(false);
+    }
+    expect(boxesOverlap(loopExtent(S1.bulb), loopExtent(S1.tester), 8)).toBe(false);
+    // The lit bulb's rays stay under the flip button.
+    const raysTop = S1.bulb.cy + (S1.bulbArt.cy - S1.bulbArt.r - 15) * S1.bulb.k;
+    expect(raysTop).toBeGreaterThan(S1.flip.y + 28 / 0.7);
+  });
+});
+
+describe("Screen 3: the magnified LED", () => {
+  it("keeps the three clue buttons 44 px targets, 8 px apart, with the flat edge well above the legs", () => {
+    for (const scale of SCALES) {
+      const controls = [...CLUE_IDS.map((id) => ({ id, box: hitBox(S3.clues[id], scale, CLUE_MIN_PX, CLUE_MIN_PX) })), { id: "flip", box: wordedBox(S3.flip, scale) }];
+      for (const c of controls) expect(inside(c.box), `${c.id} at ${scale}`).toBe(true);
+      for (const [a, b] of pairs(controls)) expect(boxesOverlap(a.box, b.box, HIT_CLEAR_PX / scale), `${a.id} / ${b.id} at ${scale}`).toBe(false);
+      const inset: Box = { left: S3.inset.x, top: S3.inset.y, right: S3.inset.x + S3.inset.size, bottom: S3.inset.y + S3.inset.size };
+      const labels = CLUE_IDS.map((id) => ({ id, box: calloutBox(S3.clueLabels[id], scale) }));
+      for (const l of labels) {
+        expect(l.box.left >= S3.loupe.left && l.box.right <= S3.loupe.right && l.box.top >= S3.loupe.top && l.box.bottom <= S3.loupe.bottom, `${l.id} label in the loupe at ${scale}`).toBe(true);
+        for (const c of controls) expect(boxesOverlap(l.box, c.box, 4 / scale), `${l.id} label / ${c.id} at ${scale}`).toBe(false);
+        expect(boxesOverlap(l.box, inset, 2)).toBe(false);
+      }
+      for (const [a, b] of pairs(labels)) expect(boxesOverlap(a.box, b.box, 2)).toBe(false);
+      for (const c of controls) expect(boxesOverlap(inset, c.box, 4 / scale), `inset / ${c.id} at ${scale}`).toBe(false);
+    }
+    expect(Math.min(S3.clues.long.y, S3.clues.short.y) - S3.clues.flat.y).toBeGreaterThanOrEqual(96 / 0.7);
+    expect(S3.led.pitch).toBe(28);
+    expect(S3.inset.size).toBe(96);
+    expect(S3.loupe.right).toBeLessThan(loopExtent(S3.tester).left);
+    expect(calloutBox(SMALL_PROTECTION, 0.7).left).toBeGreaterThan(S3.loupe.right);
+  });
+
+  it("draws the longer leg on the left, the flat edge on the right, matching the tester's plus on the left", () => {
+    expect(S3.clueTargets.long.x).toBeLessThan(S3.led.axis);
+    expect(S3.clueTargets.short.x).toBeGreaterThan(S3.led.axis);
+    expect(S3.clueTargets.flat.x).toBeGreaterThan(S3.led.axis);
+    expect(S3.led.longTip).toBeGreaterThan(S3.led.shortTip);
+  });
+});
+
+describe("sizes", () => {
+  it("names the minimum hit sizes the browser gates measure", () => {
+    expect([CLIP_MIN_PX, CLUE_MIN_PX, SWITCH_MIN_PX, FLIP_MIN_PX, HIT_CLEAR_PX]).toEqual([44, 44, 48, 48, 8]);
+  });
+});

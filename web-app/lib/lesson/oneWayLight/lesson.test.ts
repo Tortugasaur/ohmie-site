@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy b3ffb572). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 47fa4234). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -16,10 +16,19 @@ import {
   depthUnlocked,
   earnsUnaidedMastery,
   failingParts,
+  OPPOSITE,
+  POS_WORDS,
+  S5_CLIP_NAMES,
+  CLIP_NAMES,
+  fill,
   isLit,
   lampLit,
+  longLegSide,
   plusSide,
+  s1Status,
   s1Text,
+  s5ClipLabel,
+  s5Positions,
   s2FeedbackKey,
   s2LockLine,
   s2Nudge,
@@ -430,7 +439,8 @@ describe("Screen 5: four rotated layouts, no cues", () => {
         expect(s5Hint(s)).toBeNull();
         expect(s5View(s)?.line).toBe(L3["l3.s5.neutralStillDark"]);
         for (const text of leak) expect(s.live.includes(text)).toBe(false);
-        expect(/revers|backward|wrong|open clip|flat rim/i.test(s.live), s.live).toBe(false);
+        // Position words are fine ("flat rim edge on left"); a verdict or a named fault is not.
+        expect(/revers|backward|wrong|correct|properly|right way|open clip|faces|toward|went dark|instead/i.test(s.live), s.live).toBe(false);
       }
     }
   });
@@ -646,6 +656,134 @@ describe("the whole model", () => {
         if (s.result && s.result.outcome !== "unaided") expect(s.result.xp).toBe(s.result.outcome === "assisted" ? ASSISTED_XP : 0);
         if (s.best === "unaided" && before.best !== "unaided") expect(earnsUnaidedMastery(s)).toBe(true);
         expect(new Set(s.seen).size).toBe(s.seen.length);
+      }
+    }
+  });
+});
+
+describe("announcements follow what actually changed", () => {
+  it("Screen 1: each station has its own status line and its own switch lines", () => {
+    const start = startLesson();
+    expect(s1Status(start)).toEqual({ bulb: L3["l3.s1.bulbStatusOn"], led: L3["l3.s1.ledStatusOff"] });
+    const off = step(start, A.lamp);
+    expect(off.live).toBe(L3["l3.s1.liveBulbOff"]);
+    expect(s1Status(off).bulb).toBe(L3["l3.s1.bulbStatusOff"]);
+    expect(step(off, A.lamp).live).toBe(L3["l3.s1.liveBulbOn"]);
+    const led = step(start, A.sw);
+    expect(s1Status(led).led).toBe(L3["l3.s1.ledStatusOn"]);
+    expect(led.live).toBe(L3["l3.s1.liveLedLit"]);
+    // The tester's LED sits forward on Screen 1, so switching off always follows a lit LED.
+    expect(isLit(led)).toBe(true);
+    expect(step(led, A.sw).live).toBe(L3["l3.s1.liveLedOff"]);
+  });
+
+  it("Screen 3: a flip says which way the legs now sit and what the tester did", () => {
+    const lit = step(toS3(), A.flip);
+    expect(lit.live.startsWith(L3["l3.s3.liveFlippedLit"])).toBe(true);
+    expect(isLit(lit)).toBe(true);
+    const dark = step(lit, A.flip);
+    expect(dark.live).toBe(L3["l3.s3.liveFlippedDark"]);
+    expect(isLit(dark)).toBe(false);
+    const done = run(toS3(), S3_WORK);
+    expect(done.live).toBe(`${L3["l3.s3.liveFlippedLit"]} ${L3["l3.s3.explain"]}`);
+  });
+
+  it("Screen 4: clip, switch and flip lines match the bench, and a dark LED is never blamed on its direction", () => {
+    const start = toRepair();
+    const name = CLIP_NAMES.minus;
+    const open = step(start, A.clip("minus"));
+    // The LED was already dark: the clip line does not say it went dark.
+    expect(open.live).toBe(`${fill(L3["l3.clip.liveOpened"], { clip: name })} ${L3["l3.s4.wrongOpenClipAndReversed"]}`);
+    // Flipped forward with a clip open: it stays dark, and the line after says why (the clip, not the LED).
+    const flipped = step(open, A.flip);
+    expect(flipped.tester.led).toBe("forward");
+    expect(flipped.live).toBe(`${L3["l3.s4.liveFlippedDark"]} ${L3["l3.s4.wrongOpenClip"]}`);
+    const closed = step(flipped, A.clip("minus"));
+    expect(closed.live).toBe(`${fill(L3["l3.clip.liveConnectedLit"], { clip: name })} ${L3["l3.s4.successRestored"]}`);
+    expect(closed.s4.done).toBe(true);
+    const reclosed = run(start, [A.clip("plus"), A.clip("plus")]);
+    expect(reclosed.live).toBe(`${fill(L3["l3.clip.liveConnectedDark"], { clip: CLIP_NAMES.plus })} ${L3["l3.s4.prompt"]}`);
+    const off = step(start, A.sw);
+    expect(off.live).toBe(`${L3["l3.s4.liveSwitchOff"]} ${L3["l3.s4.wrongSwitchAndFault"]}`);
+    expect(step(off, A.sw).live).toBe(`${L3["l3.s4.liveSwitchOn"]} ${L3["l3.s4.prompt"]}`);
+    expect(step(start, A.flip).live).toBe(`${L3["l3.s4.liveFlippedLit"]} ${L3["l3.s4.success"]}`);
+  });
+
+  it("Screen 5: names and lines give positions that match the layout, before and after every flip", () => {
+    for (const variant of VARIANT_IDS) {
+      const start = s5On(variant);
+      const plus = VARIANTS[variant].plus;
+      const minus = OPPOSITE[plus];
+      const check = (s: Lesson) => {
+        const long = longLegSide(plus, s.tester.led);
+        expect(s5Positions(s)).toEqual({
+          battery: `Battery plus mark on ${plus}, minus mark on ${minus}.`,
+          clamp: `Plus clamp on ${plus}, minus clamp on ${minus}.`,
+          led: `LED longer leg on ${long}, shorter leg and flat rim edge on ${OPPOSITE[long]}.`,
+        });
+        // Forward means the longer leg is on the plus clamp's side, whatever way the layout is turned.
+        expect(long === plus).toBe(s.tester.led === "forward");
+        for (const text of Object.values(s5Positions(s))) expect(/revers|backward|wrong|correct|properly|forward/i.test(text), text).toBe(false);
+        for (const clip of CLIP_IDS) expect(s5ClipLabel(s.tester, clip)).toBe(`${S5_CLIP_NAMES[clip]} ${s.tester.clips[clip] ? "connected" : "open"}`);
+      };
+      check(start);
+      // Switch off first so no flip can solve the layout: flip twice and read every line.
+      let s = step(start, A.sw);
+      expect(s.live).toBe(L3["l3.s5.liveSwitchOff"]);
+      for (let i = 0; i < 2; i += 1) {
+        s = step(s, A.flip);
+        check(s);
+        const long = longLegSide(plus, s.tester.led);
+        expect(s.live).toBe(`LED flipped. Longer leg on ${POS_WORDS[long]}, flat rim edge on ${POS_WORDS[OPPOSITE[long]]}. The marker LED stays dark.`);
+      }
+      expect(s.tester).toEqual({ ...start.tester, on: false });
+      const on = step(s, A.sw);
+      expect(on.live).toBe(L3["l3.s5.liveSwitchOnDark"]);
+      // The right repair: a flip names the new positions and the light; a clip names the clip and the light.
+      const fixed = solve(on);
+      expect(fixed.attempt?.solved).toBe(true);
+      if (VARIANTS[variant].fault === "reversed") expect(fixed.live.startsWith(`LED flipped. Longer leg on ${plus}, flat rim edge on ${minus}. The marker LED lit up.`)).toBe(true);
+      else expect(fixed.live.startsWith(fill(L3["l3.clip.liveConnectedLit"], { clip: S5_CLIP_NAMES.minus }))).toBe(true);
+      check(fixed);
+    }
+  });
+
+  it("Screen 5, forward LED with the minus clip open: the clip and the switch are told apart from the LED", () => {
+    const start = s5On("rightClip");
+    expect(s5ClipLabel(start.tester, "minus")).toBe(`${S5_CLIP_NAMES.minus} open`);
+    expect(s5ClipLabel(start.tester, "plus")).toBe(`${S5_CLIP_NAMES.plus} connected`);
+    expect(s5Positions(start).led).toBe("LED longer leg on right, shorter leg and flat rim edge on left.");
+    // A blind flip: positions swap, the LED stays dark, and no line calls either way round right or wrong.
+    const flipped = step(start, A.flip);
+    expect(flipped.live).toBe("LED flipped. Longer leg on left, flat rim edge on right. The marker LED stays dark.");
+    expect(flipped.attempt?.solved).toBe(false);
+    // Closing the clip now: connected, still dark (the LED is the wrong way round, which no line says).
+    const closed = step(flipped, A.clip("minus"));
+    expect(closed.live).toBe(fill(L3["l3.clip.liveConnectedDark"], { clip: S5_CLIP_NAMES.minus }));
+    // Switch off with the clip open: off is off; back on it stays dark.
+    const off = step(start, A.sw);
+    expect(off.live).toBe(L3["l3.s5.liveSwitchOff"]);
+    expect(statusPill(off)).toBe(L3["l3.status.lightOff"]);
+    expect(step(off, A.clip("minus")).live).toBe(fill(L3["l3.clip.liveConnectedDark"], { clip: S5_CLIP_NAMES.minus }));
+    const on = run(off, [A.clip("minus"), A.sw]);
+    expect(on.live.startsWith(L3["l3.s5.liveSwitchOnLit"])).toBe(true);
+    expect(on.attempt?.solved).toBe(true);
+    const reopened = run(start, [A.clip("plus")]);
+    expect(reopened.live).toBe(fill(L3["l3.clip.liveOpened"], { clip: S5_CLIP_NAMES.plus }));
+  });
+
+  it("never says the LED went dark unless it was lit a moment before", () => {
+    const actions: Action[] = [A.lamp, A.bulb, A.sw, A.flip, A.advance, A.next, A.hint, A.deal, A.restart, A.prof(true), A.predict(0), A.why(0), A.reconcile(1), ...CLUE_IDS.map(A.inspect), ...CLIP_IDS.map(A.clip)];
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const random = seeded(seed);
+      let s = startLesson();
+      for (let i = 0; i < 600; i += 1) {
+        const before = s;
+        const action = actions[Math.floor(random() * actions.length)];
+        s = step(s, action, random);
+        if (s === before || !/went dark/.test(s.live)) continue;
+        const wasLit = action.type === "toggleLamp" ? lampLit(before.lamp) : isLit(before);
+        expect(wasLit, `${action.type} on ${before.screen}: ${s.live}`).toBe(true);
       }
     }
   });

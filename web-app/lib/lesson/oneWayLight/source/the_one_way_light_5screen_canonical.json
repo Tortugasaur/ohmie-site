@@ -60,6 +60,11 @@
           "new": "Continue: Build a Beacon · Coming soon"
         },
         {
+          "id": "l3.runner.nextLockedAria",
+          "role": "option",
+          "new": "Build a Beacon is locked"
+        },
+        {
           "id": "l3.runner.replayStart",
           "role": "option",
           "new": "Replay from start"
@@ -145,6 +150,11 @@
           "new": "Two AA cells"
         },
         {
+          "id": "l3.canvas.cellGlyph",
+          "role": "option",
+          "new": "AA"
+        },
+        {
           "id": "l3.canvas.symbolPlus",
           "role": "option",
           "new": "+"
@@ -193,6 +203,51 @@
           "id": "l3.canvas.flatRimEdge",
           "role": "option",
           "new": "Flat rim edge (−)"
+        },
+        {
+          "id": "l3.pos.left",
+          "role": "option",
+          "new": "left"
+        },
+        {
+          "id": "l3.pos.right",
+          "role": "option",
+          "new": "right"
+        },
+        {
+          "id": "l3.pos.top",
+          "role": "option",
+          "new": "top"
+        },
+        {
+          "id": "l3.pos.bottom",
+          "role": "option",
+          "new": "bottom"
+        },
+        {
+          "id": "l3.clip.liveConnected",
+          "role": "bench_explanation",
+          "new": "{clip} connected."
+        },
+        {
+          "id": "l3.clip.liveOpened",
+          "role": "bench_explanation",
+          "new": "{clip} disconnected."
+        },
+        {
+          "id": "l3.clip.liveConnectedLit",
+          "role": "bench_explanation",
+          "new": "{clip} connected. The red LED lit up."
+        },
+        {
+          "id": "l3.clip.liveConnectedDark",
+          "role": "bench_explanation",
+          "new": "{clip} connected. The red LED stays dark."
+        },
+        {
+          "id": "l3.clip.liveOpenedDark",
+          "role": "bench_explanation",
+          "new": "{clip} disconnected. The red LED went dark."
         },
         {
           "id": "l3.s1.paneAria",
@@ -258,6 +313,36 @@
           "id": "l3.s1.liveBulbFlippedOff",
           "role": "bench_explanation",
           "new": "Fort bulb flipped while switched off. Turn the bulb switch on to see it light both ways."
+        },
+        {
+          "id": "l3.s1.bulbStatusOn",
+          "role": "option",
+          "new": "Fort bulb: switch on, lit"
+        },
+        {
+          "id": "l3.s1.bulbStatusOff",
+          "role": "option",
+          "new": "Fort bulb: switch off, off"
+        },
+        {
+          "id": "l3.s1.ledStatusOn",
+          "role": "option",
+          "new": "LED tester: switch on, lit"
+        },
+        {
+          "id": "l3.s1.ledStatusOff",
+          "role": "option",
+          "new": "LED tester: switch off, off"
+        },
+        {
+          "id": "l3.s1.liveBulbOn",
+          "role": "bench_explanation",
+          "new": "Fort bulb switch turned on. The fort bulb lit up."
+        },
+        {
+          "id": "l3.s1.liveBulbOff",
+          "role": "bench_explanation",
+          "new": "Fort bulb switch turned off. The fort bulb went dark."
         },
         {
           "id": "l3.s1.liveLedLit",
@@ -625,6 +710,16 @@
           "new": "LED aligned and lit. Inspect all three physical clues on the untrimmed LED to finish."
         },
         {
+          "id": "l3.s3.liveFlippedLit",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg meets plus and flat rim edge meets minus, lighting the tester."
+        },
+        {
+          "id": "l3.s3.liveFlippedDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Shorter leg and flat rim edge face plus, so the tester stays dark."
+        },
+        {
           "id": "l3.s3.lockContinue",
           "role": "bench_prompt",
           "new": "Inspect three clues and align LED."
@@ -700,6 +795,26 @@
           "new": "Minus-side tester wire clip"
         },
         {
+          "id": "l3.s4.liveFlippedLit",
+          "role": "bench_explanation",
+          "new": "Doorway LED flipped. Longer leg faces plus and the doorway light lit up."
+        },
+        {
+          "id": "l3.s4.liveFlippedDark",
+          "role": "bench_explanation",
+          "new": "Doorway LED flipped. The red LED stays dark."
+        },
+        {
+          "id": "l3.s4.liveSwitchOn",
+          "role": "bench_explanation",
+          "new": "Doorway switch turned on."
+        },
+        {
+          "id": "l3.s4.liveSwitchOff",
+          "role": "bench_explanation",
+          "new": "Doorway switch turned off. The doorway LED is dark."
+        },
+        {
           "id": "l3.s4.prompt",
           "role": "bench_prompt",
           "new": "Flip the reversed LED to light it."
@@ -773,6 +888,71 @@
           "id": "l3.s5.paneAria",
           "role": "option",
           "new": "Independent protected LED repair bench"
+        },
+        {
+          "id": "l3.s5.flipLedAria",
+          "role": "option",
+          "new": "Flip marker LED around"
+        },
+        {
+          "id": "l3.s5.clipPlusAria",
+          "role": "option",
+          "new": "Plus-side marker wire clip"
+        },
+        {
+          "id": "l3.s5.clipMinusAria",
+          "role": "option",
+          "new": "Minus-side marker wire clip"
+        },
+        {
+          "id": "l3.s5.clipStateConnected",
+          "role": "option",
+          "new": "{clip} connected"
+        },
+        {
+          "id": "l3.s5.clipStateOpen",
+          "role": "option",
+          "new": "{clip} open"
+        },
+        {
+          "id": "l3.s5.batteryPosAria",
+          "role": "bench_explanation",
+          "new": "Battery plus mark on {plusPos}, minus mark on {minusPos}."
+        },
+        {
+          "id": "l3.s5.clampPosAria",
+          "role": "bench_explanation",
+          "new": "Plus clamp on {plusPos}, minus clamp on {minusPos}."
+        },
+        {
+          "id": "l3.s5.ledPosAria",
+          "role": "bench_explanation",
+          "new": "LED longer leg on {longPos}, shorter leg and flat rim edge on {shortPos}."
+        },
+        {
+          "id": "l3.s5.liveFlippedLit",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED lit up."
+        },
+        {
+          "id": "l3.s5.liveFlippedDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED stays dark."
+        },
+        {
+          "id": "l3.s5.liveSwitchOnLit",
+          "role": "bench_explanation",
+          "new": "Marker switch turned on. The marker LED lit up."
+        },
+        {
+          "id": "l3.s5.liveSwitchOnDark",
+          "role": "bench_explanation",
+          "new": "Marker switch turned on. The marker LED stays dark."
+        },
+        {
+          "id": "l3.s5.liveSwitchOff",
+          "role": "bench_explanation",
+          "new": "Marker switch turned off. The marker LED is dark."
         },
         {
           "id": "l3.s5.entryLive",

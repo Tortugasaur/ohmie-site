@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const COPY_FILE = "the_one_way_light_5screen_canonical.json";
-export const PINNED_SHA256 = "b3ffb572dac54d2a45cf852699f35a5bfd0c1917bf4504df7ceaf818b77d7719";
+export const PINNED_SHA256 = "47fa423473a3e0a188df3085fb025fcf47cd746ec406746be7a7b11886be1938";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../lib/lesson/oneWayLight");
 export const canonicalPath = join(root, "source", COPY_FILE);
 export const contractPath = join(root, "contract.ts");

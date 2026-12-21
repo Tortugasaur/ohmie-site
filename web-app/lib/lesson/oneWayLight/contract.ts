@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 b3ffb572dac54d2a45cf852699f35a5bfd0c1917bf4504df7ceaf818b77d7719. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 47fa423473a3e0a188df3085fb025fcf47cd746ec406746be7a7b11886be1938. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -13,6 +13,7 @@ export const L3 = {
   "l3.runner.upNext": "Up next",
   "l3.runner.nextTitle": "Build a Beacon",
   "l3.runner.nextComingSoon": "Continue: Build a Beacon · Coming soon",
+  "l3.runner.nextLockedAria": "Build a Beacon is locked",
   "l3.runner.replayStart": "Replay from start",
   "l3.runner.nextPage": "Next page",
   "l3.runner.exitAria": "Exit to Home",
@@ -30,6 +31,7 @@ export const L3 = {
   "l3.status.lightOff": "Switch off · Light off",
   "l3.status.controlsLocked": "Controls locked",
   "l3.canvas.batteryPack": "Two AA cells",
+  "l3.canvas.cellGlyph": "AA",
   "l3.canvas.symbolPlus": "+",
   "l3.canvas.symbolMinus": "−",
   "l3.canvas.fortBulb": "Fort lamp bulb",
@@ -40,6 +42,15 @@ export const L3 = {
   "l3.canvas.longerLeg": "Longer leg (+)",
   "l3.canvas.shorterLeg": "Shorter leg (−)",
   "l3.canvas.flatRimEdge": "Flat rim edge (−)",
+  "l3.pos.left": "left",
+  "l3.pos.right": "right",
+  "l3.pos.top": "top",
+  "l3.pos.bottom": "bottom",
+  "l3.clip.liveConnected": "{clip} connected.",
+  "l3.clip.liveOpened": "{clip} disconnected.",
+  "l3.clip.liveConnectedLit": "{clip} connected. The red LED lit up.",
+  "l3.clip.liveConnectedDark": "{clip} connected. The red LED stays dark.",
+  "l3.clip.liveOpenedDark": "{clip} disconnected. The red LED went dark.",
   "l3.s1.paneAria": "Fort bulb and LED tester bench",
   "l3.s1.flipBulbBtn": "Flip fort bulb",
   "l3.s1.ledSwitchAria": "Protected LED tester switch",
@@ -53,6 +64,12 @@ export const L3 = {
   "l3.s1.chipLedDone": "LED tester: done",
   "l3.s1.liveBulbFlipped": "Fort bulb flipped around. It stays bright in both directions.",
   "l3.s1.liveBulbFlippedOff": "Fort bulb flipped while switched off. Turn the bulb switch on to see it light both ways.",
+  "l3.s1.bulbStatusOn": "Fort bulb: switch on, lit",
+  "l3.s1.bulbStatusOff": "Fort bulb: switch off, off",
+  "l3.s1.ledStatusOn": "LED tester: switch on, lit",
+  "l3.s1.ledStatusOff": "LED tester: switch off, off",
+  "l3.s1.liveBulbOn": "Fort bulb switch turned on. The fort bulb lit up.",
+  "l3.s1.liveBulbOff": "Fort bulb switch turned off. The fort bulb went dark.",
   "l3.s1.liveLedLit": "Protected LED tester switched on. Built-in protection keeps the tiny red LED safe while it lights up.",
   "l3.s1.liveLedOff": "Protected LED tester switched off. The red LED went dark.",
   "l3.s1.afterBoth": "The fort bulb stays bright either way, and the protected LED lights cleanly. Test what happens when you flip the LED next.",
@@ -126,6 +143,8 @@ export const L3 = {
   "l3.s3.clueFlatCaption": "Flat rim edge: marks the minus side on the plastic lip. It stays clear even if the legs are trimmed.",
   "l3.s3.nudgeAlign": "All three LED clues inspected. Flip the LED so the longer leg meets plus and the flat edge meets minus.",
   "l3.s3.nudgeClues": "LED aligned and lit. Inspect all three physical clues on the untrimmed LED to finish.",
+  "l3.s3.liveFlippedLit": "LED flipped. Longer leg meets plus and flat rim edge meets minus, lighting the tester.",
+  "l3.s3.liveFlippedDark": "LED flipped. Shorter leg and flat rim edge face plus, so the tester stays dark.",
   "l3.s3.lockContinue": "Inspect three clues and align LED.",
   "l3.s3.explain": "Check the longer leg for plus, and match the shorter leg plus flat rim edge to minus before turning an LED circuit on.",
   "l3.s3.eng": "Engineers call the plus leg the anode and the minus leg the cathode. Always verify the flat rim edge on trimmed parts.",
@@ -141,6 +160,10 @@ export const L3 = {
   "l3.s4.flipLedAria": "Flip doorway LED around",
   "l3.s4.clipPlusAria": "Plus-side tester wire clip",
   "l3.s4.clipMinusAria": "Minus-side tester wire clip",
+  "l3.s4.liveFlippedLit": "Doorway LED flipped. Longer leg faces plus and the doorway light lit up.",
+  "l3.s4.liveFlippedDark": "Doorway LED flipped. The red LED stays dark.",
+  "l3.s4.liveSwitchOn": "Doorway switch turned on.",
+  "l3.s4.liveSwitchOff": "Doorway switch turned off. The doorway LED is dark.",
   "l3.s4.prompt": "Flip the reversed LED to light it.",
   "l3.s4.promptCloseClip": "Reconnect the open clip to light LED.",
   "l3.s4.promptFlipAndClip": "Reconnect clips and flip the LED.",
@@ -156,6 +179,19 @@ export const L3 = {
   "l3.s4.success": "Fixed. Matching the longer leg to plus and the flat rim edge to minus lit the protected doorway LED.",
   "l3.s4.successRestored": "Fixed. With the switch on, clips closed, and LED oriented properly, the doorway marker glows.",
   "l3.s5.paneAria": "Independent protected LED repair bench",
+  "l3.s5.flipLedAria": "Flip marker LED around",
+  "l3.s5.clipPlusAria": "Plus-side marker wire clip",
+  "l3.s5.clipMinusAria": "Minus-side marker wire clip",
+  "l3.s5.clipStateConnected": "{clip} connected",
+  "l3.s5.clipStateOpen": "{clip} open",
+  "l3.s5.batteryPosAria": "Battery plus mark on {plusPos}, minus mark on {minusPos}.",
+  "l3.s5.clampPosAria": "Plus clamp on {plusPos}, minus clamp on {minusPos}.",
+  "l3.s5.ledPosAria": "LED longer leg on {longPos}, shorter leg and flat rim edge on {shortPos}.",
+  "l3.s5.liveFlippedLit": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED lit up.",
+  "l3.s5.liveFlippedDark": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED stays dark.",
+  "l3.s5.liveSwitchOnLit": "Marker switch turned on. The marker LED lit up.",
+  "l3.s5.liveSwitchOnDark": "Marker switch turned on. The marker LED stays dark.",
+  "l3.s5.liveSwitchOff": "Marker switch turned off. The marker LED is dark.",
   "l3.s5.entryLive": "Independent check. A protected fort marker light is dark in a new layout. Inspect the loop and LED clues to restore it.",
   "l3.s5.text": "Another protected fort marker light sits dark with battery plus on the opposite side. Check the clips and LED clues to light it.",
   "l3.s5.prompt": "Diagnose and restore the fort marker LED.",
@@ -195,7 +231,7 @@ export const L3 = {
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "b3ffb572dac54d2a45cf852699f35a5bfd0c1917bf4504df7ceaf818b77d7719";
+export const L3_CANONICAL_SHA256 = "47fa423473a3e0a188df3085fb025fcf47cd746ec406746be7a7b11886be1938";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

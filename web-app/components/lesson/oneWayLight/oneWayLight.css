@@ -1,0 +1,58 @@
+/* The One-Way Light (item 642): /qa/section1-l3, components/lesson/oneWayLight. Lesson-owned styles only. The shell,
+   bench, rail and stage classes (sio-, il-, il5-) are the Instant Loop ones in app/globals.css, used as they are. */
+
+/* A worded control on the stage (Flip fort bulb, Flip LED around, Flip LED orientation): at least 48 x 48. */
+.owl-root .owl-stage-btn {
+  position: absolute; transform: translate(-50%, -50%); z-index: 1; margin: 0; box-sizing: border-box;
+  min-width: 48px; min-height: 48px; max-width: 172px; max-height: 56px; padding: 6px 14px; border-radius: 14px;
+  border: 1.5px solid #12658C; background: #FFFFFF; color: #105A80; box-shadow: 0 3px 0 #9CCBE6;
+  font: inherit; font-size: 14px; line-height: 1.2; font-weight: 800; text-align: center; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.owl-root .owl-stage-btn:hover:not([aria-disabled="true"]) { background: #EAF5FC; }
+.owl-root .owl-stage-btn[aria-disabled="true"] {
+  border-color: #B7B0A2; border-style: dashed; background: #EFECE4; color: #57534E; box-shadow: none; cursor: not-allowed;
+}
+.owl-root .owl-hit-led { min-width: 48px; min-height: 48px; }
+
+/* Screen 1: one status pill per station. */
+.owl-pills { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.owl-root .il-bench-top { flex-wrap: wrap; row-gap: 6px; }
+.owl-rail-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.owl-student { display: flex; flex-direction: column; gap: 6px; }
+.owl-student-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: #92400E; }
+.owl-student-head img { flex: none; width: 30px; height: 30px; object-fit: contain; }
+
+/* Scenes fade in; a flipped part lifts, turns and seats again. */
+.owl-scene { animation: owl-enter 260ms ease-out; }
+@keyframes owl-enter { from { opacity: 0; } to { opacity: 1; } }
+.owl-seat { animation: owl-seat 380ms ease-out; }
+.owl-reseat { animation: owl-seat 320ms ease-out; }
+@keyframes owl-seat {
+  0% { opacity: 0.25; }
+  55% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+.owl-ring { animation: owl-enter 200ms ease-out; }
+
+@media (min-width: 960px) and (max-height: 680px) {
+  .owl-root .owl-student-head img { width: 22px; height: 22px; }
+  .owl-root .owl-student { gap: 3px; }
+  .owl-root .il-chip { padding: 2px 8px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .owl-scene, .owl-seat, .owl-reseat, .owl-ring { animation: none; }
+}
+
+@media (forced-colors: active) {
+  /* Lit and dark differ by fill as well as by rays: a lit dome is Highlight with a Canvas core; a dark one is an
+     empty outline. */
+  .owl-dome[data-lit="true"], .owl-rim[data-lit="true"] { fill: Highlight; stroke: CanvasText; }
+  .owl-dome[data-lit="false"], .owl-rim[data-lit="false"] { fill: Canvas; stroke: CanvasText; }
+  .owl-core { fill: Canvas; }
+  .owl-ray { stroke: CanvasText; }
+  .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
+  .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
+  .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
+}
