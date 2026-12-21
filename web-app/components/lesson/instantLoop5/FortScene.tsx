@@ -169,6 +169,7 @@ export function FortScene({ on, onToggle, zooming }: { on: boolean; onToggle: ()
           aria-checked={on}
           aria-label={IL5["il5.s1.switchAria"]}
           className="il-hit il-hit-rocker"
+          data-control="switch"
           style={at(FORT_ROCKER.x, FORT_ROCKER.y, FORT_W, FORT_H, 70, 52)}
           onClick={onToggle}
         />

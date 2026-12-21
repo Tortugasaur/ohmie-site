@@ -106,6 +106,34 @@ export function hitBox(center: Pt, scale: number, size = 44, minPx = CLIP_MIN_PX
   return { left: center.x - half, top: center.y - half, right: center.x + half, bottom: center.y + half };
 }
 
+/** Smallest on-screen size for any art label, in CSS px (Design.md: at least 10.5 px at every viewport). */
+export const MIN_LABEL_PX = 10.6;
+
+export interface CalloutBox {
+  x: number;
+  y: number;
+  w: number;
+  sub?: boolean;
+  to?: Pt;
+  anchor?: "start" | "end";
+}
+
+/** Box and leader start of a Callout at a Stage scale. Small stages grow the whole box with its text. */
+export function calloutGeometry({ x, y, w, sub = false, to, anchor = "start" }: CalloutBox, scale: number) {
+  const k = Math.max(1, MIN_LABEL_PX / (scale * (sub ? 11 : 12.5)));
+  const bw = w * k;
+  const h = (sub ? 40 : 24) * k;
+  const left = anchor === "end" ? x - bw : x;
+  const beside = !!to && to.y > y && to.y < y + h;
+  const lead: Pt | null = to ? { x: to.x < left ? left : to.x > left + bw ? left + bw : to.x, y: beside ? y + h / 2 : to.y < y ? y : y + h } : null;
+  return { k, left, bw, h, lead };
+}
+
+export const calloutBox = (spec: CalloutBox, scale: number): Box => {
+  const g = calloutGeometry(spec, scale);
+  return { left: g.left, top: spec.y, right: g.left + g.bw, bottom: spec.y + g.h };
+};
+
 export const boxesOverlap = (a: Box, b: Box, clearance = 0): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > -clearance && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > -clearance;
 
@@ -140,6 +168,25 @@ export const WIRE_CLIPS: Record<WireId, ClipPoint> = {
 export const WIRE_JAW_POSE: Record<WireId, JawPose> = {
   plus: { tx: -4, ty: 24, rot: 28 },
   minus: { tx: -4, ty: -24, rot: -28 },
+};
+
+/** Screen 2's seven labels. Each sits clear of both wire clips' hit boxes and raised jaws at every stage scale
+ * (geometry.test.ts): the left column beside the plus stem, the right column beside the minus stem, the series
+ * bridge label under the base. */
+export const CUTAWAY_CALLOUTS = {
+  insulator: { x: 8, y: 150, w: 128, to: { x: 390, y: 204 } },
+  socket: { x: 772, y: 92, w: 178, sub: true, anchor: "end", to: { x: 418, y: 200 } },
+  plusWire: { x: 312, y: 288, w: 118, anchor: "end", to: { x: 364, y: 302 } },
+  minusWire: { x: 452, y: 262, w: 124, to: { x: 418, y: 276 } },
+  holder: { x: 8, y: 330, w: 170, sub: true, to: { x: 204, y: 434 } },
+  bridge: { x: 8, y: 582, w: 192, to: { x: 202, y: 500 } },
+  baseSwitch: { x: 700, y: 336, w: 138, anchor: "end", to: { x: 510, y: 438 } },
+} as const satisfies Record<string, CalloutBox>;
+
+export const cutawayRockerBox = (scale: number): Box => {
+  const w = Math.max(CUTAWAY.rockerHit.w, SWITCH_MIN_PX / scale);
+  const h = Math.max(CUTAWAY.rockerHit.h, SWITCH_MIN_PX / scale);
+  return { left: CUTAWAY.rocker.x - w / 2, right: CUTAWAY.rocker.x + w / 2, top: CUTAWAY.rocker.y - h / 2, bottom: CUTAWAY.rocker.y + h / 2 };
 };
 
 // ── Screens 3-5: the same parts unfolded into a flat rectangular loop (640 x 450) ───────────────────────────────
@@ -204,7 +251,7 @@ export const TRACE_HITS: Pt[] = [
   { x: 250, y: 186 },
   { x: 320, y: 52 },
   { x: 440, y: 120 },
-  { x: 360, y: 400 },
+  { x: 300, y: 400 },
 ];
 
 /** Six clips on the loop, clockwise from battery plus. */
@@ -235,28 +282,49 @@ export const LOOP_JAW_POSE: Record<ClipId, JawPose> = {
   batteryMinus: { tx: 0, ty: 30, rot: 90 },
 };
 
+/** Clearance kept between neighbouring controls, in CSS px. */
+export const HIT_CLEAR_PX = 8;
+
 /** The model switch's hit box: the full housing when no clips are live (Screen 3); with clips it spans the room left
- * between the two switch clips' boxes (2-unit margin) so the three never share a pixel at any stage scale. */
+ * between the two switch clips' boxes, HIT_CLEAR_PX clear of each, so the three never crowd at any stage scale. */
 export function loopSwitchHit(scale: number, clips: boolean): { cy: number; w: number; h: number } {
   const w = Math.max(76, SWITCH_MIN_PX / scale);
   if (!clips) return { cy: LOOP.switchCenter.y, w, h: 112 };
   const half = Math.max(22, CLIP_MIN_PX / 2 / scale);
-  const top = LOOP_CLIPS.switchBulb.y + half + 2;
-  const bottom = LOOP_CLIPS.switchBattery.y - half - 2;
+  const margin = Math.max(2, HIT_CLEAR_PX / scale);
+  const top = LOOP_CLIPS.switchBulb.y + half + margin;
+  const bottom = LOOP_CLIPS.switchBattery.y - half - margin;
   return { cy: (top + bottom) / 2, w, h: Math.max(SWITCH_MIN_PX / scale, Math.min(112, bottom - top)) };
 }
 
-/** An open loop clip's jaw hit area, trimmed so it never reaches into the switch's box. */
+export function loopSwitchBox(scale: number, clips: boolean): Box {
+  const sw = loopSwitchHit(scale, clips);
+  return { left: LOOP.switchCenter.x - sw.w / 2, right: LOOP.switchCenter.x + sw.w / 2, top: sw.cy - sw.h / 2, bottom: sw.cy + sw.h / 2 };
+}
+
+/** An open loop clip's jaw hit area, trimmed so it stays HIT_CLEAR_PX clear of the switch's box. */
 export function loopJawHit(id: ClipId, scale: number): Box {
   const box = openJawBox(LOOP_CLIPS[id], LOOP_JAW_POSE[id]);
-  const sw = loopSwitchHit(scale, true);
-  const swBox: Box = { left: LOOP.switchCenter.x - sw.w / 2, right: LOOP.switchCenter.x + sw.w / 2, top: sw.cy - sw.h / 2, bottom: sw.cy + sw.h / 2 };
-  if (boxesOverlap(box, swBox)) {
-    if (LOOP_CLIPS[id].y < sw.cy) box.bottom = Math.min(box.bottom, swBox.top - 1);
-    else box.top = Math.max(box.top, swBox.bottom + 1);
+  const swBox = loopSwitchBox(scale, true);
+  const clear = HIT_CLEAR_PX / scale;
+  if (boxesOverlap(box, swBox, clear)) {
+    if (LOOP_CLIPS[id].y < (swBox.top + swBox.bottom) / 2) box.bottom = Math.min(box.bottom, swBox.top - clear);
+    else box.top = Math.max(box.top, swBox.bottom + clear);
   }
   return box;
 }
+
+/** Loop labels: the holder's name under it, the switch state inside the loop under the switch. */
+export const LOOP_CALLOUTS = {
+  holder: { x: 14, y: 382, w: 160, sub: true },
+  switch: { x: 488, y: 356, w: 104, anchor: "end", to: { x: 530, y: 272 } },
+} as const satisfies Record<string, CalloutBox>;
+
+/** Screen 5 solved: the restored fort book vignette and the plastic vs copper teaser, inside the loop. */
+export const SOLVED_INSETS = {
+  fort: { x: 270, y: 158, w: 218, h: 112 },
+  teaser: { x: 270, y: 276, w: 218, h: 70 },
+} as const;
 
 /** Screen 5 More help: the whole wire run on one side of the bulb, never a single clip. */
 export const HINT_REGION: Record<"plus" | "minus", Pt[]> = {

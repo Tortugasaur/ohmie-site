@@ -4,228 +4,950 @@
       "id": 1,
       "title": "Instant Loop (Five-Screen Canonical Teaching Contract)",
       "pieces": [
-        {"id": "il5.meta.chapter", "role": "option", "new": "Electronics · Path & Loop"},
-        {"id": "il5.meta.title", "role": "option", "new": "Instant Loop"},
-        {"id": "il5.char.student", "role": "option", "new": "Student Ohmie"},
-        {"id": "il5.char.professor", "role": "option", "new": "Professor Ohmie"},
-
-        {"id": "il5.runner.continue", "role": "option", "new": "Continue"},
-        {"id": "il5.runner.nextStep", "role": "option", "new": "Next"},
-        {"id": "il5.runner.depthToggle", "role": "option", "new": "Engineering depth"},
-        {"id": "il5.runner.depthLocked", "role": "bench_prompt", "new": "Finish this screen for Engineering depth."},
-        {"id": "il5.runner.upNext", "role": "option", "new": "Up next"},
-        {"id": "il5.runner.nextTitle", "role": "option", "new": "Inside Copper & Insulation"},
-        {"id": "il5.runner.nextComingSoon", "role": "bench_prompt", "new": "Continue: Inside Copper & Insulation · Coming soon"},
-        {"id": "il5.runner.replayStart", "role": "option", "new": "Replay from start"},
-        {"id": "il5.runner.nextPage", "role": "option", "new": "Next page"},
-        {"id": "il5.runner.exitAria", "role": "option", "new": "Exit to Home"},
-        {"id": "il5.runner.qaBadge", "role": "option", "new": "Private QA preview"},
-        {"id": "il5.runner.soundOnAria", "role": "option", "new": "Turn sound on"},
-        {"id": "il5.runner.soundOffAria", "role": "option", "new": "Turn sound off"},
-
-        {"id": "il5.mode.explore", "role": "option", "new": "Explore"},
-        {"id": "il5.mode.discover", "role": "option", "new": "Discover"},
-        {"id": "il5.mode.model", "role": "option", "new": "Model"},
-        {"id": "il5.mode.guided", "role": "option", "new": "Guided repair"},
-        {"id": "il5.mode.check", "role": "option", "new": "Check"},
-
-        {"id": "il5.status.lampOff", "role": "option", "new": "Switch off · Lamp off"},
-        {"id": "il5.status.lampLit", "role": "option", "new": "Switch on · Lamp lit"},
-        {"id": "il5.status.lampDarkSwitchOn", "role": "option", "new": "Switch on · Lamp dark"},
-        {"id": "il5.status.openCircuit", "role": "option", "new": "Open circuit · Lamp off"},
-        {"id": "il5.status.closedCircuit", "role": "option", "new": "Closed circuit · Lamp lit"},
-        {"id": "il5.status.controlsLocked", "role": "option", "new": "Controls locked"},
-
-        {"id": "il5.canvas.holderTitle", "role": "option", "new": "Two AA cells in series"},
-        {"id": "il5.canvas.holderRating", "role": "option", "new": "3 V nominal"},
-        {"id": "il5.canvas.bridgeLabel", "role": "option", "new": "Series connection (+ to −)"},
-        {"id": "il5.canvas.cellLabel", "role": "option", "new": "AA 1.5 V"},
-        {"id": "il5.canvas.symbolPlus", "role": "option", "new": "+"},
-        {"id": "il5.canvas.symbolMinus", "role": "option", "new": "−"},
-        {"id": "il5.canvas.socketTitle", "role": "option", "new": "Bulb socket"},
-        {"id": "il5.canvas.socketSub", "role": "option", "new": "Two separate metal paths"},
-        {"id": "il5.canvas.insulator", "role": "option", "new": "Insulator divider"},
-        {"id": "il5.canvas.baseSwitchOff", "role": "option", "new": "Base switch: off"},
-        {"id": "il5.canvas.baseSwitchOn", "role": "option", "new": "Base switch: on"},
-        {"id": "il5.canvas.modelSwitchOff", "role": "option", "new": "Switch: off"},
-        {"id": "il5.canvas.modelSwitchOn", "role": "option", "new": "Switch: on"},
-        {"id": "il5.canvas.plusWire", "role": "option", "new": "Plus-side wire"},
-        {"id": "il5.canvas.minusWire", "role": "option", "new": "Minus-side wire"},
-
-        {"id": "il5.s1.paneAria", "role": "option", "new": "Blanket fort lamp scene"},
-        {"id": "il5.s1.switchAria", "role": "option", "new": "Fort lamp switch"},
-        {"id": "il5.s1.sceneAriaOff", "role": "bench_explanation", "new": "Student Ohmie sits inside a dark blanket fort holding a book beside an unlit fort lamp with a base switch."},
-        {"id": "il5.s1.sceneAriaLit", "role": "bench_explanation", "new": "The blanket fort lights up as the fort lamp glows, brightening Student Ohmie's book."},
-        {"id": "il5.s1.text", "role": "teaching_page", "new": "Student Ohmie is trying to read inside a dark blanket fort. Flip the switch on the lamp base to light the book."},
-        {"id": "il5.s1.prompt", "role": "bench_prompt", "new": "Flip the base switch on."},
-        {"id": "il5.s1.afterLit", "role": "teaching_page", "new": "The fort book is bright. Peek inside the lamp next to see how its hidden parts make that light happen."},
-        {"id": "il5.s1.liveLit", "role": "bench_explanation", "new": "The fort lamp lights up, brightening Student Ohmie's book."},
-        {"id": "il5.s1.liveOff", "role": "bench_explanation", "new": "The fort lamp turns off, leaving Student Ohmie's book dark again."},
-        {"id": "il5.s1.lockContinue", "role": "bench_prompt", "new": "Flip the base switch on first."},
-
-        {"id": "il5.s2.paneAria", "role": "option", "new": "Magnified fort lamp cutaway"},
-        {"id": "il5.s2.sceneAriaLit", "role": "bench_explanation", "new": "Magnified fort lamp showing two AA cells, the base switch, the bulb, and two internal wires connected in one lit loop."},
-        {"id": "il5.s2.sceneAriaDark", "role": "bench_explanation", "new": "Magnified fort lamp with an open wire or open switch. The bulb is dark."},
-        {"id": "il5.s2.entryLive", "role": "bench_explanation", "new": "Inside the fort lamp. Two wires connect the AA cells through the bulb and base switch. Pick a prediction first."},
-        {"id": "il5.s2.studentGuessLabel", "role": "option", "new": "Student Ohmie's guess"},
-        {"id": "il5.s2.studentChipUntested", "role": "option", "new": "Untested"},
-        {"id": "il5.s2.studentChipDidNotHold", "role": "option", "new": "Didn't hold"},
-        {"id": "il5.s2.studentBet", "role": "bench_explanation", "new": "Student Ohmie thinks one wire from battery plus to the bulb is enough to keep the lamp lit."},
-        {"id": "il5.s2.studentDidNotHold", "role": "bench_explanation", "new": "Student Ohmie's one-wire guess did not hold. Opening either wire turned the lamp off."},
-
-        {"id": "il5.s2.stepPredict", "role": "option", "new": "Predict"},
-        {"id": "il5.s2.stepWhy", "role": "option", "new": "Why?"},
-        {"id": "il5.s2.stepTest", "role": "option", "new": "Test"},
-        {"id": "il5.s2.stepExplain", "role": "option", "new": "Explain"},
-        {"id": "il5.s2.yourPrediction", "role": "option", "new": "Your prediction"},
-        {"id": "il5.s2.yourReason", "role": "option", "new": "Your reason"},
-
-        {"id": "il5.s2.predict.stem", "role": "stem", "new": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?"},
-        {"id": "il5.s2.predict.opt0", "role": "option", "new": "The lamp stays bright"},
-        {"id": "il5.s2.predict.opt1", "role": "option", "new": "The lamp dims halfway"},
-        {"id": "il5.s2.predict.opt2", "role": "option", "new": "The lamp goes dark"},
-        {"id": "il5.s2.predict.opt3", "role": "option", "new": "I am not sure yet"},
-        {"id": "il5.s2.lockPredict", "role": "bench_prompt", "new": "Pick a prediction to continue."},
-
-        {"id": "il5.s2.why.stem", "role": "stem", "new": "Why do you think that happens?"},
-        {"id": "il5.s2.why.opt0", "role": "option", "new": "The plus wire still reaches it"},
-        {"id": "il5.s2.why.opt1", "role": "option", "new": "Electricity needs one complete closed loop"},
-        {"id": "il5.s2.why.opt2", "role": "option", "new": "One wire sends half the power"},
-        {"id": "il5.s2.why.opt3", "role": "option", "new": "I want to test and see"},
-        {"id": "il5.s2.commitTest", "role": "option", "new": "Test inside the lamp"},
-        {"id": "il5.s2.lockWhy", "role": "bench_prompt", "new": "Pick a reason to open clips."},
-
-        {"id": "il5.s2.test.text", "role": "teaching_page", "new": "Disconnect and reconnect either wire inside the lamp while the switch is on. Feel free to test both wires."},
-        {"id": "il5.s2.test.prompt", "role": "bench_prompt", "new": "Disconnect and reconnect either wire."},
-        {"id": "il5.s2.test.lockContinue", "role": "bench_prompt", "new": "Open and reconnect one wire first."},
-        {"id": "il5.s2.test.nudgeSwitchOn", "role": "bench_explanation", "new": "Flip the base switch on first so you can see how opening a wire affects the lit lamp."},
-        {"id": "il5.s2.test.nudgeReconnect", "role": "bench_explanation", "new": "The lamp went dark with that wire loose. Reconnect it to see the light return."},
-        {"id": "il5.s2.test.simNote", "role": "bench_explanation", "new": "Virtual lamp only: power off real circuits before disconnecting wires."},
-        {"id": "il5.s2.clipPlusAria", "role": "option", "new": "Plus-side internal wire clip"},
-        {"id": "il5.s2.clipMinusAria", "role": "option", "new": "Minus-side internal wire clip"},
-        {"id": "il5.s2.liveOpenedDark", "role": "bench_explanation", "new": "{clip} disconnected. The lamp went dark."},
-        {"id": "il5.s2.liveReconnectedLit", "role": "bench_explanation", "new": "{clip} reconnected. The lamp lit up again once both wires completed the loop."},
-
-        {"id": "il5.s2.fb.bothMatched", "role": "bench_explanation", "new": "Your prediction and reason matched what happened inside the lamp."},
-        {"id": "il5.s2.fb.outcomeOnly", "role": "bench_explanation", "new": "Your prediction matched the lamp, though the reason works differently."},
-        {"id": "il5.s2.fb.outcomeUncertainWhy", "role": "bench_explanation", "new": "Your prediction matched the lamp, and testing showed why."},
-        {"id": "il5.s2.fb.reasonOnly", "role": "bench_explanation", "new": "Your reason was on track, though the lamp went completely dark."},
-        {"id": "il5.s2.fb.uncertainWithReason", "role": "bench_explanation", "new": "Testing settled your open guess, and your reason matched the lamp."},
-        {"id": "il5.s2.fb.uncertainExplored", "role": "bench_explanation", "new": "Good test. Leaving it open to test showed the lamp goes dark when either wire opens."},
-        {"id": "il5.s2.fb.neitherMatched", "role": "bench_explanation", "new": "The lamp went completely dark, surprising both your guess and Student Ohmie."},
-
-        {"id": "il5.s2.reconcile.stem", "role": "stem", "new": "Why did loosening one wire turn the lamp off?"},
-        {"id": "il5.s2.reconcile.opt0", "role": "option", "new": "Electricity needs one complete closed loop"},
-        {"id": "il5.s2.reconcile.opt1", "role": "option", "new": "Only the plus wire feeds it"},
-        {"id": "il5.s2.badgeFits", "role": "option", "new": "Fits evidence"},
-        {"id": "il5.s2.badgeCheck", "role": "option", "new": "Check evidence"},
-        {"id": "il5.s2.lockReconcile", "role": "bench_prompt", "new": "Pick the explanation that fits."},
-        {"id": "il5.s2.reconcile.explain", "role": "bench_explanation", "new": "Even when the plus wire stays connected, opening the return side breaks the path. Both wires are required to form one complete loop."},
-        {"id": "il5.s2.eng", "role": "bench_explanation", "new": "A series lamp needs a continuous closed conducting path from battery plus through the bulb and switch back to battery minus. Any break interrupts continuity."},
-
-        {"id": "il5.s3.paneAria", "role": "option", "new": "Unfolded fort lamp loop model"},
-        {"id": "il5.s3.switchAria", "role": "option", "new": "Lamp model switch"},
-        {"id": "il5.s3.entryLive", "role": "bench_explanation", "new": "The same fort lamp unfolded into a simpler loop model. Trace the full path and toggle the switch."},
-        {"id": "il5.s3.text", "role": "teaching_page", "new": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit, then flip the switch off and on."},
-        {"id": "il5.s3.prompt", "role": "bench_prompt", "new": "Trace the path, then toggle switch."},
-        {"id": "il5.s3.traceStepBtn", "role": "option", "new": "Trace next segment"},
-        {"id": "il5.s3.traceStepAria", "role": "bench_prompt", "new": "Trace next loop segment around the circuit"},
-        {"id": "il5.s3.seg1Aria", "role": "option", "new": "Segment 1: battery plus to bulb"},
-        {"id": "il5.s3.seg2Aria", "role": "option", "new": "Segment 2: through the bulb filament"},
-        {"id": "il5.s3.seg3Aria", "role": "option", "new": "Segment 3: bulb to switch"},
-        {"id": "il5.s3.seg4Aria", "role": "option", "new": "Segment 4: switch to battery minus"},
-        {"id": "il5.s3.chipTraceNeeded", "role": "option", "new": "Path trace: needed"},
-        {"id": "il5.s3.chipTraceDone", "role": "option", "new": "Path trace: done"},
-        {"id": "il5.s3.chipSwitchNeeded", "role": "option", "new": "Switch off and on: needed"},
-        {"id": "il5.s3.chipSwitchDone", "role": "option", "new": "Switch off and on: done"},
-        {"id": "il5.s3.nudgeSwitch", "role": "bench_explanation", "new": "Full path traced. Flip the switch off and on to compare an open circuit with a closed circuit."},
-        {"id": "il5.s3.nudgeTrace", "role": "bench_explanation", "new": "You compared open and closed switch states. Trace all four path segments around the loop to finish."},
-        {"id": "il5.s3.liveTraced", "role": "bench_explanation", "new": "Full path traced from battery plus, through the bulb and switch, back to battery minus."},
-        {"id": "il5.s3.liveOpen", "role": "bench_explanation", "new": "Switch off. The switch opens a gap in the loop, creating an open circuit so the lamp turns off."},
-        {"id": "il5.s3.liveClosed", "role": "bench_explanation", "new": "Switch on. The switch closes the gap, creating a closed circuit so the lamp lights up."},
-        {"id": "il5.s3.lockContinue", "role": "bench_prompt", "new": "Trace the path and toggle switch."},
-        {"id": "il5.s3.explain", "role": "bench_explanation", "new": "An unbroken loop is a closed circuit, and the lamp lights. A gap anywhere makes an open circuit, and the lamp goes dark."},
-        {"id": "il5.s3.eng", "role": "bench_explanation", "new": "A single-pole switch toggles between an open circuit (broken path, no current) and a closed circuit (continuous 3 V loop)."},
-
-        {"id": "il5.clip.batteryPlus", "role": "option", "new": "Plus-side clip at battery plus"},
-        {"id": "il5.clip.lampIn", "role": "option", "new": "Plus-side clip at bulb plus end"},
-        {"id": "il5.clip.lampOut", "role": "option", "new": "Minus-side clip at bulb return end"},
-        {"id": "il5.clip.switchBulb", "role": "option", "new": "Minus-side clip at switch bulb end"},
-        {"id": "il5.clip.switchBattery", "role": "option", "new": "Minus-side clip at switch battery end"},
-        {"id": "il5.clip.batteryMinus", "role": "option", "new": "Minus-side clip at battery minus"},
-        {"id": "il5.clip.stateClosed", "role": "option", "new": "{name} connected."},
-        {"id": "il5.clip.stateOpen", "role": "option", "new": "{name} disconnected."},
-
-        {"id": "il5.s4.paneAria", "role": "option", "new": "Guided repair lamp model"},
-        {"id": "il5.s4.entryLive", "role": "bench_explanation", "new": "Guided repair. Professor Ohmie will trace this dark lamp first, then you will reconnect the loose wire."},
-        {"id": "il5.s4.textModel", "role": "teaching_page", "new": "This fort lamp is dark with the switch on. Follow Professor Ohmie's two-step trace to spot the break before fixing it."},
-        {"id": "il5.s4.step1Label", "role": "option", "new": "Step 1: Confirm switch is on"},
-        {"id": "il5.s4.step2Label", "role": "option", "new": "Step 2: Trace both lamp wires"},
-        {"id": "il5.s4.traceBtn", "role": "option", "new": "Watch Professor trace"},
-        {"id": "il5.s4.traceBtnAria", "role": "bench_prompt", "new": "Step through Professor Ohmie's two-step loop trace"},
-        {"id": "il5.s4.liveModelDone", "role": "bench_explanation", "new": "Professor Ohmie checked the switch and traced both wires. The minus-side clip at the bulb return end is loose."},
-        {"id": "il5.s4.textRepair", "role": "teaching_page", "new": "Professor Ohmie found the open clip at the bulb return end. Reconnect it to close the circuit and light the lamp."},
-        {"id": "il5.s4.prompt", "role": "bench_prompt", "new": "Reconnect the loose return clip."},
-        {"id": "il5.s4.wrongSwitch", "role": "bench_explanation", "new": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop."},
-        {"id": "il5.s4.wrongOtherClip", "role": "bench_explanation", "new": "That clip was already closed. Reconnect any open clip around the loop so the whole path stays unbroken."},
-        {"id": "il5.s4.lockContinue", "role": "bench_prompt", "new": "Watch the trace and fix the clip."},
-        {"id": "il5.s4.success", "role": "bench_explanation", "new": "Fixed. Checking the switch and tracing both wires found the loose return clip. Closing it restored one complete closed circuit."},
-        {"id": "il5.s4.successRestored", "role": "bench_explanation", "new": "Fixed. With the switch on and every clip connected, the closed circuit lights the fort lamp again."},
-
-        {"id": "il5.s5.paneAria", "role": "option", "new": "Independent repair lamp model"},
-        {"id": "il5.s5.entryLive", "role": "bench_explanation", "new": "Independent check. Another fort lamp is dark. Use the same trace method to find and fix the loose clip."},
-        {"id": "il5.s5.text", "role": "teaching_page", "new": "Student Ohmie's fort lamp went dark again from a loose clip in a new spot. Trace the loop and restore light to the book."},
-        {"id": "il5.s5.prompt", "role": "bench_prompt", "new": "Find and fix the loose clip."},
-        {"id": "il5.s5.neutralInitial", "role": "bench_explanation", "new": "The fort lamp is dark. Inspect the switch and every clip around the loop."},
-        {"id": "il5.s5.neutralStillDark", "role": "bench_explanation", "new": "The fort lamp is still dark. The circuit is not complete yet."},
-        {"id": "il5.s5.showHintBtn", "role": "option", "new": "Show hint"},
-        {"id": "il5.s5.moreHelpBtn", "role": "option", "new": "More help"},
-        {"id": "il5.s5.hint1", "role": "bench_explanation", "new": "Hint 1: Confirm the switch is on, then trace both wires from the battery to the bulb and back."},
-        {"id": "il5.s5.hint2Plus", "role": "bench_explanation", "new": "Hint 2: The switch is on. Check the clips along the plus-side wire between battery plus and the bulb."},
-        {"id": "il5.s5.hint2Minus", "role": "bench_explanation", "new": "Hint 2: The switch is on. Check the clips along the minus-side return wire from the bulb through the switch to battery minus."},
-        {"id": "il5.s5.hint2Switch", "role": "bench_explanation", "new": "Hint 2: Close the switch first, then check every clip around the loop for a loose connection."},
-        {"id": "il5.s5.hint2Both", "role": "bench_explanation", "new": "Hint 2: Multiple clips are open. Reconnect every loose clip with the switch on to complete the loop."},
-
-        {"id": "il5.s5.solvedUnaided", "role": "bench_explanation", "new": "Fort book lit unaided. You traced the whole circuit and repaired the open clip without hints."},
-        {"id": "il5.s5.solvedAssisted", "role": "bench_explanation", "new": "Fort book lit with hints. Try a fresh fault without hints to prove unaided mastery."},
-        {"id": "il5.s5.solvedPracticeNoHint", "role": "bench_explanation", "new": "Practice lamp lit without hints. Because every fault spot already appeared this session, this repeat stays practice and keeps your prior score."},
-        {"id": "il5.s5.solvedPracticeAssisted", "role": "bench_explanation", "new": "Practice lamp lit with hints. Your earlier session score stays kept, and you can practice another fault anytime."},
-
-        {"id": "il5.s5.xpUnaided", "role": "bench_prompt", "new": "This run: +30 XP · Unaided mastery"},
-        {"id": "il5.s5.xpAssisted", "role": "bench_prompt", "new": "This run: +25 XP · Solved with hints"},
-        {"id": "il5.s5.xpPracticeOnly", "role": "bench_prompt", "new": "This run: Practice repeat · Prior score kept"},
-        {"id": "il5.s5.bestUnaided", "role": "option", "new": "Session best: +30 XP (unaided)"},
-        {"id": "il5.s5.bestAssisted", "role": "option", "new": "Session best: +25 XP (assisted)"},
-        {"id": "il5.s5.skippedRecap", "role": "teaching_page", "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: why a clip on plastic stays dark."},
-
-        {"id": "il5.s5.tryFreshBtn", "role": "option", "new": "Try a fresh fault"},
-        {"id": "il5.s5.practiceAnotherBtn", "role": "option", "new": "Practice another fault"},
-        {"id": "il5.s5.replayTextFresh", "role": "teaching_page", "new": "A fresh fort lamp went dark from a loose clip in a new spot. Trace the loop and restore light without hints."},
-        {"id": "il5.s5.replayTextPractice", "role": "teaching_page", "new": "Practice fault: every spot has already appeared this session. Restore the fort lamp for practice while keeping your earlier score."},
-
-        {"id": "il5.s5.nextMystery", "role": "teaching_page", "new": "Student Ohmie clipped a wire onto its plastic jacket instead of bare copper, and the lamp stayed dark. Find out why next."},
-        {"id": "il5.s5.bookRestoredLive", "role": "bench_explanation", "new": "The closed circuit restored light to Student Ohmie's book in the blanket fort."}
+        {
+          "id": "il5.meta.chapter",
+          "role": "option",
+          "new": "Electronics · Path & Loop"
+        },
+        {
+          "id": "il5.meta.title",
+          "role": "option",
+          "new": "Instant Loop"
+        },
+        {
+          "id": "il5.char.student",
+          "role": "option",
+          "new": "Student Ohmie"
+        },
+        {
+          "id": "il5.char.professor",
+          "role": "option",
+          "new": "Professor Ohmie"
+        },
+        {
+          "id": "il5.runner.continue",
+          "role": "option",
+          "new": "Continue"
+        },
+        {
+          "id": "il5.runner.nextStep",
+          "role": "option",
+          "new": "Next"
+        },
+        {
+          "id": "il5.runner.depthToggle",
+          "role": "option",
+          "new": "Engineering depth"
+        },
+        {
+          "id": "il5.runner.depthLocked",
+          "role": "bench_prompt",
+          "new": "Finish this screen for Engineering depth."
+        },
+        {
+          "id": "il5.runner.upNext",
+          "role": "option",
+          "new": "Up next"
+        },
+        {
+          "id": "il5.runner.nextTitle",
+          "role": "option",
+          "new": "Inside Copper & Insulation"
+        },
+        {
+          "id": "il5.runner.nextComingSoon",
+          "role": "bench_prompt",
+          "new": "Continue: Inside Copper & Insulation · Coming soon"
+        },
+        {
+          "id": "il5.runner.replayStart",
+          "role": "option",
+          "new": "Replay from start"
+        },
+        {
+          "id": "il5.runner.nextPage",
+          "role": "option",
+          "new": "Next page"
+        },
+        {
+          "id": "il5.runner.exitAria",
+          "role": "option",
+          "new": "Exit to Home"
+        },
+        {
+          "id": "il5.runner.qaBadge",
+          "role": "option",
+          "new": "Private QA preview"
+        },
+        {
+          "id": "il5.runner.soundOnAria",
+          "role": "option",
+          "new": "Turn sound on"
+        },
+        {
+          "id": "il5.runner.soundOffAria",
+          "role": "option",
+          "new": "Turn sound off"
+        },
+        {
+          "id": "il5.runner.progressAria",
+          "role": "option",
+          "new": "Screen {current} of {total}"
+        },
+        {
+          "id": "il5.mode.explore",
+          "role": "option",
+          "new": "Explore"
+        },
+        {
+          "id": "il5.mode.discover",
+          "role": "option",
+          "new": "Discover"
+        },
+        {
+          "id": "il5.mode.model",
+          "role": "option",
+          "new": "Model"
+        },
+        {
+          "id": "il5.mode.guided",
+          "role": "option",
+          "new": "Guided repair"
+        },
+        {
+          "id": "il5.mode.check",
+          "role": "option",
+          "new": "Check"
+        },
+        {
+          "id": "il5.status.lampOff",
+          "role": "option",
+          "new": "Switch off · Lamp off"
+        },
+        {
+          "id": "il5.status.lampLit",
+          "role": "option",
+          "new": "Switch on · Lamp lit"
+        },
+        {
+          "id": "il5.status.lampDarkSwitchOn",
+          "role": "option",
+          "new": "Switch on · Lamp dark"
+        },
+        {
+          "id": "il5.status.openCircuit",
+          "role": "option",
+          "new": "Open circuit · Lamp off"
+        },
+        {
+          "id": "il5.status.closedCircuit",
+          "role": "option",
+          "new": "Closed circuit · Lamp lit"
+        },
+        {
+          "id": "il5.status.controlsLocked",
+          "role": "option",
+          "new": "Controls locked"
+        },
+        {
+          "id": "il5.canvas.holderTitle",
+          "role": "option",
+          "new": "Two AA cells in series"
+        },
+        {
+          "id": "il5.canvas.holderRating",
+          "role": "option",
+          "new": "3 V nominal"
+        },
+        {
+          "id": "il5.canvas.bridgeLabel",
+          "role": "option",
+          "new": "Series connection (+ to −)"
+        },
+        {
+          "id": "il5.canvas.cellLabel",
+          "role": "option",
+          "new": "AA 1.5 V"
+        },
+        {
+          "id": "il5.canvas.symbolPlus",
+          "role": "option",
+          "new": "+"
+        },
+        {
+          "id": "il5.canvas.symbolMinus",
+          "role": "option",
+          "new": "−"
+        },
+        {
+          "id": "il5.canvas.socketTitle",
+          "role": "option",
+          "new": "Bulb socket"
+        },
+        {
+          "id": "il5.canvas.socketSub",
+          "role": "option",
+          "new": "Two separate metal paths"
+        },
+        {
+          "id": "il5.canvas.insulator",
+          "role": "option",
+          "new": "Insulator divider"
+        },
+        {
+          "id": "il5.canvas.baseSwitchOff",
+          "role": "option",
+          "new": "Base switch: off"
+        },
+        {
+          "id": "il5.canvas.baseSwitchOn",
+          "role": "option",
+          "new": "Base switch: on"
+        },
+        {
+          "id": "il5.canvas.modelSwitchOff",
+          "role": "option",
+          "new": "Switch: off"
+        },
+        {
+          "id": "il5.canvas.modelSwitchOn",
+          "role": "option",
+          "new": "Switch: on"
+        },
+        {
+          "id": "il5.canvas.plusWire",
+          "role": "option",
+          "new": "Plus-side wire"
+        },
+        {
+          "id": "il5.canvas.minusWire",
+          "role": "option",
+          "new": "Minus-side wire"
+        },
+        {
+          "id": "il5.s1.paneAria",
+          "role": "option",
+          "new": "Blanket fort lamp scene"
+        },
+        {
+          "id": "il5.s1.switchAria",
+          "role": "option",
+          "new": "Fort lamp switch"
+        },
+        {
+          "id": "il5.s1.sceneAriaOff",
+          "role": "bench_explanation",
+          "new": "Student Ohmie sits inside a dark blanket fort holding a book beside an unlit fort lamp with a base switch."
+        },
+        {
+          "id": "il5.s1.sceneAriaLit",
+          "role": "bench_explanation",
+          "new": "The blanket fort lights up as the fort lamp glows, brightening Student Ohmie's book."
+        },
+        {
+          "id": "il5.s1.text",
+          "role": "teaching_page",
+          "new": "Student Ohmie is trying to read inside a dark blanket fort. Flip the switch on the lamp base to light the book."
+        },
+        {
+          "id": "il5.s1.prompt",
+          "role": "bench_prompt",
+          "new": "Flip the base switch on."
+        },
+        {
+          "id": "il5.s1.afterLit",
+          "role": "teaching_page",
+          "new": "The fort book is bright. Peek inside the lamp next to see how its hidden parts make that light happen."
+        },
+        {
+          "id": "il5.s1.liveLit",
+          "role": "bench_explanation",
+          "new": "The fort lamp lights up, brightening Student Ohmie's book."
+        },
+        {
+          "id": "il5.s1.liveOff",
+          "role": "bench_explanation",
+          "new": "The fort lamp turns off, leaving Student Ohmie's book dark again."
+        },
+        {
+          "id": "il5.s1.lockContinue",
+          "role": "bench_prompt",
+          "new": "Flip the base switch on first."
+        },
+        {
+          "id": "il5.s2.paneAria",
+          "role": "option",
+          "new": "Magnified fort lamp cutaway"
+        },
+        {
+          "id": "il5.s2.sceneAriaLit",
+          "role": "bench_explanation",
+          "new": "Magnified fort lamp showing two AA cells, the base switch, the bulb, and two internal wires connected in one lit loop."
+        },
+        {
+          "id": "il5.s2.sceneAriaDark",
+          "role": "bench_explanation",
+          "new": "Magnified fort lamp with an open wire or open switch. The bulb is dark."
+        },
+        {
+          "id": "il5.s2.entryLive",
+          "role": "bench_explanation",
+          "new": "Inside the fort lamp. Two wires connect the AA cells through the bulb and base switch. Pick a prediction first."
+        },
+        {
+          "id": "il5.s2.studentGuessLabel",
+          "role": "option",
+          "new": "Student Ohmie's guess"
+        },
+        {
+          "id": "il5.s2.studentChipUntested",
+          "role": "option",
+          "new": "Untested"
+        },
+        {
+          "id": "il5.s2.studentChipDidNotHold",
+          "role": "option",
+          "new": "Didn't hold"
+        },
+        {
+          "id": "il5.s2.studentBet",
+          "role": "bench_explanation",
+          "new": "Student Ohmie thinks one wire from battery plus to the bulb is enough to keep the lamp lit."
+        },
+        {
+          "id": "il5.s2.studentDidNotHold",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's one-wire guess did not hold. Opening either wire turned the lamp off."
+        },
+        {
+          "id": "il5.s2.stepPredict",
+          "role": "option",
+          "new": "Predict"
+        },
+        {
+          "id": "il5.s2.stepWhy",
+          "role": "option",
+          "new": "Why?"
+        },
+        {
+          "id": "il5.s2.stepTest",
+          "role": "option",
+          "new": "Test"
+        },
+        {
+          "id": "il5.s2.stepExplain",
+          "role": "option",
+          "new": "Explain"
+        },
+        {
+          "id": "il5.s2.yourPrediction",
+          "role": "option",
+          "new": "Your prediction"
+        },
+        {
+          "id": "il5.s2.yourReason",
+          "role": "option",
+          "new": "Your reason"
+        },
+        {
+          "id": "il5.s2.predict.stem",
+          "role": "stem",
+          "new": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?"
+        },
+        {
+          "id": "il5.s2.predict.opt0",
+          "role": "option",
+          "new": "The lamp stays bright"
+        },
+        {
+          "id": "il5.s2.predict.opt1",
+          "role": "option",
+          "new": "The lamp dims halfway"
+        },
+        {
+          "id": "il5.s2.predict.opt2",
+          "role": "option",
+          "new": "The lamp goes dark"
+        },
+        {
+          "id": "il5.s2.predict.opt3",
+          "role": "option",
+          "new": "I am not sure yet"
+        },
+        {
+          "id": "il5.s2.lockPredict",
+          "role": "bench_prompt",
+          "new": "Pick a prediction to continue."
+        },
+        {
+          "id": "il5.s2.why.stem",
+          "role": "stem",
+          "new": "Why do you think that happens?"
+        },
+        {
+          "id": "il5.s2.why.opt0",
+          "role": "option",
+          "new": "The plus wire still reaches it"
+        },
+        {
+          "id": "il5.s2.why.opt1",
+          "role": "option",
+          "new": "Electricity needs one complete closed loop"
+        },
+        {
+          "id": "il5.s2.why.opt2",
+          "role": "option",
+          "new": "One wire sends half the power"
+        },
+        {
+          "id": "il5.s2.why.opt3",
+          "role": "option",
+          "new": "I want to test and see"
+        },
+        {
+          "id": "il5.s2.commitTest",
+          "role": "option",
+          "new": "Test inside the lamp"
+        },
+        {
+          "id": "il5.s2.lockWhy",
+          "role": "bench_prompt",
+          "new": "Pick a reason to open clips."
+        },
+        {
+          "id": "il5.s2.test.text",
+          "role": "teaching_page",
+          "new": "Disconnect and reconnect either wire inside the lamp while the switch is on. Feel free to test both wires."
+        },
+        {
+          "id": "il5.s2.test.prompt",
+          "role": "bench_prompt",
+          "new": "Disconnect and reconnect either wire."
+        },
+        {
+          "id": "il5.s2.test.lockContinue",
+          "role": "bench_prompt",
+          "new": "Open and reconnect one wire first."
+        },
+        {
+          "id": "il5.s2.test.nudgeSwitchOn",
+          "role": "bench_explanation",
+          "new": "Flip the base switch on first so you can see how opening a wire affects the lit lamp."
+        },
+        {
+          "id": "il5.s2.test.nudgeReconnect",
+          "role": "bench_explanation",
+          "new": "The lamp went dark with that wire loose. Reconnect it to see the light return."
+        },
+        {
+          "id": "il5.s2.test.simNote",
+          "role": "bench_explanation",
+          "new": "Virtual lamp only: power off real circuits before disconnecting wires."
+        },
+        {
+          "id": "il5.s2.clipPlusAria",
+          "role": "option",
+          "new": "Plus-side internal wire clip"
+        },
+        {
+          "id": "il5.s2.clipMinusAria",
+          "role": "option",
+          "new": "Minus-side internal wire clip"
+        },
+        {
+          "id": "il5.s2.liveOpenedDark",
+          "role": "bench_explanation",
+          "new": "{clip} disconnected. The lamp went dark."
+        },
+        {
+          "id": "il5.s2.liveReconnectedLit",
+          "role": "bench_explanation",
+          "new": "{clip} reconnected. The lamp lit up again once both wires completed the loop."
+        },
+        {
+          "id": "il5.s2.fb.bothMatched",
+          "role": "bench_explanation",
+          "new": "Your prediction and reason matched what happened inside the lamp."
+        },
+        {
+          "id": "il5.s2.fb.outcomeOnly",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the lamp, though the reason works differently."
+        },
+        {
+          "id": "il5.s2.fb.outcomeUncertainWhy",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the lamp, and testing showed why."
+        },
+        {
+          "id": "il5.s2.fb.reasonOnly",
+          "role": "bench_explanation",
+          "new": "Your reason was on track, though the lamp went completely dark."
+        },
+        {
+          "id": "il5.s2.fb.uncertainWithReason",
+          "role": "bench_explanation",
+          "new": "Testing settled your open guess, and your reason matched the lamp."
+        },
+        {
+          "id": "il5.s2.fb.uncertainExplored",
+          "role": "bench_explanation",
+          "new": "Good test. Leaving it open to test showed the lamp goes dark when either wire opens."
+        },
+        {
+          "id": "il5.s2.fb.neitherMatched",
+          "role": "bench_explanation",
+          "new": "The lamp went completely dark, surprising both your guess and Student Ohmie."
+        },
+        {
+          "id": "il5.s2.reconcile.stem",
+          "role": "stem",
+          "new": "Why did loosening one wire turn the lamp off?"
+        },
+        {
+          "id": "il5.s2.reconcile.opt0",
+          "role": "option",
+          "new": "Electricity needs one complete closed loop"
+        },
+        {
+          "id": "il5.s2.reconcile.opt1",
+          "role": "option",
+          "new": "Only the plus wire feeds it"
+        },
+        {
+          "id": "il5.s2.badgeFits",
+          "role": "option",
+          "new": "Fits evidence"
+        },
+        {
+          "id": "il5.s2.badgeCheck",
+          "role": "option",
+          "new": "Check evidence"
+        },
+        {
+          "id": "il5.s2.lockReconcile",
+          "role": "bench_prompt",
+          "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "il5.s2.reconcile.explain",
+          "role": "bench_explanation",
+          "new": "Even when the plus wire stays connected, opening the return side breaks the path. Both wires are required to form one complete loop."
+        },
+        {
+          "id": "il5.s2.eng",
+          "role": "bench_explanation",
+          "new": "A series lamp needs a continuous closed conducting path from battery plus through the bulb and switch back to battery minus. Any break interrupts continuity."
+        },
+        {
+          "id": "il5.s3.paneAria",
+          "role": "option",
+          "new": "Unfolded fort lamp loop model"
+        },
+        {
+          "id": "il5.s3.switchAria",
+          "role": "option",
+          "new": "Lamp model switch"
+        },
+        {
+          "id": "il5.s3.entryLive",
+          "role": "bench_explanation",
+          "new": "The same fort lamp unfolded into a simpler loop model. Trace the full path and toggle the switch."
+        },
+        {
+          "id": "il5.s3.text",
+          "role": "teaching_page",
+          "new": "Here is the exact same lamp unfolded into a simpler loop. Trace the full path around the circuit, then flip the switch off and on."
+        },
+        {
+          "id": "il5.s3.prompt",
+          "role": "bench_prompt",
+          "new": "Trace the path, then toggle switch."
+        },
+        {
+          "id": "il5.s3.traceStepBtn",
+          "role": "option",
+          "new": "Trace next segment"
+        },
+        {
+          "id": "il5.s3.traceStepAria",
+          "role": "bench_prompt",
+          "new": "Trace next loop segment around the circuit"
+        },
+        {
+          "id": "il5.s3.seg1Aria",
+          "role": "option",
+          "new": "Segment 1: battery plus to bulb"
+        },
+        {
+          "id": "il5.s3.seg2Aria",
+          "role": "option",
+          "new": "Segment 2: through the bulb filament"
+        },
+        {
+          "id": "il5.s3.seg3Aria",
+          "role": "option",
+          "new": "Segment 3: bulb to switch"
+        },
+        {
+          "id": "il5.s3.seg4Aria",
+          "role": "option",
+          "new": "Segment 4: switch to battery minus"
+        },
+        {
+          "id": "il5.s3.chipTraceNeeded",
+          "role": "option",
+          "new": "Path trace: needed"
+        },
+        {
+          "id": "il5.s3.chipTraceDone",
+          "role": "option",
+          "new": "Path trace: done"
+        },
+        {
+          "id": "il5.s3.chipSwitchNeeded",
+          "role": "option",
+          "new": "Switch off and on: needed"
+        },
+        {
+          "id": "il5.s3.chipSwitchDone",
+          "role": "option",
+          "new": "Switch off and on: done"
+        },
+        {
+          "id": "il5.s3.nudgeSwitch",
+          "role": "bench_explanation",
+          "new": "Full path traced. Flip the switch off and on to compare an open circuit with a closed circuit."
+        },
+        {
+          "id": "il5.s3.nudgeTrace",
+          "role": "bench_explanation",
+          "new": "You compared open and closed switch states. Trace all four path segments around the loop to finish."
+        },
+        {
+          "id": "il5.s3.liveTraced",
+          "role": "bench_explanation",
+          "new": "Full path traced from battery plus, through the bulb and switch, back to battery minus."
+        },
+        {
+          "id": "il5.s3.liveOpen",
+          "role": "bench_explanation",
+          "new": "Switch off. The switch opens a gap in the loop, creating an open circuit so the lamp turns off."
+        },
+        {
+          "id": "il5.s3.liveClosed",
+          "role": "bench_explanation",
+          "new": "Switch on. The switch closes the gap, creating a closed circuit so the lamp lights up."
+        },
+        {
+          "id": "il5.s3.lockContinue",
+          "role": "bench_prompt",
+          "new": "Trace the path and toggle switch."
+        },
+        {
+          "id": "il5.s3.explain",
+          "role": "bench_explanation",
+          "new": "An unbroken loop is a closed circuit, and the lamp lights. A gap anywhere makes an open circuit, and the lamp goes dark."
+        },
+        {
+          "id": "il5.s3.eng",
+          "role": "bench_explanation",
+          "new": "A single-pole switch toggles between an open circuit (broken path, no current) and a closed circuit (continuous 3 V loop)."
+        },
+        {
+          "id": "il5.clip.batteryPlus",
+          "role": "option",
+          "new": "Plus-side clip at battery plus"
+        },
+        {
+          "id": "il5.clip.lampIn",
+          "role": "option",
+          "new": "Plus-side clip at bulb plus end"
+        },
+        {
+          "id": "il5.clip.lampOut",
+          "role": "option",
+          "new": "Minus-side clip at bulb return end"
+        },
+        {
+          "id": "il5.clip.switchBulb",
+          "role": "option",
+          "new": "Minus-side clip at switch bulb end"
+        },
+        {
+          "id": "il5.clip.switchBattery",
+          "role": "option",
+          "new": "Minus-side clip at switch battery end"
+        },
+        {
+          "id": "il5.clip.batteryMinus",
+          "role": "option",
+          "new": "Minus-side clip at battery minus"
+        },
+        {
+          "id": "il5.clip.stateClosed",
+          "role": "option",
+          "new": "{name} connected."
+        },
+        {
+          "id": "il5.clip.stateOpen",
+          "role": "option",
+          "new": "{name} disconnected."
+        },
+        {
+          "id": "il5.s4.paneAria",
+          "role": "option",
+          "new": "Guided repair lamp model"
+        },
+        {
+          "id": "il5.s4.entryLive",
+          "role": "bench_explanation",
+          "new": "Guided repair. Professor Ohmie will trace this dark lamp first, then you will reconnect the loose wire."
+        },
+        {
+          "id": "il5.s4.textModel",
+          "role": "teaching_page",
+          "new": "This fort lamp is dark with the switch on. Follow Professor Ohmie's two-step trace to spot the break before fixing it."
+        },
+        {
+          "id": "il5.s4.step1Label",
+          "role": "option",
+          "new": "Step 1: Confirm switch is on"
+        },
+        {
+          "id": "il5.s4.step2Label",
+          "role": "option",
+          "new": "Step 2: Trace both lamp wires"
+        },
+        {
+          "id": "il5.s4.traceBtn",
+          "role": "option",
+          "new": "Watch Professor trace"
+        },
+        {
+          "id": "il5.s4.traceBtnAria",
+          "role": "bench_prompt",
+          "new": "Step through Professor Ohmie's two-step loop trace"
+        },
+        {
+          "id": "il5.s4.liveModelDone",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie checked the switch and traced both wires. The minus-side clip at the bulb return end is loose."
+        },
+        {
+          "id": "il5.s4.textRepair",
+          "role": "teaching_page",
+          "new": "Professor Ohmie found the open clip at the bulb return end. Reconnect it to close the circuit and light the lamp."
+        },
+        {
+          "id": "il5.s4.prompt",
+          "role": "bench_prompt",
+          "new": "Reconnect the loose return clip."
+        },
+        {
+          "id": "il5.s4.wrongSwitch",
+          "role": "bench_explanation",
+          "new": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop."
+        },
+        {
+          "id": "il5.s4.wrongOtherClip",
+          "role": "bench_explanation",
+          "new": "That clip was already closed. Reconnect any open clip around the loop so the whole path stays unbroken."
+        },
+        {
+          "id": "il5.s4.lockContinue",
+          "role": "bench_prompt",
+          "new": "Watch the trace and fix the clip."
+        },
+        {
+          "id": "il5.s4.success",
+          "role": "bench_explanation",
+          "new": "Fixed. Checking the switch and tracing both wires found the loose return clip. Closing it restored one complete closed circuit."
+        },
+        {
+          "id": "il5.s4.successRestored",
+          "role": "bench_explanation",
+          "new": "Fixed. With the switch on and every clip connected, the closed circuit lights the fort lamp again."
+        },
+        {
+          "id": "il5.s5.paneAria",
+          "role": "option",
+          "new": "Independent repair lamp model"
+        },
+        {
+          "id": "il5.s5.entryLive",
+          "role": "bench_explanation",
+          "new": "Independent check. Another fort lamp is dark. Use the same trace method to find and fix the loose clip."
+        },
+        {
+          "id": "il5.s5.text",
+          "role": "teaching_page",
+          "new": "Student Ohmie's fort lamp went dark again from a loose clip in a new spot. Trace the loop and restore light to the book."
+        },
+        {
+          "id": "il5.s5.prompt",
+          "role": "bench_prompt",
+          "new": "Find and fix the loose clip."
+        },
+        {
+          "id": "il5.s5.neutralInitial",
+          "role": "bench_explanation",
+          "new": "The fort lamp is dark. Inspect the switch and every clip around the loop."
+        },
+        {
+          "id": "il5.s5.neutralStillDark",
+          "role": "bench_explanation",
+          "new": "The fort lamp is still dark. The circuit is not complete yet."
+        },
+        {
+          "id": "il5.s5.showHintBtn",
+          "role": "option",
+          "new": "Show hint"
+        },
+        {
+          "id": "il5.s5.moreHelpBtn",
+          "role": "option",
+          "new": "More help"
+        },
+        {
+          "id": "il5.s5.hint1",
+          "role": "bench_explanation",
+          "new": "Hint 1: Confirm the switch is on, then trace both wires from the battery to the bulb and back."
+        },
+        {
+          "id": "il5.s5.hint2Plus",
+          "role": "bench_explanation",
+          "new": "Hint 2: The switch is on. Check the clips along the plus-side wire between battery plus and the bulb."
+        },
+        {
+          "id": "il5.s5.hint2Minus",
+          "role": "bench_explanation",
+          "new": "Hint 2: The switch is on. Check the clips along the minus-side return wire from the bulb through the switch to battery minus."
+        },
+        {
+          "id": "il5.s5.hint2Switch",
+          "role": "bench_explanation",
+          "new": "Hint 2: Close the switch first, then check every clip around the loop for a loose connection."
+        },
+        {
+          "id": "il5.s5.hint2Both",
+          "role": "bench_explanation",
+          "new": "Hint 2: Multiple clips are open. Reconnect every loose clip with the switch on to complete the loop."
+        },
+        {
+          "id": "il5.s5.solvedUnaided",
+          "role": "bench_explanation",
+          "new": "Fort book lit unaided. You traced the whole circuit and repaired the open clip without hints."
+        },
+        {
+          "id": "il5.s5.solvedAssisted",
+          "role": "bench_explanation",
+          "new": "Fort book lit with hints. Try a fresh fault without hints to prove unaided mastery."
+        },
+        {
+          "id": "il5.s5.solvedPracticeNoHint",
+          "role": "bench_explanation",
+          "new": "Practice lamp lit without hints. Because every fault spot already appeared this session, this repeat stays practice and keeps your prior score."
+        },
+        {
+          "id": "il5.s5.solvedPracticeAssisted",
+          "role": "bench_explanation",
+          "new": "Practice lamp lit with hints. Your earlier session score stays kept, and you can practice another fault anytime."
+        },
+        {
+          "id": "il5.s5.xpUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided mastery"
+        },
+        {
+          "id": "il5.s5.xpAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "il5.s5.xpPracticeOnly",
+          "role": "bench_prompt",
+          "new": "This run: Practice repeat · Prior score kept"
+        },
+        {
+          "id": "il5.s5.bestUnaided",
+          "role": "option",
+          "new": "Session best: +30 XP (unaided)"
+        },
+        {
+          "id": "il5.s5.bestAssisted",
+          "role": "option",
+          "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "il5.s5.skippedRecap",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: why a clip on plastic stays dark."
+        },
+        {
+          "id": "il5.s5.tryFreshBtn",
+          "role": "option",
+          "new": "Try a fresh fault"
+        },
+        {
+          "id": "il5.s5.practiceAnotherBtn",
+          "role": "option",
+          "new": "Practice another fault"
+        },
+        {
+          "id": "il5.s5.replayTextFresh",
+          "role": "teaching_page",
+          "new": "A fresh fort lamp went dark from a loose clip in a new spot. Trace the loop and restore light without hints."
+        },
+        {
+          "id": "il5.s5.replayTextPractice",
+          "role": "teaching_page",
+          "new": "Practice fault: every spot has already appeared this session. Restore the fort lamp for practice while keeping your earlier score."
+        },
+        {
+          "id": "il5.s5.nextMystery",
+          "role": "teaching_page",
+          "new": "Student Ohmie clipped a wire onto its plastic jacket instead of bare copper, and the lamp stayed dark. Find out why next."
+        },
+        {
+          "id": "il5.s5.bookRestoredLive",
+          "role": "bench_explanation",
+          "new": "The closed circuit restored light to Student Ohmie's book in the blanket fort."
+        }
       ],
       "questions": [
         {
           "id": "S2_Predict",
           "kind": "multipleChoice",
           "stem": "If the minus-side wire comes loose while the switch stays on, what happens to the lamp?",
-          "options": ["The lamp stays bright", "The lamp dims halfway", "The lamp goes dark", "I am not sure yet"],
+          "options": [
+            "The lamp stays bright",
+            "The lamp dims halfway",
+            "The lamp goes dark",
+            "I am not sure yet"
+          ],
           "correctIndex": 2
         },
         {
           "id": "S2_Why",
           "kind": "multipleChoice",
           "stem": "Why do you think that happens?",
-          "options": ["The plus wire still reaches it", "Electricity needs one complete closed loop", "One wire sends half the power", "I want to test and see"],
+          "options": [
+            "The plus wire still reaches it",
+            "Electricity needs one complete closed loop",
+            "One wire sends half the power",
+            "I want to test and see"
+          ],
           "correctIndex": 1
         },
         {
           "id": "S2_Reconcile",
           "kind": "multipleChoice",
           "stem": "Why did loosening one wire turn the lamp off?",
-          "options": ["Electricity needs one complete closed loop", "Only the plus wire feeds it"],
+          "options": [
+            "Electricity needs one complete closed loop",
+            "Only the plus wire feeds it"
+          ],
           "correctIndex": 0
         }
       ]

@@ -1,5 +1,5 @@
 // GENERATED from source/instant_loop_5screen_canonical.json by scripts/instant-loop/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 3952646f7ca9d52397c761085875d1668aa90e4720f8d3d5a38edf90d53acab1. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const IL5 = {
   "il5.meta.chapter": "Electronics · Path & Loop",
@@ -19,6 +19,7 @@ export const IL5 = {
   "il5.runner.qaBadge": "Private QA preview",
   "il5.runner.soundOnAria": "Turn sound on",
   "il5.runner.soundOffAria": "Turn sound off",
+  "il5.runner.progressAria": "Screen {current} of {total}",
   "il5.mode.explore": "Explore",
   "il5.mode.discover": "Discover",
   "il5.mode.model": "Model",
@@ -187,7 +188,7 @@ export const IL5 = {
 
 export type Il5Key = keyof typeof IL5;
 
-export const IL5_CANONICAL_SHA256 = "3952646f7ca9d52397c761085875d1668aa90e4720f8d3d5a38edf90d53acab1";
+export const IL5_CANONICAL_SHA256 = "fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const IL5_QUESTIONS = {"S2_Predict":{"correctIndex":2,"options":4},"S2_Why":{"correctIndex":1,"options":4},"S2_Reconcile":{"correctIndex":0,"options":2}} as const;

@@ -1,0 +1,84 @@
+// Instant Loop five screens copy: Leo's one canonical JSON is kept byte for byte, pinned by SHA-256, and contract.ts is
+// generated from it. These tests pin the digest, that contract.ts is exactly the generated file, that every key is
+// used by the lesson (or listed as unused with a reason), that no learner-facing words live outside the contract, and
+// the screen count line for each of the five screens.
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { IL5, IL5_CANONICAL_SHA256, IL5_QUESTIONS } from "./contract";
+import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
+
+const APPROVED_SHA256 = "fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31";
+const root = process.cwd();
+const libDir = join(root, "lib/lesson/instantLoop5");
+const uiDir = join(root, "components/lesson/instantLoop5");
+const raw = readFileSync(join(libDir, "source/instant_loop_5screen_canonical.json"));
+const canonical = JSON.parse(raw.toString("utf8")) as { lessons: Array<{ pieces: Array<{ id: string; new: string }>; questions: Array<{ id: string; stem: string; options: string[]; correctIndex: number }> }> };
+const { pieces, questions } = canonical.lessons[0];
+
+/** Keys the lesson does not show, each with its reason. */
+const UNUSED: Record<string, string> = {
+  "il5.char.student": "Student Ohmie's strip is headed by il5.s2.studentGuessLabel, which already names the character.",
+};
+
+const sources = [
+  ...readdirSync(libDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "contract.ts").map((f) => join(libDir, f)),
+  ...readdirSync(uiDir).filter((f) => f.endsWith(".tsx")).map((f) => join(uiDir, f)),
+].map((file) => ({ file, text: readFileSync(file, "utf8") }));
+
+describe("canonical copy", () => {
+  it("is the approved file, byte for byte", () => {
+    expect(createHash("sha256").update(raw).digest("hex")).toBe(APPROVED_SHA256);
+    expect(IL5_CANONICAL_SHA256).toBe(APPROVED_SHA256);
+    expect(readFileSync(join(root, "scripts/instant-loop/build-copy.mjs"), "utf8")).toContain(`PINNED_SHA256 = "${APPROVED_SHA256}"`);
+  });
+
+  it("generates contract.ts key for key and value for value", () => {
+    expect(pieces).toHaveLength(182);
+    expect(Object.keys(IL5)).toEqual(pieces.map((p) => p.id));
+    for (const piece of pieces) expect((IL5 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
+  });
+
+  it("carries the three questions with their approved options and keys", () => {
+    const byId = Object.fromEntries(questions.map((q) => [q.id, q]));
+    expect(Object.keys(IL5_QUESTIONS).sort()).toEqual(Object.keys(byId).sort());
+    expect(byId.S2_Predict.options).toEqual([...PREDICT_OPTIONS]);
+    expect(byId.S2_Why.options).toEqual([...WHY_OPTIONS]);
+    expect(byId.S2_Reconcile.options).toEqual([...RECONCILE_OPTIONS]);
+    expect(byId.S2_Predict.stem).toBe(IL5["il5.s2.predict.stem"]);
+    expect(byId.S2_Why.stem).toBe(IL5["il5.s2.why.stem"]);
+    expect(byId.S2_Reconcile.stem).toBe(IL5["il5.s2.reconcile.stem"]);
+    for (const q of questions) expect(IL5_QUESTIONS[q.id as keyof typeof IL5_QUESTIONS].correctIndex, q.id).toBe(q.correctIndex);
+  });
+
+  it("uses every key in the lesson, or lists it as unused with a reason", () => {
+    const used = new Set(sources.flatMap(({ text }) => [...text.matchAll(/"(il5\.[A-Za-z0-9.]+)"/g)].map((m) => m[1])));
+    const keys = Object.keys(IL5);
+    expect([...used].filter((key) => !keys.includes(key))).toEqual([]);
+    expect(keys.filter((key) => !used.has(key) && !(key in UNUSED))).toEqual([]);
+    expect(Object.keys(UNUSED).filter((key) => used.has(key) || !keys.includes(key))).toEqual([]);
+  });
+
+  it("keeps learner-facing words out of the components: no JSX text and no worded string props", () => {
+    for (const { file, text } of sources.filter((s) => s.file.endsWith(".tsx"))) {
+      const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+      // JSX text nodes: letters between a tag close and the next tag open.
+      const jsxText = [...code.matchAll(/>\s*([A-Za-z][A-Za-z ,.'!?-]{2,})\s*<\//g)].map((m) => m[1].trim());
+      expect(jsxText, file).toEqual([]);
+      const worded = [...code.matchAll(/(?:aria-label|aria-description|title|alt|placeholder)="([^"]*[A-Za-z]{2,}[^"]*)"/g)].map((m) => m[0]);
+      expect(worded, file).toEqual([]);
+    }
+  });
+
+  it("has nothing from the retired eight-card lesson in its words", () => {
+    const banned = /\belectrons?\b|\bdrift|\bmeters?\b|\bmA\b|\bohms?\b|adjustable|\bsupply\b|\brace\b|slider|voltage/i;
+    expect(Object.entries(IL5).filter(([key, text]) => banned.test(text) && key !== "il5.char.professor" && key !== "il5.char.student").map(([key]) => key)).toEqual([]);
+  });
+
+  it("names each of the five screens in the progress line", () => {
+    expect(SCREENS).toHaveLength(5);
+    const line = (n: number) => IL5["il5.runner.progressAria"].replace("{current}", String(n)).replace("{total}", String(SCREENS.length));
+    expect(SCREENS.map((_, i) => line(i + 1))).toEqual(["Screen 1 of 5", "Screen 2 of 5", "Screen 3 of 5", "Screen 4 of 5", "Screen 5 of 5"]);
+  });
+});

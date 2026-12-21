@@ -8,6 +8,8 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSP
 import { IL5 } from "@/lib/lesson/instantLoop5/contract";
 import {
   CLIP_GAP,
+  MIN_LABEL_PX,
+  calloutGeometry,
   jawTransform,
   polylineD,
   polylineLength,
@@ -32,9 +34,6 @@ export const COLORS = {
   trace: "#12658C",
   target: "#2EA8E6",
 } as const;
-
-/** Smallest on-screen size for any art label, in CSS px (Design.md: at least 10.5 px at every viewport). */
-export const MIN_LABEL_PX = 10.6;
 
 const StageScaleContext = createContext(1);
 
@@ -112,28 +111,8 @@ export function at(x: number, y: number, width: number, height: number, w: numbe
 
 // ── Labels ────────────────────────────────────────────────────────────────────
 
-export interface CalloutBox {
-  x: number;
-  y: number;
-  w: number;
-  sub?: boolean;
-  to?: Pt;
-  anchor?: "start" | "end";
-}
-
-/** Box and leader start of a Callout at a Stage scale. Small stages grow the whole box with its text. */
-export function calloutGeometry({ x, y, w, sub = false, to, anchor = "start" }: CalloutBox, scale: number) {
-  const k = Math.max(1, MIN_LABEL_PX / (scale * (sub ? 11 : 12.5)));
-  const bw = w * k;
-  const h = (sub ? 40 : 24) * k;
-  const left = anchor === "end" ? x - bw : x;
-  const beside = !!to && to.y > y && to.y < y + h;
-  const lead: Pt | null = to ? { x: to.x < left ? left : to.x > left + bw ? left + bw : to.x, y: beside ? y + h / 2 : to.y < y ? y : y + h } : null;
-  return { k, left, bw, h, lead };
-}
-
 /** A white label box with a title, optional subline and a dotted leader to the part it names. */
-export function Callout({ x, y, w, title, sub, to, anchor = "start" }: { x: number; y: number; w: number; title: string; sub?: string; to?: Pt; anchor?: "start" | "end" }) {
+export function Callout({ x, y, w, title, sub, to, anchor = "start" }: { x: number; y: number; w: number; title: string; sub?: string | boolean; to?: Pt; anchor?: "start" | "end" }) {
   const scale = useStageScale();
   const { k, left, bw, h, lead } = calloutGeometry({ x, y, w, sub: !!sub, to, anchor }, scale);
   return (
@@ -143,7 +122,7 @@ export function Callout({ x, y, w, title, sub, to, anchor = "start" }: { x: numb
       <text x={left + 9 * k} y={y + 16 * k} fontSize={12.5 * k} fontWeight={700} fill={COLORS.ink}>
         {title}
       </text>
-      {sub ? (
+      {typeof sub === "string" ? (
         <text x={left + 9 * k} y={y + 32 * k} fontSize={11 * k} fontWeight={500} fill={COLORS.inkSoft}>
           {sub}
         </text>
