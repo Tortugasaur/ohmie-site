@@ -1,6 +1,15 @@
-// Build a Beacon: art coordinates for the breadboard bench (one 780 x 384 stage on every screen), with the hit boxes
-// the browser gates and geometry.test.ts check. The cutaway strips are drawn from the same hole points as the holes,
-// so the "aligned cutaway" is aligned by construction and the test pins it.
+// Build a Beacon: the bench in art units, one unit to one CSS px at the smallest supported windows (1280x640 and
+// 1024x768). Lesson-owned, and written to be the same map Lesson 5 uses (Darren, items 643/651).
+//
+// The board is one 654 x 472 map: ten rows; columns L+ L− | a-e | center trench (26 extra) | f-j | R+ R−. Every hole
+// is the centre of a 44 x 44 cell and the cells tile with no gap and no overlap, so each hole is a 44 px target at
+// 1.0x and 48-52 px where the window lets the stage grow (capped at 1.18x). The cutaway's copper is drawn from the
+// same hole points, so it is aligned by construction; geometry.test.ts pins it.
+//
+// Two stage layouts carry the same board at the same scale:
+//   landscape (window 1200 px or wider)  214 dock | 12 | 654 board, with a 44 control strip below      880 x 516
+//   stacked   (narrower)                 654 board on top, a 176 dock band below                       654 x 648
+// The status row above the stage is HTML (36 px landscape, 40 px stacked), giving 552 and 688 in all.
 
 import { COLS, HOLES, ROWS, colOf, holesOf, rowOf, type Col, type HoleId, type RailId, type StripId } from "./board";
 
@@ -15,100 +24,183 @@ export interface Box {
   h: number;
 }
 
-export const ART_W = 780;
-export const ART_H = 384;
-/** Hole spacing, in art units, along rows and columns. */
-export const PITCH = 32;
-/** A hole's press target, in art units: two units clear of its neighbours. */
-export const HOLE_HIT = 30;
-/** Holes are a keyboard grid (arrow keys), so their pointer target only has to clear WCAG 2.5.8's 24 px. */
-export const HOLE_MIN_PX = 24;
+/** Hole cell pitch: the hard floor for a hole's target, in CSS px, at scale 1. */
+export const PITCH = 44;
+export const CELL_MIN_PX = 44;
 export const CONTROL_MIN_PX = 44;
+export const SWITCH_MIN_PX = 48;
+/** Edge-to-edge clearance between controls that are not tiled grid cells. */
+export const CLEARANCE_PX = 8;
+export const MAX_SCALE = 1.18;
+export const MIN_LABEL_PX = 10.5;
 
-const COL_X: Record<Col, number> = { w: 40, x: 72, a: 124, b: 156, c: 188, d: 220, e: 252, f: 310, g: 342, h: 374, i: 406, j: 438, y: 490, z: 522 };
-const ROW_TOP = 58;
+export const BOARD_W = 654;
+export const BOARD_H = 472;
+const SIDE_MARGIN = 6;
+export const TRENCH_EXTRA = 26;
+/** Column letters and rail marks sit in this band above row 1. */
+export const TOP_BAND = 24;
+/** Battery leads run in this band below row 10. */
+export const BOTTOM_BAND = BOARD_H - TOP_BAND - ROWS.length * PITCH;
+
+/** Board-local x of each column's centre. */
+const COL_X = Object.fromEntries(COLS.map((col, i) => [col, SIDE_MARGIN + PITCH / 2 + i * PITCH + (i >= 7 ? TRENCH_EXTRA : 0)])) as Record<Col, number>;
 export const colX = (col: Col): number => COL_X[col];
-export const rowY = (row: number): number => ROW_TOP + (row - 1) * PITCH;
+export const rowY = (row: number): number => TOP_BAND + PITCH / 2 + (row - 1) * PITCH;
+/** Board-local centre of a hole. */
 export const holePoint = (id: HoleId): Pt => ({ x: COL_X[colOf(id)], y: rowY(rowOf(id)) });
-
-export const BOARD: Box = { x: 16, y: 22, w: 530, h: 350 };
-export const TRENCH: Box = { x: 270, y: 44, w: 22, h: 318 };
-/** Column letters sit above row 1; row numbers sit between each rail pair and the main grid. */
-export const COL_LABEL_Y = 38;
-export const ROW_LABEL_X = [98, 464] as const;
+/** Board-local 44 x 44 cell of a hole: its whole press target. */
+export function holeCell(id: HoleId): Box {
+  const p = holePoint(id);
+  return { x: p.x - PITCH / 2, y: p.y - PITCH / 2, w: PITCH, h: PITCH };
+}
+/** The trench: the strip of plain plastic between column e and column f. Row numbers are printed in it. */
+export const TRENCH: Box = { x: COL_X.e + PITCH / 2, y: TOP_BAND, w: TRENCH_EXTRA, h: ROWS.length * PITCH };
+export const HOLE_RECESS = 14;
 
 export const boxesOverlap = (a: Box, b: Box, clearance = 0): boolean =>
   a.x < b.x + b.w + clearance && b.x < a.x + a.w + clearance && a.y < b.y + b.h + clearance && b.y < a.y + a.h + clearance;
 export const boxContains = (box: Box, p: Pt): boolean => p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
+export const shift = (box: Box, by: Pt): Box => ({ ...box, x: box.x + by.x, y: box.y + by.y });
 
-export function holeBox(id: HoleId): Box {
-  const p = holePoint(id);
-  return { x: p.x - HOLE_HIT / 2, y: p.y - HOLE_HIT / 2, w: HOLE_HIT, h: HOLE_HIT };
-}
-
-/** The copper strip under a strip's holes, as drawn in the cutaway. */
+/** The copper under a strip's holes, as drawn in the cutaway (board-local). */
+export const COPPER_HALF = 9;
 export function stripBox(strip: StripId): Box {
   const points = holesOf(strip).map(holePoint);
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  const pad = 9;
-  return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) - Math.min(...ys) + 2 * pad };
+  return { x: Math.min(...xs) - COPPER_HALF, y: Math.min(...ys) - COPPER_HALF, w: Math.max(...xs) - Math.min(...xs) + 2 * COPPER_HALF, h: Math.max(...ys) - Math.min(...ys) + 2 * COPPER_HALF };
 }
 
-/** The rows the fort mounting clip covers, as one plate across the board. */
+/** The rows the fort mounting clip covers, as one plate across the board (board-local). */
 export function coverBox(rows: readonly number[]): Box | null {
   if (rows.length === 0) return null;
   const top = rowY(Math.min(...rows)) - PITCH / 2;
   const bottom = rowY(Math.max(...rows)) + PITCH / 2;
-  return { x: BOARD.x - 6, y: top, w: BOARD.w + 12, h: bottom - top };
+  return { x: 0, y: top, w: BOARD_W, h: bottom - top };
 }
 
-// ── Right column: battery pack and switch (Screens 4-5), tester (Screens 1-2) ──
+const RAIL_COL: Record<RailId, Col> = { LP: "w", LM: "x", RP: "y", RM: "z" };
+/** Where a rail's battery terminal sits: just below row 10 (board-local). */
+export const railTerminal = (rail: RailId): Pt => ({ x: COL_X[RAIL_COL[rail]], y: TOP_BAND + ROWS.length * PITCH + 1 });
+/** The two lead lanes in the band below row 10 (board-local y). */
+export const LEAD_LANE = { plus: BOARD_H - 5.5, minus: BOARD_H - 2 } as const;
 
-export const SIDE: Box = { x: 566, y: 24, w: 198, h: 348 };
-export const HOLDER: Box = { x: 574, y: 32, w: 182, h: 104 };
-export const SWITCH = { cx: 665, cy: 172, w: 132, h: 48 } as const;
-export const switchBox = (): Box => ({ x: SWITCH.cx - SWITCH.w / 2, y: SWITCH.cy - SWITCH.h / 2, w: SWITCH.w, h: SWITCH.h });
-export const TESTER: Box = { x: 574, y: 32, w: 182, h: 150 };
-/** The two solved vignettes: the lit entrance beacon, then the bumped fort. */
-export const INSETS: readonly [Box, Box] = [
-  { x: 574, y: 208, w: 182, h: 76 },
-  { x: 574, y: 292, w: 182, h: 76 },
-];
+// ── Stage layouts ─────────────────────────────────────────────────────────────
 
-/** Where a rail's battery terminal sits (above row 1). */
-export const railTerminal = (rail: RailId): Pt => ({ x: COL_X[({ LP: "w", LM: "x", RP: "y", RM: "z" } as const)[rail]], y: BOARD.y + 12 });
+export type LayoutId = "landscape" | "stacked";
+export const DOCK_SLOTS = ["tray0", "tray1", "tray2", "tray3", "tray4", "reset"] as const;
+export type DockSlot = (typeof DOCK_SLOTS)[number];
 
-/** A battery lead from the holder to a rail terminal, routed along the top edge. */
-export function leadPath(rail: RailId, side: "plus" | "minus"): Pt[] {
+export interface Layout {
+  id: LayoutId;
+  /** Stage art size. */
+  w: number;
+  h: number;
+  /** Height of the HTML status row above the stage. */
+  top: number;
+  /** Board origin on the stage. */
+  board: Pt;
+  holder: Box;
+  switch: Box;
+  tester: Box;
+  slots: Record<DockSlot, Box>;
+  /** The control strip: one button (cutaway toggle, bump preview) and the caption beside it. */
+  stripButton: Box;
+  caption: Box;
+  /** The fort entrance vignette shown once Screen 5 is solved (over the tray). */
+  vignette: Box;
+  /** Where the battery leads leave the holder. */
+  leadFrom: { plus: Pt; minus: Pt };
+}
+
+const DOCK_W = 214;
+const DOCK_GAP = 12;
+const STRIP_H = 44;
+const slotColumn = (x: number, w: number, y0: number): Record<DockSlot, Box> =>
+  Object.fromEntries(DOCK_SLOTS.map((slot, i) => [slot, { x, y: y0 + i * (CONTROL_MIN_PX + CLEARANCE_PX), w, h: CONTROL_MIN_PX }])) as Record<DockSlot, Box>;
+
+const LANDSCAPE: Layout = {
+  id: "landscape",
+  w: DOCK_W + DOCK_GAP + BOARD_W,
+  h: BOARD_H + STRIP_H,
+  top: 36,
+  board: { x: DOCK_W + DOCK_GAP, y: 0 },
+  slots: slotColumn(8, 198, 8),
+  switch: { x: 32, y: 324, w: 150, h: 48 },
+  holder: { x: 8, y: 384, w: 198, h: 80 },
+  tester: { x: 8, y: 8, w: 198, h: 190 },
+  stripButton: { x: 8, y: BOARD_H, w: 198, h: STRIP_H },
+  caption: { x: DOCK_W + DOCK_GAP, y: BOARD_H + 4, w: BOARD_W, h: STRIP_H - 8 },
+  vignette: { x: 8, y: 8, w: 198, h: 252 },
+  leadFrom: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } },
+};
+
+const STACK_Y = BOARD_H;
+const stackSlot = (col: number, row: number): Box => ({ x: 186 + col * 156, y: STACK_Y + 8 + row * 52, w: 148, h: 44 });
+const STACKED: Layout = {
+  id: "stacked",
+  w: BOARD_W,
+  h: BOARD_H + 176,
+  top: 40,
+  board: { x: 0, y: 0 },
+  slots: { tray0: stackSlot(0, 0), tray1: stackSlot(1, 0), tray2: stackSlot(2, 0), tray3: stackSlot(0, 1), tray4: stackSlot(1, 1), reset: stackSlot(2, 1) },
+  holder: { x: 8, y: STACK_Y + 12, w: 162, h: 76 },
+  switch: { x: 14, y: STACK_Y + 100, w: 150, h: 48 },
+  tester: { x: 8, y: STACK_Y + 12, w: 162, h: 156 },
+  stripButton: { x: 186, y: STACK_Y + 120, w: 148, h: 44 },
+  caption: { x: 342, y: STACK_Y + 120, w: 304, h: 44 },
+  vignette: { x: 186, y: STACK_Y + 8, w: 304, h: 100 },
+  leadFrom: { plus: { x: COL_X.w, y: STACK_Y + 12 }, minus: { x: COL_X.x, y: STACK_Y + 12 } },
+};
+
+export const LAYOUTS: Record<LayoutId, Layout> = { landscape: LANDSCAPE, stacked: STACKED };
+/** Windows narrower than this stack the dock under the board. */
+export const STACK_BELOW_PX = 1200;
+
+/** A hole's cell on the stage. */
+export const stageCell = (layout: Layout, id: HoleId): Box => shift(holeCell(id), layout.board);
+export const stagePoint = (layout: Layout, id: HoleId): Pt => {
+  const p = holePoint(id);
+  return { x: p.x + layout.board.x, y: p.y + layout.board.y };
+};
+
+/** A battery lead from the holder to a rail terminal, along its lane below row 10 (stage units). */
+export function leadPath(layout: Layout, rail: RailId, side: "plus" | "minus"): Pt[] {
   const end = railTerminal(rail);
-  const lane = side === "plus" ? 8 : 15;
-  const from: Pt = { x: HOLDER.x + (side === "plus" ? 30 : 60), y: HOLDER.y };
-  return [from, { x: from.x, y: lane }, { x: end.x, y: lane }, end];
+  const lane = layout.board.y + LEAD_LANE[side];
+  const from = layout.leadFrom[side];
+  const x = layout.board.x + end.x;
+  return [from, { x: from.x, y: lane }, { x, y: lane }, { x, y: layout.board.y + end.y }];
 }
 
 export const polylineD = (points: readonly Pt[]): string => points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
 
-/** A part between two holes: its midpoint, length and angle, for drawing along the line between its legs. */
+/** A part between two holes: its midpoint, length and angle (board-local). */
 export function span(a: HoleId, b: HoleId): { mid: Pt; length: number; angle: number } {
   const p = holePoint(a);
   const q = holePoint(b);
   return { mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, length: Math.hypot(q.x - p.x, q.y - p.y), angle: (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI };
 }
 
-/** A jumper's curved run between its two holes. */
+/** A jumper's soft arc between its two holes (board-local). */
 export function jumperD(a: HoleId, b: HoleId): string {
   const p = holePoint(a);
   const q = holePoint(b);
   const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-  const bulge = Math.min(22, length * 0.22);
+  const bulge = Math.min(26, length * 0.22);
   const nx = -(q.y - p.y) / length;
   const ny = (q.x - p.x) / length;
   return `M ${p.x} ${p.y} Q ${(p.x + q.x) / 2 + nx * bulge} ${(p.y + q.y) / 2 + ny * bulge} ${q.x} ${q.y}`;
 }
 
-/** Arrow-key movement on the hole grid: the next hole in that direction, or the same hole at an edge. */
-export function gridMove(id: HoleId, key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End"): HoleId {
+export const GRID_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"] as const;
+export type GridKey = (typeof GRID_KEYS)[number];
+export const isGridKey = (key: string): key is GridKey => (GRID_KEYS as readonly string[]).includes(key);
+
+/** Keyboard movement on the hole grid: arrows step one hole, Home and End jump to the row's ends, PageUp and
+ * PageDown to rows 1 and 10. At an edge the hole stays. */
+export function gridMove(id: HoleId, key: GridKey): HoleId {
   const col = COLS.indexOf(colOf(id));
   const row = rowOf(id);
   const first = ROWS[0];
@@ -126,7 +218,17 @@ export function gridMove(id: HoleId, key: "ArrowUp" | "ArrowDown" | "ArrowLeft" 
       return `${COLS[0]}${row}`;
     case "End":
       return `${COLS[COLS.length - 1]}${row}`;
+    case "PageUp":
+      return `${COLS[col]}${first}`;
+    case "PageDown":
+      return `${COLS[col]}${last}`;
   }
 }
+
+/** Did a move step over the center trench (between column e and column f)? */
+export const crossedTrench = (from: HoleId, to: HoleId): boolean => {
+  const pair = [colOf(from), colOf(to)].sort().join("");
+  return pair === "ef" && rowOf(from) === rowOf(to);
+};
 
 export { HOLES };

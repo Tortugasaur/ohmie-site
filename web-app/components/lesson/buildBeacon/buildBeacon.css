@@ -1,0 +1,151 @@
+/* Build a Beacon (Section 1 lesson 4, item 643): lesson-owned styles, loaded only by BuildBeaconLesson. Everything is
+   scoped under .l4-root, on top of the shared runner classes (sio-, il-, il5-), which this file never redefines for
+   any other lesson. Sizes follow Darren's map: at 1280x640 the stage pane is 880x560 beside a 352 rail; at 1024x768
+   it is 672x696 beside a 316 rail, with the dock stacked under the board. Hole cells are 44 px at those two sizes and
+   grow to 1.18x where the window allows. */
+
+.l4-root.il5-root .sio-main {
+  max-width: 1480px; padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) 352px;
+}
+@media (min-width: 1400px) { .l4-root.il5-root .sio-main { grid-template-columns: minmax(0, 1fr) 360px; } }
+@media (max-width: 1199px) {
+  .l4-root.il5-root .sio-main { padding: 12px; gap: 12px; grid-template-columns: minmax(0, 1fr) 316px; }
+}
+
+/* The bench: no padding and no gap, so the stage gets the whole pane under the status row. */
+.l4-root .l4-bench { padding: 0; gap: 0; border: 0; border-radius: 16px; background-size: 22px 22px; background-color: #F3EFE6; box-shadow: inset 0 0 0 1px #E5E2DA; }
+.l4-root .l4-bench-top { height: 36px; min-height: 36px; padding: 0 8px; flex-wrap: nowrap; }
+.l4-root[data-layout="stacked"] .l4-bench-top { height: 40px; min-height: 40px; }
+.l4-root .l4-bench-top .il-pill { white-space: nowrap; padding: 3px 11px; font-size: 13.5px; }
+.l4-root .l4-bench-top .il-chips { flex-wrap: nowrap; }
+.l4-root .il-pill[data-cutoff="true"] { border-color: #B97A00; background: #FFF4D6; color: #5C3A00; }
+.l4-root .il-pill[data-cutoff="true"] .il-pill-dot { background: #FFF4D6; border-color: #9A5A00; border-radius: 2px; transform: rotate(45deg); }
+.l4-root .il-stage-wrap { align-items: flex-start; }
+.l4-root .l4-stage { max-width: var(--l4-max); }
+
+/* Hole grid: 140 tiled cells, one tab stop. A cell shows nothing at rest; the drawn recess under it is the hole. */
+.l4-grid, .l4-row { display: contents; }
+.l4-hole {
+  position: absolute; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; z-index: 1;
+}
+.l4-hole[aria-disabled="true"] { cursor: default; }
+.l4-hole:hover:not([aria-disabled="true"]) { background: rgba(18, 101, 140, 0.12); }
+.l4-root .l4-hole:focus-visible { outline: 2.5px solid #12658C; outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.9); z-index: 2; }
+@media (max-resolution: 1.99dppx) { .l4-root .l4-hole:focus-visible { outline-width: 3px; } }
+
+/* Dock controls. */
+.l4-ctl {
+  position: absolute; margin: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 8px; border-radius: 12px; border: 1.5px solid #CFC8B8; background: #FFFFFF; color: #1F2937; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: left;
+  box-shadow: 0 2px 0 #D6D0C4;
+}
+.l4-ctl:hover:not([aria-disabled="true"]) { background: #F2F8FB; border-color: #12658C; }
+.l4-ctl[aria-disabled="true"] { cursor: default; color: #57534E; background: #E9E5DC; box-shadow: none; }
+.l4-root .l4-ctl:focus-visible { outline: 2.5px solid #12658C; outline-offset: 2px; }
+.l4-tray { justify-content: flex-start; }
+.l4-glyph { flex: none; }
+.l4-strip-btn[aria-pressed="true"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; }
+.l4-switch { justify-content: flex-start; padding-left: 10px; gap: 10px; border-radius: 14px; background: #2F3440; border-color: #1B1F27; color: #FFFFFF; box-shadow: 0 2px 0 #1B1F27; }
+.l4-switch:hover:not([aria-disabled="true"]) { background: #3A4050; border-color: #1B1F27; }
+.l4-switch[aria-disabled="true"] { background: #4A4F57; color: #E5E7EB; }
+.l4-switch-knob { flex: none; width: 38px; height: 22px; border-radius: 999px; background: #8A9099; position: relative; }
+.l4-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #FFFFFF; transition: transform 140ms ease-out; }
+.l4-switch[data-on="true"] .l4-switch-knob { background: #58B947; }
+.l4-switch[data-on="true"] .l4-switch-knob::after { transform: translateX(16px); }
+.l4-menu { display: contents; }
+.l4-placing {
+  position: absolute; margin: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: 12px; z-index: 1;
+  background: #E3F1F8; border: 1.5px solid #12658C; color: #0B4A68; font-size: 13px; font-weight: 700; line-height: 1.25;
+}
+.l4-caption {
+  position: absolute; margin: 0; display: flex; align-items: center; padding: 3px 10px; border-radius: 10px; z-index: 1;
+  background: #FFFFFF; border: 1px solid #C9DCE6; color: #1F2937; font-size: 12.5px; font-weight: 700; line-height: 1.25;
+}
+.l4-vignette-label { position: absolute; }
+
+/* Art. */
+.l4-face { transition: opacity 180ms ease-out; }
+.l4-face[data-open="true"] { opacity: 0.22; }
+.l4-copper-layer { animation: l4-in 180ms ease-out; }
+.l4-flash { opacity: 0.72; animation: l4-in 180ms ease-out; }
+.l4-part, .l4-vignette-lamp { transition: transform 160ms ease-out; }
+.l4-vignette { animation: l4-in 240ms ease-out; }
+@keyframes l4-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Rail additions. */
+.l4-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.l4-zones { display: grid; gap: 6px; }
+.l4-root .l4-zone-btn { min-height: 44px; padding: 6px 14px; font-size: 14.5px; justify-content: flex-start; gap: 8px; text-align: left; width: 100%; }
+.l4-root .l4-zone-btn[aria-pressed="true"] { border-color: #12658C; background: #E3F1F8; color: #0B4A68; }
+.l4-zone-mark { flex: none; width: 1.1em; text-align: center; font-weight: 800; }
+.l4-root .il-option { min-height: 44px; }
+
+/* The narrow rail (352 and 316 px) and short windows take the compact sizes on every screen. */
+@media (max-width: 1399px), (max-height: 820px) {
+  .l4-root .il-card-body { padding: 10px 12px 8px; gap: 6px; }
+  .l4-root .il-primary { padding: 8px 12px 10px; gap: 4px; }
+  .l4-root .il-primary .sio-btn, .l4-root .il-card-body .il-btn-secondary { min-height: 44px; padding: 9px 14px; font-size: 15px; }
+  .l4-root .il-text { font-size: 14.5px; line-height: 1.34; }
+  .l4-root .il-stem { font-size: 14.5px; line-height: 1.3; }
+  .l4-root .il-option { font-size: 14px; padding: 4px 10px; line-height: 1.25; }
+  .l4-root .il-options { gap: 4px; }
+  .l4-root .il-guess { padding: 6px 10px 7px; gap: 3px; }
+  .l4-root .il-guess p { font-size: 13.5px; line-height: 1.3; }
+  .l4-root .il-guess-head img, .l4-root .il-prof-head img { width: 22px; height: 22px; }
+  .l4-root .il-summary { padding: 5px 10px; gap: 1px; font-size: 13px; line-height: 1.3; }
+  .l4-root .il-note, .l4-root .il-feedback, .l4-root .il-prompt { padding: 6px 10px; font-size: 13.5px; line-height: 1.3; }
+  .l4-root .il-evidence { padding: 5px 8px; font-size: 13px; }
+  .l4-root .il-prof { gap: 3px; }
+  .l4-root .il-prof-text { font-size: 13.5px; line-height: 1.32; }
+  .l4-root .il-depth, .l4-root .il-depth-locked { padding-top: 4px; }
+  .l4-root .il-depth-toggle { padding: 2px; font-size: 13.5px; }
+  .l4-root .il-depth-locked { font-size: 12.5px; }
+  .l4-root .il5-step { gap: 6px; }
+  .l4-root .il5-prof-steps li { padding: 5px 9px; font-size: 13.5px; }
+  .l4-root .sio-upnext { padding: 7px 10px; }
+  .l4-root .sio-upnext-text { font-size: 13px; line-height: 1.3; }
+  .l4-root .sio-upnext-title { font-size: 14.5px; }
+  .l4-root .il-result { font-size: 13.5px; }
+  .l4-root .il-observation { font-size: 13.5px; line-height: 1.32; }
+  .l4-root .l4-zone-btn { font-size: 14px; }
+  .l4-root .il-chip { font-size: 12px; padding: 3px 8px; }
+  /* Once the explanation is picked, the two recap cards step back so Professor Ohmie's line fits without scrolling. */
+  .l4-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
+  .l4-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
+}
+@media (max-width: 1199px) {
+  .l4-root .sio-chrome { padding: 0 12px; gap: 10px; }
+  .l4-root .sio-chapter { display: none; }
+  .l4-root .il-chip { font-size: 11.5px; padding: 3px 7px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .l4-face, .l4-part, .l4-vignette-lamp, .l4-switch-knob::after { transition: none; }
+  .l4-copper-layer, .l4-flash, .l4-vignette { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .l4-root .l4-bench { box-shadow: none; border: 1px solid CanvasText; }
+  .l4-hole { forced-color-adjust: none; border: 0; background: transparent; }
+  .l4-hole:hover:not([aria-disabled="true"]) { background: transparent; outline: 2px dashed Highlight; outline-offset: -4px; }
+  .l4-root .l4-hole:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; box-shadow: none; }
+  .l4-ctl { border: 2px solid ButtonText; box-shadow: none; }
+  .l4-ctl[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
+  .l4-root .l4-ctl:focus-visible { outline: 3px solid Highlight; }
+  .l4-strip-btn[aria-pressed="true"], .l4-root .l4-zone-btn[aria-pressed="true"] { border: 3px solid Highlight; }
+  .l4-switch-knob { forced-color-adjust: none; background: Canvas; border: 2px solid ButtonText; }
+  .l4-switch-knob::after { background: ButtonText; top: 1px; left: 1px; }
+  .l4-switch[data-on="true"] .l4-switch-knob { background: Highlight; }
+  .l4-placing, .l4-caption { border: 1.5px solid CanvasText; }
+  .l4-root .il-pill[data-cutoff="true"] { border: 2px dashed CanvasText; }
+  /* Art keeps its drawn colours (the stage opts out of forced colours), with the state marks in system colours. */
+  .l4-copper rect:first-child { fill: CanvasText; stroke: CanvasText; }
+  .l4-copper .l4-jaw { fill: Canvas; stroke: Canvas; }
+  .l4-trench-wall { stroke: CanvasText; }
+  .l4-zone, .l4-cue, .l4-selected { stroke: Highlight; }
+  .l4-led[data-lit="true"] .l4-led-core, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
+  .l4-tester-ray, .l4-rays path { stroke: CanvasText; }
+  .l4-cutoff path { stroke: CanvasText; fill: Canvas; }
+}

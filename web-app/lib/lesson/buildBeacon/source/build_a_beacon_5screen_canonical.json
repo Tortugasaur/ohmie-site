@@ -60,6 +60,11 @@
           "new": "Continue: Opening Night · Coming soon"
         },
         {
+          "id": "l4.runner.nextLockedAria",
+          "role": "option",
+          "new": "Opening Night is locked"
+        },
+        {
           "id": "l4.runner.replayStart",
           "role": "option",
           "new": "Replay from start"
@@ -160,6 +165,11 @@
           "new": "Two AA cells"
         },
         {
+          "id": "l4.canvas.cellGlyph",
+          "role": "option",
+          "new": "AA"
+        },
+        {
           "id": "l4.canvas.symbolPlus",
           "role": "option",
           "new": "+"
@@ -168,6 +178,11 @@
           "id": "l4.canvas.symbolMinus",
           "role": "option",
           "new": "−"
+        },
+        {
+          "id": "l4.canvas.switchAria",
+          "role": "option",
+          "new": "Breadboard power switch"
         },
         {
           "id": "l4.canvas.switchOff",
@@ -223,6 +238,131 @@
           "id": "l4.canvas.probeB",
           "role": "option",
           "new": "Continuity probe B"
+        },
+        {
+          "id": "l4.canvas.gridAria",
+          "role": "option",
+          "new": "Ten-row breadboard hole grid"
+        },
+        {
+          "id": "l4.canvas.holeGridAria",
+          "role": "option",
+          "new": "Row {row}, column {col}"
+        },
+        {
+          "id": "l4.canvas.holeRailLeftPlus",
+          "role": "option",
+          "new": "Left plus rail, row {row}"
+        },
+        {
+          "id": "l4.canvas.holeRailLeftMinus",
+          "role": "option",
+          "new": "Left minus rail, row {row}"
+        },
+        {
+          "id": "l4.canvas.holeRailRightPlus",
+          "role": "option",
+          "new": "Right plus rail, row {row}"
+        },
+        {
+          "id": "l4.canvas.holeRailRightMinus",
+          "role": "option",
+          "new": "Right minus rail, row {row}"
+        },
+        {
+          "id": "l4.canvas.holeBlockedAria",
+          "role": "option",
+          "new": "{hole}, blocked by clip"
+        },
+        {
+          "id": "l4.canvas.holeOccupiedAria",
+          "role": "option",
+          "new": "{hole}, occupied by {part}"
+        },
+        {
+          "id": "l4.canvas.trenchCrossedLive",
+          "role": "bench_explanation",
+          "new": "Crossed center trench to {hole}."
+        },
+        {
+          "id": "l4.part.ledLongLeg",
+          "role": "option",
+          "new": "LED longer leg (+)"
+        },
+        {
+          "id": "l4.part.ledShortLeg",
+          "role": "option",
+          "new": "LED shorter leg, flat edge (−)"
+        },
+        {
+          "id": "l4.part.resistorEnd1",
+          "role": "option",
+          "new": "Series resistor end 1"
+        },
+        {
+          "id": "l4.part.resistorEnd2",
+          "role": "option",
+          "new": "Series resistor end 2"
+        },
+        {
+          "id": "l4.part.jumperEnd1",
+          "role": "option",
+          "new": "Jumper wire end 1"
+        },
+        {
+          "id": "l4.part.jumperEnd2",
+          "role": "option",
+          "new": "Jumper wire end 2"
+        },
+        {
+          "id": "l4.part.seatedSummary",
+          "role": "bench_explanation",
+          "new": "{part}: {leg1} in {hole1}, {leg2} in {hole2}."
+        },
+        {
+          "id": "l4.action.moveEnd1",
+          "role": "option",
+          "new": "Move end 1"
+        },
+        {
+          "id": "l4.action.moveEnd2",
+          "role": "option",
+          "new": "Move end 2"
+        },
+        {
+          "id": "l4.action.flipLed",
+          "role": "option",
+          "new": "Flip LED around"
+        },
+        {
+          "id": "l4.action.removePart",
+          "role": "option",
+          "new": "Remove to tray"
+        },
+        {
+          "id": "l4.action.cancelPlace",
+          "role": "option",
+          "new": "Cancel placement"
+        },
+        {
+          "id": "l4.action.placeFirstPrompt",
+          "role": "bench_prompt",
+          "new": "Select first hole for {leg}."
+        },
+        {
+          "id": "l4.action.placeSecondPrompt",
+          "role": "bench_prompt",
+          "new": "Select second hole for {leg}."
+        },
+        {
+          "id": "l4.action.occupiedLive",
+          "role": "bench_explanation",
+          "new": "{hole} already holds a leg. Pick an empty hole."
+        },
+        {
+          "id": "l4.action.blockedLive",
+          "role": "bench_explanation",
+          "new": "{hole} is covered by the fort clip. Pick an open row."
         },
         {
           "id": "l4.s1.paneAria",
@@ -312,7 +452,7 @@
         {
           "id": "l4.s2.studentDidNotHold",
           "role": "bench_explanation",
-          "new": "Student Ohmie's guess did not hold. Probing across the center trench from e4 to f4 stayed dark."
+          "new": "Student Ohmie's guess did not hold. Probing across the center trench on the same row stayed dark."
         },
         {
           "id": "l4.s2.stepPredict",
@@ -677,12 +817,12 @@
         {
           "id": "l4.s4.textBuild",
           "role": "teaching_page",
-          "new": "The protective series resistor connects the plus rail to row 3. Place the red LED and return jumper to light the beacon."
+          "new": "The protective series resistor connects the plus rail to row 3. Place the red LED and return jumper, then switch on."
         },
         {
           "id": "l4.s4.prompt",
           "role": "bench_prompt",
-          "new": "Place the red LED and return jumper."
+          "new": "Wire LED and jumper, then switch on."
         },
         {
           "id": "l4.s4.promptLed",
@@ -698,6 +838,16 @@
           "id": "l4.s4.promptSwitchOn",
           "role": "bench_prompt",
           "new": "Flip the switch on to light beacon."
+        },
+        {
+          "id": "l4.s4.promptRemoveShort",
+          "role": "bench_prompt",
+          "new": "Remove the rail short to reset cutoff."
+        },
+        {
+          "id": "l4.s4.promptKeepResistor",
+          "role": "bench_prompt",
+          "new": "Route the LED through the series resistor."
         },
         {
           "id": "l4.s4.promptSolved",
@@ -723,6 +873,16 @@
           "id": "l4.s4.wrongUnprotected",
           "role": "bench_explanation",
           "new": "Safety cutoff tripped. Route current through the supplied protective series resistor instead of wiring the LED straight to the power rails."
+        },
+        {
+          "id": "l4.s4.wrongShort",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails together."
+        },
+        {
+          "id": "l4.s4.wrongSameRowResistor",
+          "role": "bench_explanation",
+          "new": "Both resistor legs sit in one five-hole strip, bypassing protection. Place the resistor across two separate strips."
         },
         {
           "id": "l4.s4.wrongSwitchOff",
@@ -772,7 +932,7 @@
         {
           "id": "l4.s5.neutralInitial",
           "role": "bench_explanation",
-          "new": "Place the supplied series resistor, red LED, and jumpers to build a protected loop between the plus and minus rails."
+          "new": "Build a protected loop between the plus and minus rails using the supplied resistor, then switch on."
         },
         {
           "id": "l4.s5.neutralDark",
@@ -938,6 +1098,31 @@
           "id": "l4.s5.beaconRestoredLive",
           "role": "bench_explanation",
           "new": "Your protected red LED breadboard beacon lit up above Student Ohmie's blanket fort entrance."
+        },
+        {
+          "id": "l4.s5.bumpPreviewBtn",
+          "role": "option",
+          "new": "Preview fort bump"
+        },
+        {
+          "id": "l4.s5.bumpResetBtn",
+          "role": "option",
+          "new": "Show lit entrance"
+        },
+        {
+          "id": "l4.s5.bumpLive",
+          "role": "bench_explanation",
+          "new": "Fort wall bumped the entrance board and knocked a lead loose, turning the entrance dark while your solved board stays lit."
+        },
+        {
+          "id": "l4.s5.vignetteLitAria",
+          "role": "bench_explanation",
+          "new": "Lit red entrance beacon above Student Ohmie's blanket fort doorway."
+        },
+        {
+          "id": "l4.s5.vignetteBumpedAria",
+          "role": "bench_explanation",
+          "new": "Bumped entrance beacon went dark after a wall shift knocked a lead loose."
         }
       ],
       "questions": [

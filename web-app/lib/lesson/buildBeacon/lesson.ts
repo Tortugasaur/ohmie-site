@@ -1,14 +1,14 @@
 // Build a Beacon, five screens (Section 1 lesson 4, item 643): the pure lesson model behind /qa/section1-l4, built to
-// Leo's teaching contract and canonical copy 9eb48fee.
+// Leo's teaching contract and canonical copy 39a3f995.
 //
 //   S1 Explore   a bare breadboard and two continuity probes: find one connected pair and one unconnected pair
 //   S2 Discover  across the trench? Predict, Why? (both unscored, explicit commits), Test (one reading inside a
-//                half-row, the e4-f4 reading across the trench, one between two rows of one column), Explain (one
+//                half-row, one across the trench on one row, one between two rows of one column), Explain (one
 //                reconcile pick opens Professor Ohmie's summary and Engineering depth)
 //   S3 Model     the same board with an aligned cutaway: toggle it and inspect the row strip, the trench and the rails
 //   S4 Guided    Professor Ohmie's worked build (resistor from the plus rail to row 3, LED from row 3 to row 5, jumper
-//                from row 5 to the minus rail), then the learner places the LED and the return jumper beside the
-//                seated resistor and lights the beacon
+//                from row 5 to the minus rail, then the switch on), then the learner places the LED and the return
+//                jumper beside the seated resistor and switches on. The board is handed over with the switch off.
 //   S5 Check     an open board, nothing marked: any electrically valid protected layout lights the beacon. Three board
 //                setups; two opt-in hint levels. Assisted, practice and skipped runs never count as unaided mastery.
 //
@@ -16,9 +16,8 @@
 // order, LED longer leg toward plus) → back to minus. board.ts judges it from connectivity alone: no values, no
 // units, no schematics. Every rule Leo listed as "must never earn credit" is enforced here, in `step`, and pinned by
 // lesson.test.ts. `step` is pure: the same state, action and random source always give the same next state, so two
-// actions in one tick apply in order. All learner-facing words come from the generated copy contract; where the
-// contract has no string (hole names, a seated part's announcement) the text is built from contract strings and hole
-// ids only.
+// actions in one tick apply in order. Screens 4 and 5 start with the switch off: nothing lights, and nothing trips the
+// safety cutoff, until the learner switches on. All learner-facing words come from the generated copy contract.
 
 import { L4, L4_QUESTIONS, type L4Key } from "./contract";
 import {
@@ -32,7 +31,6 @@ import {
   isRailHole,
   legAt,
   pairKind,
-  railMark,
   rowOf,
   sameStrip,
   stripOf,
@@ -52,7 +50,7 @@ export type ScreenId = (typeof SCREENS)[number];
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
 
-/** Screen 2: the pair the prediction and Student Ohmie's guess are about. Only this reading ticks "across trench". */
+/** Screen 2: the pair the prediction is about (tagged on the board). Any pair across the trench on one row counts. */
 export const S2_TRENCH: readonly [HoleId, HoleId] = ["e4", "f4"];
 export type S2Reading = "strip" | "trench" | "rows";
 export const S2_REQUIRED: readonly S2Reading[] = ["strip", "trench", "rows"];
@@ -60,7 +58,7 @@ export const S2_REQUIRED: readonly S2Reading[] = ["strip", "trench", "rows"];
 export const ZONES = ["row", "trench", "rail"] as const;
 export type Zone = (typeof ZONES)[number];
 
-/** Screen 4: the resistor sits here from the start of the learner's build, and cannot be lifted. */
+/** Screen 4: the resistor sits here at the start of the learner's build. */
 export const GUIDED_RESISTOR: Seated = { a: "w3", b: "a3" };
 /** Screen 4: Professor Ohmie's worked build, in order. */
 export const DEMO_STEPS: ReadonlyArray<{ part: PartId; seat: Seated }> = [
@@ -68,8 +66,8 @@ export const DEMO_STEPS: ReadonlyArray<{ part: PartId; seat: Seated }> = [
   { part: "led", seat: { a: "c3", b: "c5" } },
   { part: "jumper1", seat: { a: "e5", b: "x5" } },
 ];
-/** Screen 4: the parts the learner places. */
-export const GUIDED_TRAY: readonly PartId[] = ["led", "jumper1"];
+/** Screen 4: the learner's kit. The resistor starts seated; the LED and one jumper start on the tray. */
+export const GUIDED_PARTS: readonly PartId[] = ["resistor", "led", "jumper1"];
 
 /** Screen 5's three board setups. */
 export const VARIANTS = {
@@ -99,17 +97,42 @@ export function partLabel(part: PartId): string {
   if (part === "led") return L4["l4.canvas.redLed"];
   return `${L4["l4.canvas.jumperWire"]} ${part.slice(-1)}`;
 }
-export const railLabel = (rail: RailId): string => (railMark(rail) === "plus" ? L4["l4.canvas.plusRail"] : L4["l4.canvas.minusRail"]);
-/** A hole's name: its printed id in the main grid (e4), the rail's name and row on a rail. */
-export const holeLabel = (id: HoleId): string => (isRailHole(id) ? `${railLabel(stripOf(id) as RailId)} ${rowOf(id)}` : `${colOf(id)}${rowOf(id)}`);
+const RAIL_HOLE_KEY: Record<RailId, L4Key> = { LP: "l4.canvas.holeRailLeftPlus", LM: "l4.canvas.holeRailLeftMinus", RP: "l4.canvas.holeRailRightPlus", RM: "l4.canvas.holeRailRightMinus" };
+const railHoleName = (id: HoleId): string => fill(L4[RAIL_HOLE_KEY[stripOf(id) as RailId]], { row: rowOf(id) });
+/** A hole's name inside a sentence: its printed id in the main grid (e4), the rail's name and row on a rail. */
+export const holeLabel = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : `${colOf(id)}${rowOf(id)}`);
+/** A hole's own accessible name: where it is, never what it connects to. */
+export const holeName = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : fill(L4["l4.canvas.holeGridAria"], { row: rowOf(id), col: colOf(id) }));
 export const PROBE_NAMES = { a: L4["l4.canvas.probeA"], b: L4["l4.canvas.probeB"] } as const;
+export type Leg = "a" | "b";
+/** A part leg's name. The LED's leg a is its longer leg. */
+export function legLabel(part: PartId, leg: Leg): string {
+  if (part === "led") return leg === "a" ? L4["l4.part.ledLongLeg"] : L4["l4.part.ledShortLeg"];
+  if (part === "resistor") return leg === "a" ? L4["l4.part.resistorEnd1"] : L4["l4.part.resistorEnd2"];
+  return leg === "a" ? L4["l4.part.jumperEnd1"] : L4["l4.part.jumperEnd2"];
+}
+/** A hole's accessible name with what sits in it: a probe, a part leg or the fort clip. Never connectivity. */
+export function holeAria(bench: Bench, id: HoleId): string {
+  const name = holeName(id);
+  if (bench.blocked.includes(rowOf(id))) return fill(L4["l4.canvas.holeBlockedAria"], { hole: name });
+  const probe = bench.probes.a === id ? PROBE_NAMES.a : bench.probes.b === id ? PROBE_NAMES.b : null;
+  if (probe) return fill(L4["l4.canvas.holeOccupiedAria"], { hole: name, part: probe });
+  const leg = legAt(id, bench.placed) ?? (bench.hand && (bench.hand.a === id || bench.hand.b === id) ? { part: bench.hand.part, leg: (bench.hand.a === id ? "a" : "b") as Leg } : null);
+  return leg ? fill(L4["l4.canvas.holeOccupiedAria"], { hole: name, part: legLabel(leg.part, leg.leg) }) : name;
+}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-/** A part picked off the tray. `first` is its seated first leg (the LED's longer leg), if any. */
+/** A part being placed: off the tray, or one end lifted by Move end. */
 export interface Hand {
   part: PartId;
-  first: HoleId | null;
+  /** Legs already in a hole. */
+  a: HoleId | null;
+  b: HoleId | null;
+  /** The leg the next hole press seats. */
+  next: Leg;
+  /** The seat this part was lifted from by Move end (Cancel puts it back); null for a part off the tray. */
+  origin: Seated | null;
 }
 
 export type ProbeId = "a" | "b";
@@ -127,8 +150,6 @@ export interface Bench {
   /** Rows covered by the fort mounting clip: their holes take nothing. */
   blocked: readonly number[];
   placed: Placement;
-  /** Seated parts the learner cannot lift. */
-  fixed: readonly PartId[];
   hand: Hand | null;
   probes: Probes;
 }
@@ -161,11 +182,12 @@ export interface S3 {
 }
 
 export interface S4 {
-  /** Professor Ohmie's worked build: parts shown so far (0 not started, 1-3). */
-  demoStep: 0 | 1 | 2 | 3;
+  /** Professor Ohmie's worked build: 0 not started, 1-3 parts seated so far, 4 switched on and lit. */
+  demoStep: 0 | 1 | 2 | 3 | 4;
   /** The demo was started with static steps (reduced motion): the learner presses for each step. */
   instant: boolean;
-  /** The worked build has finished and the board is the learner's: resistor seated, LED and jumper on the tray. */
+  /** The worked build has finished and the board is the learner's: resistor seated, LED and jumper on the tray,
+   * switch off. */
   demoDone: boolean;
   done: boolean;
 }
@@ -213,12 +235,14 @@ export interface Lesson {
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
   best: "unaided" | "assisted" | null;
+  /** Screen 5, solved: the optional fort-bump preview is showing. It never touches the solved board. */
+  bump: boolean;
   /** Polite live-region text for the latest change. */
   live: string;
 }
 
 export type Action =
-  /** Any press on a board hole: a probe (S1-2), a part leg or a lift (S4-5). */
+  /** Any press on a board hole: a probe (S1-2), or the next leg of the part in hand (S4-5). */
   | { type: "tapHole"; hole: HoleId }
   | { type: "pickPredict"; index: number }
   | { type: "pickWhy"; index: number }
@@ -235,7 +259,14 @@ export type Action =
   | { type: "toggleSwitch" }
   /** Take a part off the tray; pressing the part in hand puts it back. */
   | { type: "pickPart"; part: PartId }
+  /** Cancel placement: a tray part goes back to the tray, a lifted end goes back where it was. */
   | { type: "dropHand" }
+  /** A seated part's actions. */
+  | { type: "moveEnd"; part: PartId; end: Leg }
+  | { type: "flipLed" }
+  | { type: "removePart"; part: PartId }
+  /** Screen 5, solved: show or hide the fort-bump preview. */
+  | { type: "toggleBump" }
   | { type: "clearBoard" }
   | { type: "hint" }
   | { type: "deal" }
@@ -244,7 +275,7 @@ export type Action =
   | { type: "restart" };
 
 const NO_PROBES: Probes = { a: null, b: null, next: "a" };
-const BARE_BENCH: Bench = { power: null, switchOn: false, blocked: [], placed: {}, fixed: [], hand: null, probes: NO_PROBES };
+const BARE_BENCH: Bench = { power: null, switchOn: false, blocked: [], placed: {}, hand: null, probes: NO_PROBES };
 const FRESH_S1: S1 = { connected: false, open: false };
 const FRESH_S2: S2 = { step: "predict", predict: null, why: null, observed: [], reconcile: null };
 const FRESH_S3: S3 = { cutaway: false, sawCutaway: false, zones: [], zone: null };
@@ -265,6 +296,7 @@ export function startLesson(): Lesson {
     lastDealt: null,
     deals: 0,
     best: null,
+    bump: false,
     live: "",
   };
 }
@@ -283,19 +315,18 @@ export function probeReading(probes: Probes): { kind: PairKind; connected: boole
   return { kind: pairKind(probes.a, probes.b), connected: sameStrip(probes.a, probes.b) };
 }
 
-/** The Screen 2 requirement a probe pair meets, if any. Across the trench counts only for e4 and f4. */
+/** The Screen 2 requirement a probe pair meets, if any: one half-row, one row across the trench (a-e against f-j,
+ * either order, any row), or two rows of one main-grid column. A pair with a rail hole meets none. */
 export function s2ReadingOf(probes: Probes): S2Reading | null {
   const probe = probeReading(probes);
-  if (!probe || !probes.a || !probes.b) return null;
-  if (probe.kind === "strip" || probe.kind === "rows") return probe.kind;
-  if (probe.kind === "trench" && S2_TRENCH.includes(probes.a) && S2_TRENCH.includes(probes.b)) return "trench";
-  return null;
+  if (!probe) return null;
+  return probe.kind === "strip" || probe.kind === "rows" || probe.kind === "trench" ? probe.kind : null;
 }
 
 /** Can a part leg or a probe go in this hole? */
 export function holeFree(bench: Bench, id: HoleId): boolean {
   if (bench.blocked.includes(rowOf(id))) return false;
-  if (bench.probes.a === id || bench.probes.b === id || bench.hand?.first === id) return false;
+  if (bench.probes.a === id || bench.probes.b === id || bench.hand?.a === id || bench.hand?.b === id) return false;
   return legAt(id, bench.placed) === null;
 }
 
@@ -360,11 +391,13 @@ export function earnsUnaidedMastery(state: Lesson): boolean {
 }
 
 /** The parts this screen hands the learner (seated or not). */
-export const screenParts = (screen: ScreenId): readonly PartId[] => (screen === "s4" ? GUIDED_TRAY : screen === "s5" ? PART_IDS : []);
-/** Parts still on the tray (a part in hand is still listed: its button puts it back). */
+export const screenParts = (screen: ScreenId): readonly PartId[] => (screen === "s4" ? GUIDED_PARTS : screen === "s5" ? PART_IDS : []);
+/** Parts still on the tray (a part taken off the tray is still listed: its button puts it back). A part with one end
+ * lifted by Move end is not on the tray. */
 export function trayParts(state: Lesson): PartId[] {
   if (state.screen === "s4" && !state.s4.demoDone) return [];
-  return screenParts(state.screen).filter((part) => !state.bench.placed[part]);
+  const { placed, hand } = state.bench;
+  return screenParts(state.screen).filter((part) => !placed[part] && !(hand?.part === part && hand.origin));
 }
 
 // ── Words ─────────────────────────────────────────────────────────────────────
@@ -427,13 +460,17 @@ export function s4LineKey(state: Lesson): L4Key | null {
   if (!r) return null;
   const w = r.wiring;
   if (!bench.switchOn) return w.kind === "lit" ? "l4.s4.wrongSwitchOff" : null;
-  if (w.kind === "short") return "l4.s5.rejectShort";
+  if (w.kind === "short") return "l4.s4.wrongShort";
   if (w.kind === "unprotected") return "l4.s4.wrongUnprotected";
   if (w.kind !== "dark") return null;
+  const res = bench.placed.resistor;
+  if (res && sameStrip(res.a, res.b)) return "l4.s4.wrongSameRowResistor";
   if (w.reason === "ledOneStrip") return "l4.s4.wrongSameRowLed";
   if (w.reason === "reversed") return "l4.s4.wrongReversedLed";
-  // A gap or a jumper across the LED: named only once both parts are down.
-  return allSeated(state) ? "l4.s4.wrongRowMismatch" : null;
+  // A gap or a jumper across a part: named only once every part is down, and only while the resistor still sits
+  // where Professor Ohmie put it (the line names row 3).
+  const guidedSeat = !!res && res.a === GUIDED_RESISTOR.a && res.b === GUIDED_RESISTOR.b;
+  return allSeated(state) && guidedSeat ? "l4.s4.wrongRowMismatch" : null;
 }
 export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
@@ -443,6 +480,8 @@ export const s4Line = (state: Lesson): string | null => {
 /** Screen 4 action chip for the learner's build. */
 export function s4Prompt(state: Lesson): string {
   if (state.s4.done) return L4["l4.s4.promptSolved"];
+  const r = reading(state.bench);
+  if (r?.state === "cutoff") return r.wiring.kind === "short" ? L4["l4.s4.promptRemoveShort"] : L4["l4.s4.promptKeepResistor"];
   const tray = trayParts(state);
   if (allSeated(state) && !state.bench.switchOn) return L4["l4.s4.promptSwitchOn"];
   const led = tray.includes("led");
@@ -555,6 +594,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
     ...state,
     attempt,
     result: null,
+    bump: false,
     bench: variantBench(variant),
     seen: practice || state.seen.includes(variant) ? state.seen : [...state.seen, variant],
     lastDealt: variant,
@@ -562,7 +602,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
   };
 }
 
-const variantBench = (variant: VariantId): Bench => ({ ...BARE_BENCH, power: VARIANTS[variant].power, blocked: VARIANTS[variant].blocked, switchOn: true });
+const variantBench = (variant: VariantId): Bench => ({ ...BARE_BENCH, power: VARIANTS[variant].power, blocked: VARIANTS[variant].blocked });
 
 function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Lesson {
   switch (screen) {
@@ -571,12 +611,12 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s3":
       return { ...state, screen, s3: FRESH_S3, bench: BARE_BENCH, live: L4["l4.s3.entryLive"] };
     case "s4":
-      // Powered rails, switch on, empty board: Professor Ohmie builds first.
-      return { ...state, screen, s4: FRESH_S4, bench: { ...BARE_BENCH, power: LEFT_POWER, switchOn: true }, live: L4["l4.s4.entryLive"] };
+      // Battery on the left rails, switch off, empty board: Professor Ohmie builds first.
+      return { ...state, screen, s4: FRESH_S4, bench: { ...BARE_BENCH, power: LEFT_POWER }, live: L4["l4.s4.entryLive"] };
     case "s5": {
       // An unsolved attempt (left by a skip) comes back as dealt and empty, still assisted if it was.
       const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
-      const next = pending ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, bench: variantBench(pending.variant) } : dealAttempt(state, false, random);
+      const next = pending ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, bump: false, bench: variantBench(pending.variant) } : dealAttempt(state, false, random);
       const entered = { ...next, screen };
       return { ...entered, live: entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${L4["l4.s5.neutralInitial"]}` : L4["l4.s5.entryLive"] };
     }
@@ -638,40 +678,53 @@ function stepBench(state: Lesson, bench: Bench, live: string): Lesson {
   return { ...next, live: [live, view?.line, L4["l4.s5.beaconRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
 }
 
-const seatedLine = (part: PartId, seat: Seated): string => `${partLabel(part)}: ${holeLabel(seat.a)}, ${holeLabel(seat.b)}.`;
+export const seatedLine = (part: PartId, seat: Seated): string =>
+  fill(L4["l4.part.seatedSummary"], { part: partLabel(part), leg1: legLabel(part, "a"), hole1: holeLabel(seat.a), leg2: legLabel(part, "b"), hole2: holeLabel(seat.b) });
+/** The line that asks for the next hole of the part in hand. */
+export const placePrompt = (part: PartId, leg: Leg): string => fill(L4[leg === "a" ? "l4.action.placeFirstPrompt" : "l4.action.placeSecondPrompt"], { leg: legLabel(part, leg) });
 
-/** Screens 4-5: a press on a hole seats the next leg of the part in hand, or lifts the part seated there. */
+/** Screens 4-5: a press on a hole seats the next leg of the part in hand. With nothing in hand a press changes
+ * nothing (the bench opens a seated part's actions instead). One leg per hole; covered rows take nothing. */
 function stepBuildHole(state: Lesson, id: HoleId): Lesson {
   const { bench } = state;
-  if (bench.blocked.includes(rowOf(id))) return state;
   const hand = bench.hand;
-  const leg = legAt(id, bench.placed);
-  if (!hand) {
-    // A press on a seated leg lifts that part back to the tray. A fixed part never moves.
-    if (!leg || bench.fixed.includes(leg.part)) return state;
-    const { [leg.part]: _lifted, ...placed } = bench.placed;
-    return stepBench(state, { ...bench, placed }, `${partLabel(leg.part)}.`);
+  if (!hand) return state;
+  if (bench.blocked.includes(rowOf(id))) return { ...state, live: fill(L4["l4.action.blockedLive"], { hole: holeLabel(id) }) };
+  if (!holeFree(bench, id)) return { ...state, live: fill(L4["l4.action.occupiedLive"], { hole: holeLabel(id) }) };
+  const legs = { a: hand.a, b: hand.b, [hand.next]: id } as { a: HoleId | null; b: HoleId | null };
+  if (legs.a === null || legs.b === null) {
+    const next: Leg = hand.next === "a" ? "b" : "a";
+    return { ...state, bench: { ...bench, hand: { ...hand, ...legs, next } }, live: `${legLabel(hand.part, hand.next)}: ${holeLabel(id)}. ${placePrompt(hand.part, next)}` };
   }
-  if (!holeFree(bench, id)) return state;
-  if (hand.first === null) return { ...state, bench: { ...bench, hand: { part: hand.part, first: id } }, live: `${partLabel(hand.part)}: ${holeLabel(id)}.` };
-  const seat: Seated = { a: hand.first, b: id };
+  const seat: Seated = { a: legs.a, b: legs.b };
   return stepBench(state, { ...bench, placed: { ...bench.placed, [hand.part]: seat }, hand: null }, seatedLine(hand.part, seat));
 }
 
-/** Screen 4: the worked build moves on one step; after its third part the board becomes the learner's. */
+/** The bench with nothing in hand: a lifted end goes back where it was, a tray part back to the tray. */
+function releaseHand(bench: Bench): Bench {
+  const hand = bench.hand;
+  if (!hand) return bench;
+  return hand.origin ? { ...bench, placed: { ...bench.placed, [hand.part]: hand.origin }, hand: null } : { ...bench, hand: null };
+}
+
+/** Screen 4: the worked build moves on one step: three parts with the switch off, then the switch on, then the board
+ * becomes the learner's (resistor seated, switch off). */
 function advanceDemo(state: Lesson): Lesson {
   const { s4, bench } = state;
   if (s4.demoStep < 3) {
     const demoStep = (s4.demoStep + 1) as 1 | 2 | 3;
     const { part, seat } = DEMO_STEPS[demoStep - 1];
-    const next = { ...state, s4: { ...s4, demoStep }, bench: { ...bench, placed: { ...bench.placed, [part]: seat } } };
-    return { ...next, live: `${S4_STEP_LABELS[demoStep - 1]}. ${seatedLine(part, seat)}${demoStep === 3 ? ` ${statusPill(next)}.` : ""}` };
+    return { ...state, s4: { ...s4, demoStep }, bench: { ...bench, placed: { ...bench.placed, [part]: seat } }, live: `${S4_STEP_LABELS[demoStep - 1]}. ${seatedLine(part, seat)}` };
   }
-  // The LED and the jumper go back to the tray; the resistor stays where Professor Ohmie put it.
+  if (s4.demoStep === 3) {
+    const next = { ...state, s4: { ...s4, demoStep: 4 as const }, bench: { ...bench, switchOn: true } };
+    return { ...next, live: `${L4["l4.canvas.switchOn"]}. ${statusPill(next)}.` };
+  }
+  // The LED and the jumper go back to the tray and the switch goes off; the resistor stays where it was put.
   return {
     ...state,
     s4: { ...s4, demoDone: true },
-    bench: { ...bench, placed: { resistor: GUIDED_RESISTOR }, fixed: ["resistor"], hand: null },
+    bench: { ...bench, switchOn: false, placed: { resistor: GUIDED_RESISTOR }, hand: null },
     live: `${L4["l4.s4.liveModelDone"]} ${L4["l4.s4.textBuild"]}`,
   };
 }
@@ -729,19 +782,55 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     }
     case "toggleSwitch": {
       if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state)) return state;
-      return stepBench(state, { ...state.bench, switchOn: !state.bench.switchOn }, "");
+      const switchOn = !state.bench.switchOn;
+      return stepBench(state, { ...state.bench, switchOn }, `${switchOn ? L4["l4.canvas.switchOn"] : L4["l4.canvas.switchOff"]}.`);
     }
     case "pickPart": {
       if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state) || !isPart(action.part)) return state;
       if (!trayParts(state).includes(action.part)) return state;
       const { bench } = state;
       // The part in hand goes back to the tray (a seated first leg comes out with it).
-      if (bench.hand?.part === action.part) return { ...state, bench: { ...bench, hand: null }, live: `${partLabel(action.part)}.` };
-      return { ...state, bench: { ...bench, hand: { part: action.part, first: null } }, live: `${partLabel(action.part)}.` };
+      if (bench.hand?.part === action.part) return { ...state, bench: { ...bench, hand: null }, live: `${L4["l4.action.cancelPlace"]}: ${partLabel(action.part)}.` };
+      const released = releaseHand(bench);
+      const next = { ...released, hand: { part: action.part, a: null, b: null, next: "a" as Leg, origin: null } };
+      const live = `${partLabel(action.part)}. ${placePrompt(action.part, "a")}`;
+      return released.placed === bench.placed ? { ...state, bench: next, live } : stepBench(state, next, live);
     }
     case "dropHand": {
-      if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state) || !state.bench.hand) return state;
-      return { ...state, bench: { ...state.bench, hand: null }, live: `${partLabel(state.bench.hand.part)}.` };
+      const hand = state.bench.hand;
+      if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state) || !hand) return state;
+      const released = releaseHand(state.bench);
+      const live = `${L4["l4.action.cancelPlace"]}: ${partLabel(hand.part)}.`;
+      return hand.origin ? stepBench(state, released, `${live} ${seatedLine(hand.part, hand.origin)}`) : { ...state, bench: released, live };
+    }
+    case "moveEnd": {
+      if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state) || !isPart(action.part) || (action.end !== "a" && action.end !== "b")) return state;
+      const bench = releaseHand(state.bench);
+      const seat = bench.placed[action.part];
+      if (!seat) return state;
+      const { [action.part]: _lifted, ...placed } = bench.placed;
+      const hand: Hand = { part: action.part, a: action.end === "a" ? null : seat.a, b: action.end === "b" ? null : seat.b, next: action.end, origin: seat };
+      return stepBench(state, { ...bench, placed, hand }, placePrompt(action.part, action.end));
+    }
+    case "flipLed": {
+      if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state)) return state;
+      const bench = releaseHand(state.bench);
+      const seat = bench.placed.led;
+      if (!seat) return state;
+      const flipped: Seated = { a: seat.b, b: seat.a };
+      return stepBench(state, { ...bench, placed: { ...bench.placed, led: flipped } }, seatedLine("led", flipped));
+    }
+    case "removePart": {
+      if ((state.screen !== "s4" && state.screen !== "s5") || !controlsLive(state) || !isPart(action.part)) return state;
+      const bench = releaseHand(state.bench);
+      if (!bench.placed[action.part]) return state;
+      const { [action.part]: _removed, ...placed } = bench.placed;
+      return stepBench(state, { ...bench, placed }, `${L4["l4.action.removePart"]}: ${partLabel(action.part)}.`);
+    }
+    case "toggleBump": {
+      if (state.screen !== "s5" || !state.attempt?.solved) return state;
+      const bump = !state.bump;
+      return { ...state, bump, live: bump ? L4["l4.s5.bumpLive"] : L4["l4.s5.beaconRestoredLive"] };
     }
     case "clearBoard": {
       if (state.screen !== "s5" || !controlsLive(state)) return state;

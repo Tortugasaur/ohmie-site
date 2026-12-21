@@ -1,0 +1,833 @@
+// Build a Beacon lesson model: every screen's gate, every "must never earn credit" case in Leo's teaching contract,
+// the sixteen Screen 2 feedback pairs, the placement actions, and the Screen 5 mastery rules (unaided, assisted,
+// practice, skipped; hint latch; seen setups across Replay from start; the optional fort-bump preview).
+import { describe, expect, it } from "vitest";
+import { L4, L4_QUESTIONS } from "./contract";
+import type { HoleId, PartId } from "./board";
+import {
+  ASSISTED_XP,
+  DEMO_STEPS,
+  GUIDED_RESISTOR,
+  PREDICT_OPTIONS,
+  RECONCILE_OPTIONS,
+  UNAIDED_XP,
+  VARIANTS,
+  VARIANT_IDS,
+  WHY_OPTIONS,
+  canAdvance,
+  controlsLive,
+  depthUnlocked,
+  earnsUnaidedMastery,
+  holeAria,
+  holeLabel,
+  holeName,
+  isLit,
+  legLabel,
+  reading,
+  s2FeedbackKey,
+  s2Missing,
+  s4Line,
+  s4LineKey,
+  s4Prompt,
+  s5Hint,
+  s5View,
+  screenDone,
+  startLesson,
+  statusPill,
+  step,
+  trayParts,
+  type Action,
+  type Lesson,
+  type VariantId,
+} from "./lesson";
+
+/** A random source that returns the given values in turn, then zeros. */
+const seq = (...values: number[]) => {
+  let i = 0;
+  return () => values[i++] ?? 0;
+};
+const run = (state: Lesson, actions: Action[], random: () => number = () => 0): Lesson => actions.reduce((s, a) => step(s, a, random), state);
+const tap = (hole: HoleId): Action => ({ type: "tapHole", hole });
+const seat = (part: PartId, a: HoleId, b: HoleId): Action[] => [{ type: "pickPart", part }, tap(a), tap(b)];
+const CONT: Action = { type: "continue" };
+const SWITCH: Action = { type: "toggleSwitch" };
+
+const S1_WORK: Action[] = [tap("a1"), tap("b1"), tap("a2")];
+const S2_TEST: Action[] = [tap("c4"), tap("e4"), tap("f4"), tap("e6"), tap("e4")];
+const S2_WORK = (predict = 2, why = 1, reconcile = 0): Action[] => [
+  { type: "pickPredict", index: predict },
+  { type: "advance" },
+  { type: "pickWhy", index: why },
+  { type: "advance" },
+  ...S2_TEST,
+  { type: "advance" },
+  { type: "reconcile", index: reconcile },
+];
+const S3_WORK: Action[] = [{ type: "toggleCutaway" }, { type: "inspect", zone: "row" }, { type: "inspect", zone: "trench" }, { type: "inspect", zone: "rail" }];
+const DEMO: Action[] = Array.from({ length: 5 }, () => ({ type: "profBuild", instant: true }) as Action);
+const S4_BUILD: Action[] = [...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5"), SWITCH];
+const S4_WORK: Action[] = [...DEMO, ...S4_BUILD];
+
+const atS2 = () => run(startLesson(), [...S1_WORK, CONT]);
+const atS3 = () => run(atS2(), [...S2_WORK(), CONT]);
+const atS4 = () => run(atS3(), [...S3_WORK, CONT]);
+const atS4Build = () => run(atS4(), DEMO);
+const atS5 = (random: () => number = () => 0) => run(atS4(), [...S4_WORK, CONT], random);
+
+/** A valid protected layout for a Screen 5 setup, in rows 6-8 (clear of the fort clip). */
+const layout = (variant: VariantId): Action[] =>
+  variant === "rightPower" ? [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "i8"), ...seat("jumper1", "h8", "z8")] : [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "b8"), ...seat("jumper1", "c8", "x8")];
+const solve = (state: Lesson, random: () => number = () => 0): Lesson => run(state, [...layout(state.attempt!.variant), SWITCH], random);
+
+describe("Screen 1: probe the board", () => {
+  it("starts bare: no battery, nothing seated, no probe in", () => {
+    const s = startLesson();
+    expect(s.screen).toBe("s1");
+    expect(s.bench).toMatchObject({ power: null, switchOn: false, placed: {}, hand: null, probes: { a: null, b: null } });
+    expect(statusPill(s)).toBe(L4["l4.canvas.breadboard"]);
+    expect(screenDone(s)).toBe(false);
+  });
+
+  it("never opens Continue on a connected pair alone", () => {
+    const s = run(startLesson(), [tap("a1"), tap("b1"), tap("c1"), tap("d1"), tap("e1")]);
+    expect(s.s1).toEqual({ connected: true, open: false });
+    expect(step(s, CONT)).toBe(s);
+    expect(statusPill(s)).toBe(L4["l4.status.probeConnected"]);
+  });
+
+  it("never opens Continue on an unconnected pair alone", () => {
+    const s = run(startLesson(), [tap("e4"), tap("f4"), tap("a5"), tap("w4")]);
+    expect(s.s1).toEqual({ connected: false, open: true });
+    expect(step(s, CONT)).toBe(s);
+    expect(statusPill(s)).toBe(L4["l4.status.probeOpen"]);
+  });
+
+  it("never counts one probe on its own, or a probe lifted out", () => {
+    const one = run(startLesson(), [tap("a1")]);
+    expect(one.s1).toEqual({ connected: false, open: false });
+    const lifted = run(one, [tap("a1")]);
+    expect(lifted.bench.probes).toMatchObject({ a: null, b: null });
+    expect(lifted.s1).toEqual({ connected: false, open: false });
+  });
+
+  it("opens Continue after one connected and one unconnected pair, in either order", () => {
+    const a = run(startLesson(), S1_WORK);
+    expect(screenDone(a)).toBe(true);
+    expect(a.live).toContain(L4["l4.s1.afterBoth"]);
+    const b = run(startLesson(), [tap("e4"), tap("f4"), tap("g4")]);
+    expect(b.s1).toEqual({ connected: true, open: true });
+    expect(step(b, CONT).screen).toBe("s2");
+  });
+
+  it("says where a hole is and what sits in it, never what it connects to", () => {
+    const s = run(startLesson(), [tap("e4")]);
+    expect(holeName("e4")).toBe("Row 4, column e");
+    expect(holeName("w3")).toBe("Left plus rail, row 3");
+    expect(holeName("x3")).toBe("Left minus rail, row 3");
+    expect(holeName("y10")).toBe("Right plus rail, row 10");
+    expect(holeName("z1")).toBe("Right minus rail, row 1");
+    expect(holeLabel("e4")).toBe("e4");
+    expect(holeAria(s.bench, "e4")).toBe("Row 4, column e, occupied by Continuity probe A");
+    expect(holeAria(s.bench, "d4")).toBe("Row 4, column d");
+    for (const id of ["a1", "e4", "f4", "w3", "z9"] as HoleId[]) expect(holeAria(s.bench, id)).not.toMatch(/connect|link|strip|share|metal|bar/i);
+  });
+
+  it("ignores part and switch actions", () => {
+    const s = startLesson();
+    for (const action of [{ type: "pickPart", part: "led" }, SWITCH, { type: "hint" }, { type: "advance" }, { type: "toggleCutaway" }, { type: "deal" }, { type: "restart" }, { type: "toggleBump" }] as Action[]) expect(step(s, action)).toBe(s);
+  });
+});
+
+describe("Screen 2: across the trench", () => {
+  it("locks the probes until Predict and Why are both committed", () => {
+    const s = atS2();
+    expect(s.s2.step).toBe("predict");
+    expect(controlsLive(s)).toBe(false);
+    expect(step(s, tap("e4"))).toBe(s);
+    const why = run(s, [{ type: "pickPredict", index: 0 }, { type: "advance" }]);
+    expect(why.s2.step).toBe("why");
+    expect(step(why, tap("e4"))).toBe(why);
+  });
+
+  it("never skips Predict or Why", () => {
+    const s = atS2();
+    expect(canAdvance(s)).toBe(false);
+    expect(step(s, { type: "advance" })).toBe(s);
+    expect(step(s, { type: "pickWhy", index: 1 })).toBe(s);
+    expect(step(s, { type: "reconcile", index: 0 })).toBe(s);
+    const why = run(s, [{ type: "pickPredict", index: 3 }, { type: "advance" }]);
+    expect(step(why, { type: "advance" })).toBe(why);
+    expect(step(why, { type: "pickPredict", index: 0 })).toBe(why);
+  });
+
+  it("never commits on a pick alone: moving through the options changes the pick and nothing else", () => {
+    let s = atS2();
+    for (const index of [0, 1, 2, 3, 1]) {
+      s = step(s, { type: "pickPredict", index });
+      expect(s.s2).toMatchObject({ step: "predict", predict: index });
+    }
+    s = step(s, { type: "advance" });
+    for (const index of [3, 2, 1, 0]) {
+      s = step(s, { type: "pickWhy", index });
+      expect(s.s2).toMatchObject({ step: "why", why: index });
+    }
+    expect(step(s, { type: "pickPredict", index: 9 })).toBe(s);
+    expect(step(s, { type: "pickWhy", index: -1 })).toBe(s);
+    expect(step(s, { type: "pickWhy", index: 4 })).toBe(s);
+  });
+
+  const toTest = () => run(atS2(), [{ type: "pickPredict", index: 2 }, { type: "advance" }, { type: "pickWhy", index: 1 }, { type: "advance" }]);
+
+  it.each([
+    ["the half-row reading", [tap("e4"), tap("f4"), tap("e6"), tap("e4")], "strip"],
+    ["the trench reading", [tap("c4"), tap("e4"), tap("c6"), tap("c4")], "trench"],
+    ["the two-rows reading", [tap("c4"), tap("e4"), tap("f4")], "rows"],
+  ] as Array<[string, Action[], string]>)("never moves on without %s", (_name, taps, missing) => {
+    const s = run(toTest(), taps);
+    expect(s2Missing(s.s2)).toEqual([missing]);
+    expect(canAdvance(s)).toBe(false);
+    expect(step(s, { type: "advance" })).toBe(s);
+  });
+
+  it("takes any pair across the trench on one row, in either order, and no pair with a rail hole", () => {
+    expect(run(toTest(), [tap("j9"), tap("a9")]).s2.observed).toEqual(["trench"]);
+    expect(run(toTest(), [tap("b1"), tap("g1")]).s2.observed).toEqual(["trench"]);
+    expect(run(toTest(), [tap("f4"), tap("e4")]).s2.observed).toEqual(["trench"]);
+    // Rails: one rail (connected), a rail and its neighbour row, rail to rail across the board, one rail column.
+    for (const [a, b] of [["w1", "w9"], ["x4", "a4"], ["w4", "z4"], ["x4", "y4"], ["w2", "x2"], ["j4", "y4"]] as Array<[HoleId, HoleId]>) expect(run(toTest(), [tap(a), tap(b)]).s2.observed, `${a} ${b}`).toEqual([]);
+    // Different rows on opposite sides, and a diagonal, meet nothing.
+    for (const [a, b] of [["e4", "f5"], ["a1", "b2"]] as Array<[HoleId, HoleId]>) expect(run(toTest(), [tap(a), tap(b)]).s2.observed).toEqual([]);
+  });
+
+  it("keeps a reading once taken and takes them in any order", () => {
+    const s = run(toTest(), [tap("c6"), tap("c4"), tap("e4"), tap("f4"), tap("e4")]);
+    expect([...s.s2.observed].sort()).toEqual(["rows", "strip", "trench"]);
+    expect(canAdvance(s)).toBe(true);
+  });
+
+  it("never opens the wrap-up or Engineering depth before the reconcile pick", () => {
+    const explain = run(toTest(), [...S2_TEST, { type: "advance" }]);
+    expect(explain.s2.step).toBe("explain");
+    expect(screenDone(explain)).toBe(false);
+    expect(depthUnlocked(explain)).toBe(false);
+    expect(step(explain, CONT)).toBe(explain);
+    expect(explain.live).toContain(L4["l4.s2.studentDidNotHold"]);
+  });
+
+  it.each([0, 1])("finishes on reconcile option %i, once", (index) => {
+    const s = run(atS2(), S2_WORK(2, 1, index));
+    expect(s.s2.reconcile).toBe(index);
+    expect(screenDone(s)).toBe(true);
+    expect(depthUnlocked(s)).toBe(true);
+    expect(s.live).toContain(index === L4_QUESTIONS.L4_S2_Reconcile.correctIndex ? L4["l4.s2.badgeFits"] : L4["l4.s2.badgeCheck"]);
+    expect(s.live).toContain(L4["l4.s2.reconcile.explain"]);
+    expect(step(s, { type: "reconcile", index: 1 - index })).toBe(s);
+    expect(step(s, CONT).screen).toBe("s3");
+  });
+
+  it("gives each of the sixteen prediction and reason pairs its targeted line", () => {
+    const want: Record<string, string> = {
+      "2,1": "l4.s2.fb.bothMatched",
+      "2,0": "l4.s2.fb.outcomeOnly",
+      "2,2": "l4.s2.fb.outcomeOnly",
+      "2,3": "l4.s2.fb.outcomeUncertainWhy",
+      "3,1": "l4.s2.fb.uncertainWithReason",
+      "3,0": "l4.s2.fb.uncertainExplored",
+      "3,2": "l4.s2.fb.uncertainExplored",
+      "3,3": "l4.s2.fb.uncertainExplored",
+      "0,1": "l4.s2.fb.reasonOnly",
+      "1,1": "l4.s2.fb.reasonOnly",
+      "0,0": "l4.s2.fb.neitherMatched",
+      "0,2": "l4.s2.fb.neitherMatched",
+      "0,3": "l4.s2.fb.neitherMatched",
+      "1,0": "l4.s2.fb.neitherMatched",
+      "1,2": "l4.s2.fb.neitherMatched",
+      "1,3": "l4.s2.fb.neitherMatched",
+    };
+    expect(Object.keys(want)).toHaveLength(16);
+    expect(PREDICT_OPTIONS).toHaveLength(4);
+    expect(WHY_OPTIONS).toHaveLength(4);
+    expect(RECONCILE_OPTIONS).toHaveLength(2);
+    for (let p = 0; p < 4; p += 1) for (let w = 0; w < 4; w += 1) {
+      expect(s2FeedbackKey(p, w), `${p},${w}`).toBe(want[`${p},${w}`]);
+      const s = run(atS2(), S2_WORK(p, w).slice(0, -1));
+      expect(s.live, `${p},${w}`).toContain(L4[s2FeedbackKey(p, w)]);
+      // No pair is penalised: every one reaches the same finish.
+      expect(screenDone(step(s, { type: "reconcile", index: 1 }))).toBe(true);
+    }
+  });
+});
+
+describe("Screen 3: the aligned cutaway", () => {
+  it("has no board input", () => {
+    const s = atS3();
+    expect(controlsLive(s)).toBe(false);
+    expect(step(s, tap("a1"))).toBe(s);
+  });
+
+  it("never finishes on the cutaway alone", () => {
+    const s = run(atS3(), [{ type: "toggleCutaway" }, { type: "toggleCutaway" }, { type: "toggleCutaway" }]);
+    expect(s.s3).toMatchObject({ cutaway: true, sawCutaway: true, zones: [] });
+    expect(screenDone(s)).toBe(false);
+    expect(step(s, CONT)).toBe(s);
+    expect(depthUnlocked(s)).toBe(false);
+  });
+
+  it.each([
+    [["row", "trench", "rail"]],
+    [["row", "trench"]],
+    [["rail"]],
+  ] as Array<[Array<"row" | "trench" | "rail">]>)("never finishes on zones %j without the cutaway", (zones) => {
+    const s = run(atS3(), zones.map((zone) => ({ type: "inspect", zone }) as Action));
+    expect(screenDone(s)).toBe(false);
+    expect(step(s, CONT)).toBe(s);
+  });
+
+  it("never finishes with the cutaway and only two zones, however often they are pressed", () => {
+    const s = run(atS3(), [{ type: "toggleCutaway" }, { type: "inspect", zone: "row" }, { type: "inspect", zone: "row" }, { type: "inspect", zone: "rail" }, { type: "inspect", zone: "rail" }]);
+    expect(s.s3.zones).toEqual(["row", "rail"]);
+    expect(screenDone(s)).toBe(false);
+    expect(s.live).toContain(L4["l4.s3.nudgeZones"]);
+  });
+
+  it("finishes in either order and keeps the finish when the cover goes back on", () => {
+    const zonesFirst = run(atS3(), [{ type: "inspect", zone: "rail" }, { type: "inspect", zone: "trench" }, { type: "inspect", zone: "row" }]);
+    expect(zonesFirst.live).toContain(L4["l4.s3.nudgeCutaway"]);
+    const done = step(zonesFirst, { type: "toggleCutaway" });
+    expect(screenDone(done)).toBe(true);
+    expect(done.live).toContain(L4["l4.s3.explain"]);
+    const closed = step(done, { type: "toggleCutaway" });
+    expect(closed.s3.cutaway).toBe(false);
+    expect(screenDone(closed)).toBe(true);
+    expect(step(run(atS3(), S3_WORK), CONT).screen).toBe("s4");
+  });
+});
+
+describe("Screen 4: the worked build", () => {
+  it("starts with the battery on the left rails, the switch off and an empty, locked board", () => {
+    const s = atS4();
+    expect(s.bench).toMatchObject({ power: { plus: "LP", minus: "LM" }, switchOn: false, placed: {}, hand: null });
+    expect(controlsLive(s)).toBe(false);
+    expect(trayParts(s)).toEqual([]);
+    for (const action of [tap("c3"), { type: "pickPart", part: "led" }, SWITCH, CONT, { type: "profBuildTick" }] as Action[]) expect(step(s, action)).toBe(s);
+  });
+
+  it("builds in Professor Ohmie's order and switches on last", () => {
+    let s = atS4();
+    s = step(s, { type: "profBuild" });
+    expect(s.bench.placed).toEqual({ resistor: DEMO_STEPS[0].seat });
+    // An animated build cannot be hurried by pressing again.
+    expect(step(s, { type: "profBuild" })).toBe(s);
+    expect(step(s, { type: "profBuild", instant: true })).toBe(s);
+    s = step(s, { type: "profBuildTick" });
+    expect(s.bench.placed.led).toEqual({ a: "c3", b: "c5" });
+    s = step(s, { type: "profBuildTick" });
+    expect(s.bench.placed.jumper1).toEqual({ a: "e5", b: "x5" });
+    expect(s.bench.switchOn).toBe(false);
+    expect(isLit(s)).toBe(false);
+    expect(statusPill(s)).toBe(L4["l4.status.beaconOff"]);
+    s = step(s, { type: "profBuildTick" });
+    expect(s.s4.demoStep).toBe(4);
+    expect(s.bench.switchOn).toBe(true);
+    expect(isLit(s)).toBe(true);
+    // Professor Ohmie's lit beacon is not the learner's: nothing is credited and nothing can be touched.
+    expect(s.s4.done).toBe(false);
+    expect(screenDone(s)).toBe(false);
+    expect(controlsLive(s)).toBe(false);
+    expect(step(s, CONT)).toBe(s);
+    expect(step(s, SWITCH)).toBe(s);
+    s = step(s, { type: "profBuildTick" });
+    expect(s.s4.demoDone).toBe(true);
+    expect(s.bench).toMatchObject({ switchOn: false, placed: { resistor: GUIDED_RESISTOR }, hand: null });
+    expect(trayParts(s)).toEqual(["led", "jumper1"]);
+    expect(s.live).toContain(L4["l4.s4.liveModelDone"]);
+    expect(screenDone(s)).toBe(false);
+    expect(step(s, CONT)).toBe(s);
+    expect(step(s, { type: "profBuild" })).toBe(s);
+    expect(step(s, { type: "profBuildTick" })).toBe(s);
+  });
+
+  it("takes one press per static step under reduced motion, and ignores ticks", () => {
+    let s = step(atS4(), { type: "profBuild", instant: true });
+    expect(step(s, { type: "profBuildTick" })).toBe(s);
+    for (const demoStep of [2, 3, 4]) {
+      s = step(s, { type: "profBuild" });
+      expect(s.s4.demoStep).toBe(demoStep);
+    }
+    expect(s.s4.demoDone).toBe(false);
+    s = step(s, { type: "profBuild" });
+    expect(s.s4.demoDone).toBe(true);
+  });
+});
+
+describe("Screen 4: the guided build", () => {
+  it("lights only with the LED, the jumper and the switch on", () => {
+    const built = run(atS4Build(), S4_BUILD.slice(0, -1));
+    expect(built.bench.switchOn).toBe(false);
+    expect(built.s4.done).toBe(false);
+    expect(s4LineKey(built)).toBe("l4.s4.wrongSwitchOff");
+    expect(s4Prompt(built)).toBe(L4["l4.s4.promptSwitchOn"]);
+    expect(step(built, CONT)).toBe(built);
+    const lit = step(built, SWITCH);
+    expect(lit.s4.done).toBe(true);
+    expect(s4Line(lit)).toBe(L4["l4.s4.success"]);
+    expect(s4Prompt(lit)).toBe(L4["l4.s4.promptSolved"]);
+    expect(statusPill(lit)).toBe(L4["l4.status.beaconLit"]);
+    // The finished bench is locked.
+    expect(controlsLive(lit)).toBe(false);
+    expect(step(lit, SWITCH)).toBe(lit);
+    expect(step(lit, { type: "removePart", part: "led" })).toBe(lit);
+    expect(step(lit, CONT).screen).toBe("s5");
+  });
+
+  it("lights in either build order, switch first or last", () => {
+    expect(run(atS4Build(), [SWITCH, ...seat("jumper1", "x9", "a5"), ...seat("led", "e3", "d5")]).s4.done).toBe(true);
+  });
+
+  const dark: Array<[string, Action[], string | null, string]> = [
+    ["a reversed LED", [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5"), SWITCH], "l4.s4.wrongReversedLed", "l4.status.beaconDark"],
+    ["both LED legs in one row", [...seat("led", "c3", "d3"), ...seat("jumper1", "e5", "x5"), SWITCH], "l4.s4.wrongSameRowLed", "l4.status.beaconDark"],
+    ["an LED that misses row 3", [...seat("led", "c4", "c5"), ...seat("jumper1", "e5", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
+    ["a jumper that misses the LED's strip", [...seat("led", "c3", "c5"), ...seat("jumper1", "e6", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
+    ["an LED across the trench from the resistor", [...seat("led", "f3", "f5"), ...seat("jumper1", "j5", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
+    ["a jumper across the LED", [...seat("led", "c3", "c5"), ...seat("jumper1", "e3", "e5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
+    ["an LED straight across the rails", [...seat("led", "w6", "x6"), SWITCH], "l4.s4.wrongUnprotected", "l4.status.cutoffTripped"],
+    ["a jumper across the resistor", [...seat("led", "c3", "x5"), ...seat("jumper1", "w1", "e3"), SWITCH], "l4.s4.wrongUnprotected", "l4.status.cutoffTripped"],
+    ["a jumper from rail to rail", [...seat("led", "c3", "c5"), ...seat("jumper1", "w5", "x5"), SWITCH], "l4.s4.wrongShort", "l4.status.cutoffTripped"],
+    ["the switch on with the LED alone", [...seat("led", "c3", "c5"), SWITCH], null, "l4.status.beaconDark"],
+    ["the switch on with nothing placed", [SWITCH], null, "l4.status.beaconDark"],
+  ];
+  it.each(dark)("never credits %s", (_name, actions, line, pill) => {
+    const s = run(atS4Build(), actions);
+    expect(s.s4.done).toBe(false);
+    expect(screenDone(s)).toBe(false);
+    expect(step(s, CONT)).toBe(s);
+    expect(s4LineKey(s)).toBe(line);
+    expect(statusPill(s)).toBe(L4[pill as keyof typeof L4]);
+    if (line) expect(s.live).toContain(L4[line as keyof typeof L4]);
+  });
+
+  it("names the cutoff's fix in the prompt, and clears the cutoff when the fault is taken out", () => {
+    const short = run(atS4Build(), [...seat("led", "c3", "c5"), ...seat("jumper1", "w5", "x5"), SWITCH]);
+    expect(s4Prompt(short)).toBe(L4["l4.s4.promptRemoveShort"]);
+    const cleared = step(short, { type: "removePart", part: "jumper1" });
+    expect(reading(cleared.bench)?.state).toBe("dark");
+    expect(run(cleared, seat("jumper1", "e5", "x5")).s4.done).toBe(true);
+    const bare = run(atS4Build(), [...seat("led", "w6", "x6"), SWITCH]);
+    expect(s4Prompt(bare)).toBe(L4["l4.s4.promptKeepResistor"]);
+  });
+
+  it("trips the cutoff the moment a fault is seated with the switch already on", () => {
+    const s = run(atS4Build(), [SWITCH, ...seat("jumper1", "w5", "x5")]);
+    expect(reading(s.bench)?.state).toBe("cutoff");
+    expect(s.s4.done).toBe(false);
+    // With the switch off the same fault shows nothing, and credits nothing.
+    const off = step(s, SWITCH);
+    expect(reading(off.bench)?.state).toBe("off");
+    expect(s4LineKey(off)).toBeNull();
+    expect(off.s4.done).toBe(false);
+  });
+
+  it("catches both resistor legs in one strip", () => {
+    const s = run(atS4Build(), [...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5"), { type: "moveEnd", part: "resistor", end: "a" }, tap("b3"), SWITCH]);
+    expect(s.bench.placed.resistor).toEqual({ a: "b3", b: "a3" });
+    expect(s4LineKey(s)).toBe("l4.s4.wrongSameRowResistor");
+    expect(s.s4.done).toBe(false);
+    // Put back across the plus rail and row 3 it lights.
+    expect(run(s, [{ type: "moveEnd", part: "resistor", end: "a" }, tap("w9")]).s4.done).toBe(true);
+  });
+
+  it("fixes a reversed LED with Flip", () => {
+    const s = run(atS4Build(), [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5"), SWITCH]);
+    const flipped = step(s, { type: "flipLed" });
+    expect(flipped.bench.placed.led).toEqual({ a: "c3", b: "c5" });
+    expect(flipped.s4.done).toBe(true);
+  });
+
+  it("prompts for what is still on the tray", () => {
+    const s = atS4Build();
+    expect(s4Prompt(s)).toBe(L4["l4.s4.prompt"]);
+    expect(s4Prompt(run(s, seat("jumper1", "e5", "x5")))).toBe(L4["l4.s4.promptLed"]);
+    expect(s4Prompt(run(s, seat("led", "c3", "c5")))).toBe(L4["l4.s4.promptJumper"]);
+  });
+});
+
+describe("placing parts", () => {
+  const bench = () => atS4Build();
+
+  it("seats a part leg by leg and announces legs by name", () => {
+    let s = step(bench(), { type: "pickPart", part: "led" });
+    expect(s.bench.hand).toEqual({ part: "led", a: null, b: null, next: "a", origin: null });
+    expect(s.live).toContain("Select first hole for LED longer leg (+).");
+    s = step(s, tap("c3"));
+    expect(s.bench.hand).toMatchObject({ a: "c3", b: null, next: "b" });
+    expect(s.live).toContain("Select second hole for LED shorter leg, flat edge (−).");
+    expect(holeAria(s.bench, "c3")).toBe("Row 3, column c, occupied by LED longer leg (+)");
+    s = step(s, tap("c5"));
+    expect(s.bench.hand).toBeNull();
+    expect(s.bench.placed.led).toEqual({ a: "c3", b: "c5" });
+    expect(s.live).toContain("Red LED: LED longer leg (+) in c3, LED shorter leg, flat edge (−) in c5.");
+    expect(holeAria(s.bench, "c5")).toBe("Row 5, column c, occupied by LED shorter leg, flat edge (−)");
+    expect(legLabel("jumper2", "b")).toBe("Jumper wire end 2");
+    expect(legLabel("resistor", "a")).toBe("Series resistor end 1");
+  });
+
+  it("takes one leg per hole", () => {
+    const s = step(bench(), { type: "pickPart", part: "led" });
+    const refused = step(s, tap("a3"));
+    expect(refused.bench).toBe(s.bench);
+    expect(refused.live).toBe("a3 already holds a leg. Pick an empty hole.");
+    const first = step(s, tap("c3"));
+    expect(step(first, tap("c3")).bench).toBe(first.bench);
+  });
+
+  it("does nothing on a hole press with nothing in hand", () => {
+    const s = bench();
+    expect(step(s, tap("c3"))).toBe(s);
+    expect(step(s, tap("a3"))).toBe(s);
+  });
+
+  it("cancels a tray part back to the tray, with its first leg", () => {
+    const s = run(bench(), [{ type: "pickPart", part: "led" }, tap("c3")]);
+    const dropped = step(s, { type: "dropHand" });
+    expect(dropped.bench.hand).toBeNull();
+    expect(dropped.bench.placed.led).toBeUndefined();
+    expect(trayParts(dropped)).toContain("led");
+    expect(step(dropped, { type: "dropHand" })).toBe(dropped);
+    // Pressing the part's own tray button again does the same.
+    expect(step(s, { type: "pickPart", part: "led" }).bench.hand).toBeNull();
+  });
+
+  it("moves one end and puts it back on Cancel", () => {
+    const seated = run(bench(), seat("led", "c3", "c5"));
+    const lifted = step(seated, { type: "moveEnd", part: "led", end: "b" });
+    expect(lifted.bench.placed.led).toBeUndefined();
+    expect(lifted.bench.hand).toEqual({ part: "led", a: "c3", b: null, next: "b", origin: { a: "c3", b: "c5" } });
+    expect(trayParts(lifted)).not.toContain("led");
+    expect(step(lifted, tap("d6")).bench.placed.led).toEqual({ a: "c3", b: "d6" });
+    expect(step(lifted, { type: "dropHand" }).bench.placed.led).toEqual({ a: "c3", b: "c5" });
+    // Picking up another part first puts the lifted end back.
+    const other = step(lifted, { type: "pickPart", part: "jumper1" });
+    expect(other.bench.placed.led).toEqual({ a: "c3", b: "c5" });
+    expect(other.bench.hand?.part).toBe("jumper1");
+  });
+
+  it("removes a seated part to the tray", () => {
+    const s = run(bench(), [...seat("led", "c3", "c5"), { type: "removePart", part: "led" }]);
+    expect(s.bench.placed.led).toBeUndefined();
+    expect(trayParts(s)).toContain("led");
+    expect(step(s, { type: "removePart", part: "led" })).toBe(s);
+    expect(step(s, { type: "flipLed" })).toBe(s);
+    expect(step(s, { type: "moveEnd", part: "led", end: "a" })).toBe(s);
+  });
+
+  it("offers only this screen's parts", () => {
+    const s = bench();
+    expect(step(s, { type: "pickPart", part: "jumper2" })).toBe(s);
+    expect(step(s, { type: "pickPart", part: "wire" as PartId })).toBe(s);
+    expect(step(s, { type: "clearBoard" })).toBe(s);
+  });
+});
+
+describe("Screen 5: entry", () => {
+  it("opens an empty board with the switch off and nothing in hand, on every setup", () => {
+    for (const [i, variant] of VARIANT_IDS.entries()) {
+      const s = atS5(seq(i / 3 + 0.01));
+      expect(s.attempt).toMatchObject({ variant, kind: "first", assisted: false, hintLevel: 0, solved: false, touched: false });
+      expect(s.bench).toMatchObject({ power: VARIANTS[variant].power, blocked: VARIANTS[variant].blocked, switchOn: false, placed: {}, hand: null, probes: { a: null, b: null } });
+      expect(s.result).toBeNull();
+      expect(s5Hint(s)).toBeNull();
+      expect(s5View(s)).toMatchObject({ text: L4["l4.s5.text"], line: L4["l4.s5.neutralInitial"], solved: false });
+      expect(trayParts(s)).toEqual(["resistor", "led", "jumper1", "jumper2", "jumper3"]);
+      expect(statusPill(s)).toBe(L4["l4.status.beaconOff"]);
+    }
+  });
+});
+
+describe("Screen 5: any valid layout earns unaided mastery", () => {
+  const layouts: Array<[string, VariantId, Action[]]> = [
+    ["resistor then LED on the left", "standard", [...seat("resistor", "w3", "a3"), ...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5")]],
+    ["LED then resistor", "standard", [...seat("led", "w2", "b2"), ...seat("resistor", "d2", "x7")]],
+    ["the right half, power jumpered across", "standard", [...seat("jumper1", "w9", "f9"), ...seat("resistor", "g9", "g7"), ...seat("led", "j7", "j6"), ...seat("jumper2", "f6", "x6")]],
+    ["a part across the trench", "standard", [...seat("resistor", "w5", "e5"), ...seat("led", "d5", "f5"), ...seat("jumper1", "j5", "x1")]],
+    ["three jumpers", "standard", [...seat("jumper1", "w1", "a1"), ...seat("resistor", "b1", "b4"), ...seat("jumper2", "e4", "f8"), ...seat("led", "g8", "g9"), ...seat("jumper3", "j9", "x2")]],
+    ["rows 5-10 under the fort clip", "covered", [...seat("resistor", "w10", "a10"), ...seat("led", "e10", "e6"), ...seat("jumper1", "a6", "x5")]],
+    ["LED first under the fort clip", "covered", [...seat("led", "w5", "j9"), ...seat("resistor", "f9", "x10")]],
+    ["the right rails", "rightPower", [...seat("resistor", "y1", "j1"), ...seat("led", "f1", "f2"), ...seat("jumper1", "j2", "z10")]],
+    ["the right rails, LED first, on the left half", "rightPower", [...seat("jumper1", "y4", "a4"), ...seat("led", "b4", "b6"), ...seat("resistor", "e6", "z6")]],
+  ];
+  it.each(layouts)("%s", (_name, variant, actions) => {
+    const start = atS5(seq(VARIANT_IDS.indexOf(variant) / 3 + 0.01));
+    expect(start.attempt?.variant).toBe(variant);
+    const built = run(start, actions);
+    expect(built.attempt?.solved).toBe(false);
+    const s = step(built, SWITCH);
+    expect(s.attempt?.solved).toBe(true);
+    expect(s.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(s)).toBe(true);
+    expect(s.best).toBe("unaided");
+    expect(s5View(s)).toMatchObject({ solved: true, line: L4["l4.s5.solvedUnaided"], thisRun: L4["l4.s5.xpUnaided"], dealLabel: L4["l4.s5.practiceAnotherBtn"] });
+    expect(s.live).toContain(L4["l4.s5.beaconRestoredLive"]);
+    // Solved: the bench is locked.
+    expect(controlsLive(s)).toBe(false);
+    for (const action of [SWITCH, { type: "clearBoard" }, { type: "removePart", part: "led" }, { type: "hint" }, { type: "skip" }] as Action[]) expect(step(s, action)).toBe(s);
+  });
+
+  it("also lights when the switch goes on first", () => {
+    const s = run(atS5(), [SWITCH, ...layout("standard")]);
+    expect(s.result?.outcome).toBe("unaided");
+  });
+});
+
+describe("Screen 5: what never earns credit", () => {
+  const start = () => atS5();
+  const cases: Array<[string, Action[], string, string]> = [
+    ["an LED straight across the rails", [...seat("led", "w4", "x4"), SWITCH], "cutoff", "l4.s5.rejectUnprotected"],
+    ["an LED across the rails with the resistor parked", [...seat("resistor", "a1", "a2"), ...seat("led", "w4", "x4"), SWITCH], "cutoff", "l4.s5.rejectUnprotected"],
+    ["both resistor legs in one five-hole strip", [...seat("jumper1", "w3", "a3"), ...seat("resistor", "b3", "c3"), ...seat("led", "e3", "e5"), ...seat("jumper2", "a5", "x5"), SWITCH], "cutoff", "l4.s5.rejectUnprotected"],
+    ["both resistor legs in the plus rail", [...seat("resistor", "w3", "w4"), ...seat("led", "w6", "x6"), SWITCH], "cutoff", "l4.s5.rejectUnprotected"],
+    ["a jumper across the resistor", [...layout("standard"), ...seat("jumper2", "w1", "e6"), SWITCH], "cutoff", "l4.s5.rejectUnprotected"],
+    ["a jumper from the plus rail to the minus rail", [...layout("standard"), ...seat("jumper2", "w1", "x1"), SWITCH], "cutoff", "l4.s5.rejectShort"],
+    ["a rail short alone", [...seat("jumper1", "w1", "x1"), SWITCH], "cutoff", "l4.s5.rejectShort"],
+    ["both LED legs in one strip", [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "c6"), ...seat("jumper1", "d6", "x8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["a reversed LED", [...seat("resistor", "w6", "a6"), ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["a missed row", [...seat("resistor", "w6", "a6"), ...seat("led", "b7", "b8"), ...seat("jumper1", "c8", "x8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["a gap at the trench", [...seat("resistor", "w6", "a6"), ...seat("led", "f6", "f8"), ...seat("jumper1", "j8", "x8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["the rail pair with no battery", [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "i8"), ...seat("jumper1", "h8", "z8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["no return jumper", [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "b8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["no resistor", [...seat("led", "w6", "b8"), SWITCH], "dark", "l4.s5.neutralDark"],
+    ["the switch left off", layout("standard"), "off", "l4.s5.neutralDark"],
+    ["a first leg seated and the part still in hand", [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "b8"), { type: "pickPart", part: "jumper1" }, tap("c8"), SWITCH], "dark", "l4.s5.neutralDark"],
+  ];
+  it.each(cases)("%s", (_name, actions, state, line) => {
+    const s = run(start(), actions);
+    expect(reading(s.bench)?.state).toBe(state);
+    expect(isLit(s)).toBe(false);
+    expect(s.attempt?.solved).toBe(false);
+    expect(s.result).toBeNull();
+    expect(s.best).toBeNull();
+    expect(earnsUnaidedMastery(s)).toBe(false);
+    expect(s5View(s)).toMatchObject({ solved: false, line: L4[line as keyof typeof L4], thisRun: null });
+    expect(step(s, { type: "deal" })).toBe(s);
+    expect(step(s, { type: "restart" })).toBe(s);
+    expect(step(s, CONT)).toBe(s);
+    expect(step(s, { type: "toggleBump" })).toBe(s);
+  });
+
+  it("clears a tripped cutoff only by taking the fault out, and then credits the fixed board", () => {
+    const tripped = run(start(), [...layout("standard"), ...seat("jumper2", "w1", "x1"), SWITCH]);
+    expect(statusPill(tripped)).toBe(L4["l4.status.cutoffTripped"]);
+    // Flipping the switch off and on again trips it again.
+    const again = run(tripped, [SWITCH, SWITCH]);
+    expect(reading(again.bench)?.state).toBe("cutoff");
+    expect(again.attempt?.solved).toBe(false);
+    const fixed = step(again, { type: "removePart", part: "jumper2" });
+    expect(fixed.result?.outcome).toBe("unaided");
+  });
+
+  it("refuses the rows under the fort clip", () => {
+    const s = atS5(seq(0.34));
+    expect(s.attempt?.variant).toBe("covered");
+    const picked = step(s, { type: "pickPart", part: "resistor" });
+    for (const hole of ["w1", "a2", "e3", "j4", "z4"] as HoleId[]) {
+      const refused = step(picked, tap(hole));
+      expect(refused.bench).toBe(picked.bench);
+      expect(refused.live).toContain("is covered by the fort clip. Pick an open row.");
+      expect(holeAria(s.bench, hole)).toContain(", blocked by clip");
+    }
+    expect(step(picked, tap("w5")).bench.hand?.a).toBe("w5");
+  });
+
+  it("empties the board on Reset board and keeps the switch as it was", () => {
+    const s = run(start(), [...seat("resistor", "w6", "a6"), { type: "pickPart", part: "led" }, tap("b6"), SWITCH, { type: "clearBoard" }]);
+    expect(s.bench).toMatchObject({ placed: {}, hand: null, switchOn: true });
+    expect(step(s, { type: "clearBoard" })).toBe(s);
+  });
+});
+
+describe("Screen 5: hints never confer unaided mastery", () => {
+  it("gives two levels, in order, fitted to the board, and never names a hole", () => {
+    let s = atS5();
+    s = step(s, { type: "hint" });
+    expect(s.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
+    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"] });
+    s = step(s, { type: "hint" });
+    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"] });
+    expect(step(s, { type: "hint" })).toBe(s);
+    const on = step(s, SWITCH);
+    expect(s5Hint(on)?.text).toBe(L4["l4.s5.hint2Open"]);
+    expect(s5Hint(run(on, seat("jumper1", "w1", "x1")))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
+    expect(s5Hint(run(on, seat("led", "w1", "x1")))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
+    expect(s5Hint(run(on, [...seat("resistor", "w6", "a6"), ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")]))?.text).toBe(L4["l4.s5.hint2Polarity"]);
+    expect(s5Hint(run(on, [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "c6")]))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
+    for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Cutoff", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const) expect(L4[key]).not.toMatch(/\b[a-j](10|[1-9])\b|\brow \d/i);
+  });
+
+  it.each([1, 2])("pays the assisted score after %i hint(s)", (hints) => {
+    const hinted = run(atS5(), Array.from({ length: hints }, () => ({ type: "hint" }) as Action));
+    const s = solve(hinted);
+    expect(s.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(s)).toBe(false);
+    expect(s.best).toBe("assisted");
+    expect(s5View(s)).toMatchObject({ line: L4["l4.s5.solvedAssisted"], thisRun: L4["l4.s5.xpAssisted"], dealLabel: L4["l4.s5.tryFreshBtn"] });
+  });
+
+  it("keeps the latch through Reset board, the switch, moves and removals", () => {
+    const s = run(atS5(), [{ type: "hint" }, ...seat("resistor", "w6", "a6"), { type: "clearBoard" }, SWITCH, SWITCH, ...seat("led", "b6", "b8"), { type: "removePart", part: "led" }]);
+    expect(s.attempt?.assisted).toBe(true);
+    expect(solve(run(s, [{ type: "clearBoard" }])).result?.outcome).toBe("assisted");
+  });
+
+  it("keeps the latch through a QA skip and Replay from start", () => {
+    const skipped = run(atS5(), [{ type: "hint" }, { type: "skip" }]);
+    expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    const again = run(skipped, [{ type: "restart" }]);
+    expect(again.screen).toBe("s1");
+    expect(again.attempt).toMatchObject({ assisted: true, solved: false });
+    const back = run(again, [...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]);
+    expect(back.screen).toBe("s5");
+    expect(back.attempt).toMatchObject({ assisted: true, hintLevel: 1, touched: false });
+    expect(back.bench).toMatchObject({ placed: {}, switchOn: false });
+    const s = solve(back);
+    expect(s.result?.outcome).toBe("assisted");
+    expect(earnsUnaidedMastery(s)).toBe(false);
+  });
+
+  it("lets a fresh setup after an assisted solve earn unaided mastery, and never lowers the best", () => {
+    const assisted = solve(run(atS5(), [{ type: "hint" }]));
+    const fresh = step(assisted, { type: "deal" });
+    expect(fresh.attempt).toMatchObject({ kind: "fresh", assisted: false, hintLevel: 0, viaDeal: true });
+    expect(fresh.attempt?.variant).not.toBe(assisted.attempt?.variant);
+    expect(fresh.bench).toMatchObject({ placed: {}, switchOn: false, hand: null });
+    expect(s5View(fresh)?.text).toBe(L4["l4.s5.replayTextFresh"]);
+    const unaided = solve(fresh);
+    expect(unaided.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    expect(unaided.best).toBe("unaided");
+    // A later assisted practice solve leaves the best alone.
+    const later = solve(run(unaided, [{ type: "deal" }, { type: "hint" }]));
+    expect(later.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(later.best).toBe("unaided");
+    expect(s5View(later)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredAssisted"], thisRun: L4["l4.s5.xpPracticeMastered"], best: L4["l4.s5.bestUnaided"] });
+  });
+});
+
+describe("Screen 5: practice and seen setups", () => {
+  it("makes every board after unaided mastery practice", () => {
+    const mastered = solve(atS5());
+    const next = step(mastered, { type: "deal" });
+    expect(next.attempt?.kind).toBe("practice");
+    expect(s5View(next)?.text).toBe(L4["l4.s5.replayTextPracticeMastered"]);
+    const s = solve(next);
+    expect(s.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(earnsUnaidedMastery(s)).toBe(false);
+    expect(s5View(s)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredNoHint"], thisRun: L4["l4.s5.xpPracticeMastered"] });
+  });
+
+  it("runs out of fresh setups after three assisted solves, and then only practises", () => {
+    let s = atS5();
+    const seen: string[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      s = solve(step(s, { type: "hint" }));
+      seen.push(s.attempt!.variant);
+      expect(s.result?.outcome).toBe("assisted");
+      expect(s5View(s)?.line).toBe(round < 2 ? L4["l4.s5.solvedAssisted"] : L4["l4.s5.solvedAssistedExhausted"]);
+      expect(s5View(s)?.dealLabel).toBe(round < 2 ? L4["l4.s5.tryFreshBtn"] : L4["l4.s5.practiceAnotherBtn"]);
+      if (round < 2) s = step(s, { type: "deal" });
+    }
+    expect([...seen].sort()).toEqual([...VARIANT_IDS].sort());
+    const practice = step(s, { type: "deal" });
+    expect(practice.attempt?.kind).toBe("practice");
+    expect(s5View(practice)?.text).toBe(L4["l4.s5.replayTextPractice"]);
+    const solved = solve(practice);
+    expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(solved.best).toBe("assisted");
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+    expect(s5View(solved)).toMatchObject({ line: L4["l4.s5.solvedPracticeNoHint"], thisRun: L4["l4.s5.xpPracticeOnly"], best: L4["l4.s5.bestAssisted"] });
+    expect(s5View(solve(run(solved, [{ type: "deal" }, { type: "hint" }])))?.line).toBe(L4["l4.s5.solvedPracticeAssisted"]);
+  });
+
+  it("keeps seen setups across Replay from start", () => {
+    let s = atS5();
+    for (let round = 0; round < 3; round += 1) {
+      s = solve(step(s, { type: "hint" }));
+      if (round < 2) s = step(s, { type: "deal" });
+    }
+    const replay = run(s, [{ type: "restart" }]);
+    expect(replay).toMatchObject({ screen: "s1", seen: s.seen, best: "assisted", skipped: false, attempt: null });
+    expect(replay.s1).toEqual({ connected: false, open: false });
+    const back = run(replay, [...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]);
+    expect(back.attempt?.kind).toBe("practice");
+    expect(solve(back).result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+  });
+
+  it("never deals the same setup twice in a row", () => {
+    let s = solve(atS5());
+    for (let i = 0; i < 12; i += 1) {
+      const next = step(s, { type: "deal" }, seq(i / 12));
+      expect(next.attempt?.variant).not.toBe(s.attempt?.variant);
+      s = solve(next);
+    }
+  });
+});
+
+describe("QA skip", () => {
+  it("pays nothing for a run that skipped any screen, and gives the setup back", () => {
+    const skippedEarly = run(startLesson(), [{ type: "skip" }, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]);
+    expect(skippedEarly).toMatchObject({ screen: "s5", skipped: true });
+    const s = solve(skippedEarly);
+    expect(s.attempt?.solved).toBe(true);
+    expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(s.best).toBeNull();
+    expect(earnsUnaidedMastery(s)).toBe(false);
+    expect(s.seen).toEqual([]);
+    expect(s5View(s)).toMatchObject({ solved: true, line: L4["l4.s5.skippedPriorSolved"], thisRun: L4["l4.s5.xpSkipped"], dealLabel: null });
+    expect(step(s, { type: "deal" })).toBe(s);
+  });
+
+  it("skips every screen to a recap with no XP", () => {
+    const s = run(startLesson(), Array.from({ length: 5 }, () => ({ type: "skip" }) as Action));
+    expect(s.screen).toBe("s5");
+    expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(s5View(s)).toMatchObject({ text: L4["l4.s5.skippedRecap"], thisRun: L4["l4.s5.xpSkipped"], solved: false });
+    expect(controlsLive(s)).toBe(false);
+    expect(step(s, { type: "skip" })).toBe(s);
+    // A clean replay after the skip earns the full score on the same setup.
+    const clean = solve(run(s, [{ type: "restart" }, ...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]));
+    expect(clean.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+  });
+});
+
+describe("the fort-bump preview", () => {
+  it("is offered only on a solved board and never changes it", () => {
+    const solved = solve(atS5());
+    expect(solved.bump).toBe(false);
+    const bumped = step(solved, { type: "toggleBump" });
+    expect(bumped.bump).toBe(true);
+    expect(bumped.live).toBe(L4["l4.s5.bumpLive"]);
+    expect(bumped.bench).toBe(solved.bench);
+    expect(bumped.attempt).toBe(solved.attempt);
+    expect(bumped.result).toBe(solved.result);
+    expect(bumped.best).toBe(solved.best);
+    expect(isLit(bumped)).toBe(true);
+    const back = step(bumped, { type: "toggleBump" });
+    expect(back.bump).toBe(false);
+    expect(back.live).toBe(L4["l4.s5.beaconRestoredLive"]);
+    expect(step(bumped, { type: "deal" }).bump).toBe(false);
+    expect(step(bumped, { type: "restart" }).bump).toBe(false);
+  });
+});
+
+describe("step is pure", () => {
+  it("gives the same state for the same actions and random source, and applies two actions in one tick in order", () => {
+    const actions: Action[] = [...S1_WORK, CONT, ...S2_WORK(0, 3, 1), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT, { type: "hint" }, ...layout("standard"), SWITCH];
+    expect(run(startLesson(), actions, seq(0.2, 0.7))).toEqual(run(startLesson(), actions, seq(0.2, 0.7)));
+    const s = atS5();
+    const both = run(s, [{ type: "hint" }, ...layout("standard"), SWITCH]);
+    expect(both.result?.outcome).toBe("assisted");
+  });
+
+  it("ignores malformed actions", () => {
+    const s = atS5();
+    for (const action of [tap("k9" as HoleId), tap("a11" as HoleId), { type: "pickPart", part: "bulb" }, { type: "moveEnd", part: "led", end: "c" }, { type: "inspect", zone: "row" }, { type: "nope" }] as unknown as Action[]) expect(step(s, action)).toBe(s);
+  });
+});
