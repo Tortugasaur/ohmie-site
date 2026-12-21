@@ -692,6 +692,7 @@ h2.sio-card-meta:focus { outline: none; }
   flex: none; margin: 0; font-size: 13.5px; line-height: 1.35; font-weight: 700; color: #1F2937;
   background: var(--sio-card); border: 1px solid var(--il-info-line); border-radius: 10px; padding: 7px 10px;
 }
+.il-show-glow { flex: none; align-self: flex-start; min-height: 44px; padding: 0 20px; font-size: 15px; }
 .il-legend-row { flex: none; display: flex; align-items: stretch; gap: 8px; }
 .il-legend {
   flex: 1; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; line-height: 1.3; font-weight: 700; color: #1F2937;

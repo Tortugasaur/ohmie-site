@@ -202,14 +202,11 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
   const sound = useCallback((file: string) => playSoundFile(file, 0.6), []);
 
-  // ── Card 4 timeline: paused with the electrons; reduced motion jumps straight to the end state ──────────────────
+  // ── Card 4 timeline: paused with the electrons. Reduced motion holds the static dark drift frame until the learner
+  // presses Show filament glow (Sheet C C8: both states are seen before Reconcile). ─────────────────────────────────
   useEffect(() => {
     if (card.id !== "c4" || c4Phase === "off" || c4Phase === "glow") return;
-    if (reduced) {
-      setC4Phase("glow");
-      return;
-    }
-    if (paused) return;
+    if (reduced || paused) return;
     let last = performance.now();
     const timer = window.setInterval(() => {
       const now = performance.now();
@@ -440,7 +437,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           if (action.type === "toggleSwitch") {
             c4Elapsed.current = 0;
             setC4Run((n) => n + 1);
-            setC4Phase(after.switchClosed ? (reduced ? "glow" : "drift") : "off");
+            setC4Phase(after.switchClosed ? "drift" : "off");
           }
           setBench(after);
           setLive(parts.join(" "));
@@ -484,7 +481,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       if (discovery && card.id === "c4" && action.type === "toggleSwitch") {
         c4Elapsed.current = 0;
         setC4Run((n) => n + 1);
-        setC4Phase(after.switchClosed ? (reduced ? "glow" : "drift") : "off");
+        setC4Phase(after.switchClosed ? "drift" : "off");
       }
       setBench(after);
       setLive(parts.join(" "));
@@ -505,6 +502,16 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   }, [bench, disc, discovery]);
   /** A reconcile pick removes the focused option, so focus lands on the revealed summary (depth toggle comes next). */
   const focusSummary = useRef(false);
+  /** Reduced motion, Card 4: Show filament glow ends the static drift frame; the button goes, so focus moves to the
+   * evidence summary in the same commit (Reconcile options follow it in Tab order). */
+  const onShowGlow = useCallback(() => {
+    setC4Phase("glow");
+    if (disc.committed && !disc.observed) {
+      setDisc((d) => markObserved(d));
+      setObserve((o) => (o ? { ...o, done: true } : o));
+    }
+    focusSummary.current = true;
+  }, [disc.committed, disc.observed]);
   useLayoutEffect(() => {
     if (!focusSummary.current) return;
     focusSummary.current = false;
@@ -668,6 +675,11 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       {stage}
       {card.id === "c4" ? <C4Strip phase={phase ?? "predict"} c4={c4Phase} /> : null}
       {card.id === "c4" && reduced && c4Phase !== "off" ? <p className="il-caption">{IL["l1.c4.staticCompare"]}</p> : null}
+      {card.id === "c4" && reduced && c4Phase === "drift" ? (
+        <button type="button" className="sio-btn sio-btn-primary il-show-glow" aria-label={IL["l1.c4.showGlowAria"]} onClick={onShowGlow}>
+          {IL["l1.c4.showGlowButton"]}
+        </button>
+      ) : null}
       {sliderShown ? <SupplySlider bench={bench} locked={sliderLocked} onSet={(pct) => onAction({ type: "setPct", pct })} /> : null}
       {entryCaption && card.id === "c2" && phase === "predict" ? <p className="il-caption">{entryCaption}</p> : null}
       {electronsShown ? (
@@ -741,6 +753,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     rail = (
       <DiscoveryBody
           c4PausedAdvance={card.id === "c4" && !reduced && paused && (c4Phase === "drift" || c4Phase === "heating")}
+          c4Running={card.id === "c4" && c4Phase !== "off"}
         card={discovery}
         state={disc}
         phase={phase}
@@ -1081,9 +1094,12 @@ function DiscoveryBody({
   onWhy,
   onReconcile,
   c4PausedAdvance = false,
+  c4Running = false,
 }: {
   /** Card 4 paused before glow in normal motion: l1.c4.pausedAdvancePrompt replaces the switch prompt (Correction.md 3). */
   c4PausedAdvance?: boolean;
+  /** Card 4 switch already on: the "flip switch on" prompt is stale, so it is not shown (Astra Card 4 item 3). */
+  c4Running?: boolean;
   card: DiscoveryCard;
   state: Discovery;
   phase: Phase;
@@ -1136,7 +1152,7 @@ function DiscoveryBody({
     else prompt = n ? C3_NUDGE_TEXT[n] : IL["l1.c3.observe.prompt"];
   } else if (card.id === "c4") {
     text = IL["l1.c4.observe.text"];
-    prompt = c4PausedAdvance ? IL["l1.c4.pausedAdvancePrompt"] : IL["l1.c4.observe.prompt"];
+    prompt = c4PausedAdvance ? IL["l1.c4.pausedAdvancePrompt"] : c4Running ? null : IL["l1.c4.observe.prompt"];
   } else {
     text = IL["l1.c5.observe.text"];
     const n = observe ? c5Nudge(observe, bench) : null;
