@@ -1,7 +1,8 @@
 // Instant Loop, five screens (item 564, Luigi approval Dec 21): the pure lesson model behind /qa/instant-loop.
 //
 //   S1 Explore   light the fort book with the lamp's base switch (no quiz)
-//   S2 Discover  inside the same lamp: Predict, Why?, Test (open and reconnect either wire), Explain (one reconcile pick)
+//   S2 Discover  inside the same lamp: Predict, Why?, Test (one clean powered open and reconnect of the minus-side wire;
+//                the plus wire is optional), Explain (one reconcile pick). Every wire is back on before the next step.
 //   S3 Model     the same lamp unfolded into a flat loop: trace four segments, see the switch open and close the circuit
 //   S4 Guided    Professor Ohmie's two-step trace finds the loose lampOut clip; the learner reconnects it
 //   S5 Check     one differently located loose clip, no cues; two opt-in hint levels; assisted, practice and skipped
@@ -78,7 +79,8 @@ export interface S2 {
   why: number | null;
   /** The wire of a clean powered open that is still waiting for its reconnect (lit → dark, nothing else touched). */
   cycle: WireId | null;
-  /** Wires with one clean powered open and reconnect. One is enough; both are allowed. */
+  /** Wires with one clean powered open and reconnect. The minus-side wire is required (it is what the prediction and
+   * Student Ohmie's guess are about); the plus wire is optional. Never cleared. */
   observed: WireId[];
   /** First and only reconcile pick. */
   reconcile: number | null;
@@ -93,16 +95,19 @@ export interface S3 {
 }
 
 export interface S4 {
-  /** Professor's worked trace: 0 not started, 1 "Confirm switch is on", 2 "Trace both lamp wires" (done). */
+  /** Professor's worked trace: 0 not started, 1 "Confirm switch is on", 2 "Trace both lamp wires". */
   traceStep: 0 | 1 | 2;
+  /** The trace was started with static steps (reduced motion): the learner presses for step 2 and nothing sweeps. */
+  instant: boolean;
+  /** The step 2 sweep has finished. The repair opens only now, however fast the learner presses. */
+  demoDone: boolean;
   /** The learner changed something other than the loose clip during the repair. */
   detour: boolean;
-  note: "wrongSwitch" | "wrongOtherClip" | null;
   done: boolean;
 }
 
-/** first: the session's first independent fault. fresh: a later fault on a clip not seen yet. practice: every
- * mastery clip already appeared this session, so this repeat can never certify. */
+/** first: the session's first independent fault. fresh: a later fault on a clip not seen yet. practice: unaided
+ * mastery is already earned, or every mastery clip already appeared this session, so this fault can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
 export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
 
@@ -138,7 +143,8 @@ export interface Lesson {
   result: RunResult | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Mastery clips dealt this session. Kept across Replay from start. */
+  /** Mastery clips dealt as a first or fresh fault this session (a solve in a skipped run gives its clip back). Kept
+   * across Replay from start. */
   seen: ClipId[];
   lastDealt: ClipId | null;
   deals: number;
@@ -159,9 +165,13 @@ export type Action =
   | { type: "reconcile"; index: number }
   | { type: "traceSegment"; index: number }
   | { type: "traceNext" }
-  | { type: "profTrace" }
+  /** Watch Professor trace. `instant` (reduced motion): static steps, one press each. Otherwise the press only starts
+   * the trace; step 2 and the end of its sweep arrive by themselves. */
+  | { type: "profTrace"; instant?: boolean }
   /** The animated worked trace reaching its second step by itself (never starts the trace). */
   | { type: "profTraceAuto" }
+  /** The step 2 sweep reached the gap: the repair opens. */
+  | { type: "profTraceDone" }
   | { type: "hint" }
   | { type: "deal" }
   | { type: "continue" }
@@ -171,7 +181,7 @@ export type Action =
 const allClips = (on = true): Record<ClipId, boolean> => Object.fromEntries(CLIP_IDS.map((id) => [id, on])) as Record<ClipId, boolean>;
 const FRESH_S2: S2 = { step: "predict", predict: null, why: null, cycle: null, observed: [], reconcile: null };
 const FRESH_S3: S3 = { traced: 0, sawOpen: false, sawClosed: false };
-const FRESH_S4: S4 = { traceStep: 0, detour: false, note: null, done: false };
+const FRESH_S4: S4 = { traceStep: 0, instant: false, demoDone: false, detour: false, done: false };
 
 export function startLesson(): Lesson {
   return {
@@ -206,7 +216,11 @@ export function isLit(state: Lesson): boolean {
 
 // ── Gates ─────────────────────────────────────────────────────────────────────
 
-export const s2Observed = (s2: S2): boolean => s2.observed.length > 0;
+/** Screen 2 Test is done once the minus-side wire had its clean powered open and reconnect. */
+export const s2Observed = (s2: S2): boolean => s2.observed.includes("minus");
+export const lampWiresClosed = (lamp: Lamp): boolean => lamp.wires.plus && lamp.wires.minus;
+/** Screen 2 Explain: the one reconcile pick is made (Professor Ohmie and Engineering depth open). */
+export const s2Reconciled = (s2: S2): boolean => s2.step === "explain" && s2.reconcile !== null;
 export const s3TraceDone = (s3: S3): boolean => s3.traced >= TRACE_SEGMENTS;
 export const s3SwitchDone = (s3: S3): boolean => s3.sawOpen && s3.sawClosed;
 export const s3Done = (s3: S3): boolean => s3TraceDone(s3) && s3SwitchDone(s3);
@@ -220,7 +234,7 @@ export function controlsLive(state: Lesson): boolean {
     case "s2":
       return state.s2.step === "test" || state.s2.step === "explain";
     case "s4":
-      return state.s4.traceStep === 2 && !state.s4.done;
+      return state.s4.traceStep === 2 && state.s4.demoDone && !state.s4.done;
     case "s5":
       return !!state.attempt && !state.attempt.solved && !state.result;
   }
@@ -232,7 +246,8 @@ export function screenDone(state: Lesson): boolean {
     case "s1":
       return state.hasLit;
     case "s2":
-      return state.s2.step === "explain" && state.s2.reconcile !== null;
+      // The lamp unfolds whole: every internal wire is back on before Continue.
+      return s2Reconciled(state.s2) && lampWiresClosed(state.lamp);
     case "s3":
       return s3Done(state.s3);
     case "s4":
@@ -243,13 +258,13 @@ export function screenDone(state: Lesson): boolean {
 }
 
 /** Engineering depth (Screens 2 and 3) opens only once the screen is finished. */
-export const depthUnlocked = (state: Lesson): boolean => (state.screen === "s2" || state.screen === "s3") && screenDone(state);
+export const depthUnlocked = (state: Lesson): boolean => (state.screen === "s2" && s2Reconciled(state.s2)) || (state.screen === "s3" && screenDone(state));
 
 /** The rail's step button is ready (Screen 2). */
 export function canAdvance(state: Lesson): boolean {
   if (state.screen !== "s2") return false;
   const { step, predict, why } = state.s2;
-  return step === "predict" ? predict !== null : step === "why" ? why !== null : step === "test" ? s2Observed(state.s2) : false;
+  return step === "predict" ? predict !== null : step === "why" ? why !== null : step === "test" ? s2Observed(state.s2) && lampWiresClosed(state.lamp) : false;
 }
 
 export const unseenMasteryClips = (seen: readonly ClipId[]): ClipId[] => MASTERY_CLIPS.filter((id) => !seen.includes(id));
@@ -290,12 +305,43 @@ export function s2FeedbackKey(predict: number, why: number): Il5Key {
   return whyKey ? "il5.s2.fb.reasonOnly" : "il5.s2.fb.neitherMatched";
 }
 
-/** Screen 2 Test: the one targeted line for the lamp as it stands, or null. */
-export function s2Nudge(state: Lesson): string | null {
-  const { lamp } = state;
-  const anyOpen = !lamp.wires.plus || !lamp.wires.minus;
-  if (!anyOpen) return null;
-  return lamp.switchClosed ? IL5["il5.s2.test.nudgeReconnect"] : IL5["il5.s2.test.nudgeSwitchOn"];
+/** Student Ohmie's result line for what the learner actually tested. */
+export function s2StudentKey(observed: readonly WireId[]): Il5Key {
+  if (!observed.includes("minus")) return "il5.s2.studentDidNotHoldPlusOnly";
+  return observed.includes("plus") ? "il5.s2.studentDidNotHoldBoth" : "il5.s2.studentDidNotHold";
+}
+
+/** Screen 2 Test and Explain: the one targeted line for the lamp as it stands, or null. */
+export function s2NudgeKey(state: Lesson): Il5Key | null {
+  const { lamp, s2 } = state;
+  const anyOpen = !lampWiresClosed(lamp);
+  if (s2.step === "explain") return anyOpen && s2.reconcile !== null ? "il5.s2.explain.nudgeReconnectBeforeUnfold" : null;
+  if (s2.step !== "test") return null;
+  const minusDone = s2.observed.includes("minus");
+  if (!anyOpen) {
+    if (minusDone) return null;
+    if (!lamp.switchClosed) return "il5.s2.test.nudgeSwitchOn";
+    return s2.observed.includes("plus") ? "il5.s2.test.nudgeTestMinus" : null;
+  }
+  // The test is complete: the only thing left is putting every wire back.
+  if (minusDone) return "il5.s2.test.nudgeReconnectBeforeNext";
+  if (!lamp.switchClosed) return "il5.s2.test.nudgeSwitchOn";
+  if (!lamp.wires.plus && !lamp.wires.minus) return "il5.s2.test.nudgeReconnectBoth";
+  return s2.cycle !== null ? "il5.s2.test.nudgeReconnect" : "il5.s2.test.nudgeReconnectRemaining";
+}
+export const s2Nudge = (state: Lesson): string | null => {
+  const key = s2NudgeKey(state);
+  return key ? IL5[key] : null;
+};
+
+/** The line under a disabled Screen 2 step button. */
+export function s2LockLine(state: Lesson): string {
+  const { s2, lamp } = state;
+  const anyOpen = !lampWiresClosed(lamp);
+  if (s2.step === "predict") return IL5["il5.s2.lockPredict"];
+  if (s2.step === "why") return IL5["il5.s2.lockWhy"];
+  if (s2.step === "test") return s2Observed(s2) && anyOpen ? IL5["il5.s2.test.lockReconnect"] : IL5["il5.s2.test.lockContinue"];
+  return s2.reconcile !== null && anyOpen ? IL5["il5.s2.explain.lockReconnectBeforeUnfold"] : IL5["il5.s2.lockReconcile"];
 }
 
 /** Screen 3: the line that says what is still missing once one of the two jobs is done. */
@@ -306,12 +352,27 @@ export function s3Nudge(s3: S3): string | null {
   return null;
 }
 
-/** Screen 4 repair line: targeted guidance while open, the success line once fixed. */
-export function s4Line(state: Lesson): string | null {
-  const { s4 } = state;
-  if (s4.done) return s4.detour ? IL5["il5.s4.successRestored"] : IL5["il5.s4.success"];
-  return s4.note === "wrongSwitch" ? IL5["il5.s4.wrongSwitch"] : s4.note === "wrongOtherClip" ? IL5["il5.s4.wrongOtherClip"] : null;
+/** Screen 4 repair line: guidance for the loop as it stands while open, the success line once fixed. */
+export function s4LineKey(state: Lesson): Il5Key | null {
+  const { s4, loop } = state;
+  if (s4.done) return s4.detour ? "il5.s4.successRestored" : "il5.s4.success";
+  if (!s4.demoDone) return null;
+  const guidedOn = loop.clips[GUIDED_CLIP];
+  const open = openClips(loop);
+  if (!loop.switchClosed) {
+    if (!guidedOn) return "il5.s4.wrongSwitch";
+    return open.length === 0 ? "il5.s4.wrongSwitchAfterFix" : "il5.s4.wrongSwitchAndOtherClip";
+  }
+  if (!guidedOn) return open.some((id) => id !== GUIDED_CLIP) ? "il5.s4.wrongOtherClip" : null;
+  return open.length > 0 ? "il5.s4.wrongOtherClipAfterFix" : null;
 }
+export const s4Line = (state: Lesson): string | null => {
+  const key = s4LineKey(state);
+  return key ? IL5[key] : null;
+};
+
+/** Screen 4 action chip: the loose return clip while it is open, the remaining gap once it is on. */
+export const s4Prompt = (state: Lesson): string => (state.loop.clips[GUIDED_CLIP] && !state.s4.done ? IL5["il5.s4.promptCloseLoop"] : IL5["il5.s4.prompt"]);
 
 /** Screen 5 hint for the loop as it stands (only after the learner asked). Never names a clip. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; region: "plus" | "minus" | null } | null {
@@ -339,44 +400,65 @@ export interface S5View {
 
 const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? IL5["il5.s5.bestUnaided"] : best === "assisted" ? IL5["il5.s5.bestAssisted"] : null);
 
+/** Screen 5 entry line for a dealt attempt. */
+export function s5EntryText(state: Lesson): string {
+  const a = state.attempt;
+  if (!a) return "";
+  if (a.kind === "practice") return state.best === "unaided" ? IL5["il5.s5.replayTextPracticeMastered"] : IL5["il5.s5.replayTextPractice"];
+  return a.viaDeal ? IL5["il5.s5.replayTextFresh"] : IL5["il5.s5.text"];
+}
+
 export function s5View(state: Lesson): S5View | null {
   const a = state.attempt;
   if (state.screen !== "s5") return null;
-  if (state.result?.outcome === "skipped" && !a?.solved) {
-    return { text: IL5["il5.s5.skippedRecap"], line: "", solved: false, thisRun: null, best: bestLine(state.best), dealLabel: null };
+  const outcome = state.result?.outcome ?? null;
+  if (outcome === "skipped" && !a?.solved) {
+    return { text: IL5["il5.s5.skippedRecap"], line: "", solved: false, thisRun: IL5["il5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   }
   if (!a) return null;
-  const text = a.kind === "practice" ? IL5["il5.s5.replayTextPractice"] : a.viaDeal ? IL5["il5.s5.replayTextFresh"] : IL5["il5.s5.text"];
-  if (!a.solved || !state.result) {
+  const text = s5EntryText(state);
+  if (!a.solved || !outcome) {
     return { text, line: a.touched ? IL5["il5.s5.neutralStillDark"] : IL5["il5.s5.neutralInitial"], solved: false, thisRun: null, best: null, dealLabel: null };
   }
-  const { outcome } = state.result;
-  const practice = a.kind === "practice";
-  const line = practice
-    ? a.assisted
-      ? IL5["il5.s5.solvedPracticeAssisted"]
-      : IL5["il5.s5.solvedPracticeNoHint"]
-    : a.assisted
-      ? IL5["il5.s5.solvedAssisted"]
-      : IL5["il5.s5.solvedUnaided"];
-  const thisRun = outcome === "skipped" ? null : outcome === "practice" ? IL5["il5.s5.xpPracticeOnly"] : outcome === "unaided" ? IL5["il5.s5.xpUnaided"] : IL5["il5.s5.xpAssisted"];
-  // The session-best line shows only where it adds something: a practice repeat, or a run below the earlier best.
-  const best = outcome === "practice" || (outcome === "assisted" && state.best === "unaided") ? bestLine(state.best) : null;
-  // A skipped run offers only Replay from start; an assisted solve offers a fresh fault while an unseen spot is left.
-  const dealLabel = outcome === "skipped" ? null : outcome === "assisted" && unseenMasteryClips(state.seen).length > 0 ? IL5["il5.s5.tryFreshBtn"] : IL5["il5.s5.practiceAnotherBtn"];
-  return { text: outcome === "skipped" ? IL5["il5.s5.skippedRecap"] : text, line, solved: true, thisRun, best, dealLabel };
+  // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
+  if (outcome === "skipped") return { text, line: IL5["il5.s5.skippedPriorSolved"], solved: true, thisRun: IL5["il5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  const unseenLeft = unseenMasteryClips(state.seen).length > 0;
+  if (outcome === "practice") {
+    const mastered = state.best === "unaided";
+    const line = mastered
+      ? a.assisted
+        ? IL5["il5.s5.solvedPracticeMasteredAssisted"]
+        : IL5["il5.s5.solvedPracticeMasteredNoHint"]
+      : a.assisted
+        ? IL5["il5.s5.solvedPracticeAssisted"]
+        : IL5["il5.s5.solvedPracticeNoHint"];
+    return { text, line, solved: true, thisRun: mastered ? IL5["il5.s5.xpPracticeMastered"] : IL5["il5.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: IL5["il5.s5.practiceAnotherBtn"] };
+  }
+  if (outcome === "unaided") return { text, line: IL5["il5.s5.solvedUnaided"], solved: true, thisRun: IL5["il5.s5.xpUnaided"], best: null, dealLabel: IL5["il5.s5.practiceAnotherBtn"] };
+  // Assisted: a fresh fault is promised only while an unseen spot is left.
+  return {
+    text,
+    line: unseenLeft ? IL5["il5.s5.solvedAssisted"] : IL5["il5.s5.solvedAssistedExhausted"],
+    solved: true,
+    thisRun: IL5["il5.s5.xpAssisted"],
+    best: null,
+    dealLabel: unseenLeft ? IL5["il5.s5.tryFreshBtn"] : IL5["il5.s5.practiceAnotherBtn"],
+  };
 }
 
 // ── Step ──────────────────────────────────────────────────────────────────────
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 
-/** Deal Screen 5's single loose clip: an unseen mastery clip while one is left, otherwise a practice repeat that never
- * reuses the clip dealt last. */
+/** Deal Screen 5's single loose clip. Once unaided mastery is earned, or once every mastery clip has appeared, the
+ * fault is practice: it can never pay XP again. Otherwise it is an unseen mastery clip. No deal repeats the clip dealt
+ * last while another choice exists. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
   const unseen = unseenMasteryClips(state.seen);
-  const practice = unseen.length === 0;
-  const clip = practice ? pick(MASTERY_CLIPS.filter((id) => id !== state.lastDealt), random) : pick(unseen, random);
+  const practice = state.best === "unaided" || unseen.length === 0;
+  const pool = practice ? MASTERY_CLIPS : unseen;
+  const choices = pool.filter((id) => id !== state.lastDealt);
+  const clip = pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
   const attempt: Attempt = { id: state.deals + 1, clip, kind, viaDeal, assisted: false, hintLevel: 0, touched: false, solved: false };
   return {
@@ -384,7 +466,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
     attempt,
     result: null,
     loop: { switchClosed: true, clips: { ...allClips(), [clip]: false } },
-    seen: state.seen.includes(clip) ? state.seen : [...state.seen, clip],
+    seen: practice || state.seen.includes(clip) ? state.seen : [...state.seen, clip],
     lastDealt: clip,
     deals: state.deals + 1,
   };
@@ -395,7 +477,8 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s2":
       return { ...state, screen, s2: FRESH_S2, lamp: { switchClosed: state.lamp.switchClosed, wires: { plus: true, minus: true } }, live: IL5["il5.s2.entryLive"] };
     case "s3":
-      // The rocker's state carries from the lamp into its unfolded model.
+      // The rocker's state carries from the lamp into its unfolded model. Continue is locked while an internal wire
+      // is open, so the lamp that unfolds is the whole lamp (a QA skip is the one way in with a wire still off).
       return { ...state, screen, s3: FRESH_S3, loop: { switchClosed: state.lamp.switchClosed, clips: allClips() }, live: IL5["il5.s3.entryLive"] };
     case "s4":
       return { ...state, screen, s4: FRESH_S4, loop: { switchClosed: true, clips: { ...allClips(), [GUIDED_CLIP]: false } }, live: IL5["il5.s4.entryLive"] };
@@ -405,8 +488,8 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
       const next = pending
         ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, loop: { switchClosed: true, clips: { ...allClips(), [pending.clip]: false } } }
         : dealAttempt(state, false, random);
-      const practice = next.attempt?.kind === "practice";
-      return { ...next, screen, live: practice ? `${IL5["il5.s5.replayTextPractice"]} ${IL5["il5.s5.neutralInitial"]}` : IL5["il5.s5.entryLive"] };
+      const entered = { ...next, screen };
+      return { ...entered, live: entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${IL5["il5.s5.neutralInitial"]}` : IL5["il5.s5.entryLive"] };
     }
     default:
       return { ...state, screen };
@@ -423,15 +506,17 @@ function stepS2Wire(state: Lesson, wire: WireId): Lesson {
   if (opened) {
     // A clean cycle starts only from a lit lamp: this wire's opening is what turned it dark.
     cycle = wasLit ? wire : null;
-    live = wasLit ? fill(IL5["il5.s2.liveOpenedDark"], { clip: WIRE_NAMES[wire] }) : fill(IL5["il5.clip.stateOpen"], { name: WIRE_NAMES[wire] });
+    live = fill(IL5["il5.clip.stateOpen"], { name: WIRE_NAMES[wire] });
   } else {
     if (cycle === wire && nowLit && !observed.includes(wire)) observed = [...observed, wire];
     cycle = null;
     live = nowLit ? fill(IL5["il5.s2.liveReconnectedLit"], { clip: WIRE_NAMES[wire] }) : fill(IL5["il5.clip.stateClosed"], { name: WIRE_NAMES[wire] });
   }
   const next = { ...state, lamp, s2: { ...state.s2, cycle, observed } };
-  const nudge = s2Nudge(next);
-  return { ...next, live: nudge ? `${live} ${nudge}` : live };
+  const key = s2NudgeKey(next);
+  // The plain reconnect nudge already says the lamp went dark: the darkening is announced once.
+  if (opened && wasLit && key !== "il5.s2.test.nudgeReconnect") live = fill(IL5["il5.s2.liveOpenedDark"], { clip: WIRE_NAMES[wire] });
+  return { ...next, live: key ? `${live} ${IL5[key]}` : live };
 }
 
 function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; live: string }): Lesson {
@@ -439,9 +524,7 @@ function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; liv
     const lit = loopLit(loop);
     const soleFix = changed.clip === GUIDED_CLIP;
     const detour = state.s4.detour || !soleFix;
-    // Guidance follows the loop as it stands: switch off first, then any clip other than the loose one left open.
-    const note: S4["note"] = lit ? null : !loop.switchClosed ? "wrongSwitch" : openClips(loop).some((id) => id !== GUIDED_CLIP) ? "wrongOtherClip" : null;
-    const next = { ...state, loop, s4: { ...state.s4, detour, note, done: lit } };
+    const next = { ...state, loop, s4: { ...state.s4, detour, done: lit } };
     const line = s4Line(next);
     return { ...next, live: line ? `${changed.live} ${line}` : changed.live };
   }
@@ -454,7 +537,9 @@ function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; liv
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
   const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-  const next = { ...state, loop, attempt, result, best };
+  // A solve in a skipped run certifies nothing, so its spot is not used up: it can still be a fresh fault later.
+  const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.clip) : state.seen;
+  const next = { ...state, loop, attempt, result, best, seen };
   const view = s5View(next);
   return { ...next, live: [changed.live, view?.line, IL5["il5.s5.bookRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
 }
@@ -467,7 +552,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const lamp = { ...state.lamp, switchClosed: !state.lamp.switchClosed };
         const lit = lampLit(lamp);
         if (state.screen === "s1") return { ...state, lamp, hasLit: state.hasLit || lit, live: lit ? IL5["il5.s1.liveLit"] : IL5["il5.s1.liveOff"] };
-        // Any switch change voids a powered open that is waiting for its reconnect.
+        // Any switch change voids a powered open that is waiting for its reconnect. Credit already earned stays.
         const next = { ...state, lamp, s2: { ...state.s2, cycle: null } };
         const nudge = s2Nudge(next);
         return { ...next, live: nudge ? `${statusPill(next)}. ${nudge}` : `${statusPill(next)}.` };
@@ -501,7 +586,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (s2.step === "predict") return { ...state, s2: { ...s2, step: "why" }, live: IL5["il5.s2.why.stem"] };
       if (s2.step === "why") return { ...state, s2: { ...s2, step: "test" }, live: `${IL5["il5.s2.test.text"]} ${IL5["il5.s2.test.simNote"]}` };
       const fb = IL5[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)];
-      return { ...state, s2: { ...s2, step: "explain" }, live: `${IL5["il5.s2.studentDidNotHold"]} ${fb} ${IL5["il5.s2.reconcile.stem"]}` };
+      return { ...state, s2: { ...s2, step: "explain" }, live: `${IL5[s2StudentKey(s2.observed)]} ${fb} ${IL5["il5.s2.reconcile.stem"]}` };
     }
     case "reconcile": {
       if (state.screen !== "s2" || state.s2.step !== "explain" || state.s2.reconcile !== null) return state;
@@ -523,12 +608,21 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "profTraceAuto": {
       if (state.screen !== "s4" || state.s4.traceStep === 2) return state;
       if (action.type === "profTraceAuto" && state.s4.traceStep !== 1) return state;
-      const traceStep = state.s4.traceStep === 0 ? 1 : 2;
+      const starting = state.s4.traceStep === 0;
+      const instant = starting ? action.type === "profTrace" && !!action.instant : state.s4.instant;
+      // An animated trace runs by itself once started: a second press never jumps the switch check.
+      if (action.type === "profTrace" && !starting && !instant) return state;
+      if (starting) return { ...state, s4: { ...state.s4, traceStep: 1, instant }, live: `${IL5["il5.s4.step1Label"]}.` };
+      // Step 2. Static steps finish at once; the animated sweep finishes with profTraceDone.
       return {
         ...state,
-        s4: { ...state.s4, traceStep },
-        live: traceStep === 1 ? `${IL5["il5.s4.step1Label"]}.` : `${IL5["il5.s4.step2Label"]}. ${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.textRepair"]}`,
+        s4: { ...state.s4, traceStep: 2, demoDone: instant },
+        live: instant ? `${IL5["il5.s4.step2Label"]}. ${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.textRepair"]}` : `${IL5["il5.s4.step2Label"]}.`,
       };
+    }
+    case "profTraceDone": {
+      if (state.screen !== "s4" || state.s4.traceStep !== 2 || state.s4.demoDone) return state;
+      return { ...state, s4: { ...state.s4, demoDone: true }, live: `${IL5["il5.s4.liveModelDone"]} ${IL5["il5.s4.textRepair"]}` };
     }
     case "hint": {
       const a = state.attempt;
@@ -539,8 +633,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "deal": {
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;
       const next = dealAttempt(state, true, random);
-      const practice = next.attempt?.kind === "practice";
-      return { ...next, live: `${practice ? IL5["il5.s5.replayTextPractice"] : IL5["il5.s5.replayTextFresh"]} ${IL5["il5.s5.neutralInitial"]}` };
+      return { ...next, live: `${s5EntryText(next)} ${IL5["il5.s5.neutralInitial"]}` };
     }
     case "continue": {
       if (state.screen === "s5" || !screenDone(state)) return state;

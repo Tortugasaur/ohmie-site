@@ -858,6 +858,15 @@ h2.sio-card-meta:focus { outline: none; }
 .il5-root .sio-chrome { height: 48px; }
 .il5-root .sio-progress { grid-template-columns: repeat(5, 1fr); max-width: 300px; }
 .il5-root .sio-main { padding-top: 16px; padding-bottom: 16px; }
+.il5-root .sio-exit, .il5-root .sio-icon-btn { width: 44px; height: 44px; flex: none; }
+.il5-root h1.sio-lesson-name { margin: 0; line-height: 1.15; }
+.il5-root .sio-progress { display: grid; }
+.il5-root .sio-seg { display: block; }
+/* Rail controls are 44 px targets at every window size. */
+.il5-root .il-option-btn { min-height: 44px; }
+.il5-root .il-depth-toggle { min-height: 44px; display: inline-flex; align-items: center; }
+/* Screen 3: a pressed pointer traces the loop, so a finger drag never scrolls the stage away. */
+.il-stage[data-drag="true"] { touch-action: none; }
 .il5-heading { display: flex; align-items: center; gap: 8px; width: 100%; }
 .il5-count { margin-left: auto; }
 .il5-steps { list-style: none; margin: 0; padding: 0; }
@@ -930,6 +939,11 @@ h2.sio-card-meta:focus { outline: none; }
   .il5-loop, .il-cutaway, .il5-sweep, .il5-insets { animation: none; }
 }
 @media (forced-colors: active) {
+  /* Lit and dark differ by shape as well as colour: a filled dot when lit, a hollow ring when dark. */
+  .il5-root .il-pill-dot { forced-color-adjust: none; background: Canvas; border: 2px solid CanvasText; }
+  .il5-root .il-pill[data-lit="true"] .il-pill-dot { background: Highlight; border-color: Highlight; box-shadow: 0 0 0 2px Canvas, 0 0 0 4px Highlight; }
+  /* A finished Screen 5 bench takes no input: its control outlines step back so the restored book reads first. */
+  .il5-root[data-ended="true"] .il-hit[aria-disabled="true"] { forced-color-adjust: none; border-color: transparent; }
   .il5-prof-steps li { border: 1.5px solid CanvasText; }
   .il5-prof-steps li[data-state="todo"] { border-style: dashed; }
   .il5-prof-steps li[data-state="current"] { border: 3px solid Highlight; }

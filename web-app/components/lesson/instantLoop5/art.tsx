@@ -4,7 +4,7 @@
 // aspect-locked box. Parts carried from the approved masters (Sheet A v4.2): the rocker, the two-pin bulb in its split
 // socket, the paired AA holder and callout boxes. No electrons, meters or supply plate exist anywhere in this lesson.
 
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type SVGProps } from "react";
 import { IL5 } from "@/lib/lesson/instantLoop5/contract";
 import {
   CLIP_GAP,
@@ -30,7 +30,6 @@ export const COLORS = {
   ink: "#2F3440",
   inkSoft: "#5E646D",
   labelEdge: "#D9D4C8",
-  red: "#C62F25",
   trace: "#12658C",
   target: "#2EA8E6",
 } as const;
@@ -67,6 +66,7 @@ export function Stage({
   overlay,
   className,
   style,
+  onPress,
 }: {
   width: number;
   height: number;
@@ -75,6 +75,8 @@ export function Stage({
   overlay?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** A pressed pointer (mouse button down, finger or pen) on the stage, in art units, for every down and move. */
+  onPress?: (point: Pt, phase: "down" | "move" | "up") => void;
 }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -92,9 +94,26 @@ export function Stage({
     ro.observe(el);
     return () => ro.disconnect();
   }, [width, height]);
+  const press = (phase: "down" | "move" | "up") => (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!onPress) return;
+    if (phase === "move" && event.pointerType === "mouse" && (event.buttons & 1) === 0) return;
+    const r = event.currentTarget.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    onPress({ x: ((event.clientX - r.left) / r.width) * width, y: ((event.clientY - r.top) / r.height) * height }, phase);
+  };
   return (
     <div className="il-stage-wrap">
-      <div ref={boxRef} className={`il-stage ${className ?? ""}`} data-scale={scale} style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
+      <div
+        ref={boxRef}
+        className={`il-stage ${className ?? ""}`}
+        data-scale={scale}
+        data-drag={onPress ? "true" : undefined}
+        onPointerDown={onPress ? press("down") : undefined}
+        onPointerMove={onPress ? press("move") : undefined}
+        onPointerUp={onPress ? press("up") : undefined}
+        onPointerCancel={onPress ? press("up") : undefined}
+        onPointerLeave={onPress ? press("up") : undefined}
+        style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
         <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
           <StageScaleContext.Provider value={scale}>{children}</StageScaleContext.Provider>
         </svg>
@@ -281,11 +300,11 @@ function WireRun({ points, side, tipStart = TIP, tipEnd = TIP }: { points: Pt[];
 
 /**
  * A wire with its clips. Each clip cuts the wire where it sits: closed, the bare ends meet under the clip body; open,
- * a true air gap is left (no ghost wire across it) with red break ticks on both ends.
+ * a true air gap is left (no ghost wire across it) between two bare copper ends. Nothing coloured marks the gap: an
+ * open clip is told apart only by that gap and its lifted jaws.
  */
 export function Wire({ points, side, clips = [] }: { points: Pt[]; side: "plus" | "minus"; clips?: Array<{ point: ClipPoint; open: boolean }> }) {
   let runs: Pt[][] = [points];
-  const cuts: Array<{ point: ClipPoint; open: boolean }> = [];
   for (const clip of clips) {
     const index = runs.findIndex((run) => {
       try {
@@ -298,21 +317,12 @@ export function Wire({ points, side, clips = [] }: { points: Pt[]; side: "plus" 
     if (index < 0) continue;
     const [a, b] = splitWire(runs[index], clip.point, clip.open ? CLIP_GAP : 0);
     runs = [...runs.slice(0, index), a, b, ...runs.slice(index + 1)];
-    cuts.push(clip);
   }
   return (
     <g aria-hidden="true">
       {runs.map((run, i) => (
         <WireRun key={i} points={run} side={side} />
       ))}
-      {cuts
-        .filter((c) => c.open)
-        .map((c) => (
-          <g key={`${c.point.x}-${c.point.y}`} className="il5-gap" transform={`translate(${c.point.x} ${c.point.y}) rotate(${c.point.vertical ? 90 : 0})`}>
-            <line x1={-CLIP_GAP} y1={-9} x2={-CLIP_GAP} y2={9} stroke={COLORS.red} strokeWidth={2.6} strokeLinecap="round" />
-            <line x1={CLIP_GAP} y1={-9} x2={CLIP_GAP} y2={9} stroke={COLORS.red} strokeWidth={2.6} strokeLinecap="round" />
-          </g>
-        ))}
     </g>
   );
 }

@@ -3,10 +3,12 @@
 // Screens 3-5: the fort lamp's own parts unfolded into one flat rectangular loop. The same paired AA holder, two-pin
 // bulb, switch and two wires as the cutaway, in the same order: battery + → plus-side wire → bulb → minus-side wire →
 // switch → battery −. Six clips sit on the wires. Screen 3 traces four segments and flips the switch; Screen 4 shows
-// Professor Ohmie's worked trace to the loose return clip; Screen 5 shows one loose clip with no cue at all (every
-// clip is drawn the same; only raised jaws and the bare gap differ), an opt-in side band for More help, and the
-// restored fort book with the plastic or copper teaser once solved.
+// Professor Ohmie's worked trace, which always stops at the loop's real gaps; Screen 5 shows one loose clip with no cue
+// at all (every clip is drawn the same; only raised jaws and the bare gap differ), an opt-in side band for More help,
+// and the restored fort book with the plastic or copper teaser once solved. On Screen 3 the path is traced by
+// dragging a pressed pointer along the loop, by pressing the numbered buttons, or with the rail's step button.
 
+import { useRef } from "react";
 import { IL5 } from "@/lib/lesson/instantLoop5/contract";
 import {
   HINT_REGION,
@@ -17,19 +19,23 @@ import {
   LOOP_H,
   LOOP_JAW_POSE,
   LOOP_W,
-  PROF_TRACE,
   SOLVED_INSETS,
   TRACE_HITS,
   TRACE_PATHS,
+  hintCenterline,
   loopJawHit,
   loopSwitchHit,
   polylineD,
+  profTrace,
+  traceDragHit,
+  type Pt,
 } from "@/lib/lesson/instantLoop5/geometry";
-import { CLIP_IDS, CLIP_NAMES, GUIDED_CLIP, SEGMENT_NAMES, isPlusSide, loopLit, type ClipId, type Loop } from "@/lib/lesson/instantLoop5/lesson";
+import { CLIP_IDS, CLIP_NAMES, GUIDED_CLIP, SEGMENT_NAMES, TRACE_SEGMENTS, isPlusSide, loopLit, type ClipId, type Loop } from "@/lib/lesson/instantLoop5/lesson";
 import { AAHolder, Bulb, COLORS, Callout, ClipArt, ClipHit, GlowDefs, Label, Stage, Wire, at, useStageScale } from "./art";
 import { FortArt } from "./FortScene";
 
 const PIVOT = LOOP.pivot;
+const CONTACT = LOOP.switchContact;
 const sideOf = (id: ClipId): "plus" | "minus" => (isPlusSide(id) ? "plus" : "minus");
 const clipsOn = (loop: Loop, wire: "plus" | "minusA" | "minusB") => CLIP_IDS.filter((id) => LOOP_CLIP_WIRE[id] === wire).map((id) => ({ point: LOOP_CLIPS[id], open: !loop.clips[id] }));
 
@@ -45,7 +51,7 @@ function SwitchHit({ checked, locked, clips, onToggle }: { checked: boolean; loc
       aria-disabled={locked || undefined}
       className="il-hit il-hit-switch"
       data-control="switch"
-      style={at(LOOP.switchCenter.x, box.cy, LOOP_W, LOOP_H, 76, box.h)}
+      style={at(LOOP.switchCenter.x, box.cy, LOOP_W, LOOP_H, box.w, box.h)}
       onClick={() => {
         if (!locked) onToggle();
       }}
@@ -53,12 +59,13 @@ function SwitchHit({ checked, locked, clips, onToggle }: { checked: boolean; loc
   );
 }
 
-/** A highlighted run of the loop: white casing under the trace colour so it reads on amber and on slate. */
+/** A highlighted run of the loop: a thin trace line in a white casing down the middle of the wire, so the amber or
+ * slate jacket stays in view on both sides of it. */
 function TracePath({ d, sweep = false, index }: { d: string; sweep?: boolean; index?: number }) {
   return (
     <g className="il5-trace" data-trace={index}>
-      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className={sweep ? "il5-sweep" : undefined} />
-      <path d={d} fill="none" stroke={COLORS.trace} strokeWidth={4.5} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className={sweep ? "il5-sweep" : undefined} />
+      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className={sweep ? "il5-sweep" : undefined} />
+      <path d={d} fill="none" stroke={COLORS.trace} strokeWidth={3.2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className={sweep ? "il5-sweep" : undefined} />
     </g>
   );
 }
@@ -98,8 +105,8 @@ function SolvedInsets() {
       <rect x={teaser.x} y={teaser.y} width={teaser.w} height={teaser.h} rx={8} fill="#FFFFFF" stroke={COLORS.labelEdge} strokeWidth={1.4} className="il5-inset-teaser" />
       <line x1={mid} y1={teaser.y + 8} x2={mid} y2={teaser.y + teaser.h - 8} stroke={COLORS.labelEdge} strokeWidth={1.4} strokeDasharray="3 3" />
       {/* Clip biting bare copper: lit */}
-      {wire(teaser.x + 10, teaser.x + 48, teaser.x + 82)}
-      {clip(teaser.x + 62)}
+      {wire(teaser.x + 10, teaser.x + 30, teaser.x + 83)}
+      {clip(teaser.x + 60)}
       {miniBulb(teaser.x + 92, true)}
       {/* Clip biting the plastic jacket: dark */}
       {wire(mid + 10, mid + 60, mid + 82)}
@@ -118,9 +125,9 @@ export interface LoopModelProps {
   /** Screen 3: segments traced so far. */
   traced?: number;
   onSegment?: (index: number) => void;
-  /** Screen 4: Professor's worked trace step, and whether the repair is finished. */
+  /** Screen 4: Professor's worked trace step, and whether its step 2 sweep has reached the gap. */
   profStep?: 0 | 1 | 2;
-  repaired?: boolean;
+  profDone?: boolean;
   /** Screen 5 More help: the wire run to band. Never a single clip. */
   hintRegion?: "plus" | "minus" | null;
   /** Screen 5 solved: show the fort book and the teaser. */
@@ -129,14 +136,42 @@ export interface LoopModelProps {
   onClip: (clip: ClipId) => void;
 }
 
-export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, profStep = 0, repaired = false, hintRegion = null, solved = false, onSwitch, onClip }: LoopModelProps) {
+export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, profStep = 0, profDone = false, hintRegion = null, solved = false, onSwitch, onClip }: LoopModelProps) {
   const lit = loopLit(loop);
+  // The blade hangs from the pivot (where the bulb's wire arrives) and swings in off the contact when the switch opens.
   const angle = loop.switchClosed ? 0 : -24;
-  const tip = { x: PIVOT.x + Math.sin((angle * Math.PI) / 180) * LOOP.bladeLength, y: PIVOT.y - Math.cos((angle * Math.PI) / 180) * LOOP.bladeLength };
+  const tip = { x: PIVOT.x + Math.sin((angle * Math.PI) / 180) * LOOP.bladeLength, y: PIVOT.y + Math.cos((angle * Math.PI) / 180) * LOOP.bladeLength };
   const clipsLive = screen !== "s3";
+  const scale = useRef(1);
+
+  // Screen 3 drag trace: while a pointer is pressed, each segment is traced as the pointer passes over it, in loop
+  // order only. The move is walked in small steps so a fast drag cannot jump a segment.
+  const drag = useRef<{ last: Pt; next: number } | null>(null);
+  const onPress =
+    screen === "s3" && onSegment
+      ? (point: Pt, phase: "down" | "move" | "up") => {
+          if (phase === "up") {
+            drag.current = null;
+            return;
+          }
+          if (phase === "down" || !drag.current) drag.current = { last: point, next: traced };
+          const state = drag.current;
+          state.next = Math.max(state.next, traced);
+          const steps = Math.max(1, Math.ceil(Math.hypot(point.x - state.last.x, point.y - state.last.y) / 6));
+          for (let i = 1; i <= steps && state.next < TRACE_SEGMENTS; i += 1) {
+            const p = { x: state.last.x + ((point.x - state.last.x) * i) / steps, y: state.last.y + ((point.y - state.last.y) * i) / steps };
+            if (traceDragHit(state.next, p, scale.current)) {
+              onSegment(state.next);
+              state.next += 1;
+            }
+          }
+          state.last = point;
+        }
+      : undefined;
 
   const overlay = (
     <>
+      <ScaleProbe target={scale} />
       <SwitchHit checked={loop.switchClosed} locked={locked} clips={clipsLive} onToggle={onSwitch} />
       {clipsLive ? <ClipHits loop={loop} locked={locked} onClip={onClip} /> : null}
       {screen === "s3"
@@ -160,7 +195,7 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
   );
 
   return (
-    <Stage width={LOOP_W} height={LOOP_H} label={label} overlay={overlay} className="il5-loop">
+    <Stage width={LOOP_W} height={LOOP_H} label={label} overlay={overlay} className="il5-loop" onPress={onPress}>
       <GlowDefs />
       <AAHolder tx={LOOP.batteryPlus.x} topY={LOOP.batteryPlus.y} gap={LOOP.batteryMinus.y - LOOP.batteryPlus.y} lip={6} />
 
@@ -170,7 +205,7 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       <Wire points={LOOP.minusA} side="minus" clips={clipsOn(loop, "minusA")} />
       <Wire points={LOOP.minusB} side="minus" clips={clipsOn(loop, "minusB")} />
       <g aria-hidden="true">
-        <circle cx={LOOP.switchContact.x} cy={LOOP.switchContact.y} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />
+        <circle cx={CONTACT.x} cy={CONTACT.y} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />
         <line x1={PIVOT.x} y1={PIVOT.y} x2={tip.x} y2={tip.y} stroke="#2F3440" strokeWidth={7} strokeLinecap="round" className="il-blade" />
         <circle cx={PIVOT.x} cy={PIVOT.y} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />
       </g>
@@ -180,7 +215,9 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       {screen === "s5" && hintRegion ? (
         <g aria-hidden="true" className="il5-hint-region" data-hint-region={hintRegion}>
           <path d={polylineD(HINT_REGION[hintRegion])} fill="none" stroke={COLORS.target} strokeOpacity={0.3} strokeWidth={34} strokeLinejoin="round" strokeLinecap="round" />
-          <path d={polylineD(HINT_REGION[hintRegion])} fill="none" stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" opacity={0.9} />
+          {hintCenterline(hintRegion, loop).map((run, i) => (
+            <path key={i} className="il5-hint-line" d={polylineD(run)} fill="none" stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" opacity={0.9} />
+          ))}
         </g>
       ) : null}
 
@@ -191,7 +228,7 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       {/* Screen 3: the traced path, one segment at a time; the blade belongs to segment 4 */}
       {screen === "s3" ? (
         <g aria-hidden="true">
-          {TRACE_PATHS.map((points, i) => (i < traced ? <TracePath key={i} index={i} d={i === 3 ? `M ${tip.x} ${tip.y} L ${PIVOT.x} ${PIVOT.y} ${polylineD(points).replace(/^M/, "L")}` : polylineD(points)} /> : null))}
+          {TRACE_PATHS.map((points, i) => (i < traced ? <TracePath key={i} index={i} d={i === 3 ? `M ${PIVOT.x} ${PIVOT.y} L ${tip.x} ${tip.y} ${polylineD(points)}` : polylineD(points)} /> : null))}
           {TRACE_HITS.map((p, i) => {
             const done = i < traced;
             const next = i === traced;
@@ -207,21 +244,22 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
         </g>
       ) : null}
 
-      {/* Screen 4: Professor's worked trace. Step 1 rings the switch; step 2 runs both traces up to the loose clip. */}
+      {/* Screen 4: Professor's worked trace. Step 1 rings the switch; step 2 runs from each battery end up to the first
+          real gap it meets, for the loop as it stands. The ring marks the loose return clip only while it is open. */}
       {screen === "s4" && profStep === 1 ? (
         <rect aria-hidden="true" className="il5-prof-switch" x={LOOP.housing.x - 7} y={LOOP.housing.y - 7} width={LOOP.housing.w + 14} height={LOOP.housing.h + 14} rx={17} fill="none" stroke={COLORS.trace} strokeWidth={3.5} />
       ) : null}
       {screen === "s4" && profStep === 2 ? (
         <g aria-hidden="true" className="il5-prof-trace">
-          {PROF_TRACE.map((points, i) => (
+          {profTrace(loop).map((points, i) => (
             <TracePath key={i} d={polylineD(points)} sweep />
           ))}
-          {repaired ? null : (
+          {profDone && !loop.clips[GUIDED_CLIP] ? (
             <g className="il5-target">
               <circle cx={LOOP_CLIPS[GUIDED_CLIP].x} cy={LOOP_CLIPS[GUIDED_CLIP].y - 6} r={31} fill="none" stroke="#FFFFFF" strokeWidth={6} />
               <circle cx={LOOP_CLIPS[GUIDED_CLIP].x} cy={LOOP_CLIPS[GUIDED_CLIP].y - 6} r={31} fill="none" stroke={COLORS.target} strokeWidth={3} />
             </g>
-          )}
+          ) : null}
         </g>
       ) : null}
 
@@ -231,6 +269,12 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
       <Callout {...LOOP_CALLOUTS.switch} title={loop.switchClosed ? IL5["il5.canvas.modelSwitchOn"] : IL5["il5.canvas.modelSwitchOff"]} />
     </Stage>
   );
+}
+
+/** Reads the stage scale (the overlay sits inside the Stage) for the drag trace. */
+function ScaleProbe({ target }: { target: { current: number } }) {
+  target.current = useStageScale();
+  return null;
 }
 
 function ClipHits({ loop, locked, onClip }: { loop: Loop; locked: boolean; onClip: (clip: ClipId) => void }) {

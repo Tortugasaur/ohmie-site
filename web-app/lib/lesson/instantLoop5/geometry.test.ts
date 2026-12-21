@@ -2,6 +2,7 @@
 // drawn at (0.7 to 1.6 CSS px per art unit). The browser gates repeat the same checks on the rendered DOM.
 import { describe, expect, it } from "vitest";
 import {
+  CLIP_GAP,
   CLIP_MIN_PX,
   CUT_H,
   CUT_W,
@@ -16,7 +17,14 @@ import {
   LOOP_H,
   LOOP_JAW_POSE,
   LOOP_W,
-  PROF_TRACE,
+  LOOP_PATH,
+  TRACE_DRAG,
+  hintCenterline,
+  loopGaps,
+  pathPosition,
+  polylineLength,
+  profTrace,
+  traceDragHit,
   SOLVED_INSETS,
   SWITCH_MIN_PX,
   TRACE_HITS,
@@ -35,7 +43,7 @@ import {
   type CalloutBox,
   type Pt,
 } from "./geometry";
-import { CLIP_IDS, GUIDED_CLIP, MASTERY_CLIPS, PLUS_SIDE, WIRE_IDS } from "./lesson";
+import { CLIP_IDS, GUIDED_CLIP, MASTERY_CLIPS, PLUS_SIDE, WIRE_IDS, type ClipId } from "./lesson";
 
 const SCALES = [0.7, 0.73, 0.76, 0.8, 0.9, 1, 1.12, 1.25, 1.4, 1.6];
 /** The loop stage is never drawn below 0.8 (1024x768 is its smallest, about 0.95). */
@@ -87,6 +95,8 @@ describe("Screen 2 cutaway", () => {
   });
 });
 
+const ALL_ON = Object.fromEntries(CLIP_IDS.map((id) => [id, true])) as Record<ClipId, boolean>;
+
 describe("Screens 3-5 loop", () => {
   it("puts every clip on its wire run, Screen 4's clip on the minus side and never among the mastery clips", () => {
     for (const id of CLIP_IDS) expect(onPolyline(LOOP[LOOP_CLIP_WIRE[id]], LOOP_CLIPS[id]), id).toBe(true);
@@ -126,9 +136,28 @@ describe("Screens 3-5 loop", () => {
     expect(TRACE_PATHS[0][0]).toEqual(LOOP.batteryPlus);
     expect(end(0)).toEqual(TRACE_PATHS[1][0]);
     expect(end(1)).toEqual(TRACE_PATHS[2][0]);
-    expect(end(2)).toEqual(LOOP.switchContact);
-    expect(TRACE_PATHS[3][0]).toEqual(LOOP.pivot);
+    // The same way round as the cutaway's base switch: the bulb's wire reaches the pivot, the contact goes to battery −.
+    expect(end(2)).toEqual(LOOP.pivot);
+    expect(TRACE_PATHS[3][0]).toEqual(LOOP.switchContact);
     expect(end(3)).toEqual(LOOP.batteryMinus);
+    expect(LOOP_PATH[0]).toEqual(LOOP.batteryPlus);
+    expect(LOOP_PATH[LOOP_PATH.length - 1]).toEqual(LOOP.batteryMinus);
+  });
+
+  it.each(LOOP_SCALES)("a pressed pointer traces a segment on its own path or on its button, and nowhere else, at scale %s", (scale) => {
+    for (let i = 0; i < 4; i += 1) {
+      // The drag point sits on the segment's own path.
+      expect(() => pathPosition(TRACE_PATHS[i], TRACE_DRAG[i]), `segment ${i + 1}`).not.toThrow();
+      expect(traceDragHit(i, TRACE_DRAG[i], scale)).toBe(true);
+      expect(traceDragHit(i, TRACE_HITS[i], scale)).toBe(true);
+      // No segment's drag point or button traces another segment.
+      for (let j = 0; j < 4; j += 1) {
+        if (j === i) continue;
+        expect(traceDragHit(i, TRACE_DRAG[j], scale), `${i} vs path ${j}`).toBe(false);
+        expect(traceDragHit(i, TRACE_HITS[j], scale), `${i} vs button ${j}`).toBe(false);
+      }
+    }
+    expect(traceDragHit(0, { x: 20, y: 20 }, scale)).toBe(false);
   });
 
   it.each(LOOP_SCALES)("labels and solved insets stay clear of every control at scale %s", (scale) => {
@@ -159,12 +188,52 @@ describe("Screens 3-5 loop", () => {
 
   it("stops Professor's two traces either side of the loose return clip", () => {
     const guided = LOOP_CLIPS[GUIDED_CLIP];
-    const [fromPlus, fromMinus] = PROF_TRACE.map((points) => points[points.length - 1]);
+    const trace = profTrace({ switchClosed: true, clips: { ...ALL_ON, [GUIDED_CLIP]: false } });
+    expect(trace).toHaveLength(2);
+    const [fromPlus, fromMinus] = trace.map((points) => points[points.length - 1]);
     expect(fromPlus.y).toBe(guided.y);
     expect(fromMinus.y).toBe(guided.y);
-    expect(fromPlus.x).toBeLessThan(guided.x);
-    expect(fromMinus.x).toBeGreaterThan(guided.x);
-    expect(PROF_TRACE[0][0]).toEqual(LOOP.batteryPlus);
-    expect(PROF_TRACE[1][0]).toEqual(LOOP.batteryMinus);
+    expect(fromPlus.x).toBeLessThan(guided.x - CLIP_GAP);
+    expect(fromMinus.x).toBeGreaterThan(guided.x + CLIP_GAP);
+    expect(trace[0][0]).toEqual(LOOP.batteryPlus);
+    expect(trace[1][0]).toEqual(LOOP.batteryMinus);
+  });
+
+  it("never runs Professor's trace across a gap, in any of the 128 loop states", () => {
+    const total = polylineLength(LOOP_PATH);
+    for (let mask = 0; mask < 128; mask += 1) {
+      const loop = { switchClosed: (mask & 64) === 0, clips: Object.fromEntries(CLIP_IDS.map((id, i) => [id, (mask & (1 << i)) === 0])) as Record<ClipId, boolean> };
+      const gaps = loopGaps(loop);
+      const trace = profTrace(loop);
+      if (gaps.length === 0) {
+        expect(trace).toEqual([LOOP_PATH]);
+        continue;
+      }
+      expect(trace).toHaveLength(2);
+      const [fromPlus, fromMinus] = trace;
+      // Forward: battery + up to the first break. Back: battery − up to the last break. Nothing in between.
+      expect(polylineLength(fromPlus), `mask ${mask}`).toBeCloseTo(gaps[0][0], 6);
+      expect(polylineLength(fromMinus), `mask ${mask}`).toBeCloseTo(total - gaps[gaps.length - 1][1], 6);
+      for (const p of fromPlus) expect(pathPosition(LOOP_PATH, p)).toBeLessThanOrEqual(gaps[0][0] + 1e-6);
+      expect(fromMinus[0]).toEqual(LOOP.batteryMinus);
+      // With the switch open the trace stops at the switch terminals, never on the lifted blade.
+      if (!loop.switchClosed) {
+        expect(gaps.some(([from, to]) => from === pathPosition(LOOP_PATH, LOOP.pivot) && to === pathPosition(LOOP_PATH, LOOP.switchContact))).toBe(true);
+      }
+    }
+  });
+
+  it("cuts the More help centre line at every open clip on the banded run", () => {
+    for (const id of CLIP_IDS) {
+      const region = PLUS_SIDE.includes(id) ? "plus" : "minus";
+      const runs = hintCenterline(region, { switchClosed: true, clips: { ...ALL_ON, [id]: false } });
+      expect(runs.length, id).toBeGreaterThanOrEqual(1);
+      const clip = LOOP_CLIPS[id];
+      for (const run of runs) for (const p of run) expect(Math.hypot(p.x - clip.x, p.y - clip.y), id).toBeGreaterThanOrEqual(CLIP_GAP);
+      // No run passes over the gap.
+      for (const run of runs) expect(onPolyline(run, clip), id).toBe(false);
+      expect(runs.reduce((sum, run) => sum + polylineLength(run), 0)).toBeLessThan(polylineLength(HINT_REGION[region]));
+    }
+    expect(hintCenterline("minus", { switchClosed: true, clips: ALL_ON })).toEqual([HINT_REGION.minus]);
   });
 });

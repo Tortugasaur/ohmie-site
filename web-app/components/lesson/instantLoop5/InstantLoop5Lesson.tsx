@@ -27,12 +27,15 @@ import {
   depthUnlocked,
   isLit,
   s2FeedbackKey,
+  s2LockLine,
   s2Nudge,
   s2Observed,
+  s2StudentKey,
   s3Nudge,
   s3SwitchDone,
   s3TraceDone,
   s4Line,
+  s4Prompt,
   s5Hint,
   s5View,
   screenDone,
@@ -67,6 +70,8 @@ const PORTRAIT = {
 const ZOOM_MS = 460;
 /** Screen 4: how long the worked trace rests on step 1 before it moves to step 2 by itself. */
 const PROF_STEP_MS = 1300;
+/** Screen 4: the step 2 sweep (globals.css il5-sweep). The repair opens when it has reached the gap. */
+const PROF_SWEEP_MS = 1100;
 const UNSURE = 3;
 
 const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
@@ -131,10 +136,13 @@ export function InstantLoop5Lesson() {
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
+    // A Screen 5 solve locks the bench, so focus leaves the pressed clip for the heading above the result.
+    const s5Solved = after.screen === "s5" && !!after.attempt?.solved && !before.attempt?.solved;
     if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0)) {
       focusHeading.current = true;
       setDepthOpen(false);
     } else if (after.s2.step !== before.s2.step) focusStep.current = true;
+    else if (s5Solved && hadFocus.current) focusHeading.current = true;
 
     // Sound.
     const play = (file: string) => playSoundFile(file, 0.6);
@@ -179,14 +187,16 @@ export function InstantLoop5Lesson() {
     [dispatch],
   );
 
-  // Screen 4: the animated worked trace moves from step 1 to step 2 by itself. Under reduced motion each step is a
-  // static highlight and the learner presses the button again.
+  // Screen 4: the animated worked trace moves from step 1 to step 2 by itself, and the repair opens only when the
+  // step 2 sweep has reached the gap. No press can shorten either wait (the model ignores it). Under reduced motion
+  // each step is a static highlight, the learner presses the button again, and the repair opens at once.
   const traceStep = state.screen === "s4" ? state.s4.traceStep : 0;
+  const traceWaiting = state.screen === "s4" && !state.s4.instant && !state.s4.demoDone;
   useEffect(() => {
-    if (traceStep !== 1 || reduced) return;
-    const timer = window.setTimeout(() => dispatch({ type: "profTraceAuto" }), PROF_STEP_MS);
+    if (!traceWaiting || traceStep === 0) return;
+    const timer = window.setTimeout(() => dispatch({ type: traceStep === 1 ? "profTraceAuto" : "profTraceDone" }), reduced ? 0 : traceStep === 1 ? PROF_STEP_MS : PROF_SWEEP_MS);
     return () => window.clearTimeout(timer);
-  }, [dispatch, reduced, traceStep]);
+  }, [dispatch, reduced, traceStep, traceWaiting]);
 
   useLayoutEffect(() => {
     if (focusHeading.current) {
@@ -276,7 +286,7 @@ export function InstantLoop5Lesson() {
         traced={state.s3.traced}
         onSegment={(i) => act({ type: "traceSegment", index: i })}
         profStep={state.s4.traceStep}
-        repaired={state.s4.done}
+        profDone={state.s4.demoDone}
         hintRegion={hint?.region ?? null}
         solved={!!view?.solved}
         onSwitch={() => act({ type: "toggleSwitch" })}
@@ -337,12 +347,12 @@ export function InstantLoop5Lesson() {
   let rail: ReactNode;
   let primary: ReactNode;
   /** The standard footer: one button (Continue or the Screen 2 step button) with its lock line. */
-  const footer = (label: string, ready: boolean, lock: string, onPress: () => void) => (
+  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void) => (
     <div className="il-primary">
-      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready ? "il-lock-line" : undefined} onClick={() => ready && onPress()}>
+      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "il-lock-line" : undefined} onClick={() => ready && onPress()}>
         {label}
       </button>
-      {!ready ? (
+      {!ready && lock ? (
         <p className="il-lock-line" id="il-lock-line">
           {lock}
         </p>
@@ -364,7 +374,8 @@ export function InstantLoop5Lesson() {
         )}
       </>
     );
-    primary = footer(IL5["il5.runner.continue"], done && !zooming, IL5["il5.s1.lockContinue"], goNext);
+    // During the zoom the button rests, with no lock line: the lamp is lit and the work is done.
+    primary = footer(IL5["il5.runner.continue"], done && !zooming, done ? null : IL5["il5.s1.lockContinue"], goNext);
   } else if (screen === "s2") {
     const { s2 } = state;
     const stepIndex = S2_STEPS.findIndex((s) => s.id === s2.step);
@@ -393,7 +404,7 @@ export function InstantLoop5Lesson() {
           <Choice name="il5-predict" options={PREDICT_OPTIONS} value={s2.predict} labelledBy="il5-predict-stem" onPick={(i) => act({ type: "pickPredict", index: i })} />
         </>
       );
-      primary = footer(IL5["il5.runner.nextStep"], canAdvance(state), IL5["il5.s2.lockPredict"], () => act({ type: "advance" }));
+      primary = footer(IL5["il5.runner.nextStep"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "why") {
       body = (
         <>
@@ -404,7 +415,7 @@ export function InstantLoop5Lesson() {
           <Choice name="il5-why" options={WHY_OPTIONS} value={s2.why} labelledBy="il5-why-stem" onPick={(i) => act({ type: "pickWhy", index: i })} />
         </>
       );
-      primary = footer(IL5["il5.s2.commitTest"], canAdvance(state), IL5["il5.s2.lockWhy"], () => act({ type: "advance" }));
+      primary = footer(IL5["il5.s2.commitTest"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "test") {
       const nudge = s2Nudge(state);
       body = (
@@ -419,12 +430,13 @@ export function InstantLoop5Lesson() {
           ) : null}
         </>
       );
-      primary = footer(IL5["il5.runner.nextStep"], canAdvance(state), IL5["il5.s2.test.lockContinue"], () => act({ type: "advance" }));
+      primary = footer(IL5["il5.runner.nextStep"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else {
       const picked = s2.reconcile !== null;
+      const nudge = s2Nudge(state);
       body = (
         <>
-          <StudentGuess chip={IL5["il5.s2.studentChipDidNotHold"]} text={IL5["il5.s2.studentDidNotHold"]} held={false} />
+          <StudentGuess chip={IL5["il5.s2.studentChipDidNotHold"]} text={IL5[s2StudentKey(s2.observed)]} held={false} />
           {summary(true)}
           <p className="il-note il5-pair" data-pair={s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)}>
             {IL5[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)]}
@@ -452,9 +464,14 @@ export function InstantLoop5Lesson() {
             })}
           </div>
           {picked ? <Professor text={IL5["il5.s2.reconcile.explain"]} /> : null}
+          {nudge ? (
+            <p className="il-feedback" data-tone="hint" data-nudge="true">
+              {nudge}
+            </p>
+          ) : null}
         </>
       );
-      primary = footer(IL5["il5.runner.continue"], done, IL5["il5.s2.lockReconcile"], goNext);
+      primary = footer(IL5["il5.runner.continue"], done, s2LockLine(state), goNext);
     }
     rail = (
       <>
@@ -499,11 +516,11 @@ export function InstantLoop5Lesson() {
     rail = (
       <>
         {heading}
-        <Professor text={s4.traceStep === 2 ? IL5["il5.s4.textRepair"] : IL5["il5.s4.textModel"]} />
+        <Professor text={s4.demoDone ? IL5["il5.s4.textRepair"] : IL5["il5.s4.textModel"]} />
         <ol className="il5-prof-steps">
           {[IL5["il5.s4.step1Label"], IL5["il5.s4.step2Label"]].map((label, i) => {
             const n = i + 1;
-            const stepState = s4.traceStep > n || (s4.traceStep === 2 && n === 2) ? "done" : s4.traceStep === n ? "current" : "todo";
+            const stepState = s4.traceStep > n || (s4.demoDone && n === 2) ? "done" : s4.traceStep === n ? "current" : "todo";
             return (
               <li key={label} data-state={stepState} aria-current={stepState === "current" ? "step" : undefined}>
                 <span aria-hidden="true" className="il5-prof-mark">
@@ -514,12 +531,21 @@ export function InstantLoop5Lesson() {
             );
           })}
         </ol>
-        {s4.traceStep < 2 ? (
-          <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" data-action="prof-trace" aria-description={IL5["il5.s4.traceBtnAria"]} onClick={() => act({ type: "profTrace" })}>
+        {!s4.demoDone ? (
+          // An animated trace runs by itself once started, so the button rests until it ends. Static steps (reduced
+          // motion) take one press each.
+          <button
+            type="button"
+            className="sio-btn sio-btn-quiet il-btn-secondary"
+            data-action="prof-trace"
+            aria-description={IL5["il5.s4.traceBtnAria"]}
+            aria-disabled={(s4.traceStep > 0 && !s4.instant) || undefined}
+            onClick={() => act({ type: "profTrace", instant: reduced })}
+          >
             {IL5["il5.s4.traceBtn"]}
           </button>
         ) : (
-          <Prompt text={IL5["il5.s4.prompt"]} done={s4.done} />
+          <Prompt text={s4Prompt(state)} done={s4.done} />
         )}
         {line ? (
           <p className="il-feedback" data-tone={s4.done ? "ok" : "hint"} data-s4-line="true">
@@ -536,9 +562,9 @@ export function InstantLoop5Lesson() {
     rail = view ? (
       <>
         {heading}
-        {!view.solved || outcome === "skipped" ? <p className="il-text">{view.text}</p> : null}
+        {!view.solved ? <p className="il-text">{view.text}</p> : null}
         {view.solved ? (
-          <p className="il-feedback" data-tone={attempt?.assisted ? "hint" : "ok"} data-solved={outcome ?? undefined}>
+          <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
             {view.line}
           </p>
         ) : outcome === "skipped" ? null : (
@@ -603,20 +629,20 @@ export function InstantLoop5Lesson() {
   ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={screen === "s5" && (state.attempt?.solved || state.result) ? "true" : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={IL5["il5.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>
         </Link>
         <div className="sio-title">
           <span className="sio-chapter">{IL5["il5.meta.chapter"]}</span>
-          <span className="sio-lesson-name">{IL5["il5.meta.title"]}</span>
+          <h1 className="sio-lesson-name">{IL5["il5.meta.title"]}</h1>
         </div>
-        <ol className="sio-progress" aria-label={progressLabel}>
+        <div className="sio-progress" role="img" aria-label={progressLabel}>
           {SCREENS.map((id, i) => (
-            <li key={id} className="sio-seg" data-state={i < index ? "done" : i === index ? "current" : "todo"} aria-hidden="true" />
+            <span key={id} className="sio-seg" data-state={i < index ? "done" : i === index ? "current" : "todo"} />
           ))}
-        </ol>
+        </div>
         <span className="sio-qa-tag">{IL5["il5.runner.qaBadge"]}</span>
         {skipButton}
         <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? IL5["il5.runner.soundOnAria"] : IL5["il5.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>

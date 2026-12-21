@@ -195,8 +195,10 @@ export const LOOP_W = 640;
 export const LOOP_H = 450;
 
 export const LOOP = {
-  pivot: { x: 540, y: 262 },
-  switchContact: { x: 540, y: 178 },
+  /** The blade hinges where the bulb's wire arrives and closes onto the contact on the battery − side, the same way
+   * round as the lamp's base switch in the cutaway. */
+  pivot: { x: 540, y: 178 },
+  switchContact: { x: 540, y: 262 },
   switchCenter: { x: 540, y: 220 },
   bladeLength: 84,
   housing: { x: 498, y: 164, w: 84, h: 112 },
@@ -211,14 +213,14 @@ export const LOOP = {
     { x: 300, y: 120 },
     { x: 300, y: 104 },
   ] as Pt[],
-  /** Minus-side wire, first run: bulb right pad → switch contact. */
+  /** Minus-side wire, first run: bulb right pad → switch pivot. */
   minusA: [
     { x: 340, y: 104 },
     { x: 340, y: 120 },
     { x: 540, y: 120 },
     { x: 540, y: 178 },
   ] as Pt[],
-  /** Minus-side wire, second run: switch pivot → battery −. */
+  /** Minus-side wire, second run: switch contact → battery −. */
   minusB: [
     { x: 540, y: 262 },
     { x: 540, y: 400 },
@@ -243,16 +245,32 @@ const FILAMENT: Pt[] = [
   { x: 340, y: 104 },
 ];
 
-/** Screen 3's four trace segments in loop order (il5.s3.seg1Aria..seg4Aria). Segment 4 starts at the switch contact;
- * the blade between contact and pivot is drawn by the stage at its current angle. */
+/** Screen 3's four trace segments in loop order (il5.s3.seg1Aria..seg4Aria). Segment 3 ends at the switch pivot and
+ * segment 4 starts at the switch contact; the blade between them is drawn by the stage at its current angle. */
 export const TRACE_PATHS: Pt[][] = [LOOP.plus, FILAMENT, LOOP.minusA, LOOP.minusB];
-/** Where each segment's stage button sits (centre), clear of the switch and of each other. */
+/** Where each segment's stage button sits (centre), clear of the switch and of each other. Segment 2's sits beside
+ * the bulb so the filament stays in view. */
 export const TRACE_HITS: Pt[] = [
   { x: 250, y: 186 },
-  { x: 320, y: 52 },
+  { x: 372, y: 48 },
   { x: 440, y: 120 },
   { x: 300, y: 400 },
 ];
+/** A point on each segment's own path: a pressed pointer passing over it (or over the segment's button) traces it. */
+export const TRACE_DRAG: Pt[] = [
+  { x: 250, y: 186 },
+  { x: 320, y: 45.8 },
+  { x: 440, y: 120 },
+  { x: 300, y: 400 },
+];
+/** Does a pressed pointer at `p` (art units) trace segment `index`? */
+export function traceDragHit(index: number, p: Pt, scale: number): boolean {
+  const reach = Math.max(22, 22 / scale);
+  const on = TRACE_DRAG[index];
+  if (Math.hypot(p.x - on.x, p.y - on.y) <= reach) return true;
+  const box = hitBox(TRACE_HITS[index], scale);
+  return p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
+}
 
 /** Six clips on the loop, clockwise from battery plus. */
 export const LOOP_CLIPS: Record<ClipId, ClipPoint> = {
@@ -332,11 +350,93 @@ export const HINT_REGION: Record<"plus" | "minus", Pt[]> = {
   minus: [{ x: 340, y: 120 }, { x: 540, y: 120 }, { x: 540, y: 400 }, { x: 250, y: 400 }, { x: 250, y: 318 }, { x: 196, y: 318 }],
 };
 
-/** Screen 4 worked trace: from battery + through the bulb up to the loose clip, and from battery − back up to it. */
-const GUIDED = LOOP_CLIPS.lampOut;
-export const PROF_TRACE: Pt[][] = [
-  [...LOOP.plus, ...FILAMENT.slice(1), { x: 340, y: 120 }, { x: GUIDED.x - CLIP_GAP - 3, y: 120 }],
-  [...[...LOOP.minusB].reverse(), { x: 540, y: 178 }, { x: 540, y: 120 }, { x: GUIDED.x + CLIP_GAP + 3, y: 120 }],
-];
+/** The whole loop as one path from battery + to battery −. The step from the switch pivot to its contact is the blade. */
+export const LOOP_PATH: Pt[] = [...LOOP.plus, ...FILAMENT.slice(1), ...LOOP.minusA.slice(1), ...LOOP.minusB];
+
+/** Distance along a polyline to a point on it. */
+export function pathPosition(points: readonly Pt[], at: Pt): number {
+  let run = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > 0) {
+      const t = ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / (len * len);
+      const off = Math.abs((at.x - a.x) * (b.y - a.y) - (at.y - a.y) * (b.x - a.x)) / len;
+      if (t >= 0 && t <= 1 && off <= 0.5) return run + t * len;
+    }
+    run += len;
+  }
+  throw new Error(`point ${at.x},${at.y} is not on the path`);
+}
+
+/** The part of a polyline between two distances along it. */
+export function slicePath(points: readonly Pt[], from: number, to: number): Pt[] {
+  const out: Pt[] = [];
+  let run = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const lo = Math.max(from, run);
+    const hi = Math.min(to, run + len);
+    if (len > 0 && hi > lo) {
+      const pt = (d: number): Pt => ({ x: a.x + ((b.x - a.x) * (d - run)) / len, y: a.y + ((b.y - a.y) * (d - run)) / len });
+      if (out.length === 0) out.push(pt(lo));
+      out.push(pt(hi));
+    }
+    run += len;
+  }
+  return out;
+}
+
+export interface LoopGapState {
+  switchClosed: boolean;
+  clips: Record<ClipId, boolean>;
+}
+
+/** Every break in the loop as it stands, as [from, to] distances along LOOP_PATH: open clips and the open switch. */
+export function loopGaps(loop: LoopGapState, pad = 3): Array<[number, number]> {
+  const gaps: Array<[number, number]> = CLIP_IDS.filter((id) => !loop.clips[id]).map((id) => {
+    const at = pathPosition(LOOP_PATH, LOOP_CLIPS[id]);
+    return [at - CLIP_GAP - pad, at + CLIP_GAP + pad];
+  });
+  if (!loop.switchClosed) gaps.push([pathPosition(LOOP_PATH, LOOP.pivot), pathPosition(LOOP_PATH, LOOP.switchContact)]);
+  return gaps.sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * Screen 4 worked trace for the loop as it stands: from battery + forward to the first break, and from battery − back
+ * to the first break it meets. It never runs across an open clip or the open switch. With nothing open it is the
+ * whole loop.
+ */
+export function profTrace(loop: LoopGapState): Pt[][] {
+  const gaps = loopGaps(loop);
+  if (gaps.length === 0) return [LOOP_PATH];
+  const total = polylineLength(LOOP_PATH);
+  const fromPlus = slicePath(LOOP_PATH, 0, gaps[0][0]);
+  const fromMinus = slicePath(LOOP_PATH, gaps[gaps.length - 1][1], total).reverse();
+  return [fromPlus, fromMinus];
+}
+
+/** Screen 5 More help: the dashed centre line of the banded run, cut at every open clip on it. */
+export function hintCenterline(region: "plus" | "minus", loop: LoopGapState): Pt[][] {
+  let runs: Pt[][] = [HINT_REGION[region]];
+  for (const id of CLIP_IDS) {
+    if (loop.clips[id]) continue;
+    const index = runs.findIndex((run) => {
+      try {
+        pathPosition(run, LOOP_CLIPS[id]);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (index < 0) continue;
+    const [a, b] = splitWire(runs[index], LOOP_CLIPS[id], CLIP_GAP + 3);
+    runs = [...runs.slice(0, index), a, b, ...runs.slice(index + 1)];
+  }
+  return runs.filter((run) => polylineLength(run) > 0);
+}
 
 export { CLIP_IDS };
