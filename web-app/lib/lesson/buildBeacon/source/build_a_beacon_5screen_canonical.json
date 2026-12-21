@@ -1,0 +1,981 @@
+{
+  "lessons": [
+    {
+      "id": 4,
+      "title": "Build a Beacon (Five-Screen Canonical Teaching Contract)",
+      "pieces": [
+        {
+          "id": "l4.meta.chapter",
+          "role": "option",
+          "new": "Electronics · Path & Loop"
+        },
+        {
+          "id": "l4.meta.title",
+          "role": "option",
+          "new": "Build a Beacon"
+        },
+        {
+          "id": "l4.char.student",
+          "role": "option",
+          "new": "Student Ohmie"
+        },
+        {
+          "id": "l4.char.professor",
+          "role": "option",
+          "new": "Professor Ohmie"
+        },
+        {
+          "id": "l4.runner.continue",
+          "role": "option",
+          "new": "Continue"
+        },
+        {
+          "id": "l4.runner.nextStep",
+          "role": "option",
+          "new": "Next"
+        },
+        {
+          "id": "l4.runner.depthToggle",
+          "role": "option",
+          "new": "Engineering depth"
+        },
+        {
+          "id": "l4.runner.depthLocked",
+          "role": "bench_prompt",
+          "new": "Finish this screen for Engineering depth."
+        },
+        {
+          "id": "l4.runner.upNext",
+          "role": "option",
+          "new": "Up next"
+        },
+        {
+          "id": "l4.runner.nextTitle",
+          "role": "option",
+          "new": "Opening Night"
+        },
+        {
+          "id": "l4.runner.nextComingSoon",
+          "role": "bench_prompt",
+          "new": "Continue: Opening Night · Coming soon"
+        },
+        {
+          "id": "l4.runner.replayStart",
+          "role": "option",
+          "new": "Replay from start"
+        },
+        {
+          "id": "l4.runner.nextPage",
+          "role": "option",
+          "new": "Next page"
+        },
+        {
+          "id": "l4.runner.exitAria",
+          "role": "option",
+          "new": "Exit to Home"
+        },
+        {
+          "id": "l4.runner.qaBadge",
+          "role": "option",
+          "new": "Private QA preview"
+        },
+        {
+          "id": "l4.runner.soundOnAria",
+          "role": "option",
+          "new": "Turn sound on"
+        },
+        {
+          "id": "l4.runner.soundOffAria",
+          "role": "option",
+          "new": "Turn sound off"
+        },
+        {
+          "id": "l4.runner.progressAria",
+          "role": "option",
+          "new": "Screen {current} of {total}"
+        },
+        {
+          "id": "l4.mode.explore",
+          "role": "option",
+          "new": "Explore"
+        },
+        {
+          "id": "l4.mode.discover",
+          "role": "option",
+          "new": "Discover"
+        },
+        {
+          "id": "l4.mode.model",
+          "role": "option",
+          "new": "Model"
+        },
+        {
+          "id": "l4.mode.guided",
+          "role": "option",
+          "new": "Guided build"
+        },
+        {
+          "id": "l4.mode.check",
+          "role": "option",
+          "new": "Check"
+        },
+        {
+          "id": "l4.status.probeConnected",
+          "role": "option",
+          "new": "Probe: connected"
+        },
+        {
+          "id": "l4.status.probeOpen",
+          "role": "option",
+          "new": "Probe: not connected"
+        },
+        {
+          "id": "l4.status.beaconLit",
+          "role": "option",
+          "new": "Switch on · Beacon lit"
+        },
+        {
+          "id": "l4.status.beaconDark",
+          "role": "option",
+          "new": "Switch on · Beacon dark"
+        },
+        {
+          "id": "l4.status.beaconOff",
+          "role": "option",
+          "new": "Switch off · Beacon off"
+        },
+        {
+          "id": "l4.status.cutoffTripped",
+          "role": "option",
+          "new": "Safety cutoff · Check wiring"
+        },
+        {
+          "id": "l4.status.controlsLocked",
+          "role": "option",
+          "new": "Controls locked"
+        },
+        {
+          "id": "l4.canvas.batteryPack",
+          "role": "option",
+          "new": "Two AA cells"
+        },
+        {
+          "id": "l4.canvas.symbolPlus",
+          "role": "option",
+          "new": "+"
+        },
+        {
+          "id": "l4.canvas.symbolMinus",
+          "role": "option",
+          "new": "−"
+        },
+        {
+          "id": "l4.canvas.switchOff",
+          "role": "option",
+          "new": "Switch: off"
+        },
+        {
+          "id": "l4.canvas.switchOn",
+          "role": "option",
+          "new": "Switch: on"
+        },
+        {
+          "id": "l4.canvas.breadboard",
+          "role": "option",
+          "new": "Breadboard"
+        },
+        {
+          "id": "l4.canvas.centerTrench",
+          "role": "option",
+          "new": "Center trench"
+        },
+        {
+          "id": "l4.canvas.plusRail",
+          "role": "option",
+          "new": "Plus side rail"
+        },
+        {
+          "id": "l4.canvas.minusRail",
+          "role": "option",
+          "new": "Minus side rail"
+        },
+        {
+          "id": "l4.canvas.seriesResistor",
+          "role": "option",
+          "new": "Protective series resistor"
+        },
+        {
+          "id": "l4.canvas.redLed",
+          "role": "option",
+          "new": "Red LED"
+        },
+        {
+          "id": "l4.canvas.jumperWire",
+          "role": "option",
+          "new": "Insulated jumper wire"
+        },
+        {
+          "id": "l4.canvas.probeA",
+          "role": "option",
+          "new": "Continuity probe A"
+        },
+        {
+          "id": "l4.canvas.probeB",
+          "role": "option",
+          "new": "Continuity probe B"
+        },
+        {
+          "id": "l4.s1.paneAria",
+          "role": "option",
+          "new": "Breadboard continuity probe bench"
+        },
+        {
+          "id": "l4.s1.text",
+          "role": "first_page",
+          "new": "Loose clips kept slipping off the LED, so Student Ohmie brought a breadboard. Touch both continuity probes to holes to find hidden links."
+        },
+        {
+          "id": "l4.s1.prompt",
+          "role": "bench_prompt",
+          "new": "Find one connected pair and one gap."
+        },
+        {
+          "id": "l4.s1.chipConnNeeded",
+          "role": "option",
+          "new": "Connected pair: needed"
+        },
+        {
+          "id": "l4.s1.chipConnDone",
+          "role": "option",
+          "new": "Connected pair: found"
+        },
+        {
+          "id": "l4.s1.chipGapNeeded",
+          "role": "option",
+          "new": "Unconnected pair: needed"
+        },
+        {
+          "id": "l4.s1.chipGapDone",
+          "role": "option",
+          "new": "Unconnected pair: found"
+        },
+        {
+          "id": "l4.s1.liveConnected",
+          "role": "bench_explanation",
+          "new": "Continuity tester lit between {holeA} and {holeB}. Those two holes share a hidden metal strip."
+        },
+        {
+          "id": "l4.s1.liveNotConnected",
+          "role": "bench_explanation",
+          "new": "Continuity tester stayed dark between {holeA} and {holeB}. Plastic separates those two holes."
+        },
+        {
+          "id": "l4.s1.afterBoth",
+          "role": "teaching_page",
+          "new": "Some breadboard holes link underneath while others stay separate. Test across the center trench next to map the exact hidden pattern."
+        },
+        {
+          "id": "l4.s1.lockContinue",
+          "role": "bench_prompt",
+          "new": "Find one linked pair and one gap."
+        },
+        {
+          "id": "l4.s2.paneAria",
+          "role": "option",
+          "new": "Breadboard center trench probe test"
+        },
+        {
+          "id": "l4.s2.entryLive",
+          "role": "bench_explanation",
+          "new": "Breadboard continuity tester ready. Pick your prediction before probing across the center trench."
+        },
+        {
+          "id": "l4.s2.studentGuessLabel",
+          "role": "option",
+          "new": "Student Ohmie's guess"
+        },
+        {
+          "id": "l4.s2.studentChipUntested",
+          "role": "option",
+          "new": "Untested"
+        },
+        {
+          "id": "l4.s2.studentChipDidNotHold",
+          "role": "option",
+          "new": "Didn't hold"
+        },
+        {
+          "id": "l4.s2.studentBet",
+          "role": "bench_explanation",
+          "new": "Student Ohmie thinks all ten holes across row 4 share one single metal bar."
+        },
+        {
+          "id": "l4.s2.studentDidNotHold",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's guess did not hold. Probing across the center trench from e4 to f4 stayed dark."
+        },
+        {
+          "id": "l4.s2.stepPredict",
+          "role": "option",
+          "new": "Predict"
+        },
+        {
+          "id": "l4.s2.stepWhy",
+          "role": "option",
+          "new": "Why?"
+        },
+        {
+          "id": "l4.s2.stepTest",
+          "role": "option",
+          "new": "Test"
+        },
+        {
+          "id": "l4.s2.stepExplain",
+          "role": "option",
+          "new": "Explain"
+        },
+        {
+          "id": "l4.s2.yourPrediction",
+          "role": "option",
+          "new": "Your prediction"
+        },
+        {
+          "id": "l4.s2.yourReason",
+          "role": "option",
+          "new": "Your reason"
+        },
+        {
+          "id": "l4.s2.predict.stem",
+          "role": "stem",
+          "new": "If you place continuity probes in e4 and f4 across the center trench, what happens?"
+        },
+        {
+          "id": "l4.s2.predict.opt0",
+          "role": "option",
+          "new": "The tester lights up"
+        },
+        {
+          "id": "l4.s2.predict.opt1",
+          "role": "option",
+          "new": "The tester glows dimly"
+        },
+        {
+          "id": "l4.s2.predict.opt2",
+          "role": "option",
+          "new": "The tester stays dark"
+        },
+        {
+          "id": "l4.s2.predict.opt3",
+          "role": "option",
+          "new": "I am not sure yet"
+        },
+        {
+          "id": "l4.s2.lockPredict",
+          "role": "bench_prompt",
+          "new": "Pick a prediction to continue."
+        },
+        {
+          "id": "l4.s2.why.stem",
+          "role": "stem",
+          "new": "Why do you think that happens?"
+        },
+        {
+          "id": "l4.s2.why.opt0",
+          "role": "option",
+          "new": "Row 4 uses one long bar"
+        },
+        {
+          "id": "l4.s2.why.opt1",
+          "role": "option",
+          "new": "The center trench splits the row"
+        },
+        {
+          "id": "l4.s2.why.opt2",
+          "role": "option",
+          "new": "The trench weakens the row link"
+        },
+        {
+          "id": "l4.s2.why.opt3",
+          "role": "option",
+          "new": "I want to test and see"
+        },
+        {
+          "id": "l4.s2.commitTest",
+          "role": "option",
+          "new": "Probe the breadboard"
+        },
+        {
+          "id": "l4.s2.lockWhy",
+          "role": "bench_prompt",
+          "new": "Pick a reason to use probes."
+        },
+        {
+          "id": "l4.s2.test.text",
+          "role": "teaching_page",
+          "new": "Test three probe pairs: within one half-row, across the center trench, and between two different rows."
+        },
+        {
+          "id": "l4.s2.test.prompt",
+          "role": "bench_prompt",
+          "new": "Probe same half-row, trench, and two rows."
+        },
+        {
+          "id": "l4.s2.chipHalfRowNeeded",
+          "role": "option",
+          "new": "Same half-row: needed"
+        },
+        {
+          "id": "l4.s2.chipHalfRowDone",
+          "role": "option",
+          "new": "Same half-row: linked"
+        },
+        {
+          "id": "l4.s2.chipTrenchNeeded",
+          "role": "option",
+          "new": "Across trench: needed"
+        },
+        {
+          "id": "l4.s2.chipTrenchDone",
+          "role": "option",
+          "new": "Across trench: split"
+        },
+        {
+          "id": "l4.s2.chipRowsNeeded",
+          "role": "option",
+          "new": "Two rows: needed"
+        },
+        {
+          "id": "l4.s2.chipRowsDone",
+          "role": "option",
+          "new": "Two rows: separate"
+        },
+        {
+          "id": "l4.s2.test.lockContinue",
+          "role": "bench_prompt",
+          "new": "Test all three breadboard probe pairs."
+        },
+        {
+          "id": "l4.s2.fb.bothMatched",
+          "role": "bench_explanation",
+          "new": "Your prediction and reason matched the probes. The center trench separates the left and right five-hole strips."
+        },
+        {
+          "id": "l4.s2.fb.outcomeOnly",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the dark tester, though the trench splits every row into two separate five-hole halves."
+        },
+        {
+          "id": "l4.s2.fb.outcomeUncertainWhy",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the probes, and testing all three pairs revealed the split-row layout."
+        },
+        {
+          "id": "l4.s2.fb.reasonOnly",
+          "role": "bench_explanation",
+          "new": "Your reason was on track, though the tester stayed completely dark across the trench."
+        },
+        {
+          "id": "l4.s2.fb.uncertainWithReason",
+          "role": "bench_explanation",
+          "new": "Probing settled your open guess, and your reason matched how the trench splits each row."
+        },
+        {
+          "id": "l4.s2.fb.uncertainExplored",
+          "role": "bench_explanation",
+          "new": "Probing all three pairs settled the guess. Five-hole half-rows conduct together, while the trench and other rows stay separate."
+        },
+        {
+          "id": "l4.s2.fb.neitherMatched",
+          "role": "bench_explanation",
+          "new": "Probing across the trench stayed dark, surprising both your guess and Student Ohmie."
+        },
+        {
+          "id": "l4.s2.reconcile.stem",
+          "role": "stem",
+          "new": "How are the main grid holes linked under the plastic?"
+        },
+        {
+          "id": "l4.s2.reconcile.opt0",
+          "role": "option",
+          "new": "Two five-hole strips split by trench"
+        },
+        {
+          "id": "l4.s2.reconcile.opt1",
+          "role": "option",
+          "new": "One ten-hole bar across the trench"
+        },
+        {
+          "id": "l4.s2.badgeFits",
+          "role": "option",
+          "new": "Fits evidence"
+        },
+        {
+          "id": "l4.s2.badgeCheck",
+          "role": "option",
+          "new": "Check evidence"
+        },
+        {
+          "id": "l4.s2.lockReconcile",
+          "role": "bench_prompt",
+          "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "l4.s2.reconcile.explain",
+          "role": "bench_explanation",
+          "new": "Each row connects columns a through e on the left and f through j on the right. The center trench insulates the two halves."
+        },
+        {
+          "id": "l4.s2.eng",
+          "role": "bench_explanation",
+          "new": "Breadboard terminal strips grip component leads with metal spring clips in five-hole groups. The center trench keeps dual-row parts isolated."
+        },
+        {
+          "id": "l4.s3.paneAria",
+          "role": "option",
+          "new": "Aligned breadboard cutaway strip map"
+        },
+        {
+          "id": "l4.s3.entryLive",
+          "role": "bench_explanation",
+          "new": "Aligned cutaway view. Peel back the plastic cover and inspect all three breadboard strip zones."
+        },
+        {
+          "id": "l4.s3.text",
+          "role": "teaching_page",
+          "new": "Lift the plastic shell off the exact same breadboard. Toggle the aligned cutaway and inspect all three hidden strip zones."
+        },
+        {
+          "id": "l4.s3.prompt",
+          "role": "bench_prompt",
+          "new": "Toggle cutaway and inspect three zones."
+        },
+        {
+          "id": "l4.s3.cutawayToggleBtn",
+          "role": "option",
+          "new": "Toggle cutaway view"
+        },
+        {
+          "id": "l4.s3.zoneRowBtn",
+          "role": "option",
+          "new": "Inspect five-hole row"
+        },
+        {
+          "id": "l4.s3.zoneTrenchBtn",
+          "role": "option",
+          "new": "Inspect center trench"
+        },
+        {
+          "id": "l4.s3.zoneRailBtn",
+          "role": "option",
+          "new": "Inspect side power rails"
+        },
+        {
+          "id": "l4.s3.chipCutawayNeeded",
+          "role": "option",
+          "new": "Cutaway view: needed"
+        },
+        {
+          "id": "l4.s3.chipCutawayDone",
+          "role": "option",
+          "new": "Cutaway view: seen"
+        },
+        {
+          "id": "l4.s3.chipZonesNeeded",
+          "role": "option",
+          "new": "Three zones: needed"
+        },
+        {
+          "id": "l4.s3.chipZonesDone",
+          "role": "option",
+          "new": "Three zones: inspected"
+        },
+        {
+          "id": "l4.s3.zoneRowCaption",
+          "role": "bench_explanation",
+          "new": "Five-hole row strip: holes a to e share one metal clip, and f to j share a separate clip."
+        },
+        {
+          "id": "l4.s3.zoneTrenchCaption",
+          "role": "bench_explanation",
+          "new": "Center trench: insulating plastic wall dividing left and right strips so parts can straddle two separate nodes."
+        },
+        {
+          "id": "l4.s3.zoneRailCaption",
+          "role": "bench_explanation",
+          "new": "Side power rails: vertical metal bars carrying battery plus along one strip and battery minus along the other."
+        },
+        {
+          "id": "l4.s3.nudgeZones",
+          "role": "bench_explanation",
+          "new": "Cutaway toggled. Inspect the five-hole row, center trench, and side power rails to finish."
+        },
+        {
+          "id": "l4.s3.nudgeCutaway",
+          "role": "bench_explanation",
+          "new": "All three strip zones inspected. Toggle the aligned cutaway view to match the metal strips to the holes."
+        },
+        {
+          "id": "l4.s3.lockContinue",
+          "role": "bench_prompt",
+          "new": "Toggle cutaway and inspect three zones."
+        },
+        {
+          "id": "l4.s3.explain",
+          "role": "bench_explanation",
+          "new": "Plug two leads into one five-hole strip to connect them. Place a part across two separate strips so current passes through it."
+        },
+        {
+          "id": "l4.s3.eng",
+          "role": "bench_explanation",
+          "new": "Every shared metal strip forms one electrical node. Putting both legs of a part in one strip shorts that part out."
+        },
+        {
+          "id": "l4.s4.paneAria",
+          "role": "option",
+          "new": "Guided protected LED beacon build"
+        },
+        {
+          "id": "l4.s4.entryLive",
+          "role": "bench_explanation",
+          "new": "Guided build. Watch Professor Ohmie wire a protected red LED beacon, then finish placing the LED and return jumper."
+        },
+        {
+          "id": "l4.s4.textModel",
+          "role": "teaching_page",
+          "new": "Moving off the tester means adding the supplied protective series resistor yourself. Watch Professor Ohmie model the beacon path first."
+        },
+        {
+          "id": "l4.s4.step1Label",
+          "role": "option",
+          "new": "Step 1: Resistor from + rail"
+        },
+        {
+          "id": "l4.s4.step2Label",
+          "role": "option",
+          "new": "Step 2: LED across two strips"
+        },
+        {
+          "id": "l4.s4.step3Label",
+          "role": "option",
+          "new": "Step 3: Jumper to − rail"
+        },
+        {
+          "id": "l4.s4.traceBtn",
+          "role": "option",
+          "new": "Watch Professor build"
+        },
+        {
+          "id": "l4.s4.traceBtnAria",
+          "role": "bench_prompt",
+          "new": "Step through Professor Ohmie's protected beacon build"
+        },
+        {
+          "id": "l4.s4.liveModelDone",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie showed the series resistor feeding row 3, the LED bridging row 3 to row 5, and a jumper returning to minus."
+        },
+        {
+          "id": "l4.s4.textBuild",
+          "role": "teaching_page",
+          "new": "The protective series resistor connects the plus rail to row 3. Place the red LED and return jumper to light the beacon."
+        },
+        {
+          "id": "l4.s4.prompt",
+          "role": "bench_prompt",
+          "new": "Place the red LED and return jumper."
+        },
+        {
+          "id": "l4.s4.promptLed",
+          "role": "bench_prompt",
+          "new": "Place the red LED across two rows."
+        },
+        {
+          "id": "l4.s4.promptJumper",
+          "role": "bench_prompt",
+          "new": "Connect the LED minus strip to − rail."
+        },
+        {
+          "id": "l4.s4.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the switch on to light beacon."
+        },
+        {
+          "id": "l4.s4.promptSolved",
+          "role": "bench_prompt",
+          "new": "Protected red LED beacon lit."
+        },
+        {
+          "id": "l4.s4.wrongSameRowLed",
+          "role": "bench_explanation",
+          "new": "Both LED legs sit in the same five-hole row, bypassing the LED. Place the legs in two separate strips."
+        },
+        {
+          "id": "l4.s4.wrongReversedLed",
+          "role": "bench_explanation",
+          "new": "The LED is backwards. Match its longer leg to the resistor's strip and its flat rim edge toward minus."
+        },
+        {
+          "id": "l4.s4.wrongRowMismatch",
+          "role": "bench_explanation",
+          "new": "One part misses the shared row. Plug the LED longer leg into row 3 and the return jumper into the shorter leg's strip."
+        },
+        {
+          "id": "l4.s4.wrongUnprotected",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Route current through the supplied protective series resistor instead of wiring the LED straight to the power rails."
+        },
+        {
+          "id": "l4.s4.wrongSwitchOff",
+          "role": "bench_explanation",
+          "new": "Your protected beacon loop is complete, but the switch is off. Flip the switch on to light the LED."
+        },
+        {
+          "id": "l4.s4.lockContinue",
+          "role": "bench_prompt",
+          "new": "Watch the build, then wire beacon."
+        },
+        {
+          "id": "l4.s4.lockBuild",
+          "role": "bench_prompt",
+          "new": "Light the guided beacon to continue."
+        },
+        {
+          "id": "l4.s4.success",
+          "role": "bench_explanation",
+          "new": "Beacon lit. The series resistor, forward LED, and return jumper form one protected closed loop on the breadboard."
+        },
+        {
+          "id": "l4.s5.paneAria",
+          "role": "option",
+          "new": "Independent breadboard beacon build bench"
+        },
+        {
+          "id": "l4.s5.entryLive",
+          "role": "bench_explanation",
+          "new": "Independent build. Assemble a protected red LED fort beacon anywhere on the breadboard using the supplied series resistor."
+        },
+        {
+          "id": "l4.s5.text",
+          "role": "teaching_page",
+          "new": "Build a protected red LED entrance beacon on this open breadboard. Any valid series layout using the supplied resistor works."
+        },
+        {
+          "id": "l4.s5.prompt",
+          "role": "bench_prompt",
+          "new": "Build any valid protected LED beacon."
+        },
+        {
+          "id": "l4.s5.clearBoardBtn",
+          "role": "option",
+          "new": "Reset board"
+        },
+        {
+          "id": "l4.s5.neutralInitial",
+          "role": "bench_explanation",
+          "new": "Place the supplied series resistor, red LED, and jumpers to build a protected loop between the plus and minus rails."
+        },
+        {
+          "id": "l4.s5.neutralDark",
+          "role": "bench_explanation",
+          "new": "The beacon is still dark. Check the switch, shared strips, series path, and LED orientation."
+        },
+        {
+          "id": "l4.s5.rejectUnprotected",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. The red LED was wired without the supplied series resistor in its path."
+        },
+        {
+          "id": "l4.s5.rejectShort",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. A direct metal path connected the plus and minus power rails together."
+        },
+        {
+          "id": "l4.s5.showHintBtn",
+          "role": "option",
+          "new": "Show hint"
+        },
+        {
+          "id": "l4.s5.moreHelpBtn",
+          "role": "option",
+          "new": "More help"
+        },
+        {
+          "id": "l4.s5.hint1",
+          "role": "bench_explanation",
+          "new": "Hint 1: Build one unbroken series chain from the plus rail through both the resistor and forward LED back to minus."
+        },
+        {
+          "id": "l4.s5.hint2Switch",
+          "role": "bench_explanation",
+          "new": "Hint 2: Flip the power switch on so you can test your breadboard beacon."
+        },
+        {
+          "id": "l4.s5.hint2Cutoff",
+          "role": "bench_explanation",
+          "new": "Hint 2: Remove any direct rail short and place the series resistor in line with the LED across separate rows."
+        },
+        {
+          "id": "l4.s5.hint2Polarity",
+          "role": "bench_explanation",
+          "new": "Hint 2: Your parts connect in series, but the LED is reversed. Flip it so the longer leg faces the plus side."
+        },
+        {
+          "id": "l4.s5.hint2Open",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check that each connecting lead shares a five-hole strip on the same side of the trench, and both rails join the loop."
+        },
+        {
+          "id": "l4.s5.solvedUnaided",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit unaided. Your layout wired a protected series loop cleanly without hints."
+        },
+        {
+          "id": "l4.s5.solvedAssisted",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit with hints. Try a fresh breadboard setup without hints to prove unaided mastery."
+        },
+        {
+          "id": "l4.s5.solvedAssistedExhausted",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit with hints. Every board setup appeared this session, so further rounds stay practice and keep your +25 XP score."
+        },
+        {
+          "id": "l4.s5.solvedPracticeNoHint",
+          "role": "bench_explanation",
+          "new": "Practice beacon lit without hints. Because every board setup already appeared this session, this repeat stays practice and keeps your prior score."
+        },
+        {
+          "id": "l4.s5.solvedPracticeAssisted",
+          "role": "bench_explanation",
+          "new": "Practice beacon lit with hints. Your earlier session score stays kept, and you can practice another layout anytime."
+        },
+        {
+          "id": "l4.s5.solvedPracticeMasteredNoHint",
+          "role": "bench_explanation",
+          "new": "Practice beacon lit without hints. Your +30 XP unaided mastery score stays saved."
+        },
+        {
+          "id": "l4.s5.solvedPracticeMasteredAssisted",
+          "role": "bench_explanation",
+          "new": "Practice beacon lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+        },
+        {
+          "id": "l4.s5.xpUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided mastery"
+        },
+        {
+          "id": "l4.s5.xpAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l4.s5.xpPracticeOnly",
+          "role": "bench_prompt",
+          "new": "This run: Practice repeat · Prior score kept"
+        },
+        {
+          "id": "l4.s5.xpPracticeMastered",
+          "role": "bench_prompt",
+          "new": "This run: Extra practice · Prior score kept"
+        },
+        {
+          "id": "l4.s5.xpSkipped",
+          "role": "bench_prompt",
+          "new": "This run: Preview skip · 0 XP"
+        },
+        {
+          "id": "l4.s5.bestUnaided",
+          "role": "option",
+          "new": "Session best: +30 XP (unaided)"
+        },
+        {
+          "id": "l4.s5.bestAssisted",
+          "role": "option",
+          "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l4.s5.skippedRecap",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: bumping the fort knocks the beacon out."
+        },
+        {
+          "id": "l4.s5.skippedPriorSolved",
+          "role": "bench_explanation",
+          "new": "Protected beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l4.s5.tryFreshBtn",
+          "role": "option",
+          "new": "Try a fresh board setup"
+        },
+        {
+          "id": "l4.s5.practiceAnotherBtn",
+          "role": "option",
+          "new": "Practice another layout"
+        },
+        {
+          "id": "l4.s5.replayTextFresh",
+          "role": "teaching_page",
+          "new": "A fresh breadboard setup waits on the bench. Assemble any valid protected red LED beacon without hints."
+        },
+        {
+          "id": "l4.s5.replayTextPractice",
+          "role": "teaching_page",
+          "new": "Practice round: every board setup already appeared this session. Build a protected beacon while keeping your earlier score."
+        },
+        {
+          "id": "l4.s5.replayTextPracticeMastered",
+          "role": "teaching_page",
+          "new": "Extra practice: assemble any valid protected beacon while keeping your unaided mastery score."
+        },
+        {
+          "id": "l4.s5.nextMystery",
+          "role": "teaching_page",
+          "new": "Shifting the fort wall bumped the board and knocked parts out of place. The entrance beacon went dark right before friends arrive."
+        },
+        {
+          "id": "l4.s5.beaconRestoredLive",
+          "role": "bench_explanation",
+          "new": "Your protected red LED breadboard beacon lit up above Student Ohmie's blanket fort entrance."
+        }
+      ],
+      "questions": [
+        {
+          "id": "L4_S2_Predict",
+          "kind": "multipleChoice",
+          "stem": "If you place continuity probes in e4 and f4 across the center trench, what happens?",
+          "options": [
+            "The tester lights up",
+            "The tester glows dimly",
+            "The tester stays dark",
+            "I am not sure yet"
+          ],
+          "correctIndex": 2
+        },
+        {
+          "id": "L4_S2_Why",
+          "kind": "multipleChoice",
+          "stem": "Why do you think that happens?",
+          "options": [
+            "Row 4 uses one long bar",
+            "The center trench splits the row",
+            "The trench weakens the row link",
+            "I want to test and see"
+          ],
+          "correctIndex": 1
+        },
+        {
+          "id": "L4_S2_Reconcile",
+          "kind": "multipleChoice",
+          "stem": "How are the main grid holes linked under the plastic?",
+          "options": [
+            "Two five-hole strips split by trench",
+            "One ten-hole bar across the trench"
+          ],
+          "correctIndex": 0
+        }
+      ]
+    }
+  ]
+}
