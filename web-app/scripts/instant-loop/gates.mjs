@@ -27,6 +27,14 @@
 //   focus-order, s2-evidence-colors, tick-footer, rail-cliffs   keyboard order from the lesson's own focus, a finished
 //                            bench out of the Tab order, focus ring widths, no green on the explanation that does not
 //                            fit, a footer press in the same tick, and rail fit on both sides of every layout breakpoint
+//   s5-matrix-*              all 128 Screen 5 switch and clip states by live clicks, before hints, with Hint 1 and with
+//                            More help: one neutral goal, neutral observation, pill, accessible names and states,
+//                            hint text and band, spoken line (hint changes only after opt-in), no cue, a rail that fits
+//   s5-switch-only-*         the switch as the only break (and with one or several clips open) at each hint level, on
+//                            first, fresh, practice and replayed faults; the switch alone solves, scored on hints only
+//   s5-skipped-latch         a skipped solve never puts a seen clip back or erases a hint latch; skipped benches locked
+//   focus-dpr-*              3 px focus rings at device pixel ratios 1, 1.5, 2 and 3
+//   rail-cliffs-minus        the minus-only Explain route at every height from 640 to 770 px and for all 16 answer pairs
 //   s5-*                     no cue on entry, unaided / assisted / practice / skipped outcomes, practice only after
 //                            unaided mastery, hint latch through skip and Replay from start, exhausted setups, skipped
 //                            solves that keep their spot fresh, session best never lowered
@@ -143,9 +151,10 @@ const MULBERRY = (seed) => {
 
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 800, reduced = false, forced = false, query = "", seed = 7 }) {
+async function openPage(browser, { width = 1280, height = 800, reduced = false, forced = false, query = "", seed = 7, dpr = 1 }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
+    deviceScaleFactor: dpr,
     reducedMotion: reduced ? "reduce" : "no-preference",
     forcedColors: forced ? "active" : "none",
   });
@@ -2410,13 +2419,36 @@ gate("focus-order", { reduced: true }, async ({ t, page, d, shot }) => {
   t.ok((await active()) !== "body", "Shift+Tab from the bench leaves backwards without a trap", await active());
   await d.passS3();
   t.eq(await active(), "il5-heading", "Screen 4: focus on the heading");
+  t.eq(await benchStops(), 0, "Screen 4 before the trace: the locked bench has no Tab stop");
   t.eq(await tab(), "prof-trace", "Screen 4 before the trace (bench locked): Tab goes to Watch Professor trace");
+  await page.keyboard.press("Shift+Tab");
+  await d.settle(40);
+  t.ok(!["switch", ...CLIP_IDS].includes(await active()), "Shift+Tab from Watch Professor trace does not enter the locked bench", await active());
+  await page.keyboard.press("Tab");
+  await d.settle(40);
+  t.eq(await active(), "prof-trace", "and Tab comes back to Watch Professor trace");
   await page.keyboard.press("Enter");
+  await d.settle(200);
+  t.eq(await benchStops(), 0, "during the worked trace the locked bench has no Tab stop");
   await page.waitForSelector(".il5-target", { timeout: 6000 });
   await d.settle(120);
   t.eq(await active(), "il5-heading", "when the trace button goes, focus is put on the heading");
+  t.eq(await benchStops(), 7, "Screen 4 after the trace: switch and six clips are Tab stops");
   t.eq(await tab(), "switch", "Screen 4 after the trace: Tab from the heading goes to the bench");
-  await d.clip(GUIDED);
+  // Screen 4 solved by keyboard: the bench locks, focus moves to the heading, and Tab goes straight to Continue.
+  await d.tabTo(`.il-hit-clip[data-clip="${GUIDED}"]`);
+  await page.keyboard.press("Space");
+  await d.settle(150);
+  let s4 = await d.snap();
+  t.eq([s4.primary.ready, await active(), await benchStops()], [true, "il5-heading", 0], "Screen 4 solved by keyboard: focus on the heading, no locked bench control left in the Tab order");
+  t.eq(await tab(), "primary", "Tab from the heading goes straight to Continue");
+  const s4stops = [];
+  for (let i = 0; i < 10; i += 1) s4stops.push(await tab());
+  t.none(s4stops.filter((x) => x === "switch" || CLIP_IDS.includes(x)), "Tab never lands on the finished Screen 4 bench");
+  await page.keyboard.press("Shift+Tab");
+  await d.settle(40);
+  t.ok(!["switch", ...CLIP_IDS].includes(await active()), "nor does Shift+Tab", await active());
+  await shot("focus-s4-solved");
   await d.primary();
   await d.waitScreen("s5");
   await d.settle(120);
@@ -2577,6 +2609,493 @@ gate("rail-cliffs", { reduced: true, timeout: 600000 }, async ({ t, page, d, sho
   await d.passS1();
   await railFits(t, page, "Predict at 1280x681");
   await shot("predict-1280x681");
+});
+
+
+// ── Gates: round 4 (copy v5 Screen 5 predicates, skipped solves, high-DPR rings, minus-only rail) ────────────────
+
+/** Lines retired with copy v4: they told the learner to fix a loose clip whatever the bench showed. */
+const RETIRED_S5 = [
+  "Find and fix the loose clip.",
+  "Use the same trace method to find and fix the loose clip.",
+  "Confirm the switch is on, then trace both wires",
+  "Close the switch first, then check every clip",
+];
+
+/** The hint the v5 predicates give for a loop, written from the circuit. */
+function s5HintExpect(level, sw, open) {
+  if (level === 0) return { text: null, region: null };
+  if (level === 1) return { text: L("il5.s5.hint1"), region: null };
+  if (!sw) return { text: L("il5.s5.hint2Switch"), region: null };
+  if (open.length >= 2) return { text: L("il5.s5.hint2Both"), region: null };
+  return PLUS.has(open[0]) ? { text: L("il5.s5.hint2Plus"), region: "plus" } : { text: L("il5.s5.hint2Minus"), region: "minus" };
+}
+
+/** Everything a learner or a screen reader can read on Screen 5 apart from the live line: rail text, the stage's
+ * accessible name, and each bench control's name and state. */
+function s5Access(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector(".il5-root");
+    const clips = [...root.querySelectorAll(".il-hit-clip")].map((b) => ({ id: b.dataset.clip, name: b.getAttribute("aria-label"), role: b.getAttribute("role"), checked: b.getAttribute("aria-checked"), disabled: b.getAttribute("aria-disabled") }));
+    const sw = root.querySelector('[data-control="switch"]');
+    const labels = [...root.querySelectorAll("[aria-label], [aria-description]")].map((e) => `${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("aria-description") ?? ""}`.trim());
+    return {
+      clips,
+      sw: { name: sw.getAttribute("aria-label"), role: sw.getAttribute("role"), checked: sw.getAttribute("aria-checked"), disabled: sw.getAttribute("aria-disabled") },
+      stage: root.querySelector("svg.il-art").getAttribute("aria-label"),
+      // The rail and every accessible name, without the live region.
+      tree: `${root.querySelector(".sio-rail").innerText} ${labels.join(" ")}`.replace(/\s+/g, " "),
+      targets: root.querySelectorAll(".il5-target").length,
+      bands: root.querySelectorAll(".il5-hint-band").length,
+    };
+  });
+}
+
+/** One unsolved Screen 5 state against the predicates. `entry` is the entry paragraph for this kind of attempt. */
+async function s5StateBad(page, d, { level, sw, open, entry, first, changed, was }) {
+  const s = await d.snap();
+  const a = await s5Access(page);
+  const bad = [];
+  const eq = (got, want, what) => {
+    if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(`${what}: got ${JSON.stringify(got)?.slice(0, 160)} want ${JSON.stringify(want)?.slice(0, 160)}`);
+  };
+  const pill = L(sw ? "il5.status.lampDarkSwitchOn" : "il5.status.lampOff");
+  const want = s5HintExpect(level, sw, open);
+  eq([s.sw, s.open], [sw, CLIP_IDS.filter((id) => open.includes(id))], "bench");
+  eq(s.prompt, L("il5.s5.prompt"), "goal");
+  eq(s.promptDone, "false", "goal mark");
+  eq(s.text, entry, "entry paragraph");
+  eq(s.observation, L(first ? "il5.s5.neutralInitial" : "il5.s5.neutralStillDark"), "observation");
+  eq([s.pill, s.lit, s.bulbLit], [pill, false, "false"], "pill and bulb");
+  eq([s.hint?.text ?? null, s.region], [want.text, want.region], "hint and band");
+  eq(s.hint?.level ?? null, level === 0 ? null : String(level), "hint level");
+  eq(s.hintBtn, level === 0 ? L("il5.s5.showHintBtn") : level === 1 ? L("il5.s5.moreHelpBtn") : null, "hint button");
+  eq([s.solved, s.results, s.deal, s.lockedChip, s.primary], [null, [], null, false, null], "unsolved, no result, bench live");
+  // Accessible names and states: fixed names, each switch control's checked state is the bench itself.
+  eq(a.stage, `${L("il5.s5.paneAria")}. ${pill}.`, "stage name");
+  eq(a.clips.map((c) => [c.id, c.name, c.role, c.checked, c.disabled]), CLIP_IDS.map((id) => [id, CLIP_NAME[id], "switch", String(!open.includes(id)), null]), "clip names and states");
+  eq([a.sw.name, a.sw.role, a.sw.checked, a.sw.disabled], [L("il5.s3.switchAria"), "switch", String(sw), null], "switch name and state");
+  eq([a.targets, a.bands > 0], [0, want.region !== null], "no ring; a band only for a one-sided hint");
+  // Nothing readable says a clip is the fault unless More help was asked for and it is true.
+  const leaks = [...RETIRED_S5, ...(level === 0 ? HINT_TEXTS : HINT_TEXTS.filter((h) => h !== want.text))].filter((n) => a.tree.includes(n));
+  if (leaks.length) bad.push(`readable text leaks: ${leaks.map((x) => x.slice(0, 50)).join(" | ")}`);
+  const named = Object.values(CLIP_NAME).filter((n) => s.rail.includes(n));
+  if (named.length) bad.push(`the rail names a clip: ${named.join(", ")}`);
+  if (changed) {
+    const said = changed === "switch" ? `${pill}.` : clipSaid(changed, !open.includes(changed));
+    const synced = want.text && was && was.text !== want.text ? ` ${want.text}` : "";
+    eq(s.live, `${said} ${L("il5.s5.neutralStillDark")}${synced}`, "spoken line");
+  }
+  return { s, bad };
+}
+
+for (const [tag, level, mode] of [
+  ["h0-normal", 0, { width: 1280, height: 640 }],
+  ["h1-reduced", 1, { width: 1280, height: 640, reduced: true }],
+  ["h2-floor", 2, { width: 1024, height: 640 }],
+  ["h2-forced", 2, { width: 1280, height: 640, forced: true }],
+  ["h0-forced-reduced", 0, { width: 1280, height: 640, forced: true, reduced: true }],
+  ["h2-reduced", 2, { width: 1280, height: 640, reduced: true }],
+]) {
+  gate(`s5-matrix-${tag}`, { ...mode, timeout: 500000 }, async ({ t, page, d, shot }) => {
+    await d.toS5();
+    let s = await checkNoCue(t, page, d, "Screen 5 entry");
+    t.eq([s.prompt, s.live, s.text], [L("il5.s5.prompt"), L("il5.s5.entryLive"), L("il5.s5.text")], "entry: the neutral goal, the v5 entry line and the task paragraph");
+    const dealt = s.open[0];
+    for (let i = 0; i < level; i += 1) await d.act("hint");
+    if (level) t.eq((await d.snap()).live, s5HintExpect(level, true, [dealt]).text, `hint ${level} is spoken when it is asked for`);
+    const bits = [dealt, ...CLIP_IDS.filter((id) => id !== dealt), "switch"];
+    const stateOf = (g) => ({ sw: (g & 64) === 0, open: bits.slice(0, 6).filter((_, i) => g & (1 << i)) });
+    const bad = [];
+    const overflow = [];
+    const bridged = [];
+    const cueBad = [];
+    const hints = {};
+    const seen = new Set();
+    let worst = 0;
+    let was = s5HintExpect(level, true, [dealt]);
+    const visit = async (g, changed) => {
+      const { sw, open } = stateOf(g);
+      const where = `${sw ? "on" : "off"} [${open.join(",")}]`;
+      const r = await s5StateBad(page, d, { level, sw, open, entry: L("il5.s5.text"), first: changed === null, changed, was });
+      for (const b of r.bad) bad.push(`${where}: ${b}`);
+      const want = s5HintExpect(level, sw, open);
+      const key = want.text === null ? "none" : Object.keys(IL5).find((k) => k.startsWith("il5.s5.hint") && IL5[k] === want.text);
+      hints[key] = (hints[key] ?? 0) + 1;
+      was = want;
+      seen.add(g);
+      const rail = await railState(page);
+      worst = Math.max(worst, rail.overflow);
+      if (rail.overflow > 1 || !rail.buttonsInView || rail.pageScroll[0] || rail.pageScroll[1]) overflow.push(`${where}: ${rail.overflow} px`);
+      if (want.region) {
+        for (const sel of [".il5-hint-band", ".il5-hint-line"]) {
+          const o = await overlayProbe(page, sel);
+          if (o.bad.length) bridged.push(`${where}: ${sel} ${o.bad.join(", ")}`);
+        }
+      }
+      const cue = await cueProbe(page);
+      if (cue.btnSigs.length !== 1 || cue.btnCss.length !== 1 || cue.artSigs.length !== 1) cueBad.push(`${where}: ${cue.btnSigs.length} control signatures, ${cue.btnCss.length} control styles, ${cue.artSigs.length} art signatures`);
+      const gap = await gapProbe(page);
+      if (gap.wrong.length || gap.red || gap.ticks) cueBad.push(`${where}: ${gap.wrong.join(", ")} red ${gap.red} ticks ${gap.ticks}`);
+      return r.s;
+    };
+    await page.mouse.move(2, 2);
+    // State 1 is the dealt fault. With hints asked for, the bench is still untouched, so the entry observation stays.
+    await visit(1, null);
+    for (let k = 2; k <= 127; k += 1) {
+      const g = k ^ (k >> 1);
+      const prev = (k - 1) ^ ((k - 1) >> 1);
+      const control = bits[Math.log2(g ^ prev)];
+      if (control === "switch") await d.sw();
+      else await d.clip(control);
+      await page.mouse.move(2, 2);
+      const st = await visit(g, control);
+      // The switch-only state (every clip on, switch off) and two more, for the record.
+      if (g === 64) await shot(`h${level}-switch-only`);
+      if (k === 44 || k === 90) await shot(`h${level}-state-${k}-${st.sw ? "on" : "off"}-${st.open.length}-open`);
+    }
+    t.eq(seen.size, 127, "all 127 unsolved switch and clip states were reached by live clicks");
+    t.eq(Object.entries(hints).sort(), Object.entries(level === 0 ? { none: 127 } : level === 1 ? { "il5.s5.hint1": 127 } : { "il5.s5.hint2Plus": 2, "il5.s5.hint2Minus": 4, "il5.s5.hint2Both": 57, "il5.s5.hint2Switch": 64 }).sort(), level === 2 ? "More help: 64 switch-first, 57 both sides, 2 plus side, 4 minus side" : level === 1 ? "Hint 1 is the same method line in all 127 states" : "no hint in any of the 127 states");
+    t.none(bad, "every unsolved state: one neutral goal, entry paragraph, neutral observation, pill, bulb, hint, band, hint button, accessible names and states, and the spoken line agree with the switch and the open clips; nothing readable tells of a loose clip that is not there");
+    t.none(overflow, `every state: the rail fits at ${mode.width}x${mode.height} without scrolling`);
+    t.none(bridged, "every one-sided hint: band and centre line stop at the gap");
+    t.none(cueBad, "every state: all six clips are drawn and marked alike; an open clip is a real gap with no coloured mark");
+    t.note("worstRailOverflow", worst);
+    t.note("dealt", dealt);
+    // The walk ends on the switch-only state (every clip on, switch off). The 128th state is the only lit one.
+    s = await d.snap();
+    t.eq([s.sw, s.open], [false, []], "the walk ends with the switch as the only break");
+    await d.sw();
+    s = await d.snap();
+    t.eq([s.solved?.outcome, s.results, s.pill, s.bulbLit], level === 0 ? ["unaided", [L("il5.s5.xpUnaided")], L("il5.status.closedCircuit"), "true"] : ["assisted", [L("il5.s5.xpAssisted")], L("il5.status.closedCircuit"), "true"], level === 0 ? "126 edits without a hint cost nothing: unaided, +30" : "with hints: assisted, +25, never +30");
+    geoChecks(t, await geoProbe(page), "solved bench", { forced: !!mode.forced });
+    await shot(`h${level}-solved`);
+  });
+}
+
+// Astra's hold on 8d06a7d: switch off, reconnect the loose clip, so the switch is the only break. Also the switch off
+// with one and with several clips open. Before hints, with Hint 1 and with More help, on a first fault, fresh faults,
+// practice faults (after unaided mastery, and after every spot appeared) and a replayed fault.
+for (const [tag, mode] of [
+  ["normal", { width: 1024, height: 640 }],
+  ["forced-reduced", { width: 1024, height: 768, forced: true, reduced: true }],
+]) {
+  gate(`s5-switch-only-${tag}`, { ...mode, timeout: 500000 }, async ({ t, page, d, shot }) => {
+    /** One attempt: hints, then switch off (one gap), two more clips (several gaps), back, the loose clip (no gap), then the switch. */
+    const attempt = async (label, level, entry, outcome) => {
+      await page.mouse.move(2, 2);
+      let s = await d.snap();
+      const dealt = s.open[0];
+      t.eq([s.open.length, s.text, s.prompt, s.observation], [1, entry, L("il5.s5.prompt"), L("il5.s5.neutralInitial")], `${label}: one loose clip, its entry paragraph, the neutral goal`);
+      for (let i = 0; i < level; i += 1) await d.act("hint");
+      const bad = [];
+      let was = s5HintExpect(level, true, [dealt]);
+      const check = async (sw, open, changed) => {
+        const r = await s5StateBad(page, d, { level, sw, open, entry, first: false, changed, was });
+        for (const b of r.bad) bad.push(`${sw ? "on" : "off"} [${open.join(",")}]: ${b}`);
+        was = s5HintExpect(level, sw, open);
+      };
+      const extra = CLIP_IDS.filter((id) => id !== dealt && id !== GUIDED).slice(0, 2);
+      await d.sw();
+      await check(false, [dealt], "switch");
+      await d.clip(extra[0]);
+      await check(false, [dealt, extra[0]], extra[0]);
+      await d.clip(extra[1]);
+      await check(false, [dealt, ...extra], extra[1]);
+      await d.clip(extra[0]);
+      await check(false, [dealt, extra[1]], extra[0]);
+      await d.clip(extra[1]);
+      await check(false, [dealt], extra[1]);
+      // The repro: the loose clip goes back on with the switch off. Every clip is connected; the switch is the only break.
+      await d.clip(dealt);
+      await check(false, [], dealt);
+      s = await d.snap();
+      const a = await s5Access(page);
+      t.none(bad, `${label}, hint level ${level}: switch off with one, two, three and no clips open reads true (goal, observation, pill, hint, accessible states, spoken line)`);
+      t.eq([s.prompt, s.hint?.text ?? null, s.region, s.pill], [L("il5.s5.prompt"), level === 0 ? null : L(level === 1 ? "il5.s5.hint1" : "il5.s5.hint2Switch"), null, L("il5.status.lampOff")], `${label}, hint level ${level}: with the switch as the only break the goal is "${L("il5.s5.prompt")}" and ${level === 0 ? "no hint shows" : "the hint makes any clip search conditional on the lamp staying dark"}`);
+      t.none(RETIRED_S5.filter((x) => a.tree.includes(x) || (s.live ?? "").includes(x)), `${label}, hint level ${level}: nothing shown, named or spoken tells the learner to fix a loose clip`);
+      t.eq(a.clips.map((c) => c.checked), CLIP_IDS.map(() => "true"), `${label}: every clip reads connected to a screen reader`);
+      if (level > 0) t.ok(/If the lamp stays dark/.test(s.hint.text), `${label}, hint level ${level}: the hint's clip search is conditional`, s.hint.text);
+      if (label === "first fault" || label === "practice after mastery 3") await shot(`${label.replace(/\s+/g, "-")}-h${level}-switch-only`);
+      await railFits(t, page, `${label}, hint level ${level}, switch only`);
+      // The switch alone ends the attempt.
+      await d.sw();
+      s = await d.snap();
+      t.eq([s.solved?.outcome, s.results[0], s.open, s.sw], [outcome.outcome, L(outcome.xp), [], true], `${label}, hint level ${level}: the switch alone restores the light: ${outcome.outcome}`);
+      t.eq(s.live, [`${L("il5.status.closedCircuit")}.`, s.solved.line, L("il5.s5.bookRestoredLive"), L(outcome.xp)].join(" "), `${label}: the result is announced with the switch as the last step`);
+      t.lacks(s.rail, outcome.outcome === "unaided" ? ["+25"] : outcome.outcome === "assisted" ? ["+30"] : ["This run: +30", "This run: +25"], `${label}: no XP the run did not earn`);
+    };
+    const UNAIDED = { outcome: "unaided", xp: "il5.s5.xpUnaided" };
+    const ASSISTED = { outcome: "assisted", xp: "il5.s5.xpAssisted" };
+    const PRACTICE_M = { outcome: "practice", xp: "il5.s5.xpPracticeMastered" };
+    const PRACTICE = { outcome: "practice", xp: "il5.s5.xpPracticeOnly" };
+
+    // Session A: first fault unhinted (+30), then practice after mastery at each hint level, then a replay.
+    await d.toS5();
+    await attempt("first fault", 0, L("il5.s5.text"), UNAIDED);
+    for (const level of [0, 1, 2]) {
+      await d.act("deal");
+      await attempt(`practice after mastery ${level + 1}`, level, L("il5.s5.replayTextPracticeMastered"), PRACTICE_M);
+    }
+    await d.act("restart");
+    await d.toS5();
+    await attempt("replayed run after mastery", 2, L("il5.s5.replayTextPracticeMastered"), PRACTICE_M);
+
+    // Session B: first fault with Hint 1 (+25), fresh faults with More help, Hint 1 and no hint (+30).
+    await d.reload();
+    await d.toS5();
+    await attempt("first fault", 1, L("il5.s5.text"), ASSISTED);
+    await d.act("deal");
+    await attempt("fresh fault 1", 2, L("il5.s5.replayTextFresh"), ASSISTED);
+    await d.act("deal");
+    await attempt("fresh fault 2", 1, L("il5.s5.replayTextFresh"), ASSISTED);
+    await d.act("deal");
+    await attempt("fresh fault 3", 0, L("il5.s5.replayTextFresh"), UNAIDED);
+
+    // Session C: first fault with More help (+25), then Replay from start: an unseen fault, unhinted (+30).
+    await d.reload();
+    await d.toS5();
+    await attempt("first fault", 2, L("il5.s5.text"), ASSISTED);
+    await d.act("restart");
+    await d.toS5();
+    await attempt("replayed run, unseen fault", 0, L("il5.s5.text"), UNAIDED);
+
+    // Session D: every spot used up with hints, then practice at each hint level (no XP, +25 kept).
+    await d.reload();
+    await d.toS5();
+    for (let n = 1; n <= 5; n += 1) {
+      await d.act("hint");
+      await d.solve();
+      await d.act("deal");
+    }
+    for (const level of [0, 1, 2]) {
+      await attempt(`practice, every spot seen ${level + 1}`, level, L("il5.s5.replayTextPractice"), PRACTICE);
+      const s = await d.snap();
+      t.eq(s.results, [L("il5.s5.xpPracticeOnly"), L("il5.s5.bestAssisted")], "practice keeps Session best +25 and pays nothing");
+      await d.act("deal");
+    }
+  });
+}
+
+// Neon 1: a solve in a skipped run (QA Next page) gives back only the spot its own deal took. It never puts back a
+// clip that was already seen, and never a clip whose hints were shown.
+gate("s5-skipped-latch", { query: "?review=1", reduced: true, timeout: 400000 }, async ({ t, page, d, shot }) => {
+  const benchStops = () => page.evaluate(() => [...document.querySelectorAll(".sio-bench-pane .il-hit")].filter((e) => e.tabIndex === 0).length);
+  const skipToS5 = async () => {
+    for (let i = 0; i < 4; i += 1) await d.act("skip");
+    await d.settle(80);
+  };
+  // Repro A: every spot used up with hints, then a skipped practice solve, then a clean run.
+  await d.toS5();
+  const dealt = [];
+  for (let n = 1; n <= 5; n += 1) {
+    dealt.push((await d.snap()).open[0]);
+    await d.act("hint");
+    await d.solve();
+    if (n < 5) await d.act("deal");
+  }
+  let s = await d.snap();
+  t.eq([[...dealt].sort(), s.solved?.line, s.deal], [[...MASTERY].sort(), L("il5.s5.solvedAssistedExhausted"), L("il5.s5.practiceAnotherBtn")], "five assisted solves use up the five spots");
+  for (let round = 1; round <= 3; round += 1) {
+    await d.act("restart");
+    await skipToS5();
+    s = await d.snap();
+    t.eq([s.text, s.open.length], [L("il5.s5.replayTextPractice"), 1], `skipped run ${round}: a practice fault`);
+    const clip = s.open[0];
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved, s.results, s.deal], [{ outcome: "skipped", line: L("il5.s5.skippedPriorSolved") }, [L("il5.s5.xpSkipped"), L("il5.s5.bestAssisted")], null], `skipped run ${round} (${clip}): lit, 0 XP, session best +25 kept, no deal`);
+    t.eq(await benchStops(), 0, `skipped run ${round}: the solved bench is out of the Tab order`);
+  }
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([s.text, s.live], [L("il5.s5.replayTextPractice"), `${L("il5.s5.replayTextPractice")} ${L("il5.s5.neutralInitial")}`], "the clean run after the skipped solves is still a practice fault: no seen clip came back");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("il5.s5.xpPracticeOnly"), L("il5.s5.bestAssisted")]], "and it pays nothing: practice, session best +25 kept");
+  t.lacks(s.rail, ["+30"], "no unaided XP after an exhausted pool, whatever was skipped");
+  await shot("exhausted-then-skipped-solve-then-clean-run");
+
+  // Repro B: More help on the first fault, Next page, Replay from start, skip back, solve it in the skipped run.
+  await d.reload();
+  await d.toS5();
+  const hinted = (await d.snap()).open[0];
+  await d.act("hint");
+  await d.act("hint");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results, await benchStops()], [L("il5.s5.skippedRecap"), [L("il5.s5.xpSkipped")], 0], "Next page on Screen 5: skipped recap, and the locked bench leaves the Tab order");
+  t.ok(s.focus !== "body" && !["switch", ...CLIP_IDS].includes(s.focus), "focus stays in the lesson and off the locked bench", s.focus);
+  const stops = [];
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press("Tab");
+    stops.push(await page.evaluate(() => document.activeElement?.dataset?.clip ?? document.activeElement?.dataset?.control ?? ""));
+  }
+  t.none(stops.filter(Boolean), "Tab never lands on the skipped bench");
+  await shot("s5-skipped-bench-locked");
+  await d.act("restart");
+  await skipToS5();
+  s = await d.snap();
+  t.eq([s.open, s.hint?.level, s.hint?.text], [[hinted], "2", s5HintExpect(2, true, [hinted]).text], "skipping back to Screen 5: the same fault, More help still latched");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["skipped", [L("il5.s5.xpSkipped")]], "solved in the skipped run: 0 XP");
+  // The hinted clip keeps its spot: it is never dealt as a fresh fault again.
+  const later = [];
+  for (let n = 1; n <= 4; n += 1) {
+    if (n === 1) {
+      await d.act("restart");
+      await d.toS5();
+    } else await d.act("deal");
+    s = await d.snap();
+    later.push(s.open[0]);
+    t.eq([s.hint, s.text], [null, L(n === 1 ? "il5.s5.text" : "il5.s5.replayTextFresh")], `clean fault ${n} (${s.open[0]}): an unseen spot with no hint showing`);
+    await d.act("hint");
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved?.outcome, s.results], ["assisted", [L("il5.s5.xpAssisted")]], `clean fault ${n}: assisted, +25`);
+  }
+  t.eq([[...later].sort(), later.includes(hinted)], [MASTERY.filter((id) => id !== hinted).sort(), false], "the four later fresh faults are the four other spots: the hinted clip never came back as fresh");
+  t.eq([s.solved?.line, s.deal], [L("il5.s5.solvedAssistedExhausted"), L("il5.s5.practiceAnotherBtn")], "after them every spot has appeared: only practice is offered");
+  await d.act("deal");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("il5.s5.xpPracticeOnly"), L("il5.s5.bestAssisted")]], "an unhinted solve now is practice: the skipped solve bought no +30");
+  t.note("hinted", hinted);
+  t.note("laterFresh", later);
+});
+
+// Neon 2: focus rings are 3 px at every device pixel ratio (2.5 px computed to 2 px at 2x and 3x as well as 1x).
+for (const dpr of [1, 1.5, 2, 3]) {
+  gate(`focus-dpr-${dpr}`, { reduced: true, dpr }, async ({ t, page, d, shot }) => {
+    const ring = () =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        const el = a?.matches(".il-options input") ? a.closest(".il-option") : a;
+        const c = getComputedStyle(el);
+        return { who: el.className.split(" ").find((x) => /sio-exit|il-option|il-hit|sio-btn|sio-icon-btn/.test(x)) ?? el.tagName, width: c.outlineWidth, style: c.outlineStyle, dpr: devicePixelRatio };
+      });
+    const widths = {};
+    const stop = async (selector, name) => {
+      const ok = await d.tabTo(selector);
+      const r = await ring();
+      widths[name] = r.width;
+      t.ok(ok && r.style === "solid" && parseFloat(r.width) >= 2.5 && r.width === "3px", `${name}: 3 px solid focus ring at ${dpr}x`, JSON.stringify(r));
+      return r;
+    };
+    t.eq(await page.evaluate(() => devicePixelRatio), dpr, `the page runs at ${dpr}x`);
+    await stop(".sio-exit", "exit link");
+    await stop('[data-control="switch"]', "Screen 1 switch");
+    await shot(`s1-switch-ring-${dpr}x`);
+    await page.keyboard.press("Space");
+    await stop('[data-primary="true"]', "Continue");
+    await d.primary();
+    await d.waitScreen("s2");
+    await d.settle(80);
+    await stop(".il-options input", "Predict option");
+    await shot(`s2-option-ring-${dpr}x`);
+    await page.keyboard.press("Space");
+    await d.primary();
+    await d.pick("why", 1);
+    await d.primary();
+    await stop('.il-hit-clip[data-clip="minus"]', "Screen 2 wire clip");
+    await d.clip("minus");
+    await d.clip("minus");
+    await d.primary();
+    await stop("[data-reconcile]", "Explain option button");
+    await d.poke('[data-reconcile="0"]');
+    await d.primary();
+    await d.waitScreen("s3");
+    await stop('.il-hit-seg[data-seg="0"]', "Screen 3 segment");
+    await d.passS3();
+    await d.passS4();
+    await stop(".il-hit-clip", "Screen 5 clip");
+    await shot(`s5-clip-ring-${dpr}x`);
+    await stop('[data-action="hint"]', "Show hint");
+    t.note("outlineWidths", widths);
+  });
+}
+
+// Neon 3: the minus-only Explain route (the longest Student Ohmie result line) overflowed the 356 px rail by up to
+// 17 px from 681 to 697 px of height. Every height from 640 to 770 px at the narrow widths, then all 16 answer pairs
+// at the sizes around the old cliff.
+gate("rail-cliffs-minus", { reduced: true, timeout: 900000 }, async ({ t, page, d, shot }) => {
+  const measure = async (w, h) => {
+    await page.setViewportSize({ width: w, height: h });
+    await d.settle(25);
+    return page.evaluate(() => {
+      const body = document.querySelector(".il-card-body");
+      body.scrollTop = 0;
+      const buttons = [...document.querySelectorAll(".il-primary button")].map((b) => b.getBoundingClientRect());
+      const se = document.scrollingElement;
+      const h2 = document.querySelector("#il5-heading").getBoundingClientRect();
+      const last = body.lastElementChild.getBoundingClientRect();
+      const b = body.getBoundingClientRect();
+      return {
+        overflow: Math.round(body.scrollHeight - body.clientHeight),
+        fits: buttons.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth) && se.scrollWidth <= innerWidth && se.scrollHeight <= innerHeight && h2.top >= b.top - 0.5 && last.bottom <= b.bottom + 1.5,
+        more: body.dataset.more === "true",
+      };
+    });
+  };
+  const toExplain = async (predict, why) => {
+    await d.passS1();
+    await d.toS2Test({ predict, why });
+    await d.clip("minus");
+    await d.clip("minus");
+    await d.primary();
+    await d.settle(80);
+  };
+  await toExplain(2, 1);
+  let s = await d.snap();
+  t.eq([s.step, s.guess], ["explain", L("il5.s2.studentDidNotHold")], "the minus-only route shows the longest Student Ohmie result line");
+  const WIDTHS = [1024, 1040, 1060, 1080, 1100, 1101, 1152, 1280];
+  const sweep = async (name) => {
+    const bad = [];
+    let worst = 0;
+    for (const w of WIDTHS) {
+      for (let h = 640; h <= 770; h += 1) {
+        const r = await measure(w, h);
+        worst = Math.max(worst, r.overflow);
+        if (r.overflow > 1 || !r.fits || r.more) bad.push(`${w}x${h}: ${r.overflow} px`);
+      }
+    }
+    t.none(bad, `${name}: fits at every height from 640 to 770 px at ${WIDTHS.join(", ")} px wide (no fade, footer and Engineering depth line in view)`);
+    t.note(`worst ${name}`, worst);
+  };
+  await sweep("Explain before the pick (minus only, reason: one closed loop)");
+  await page.setViewportSize({ width: 1024, height: 681 });
+  await shot("explain-minus-only-1024x681");
+  await page.setViewportSize({ width: 1100, height: 697 });
+  await shot("explain-minus-only-1100x697");
+  await page.setViewportSize({ width: 1024, height: 761 });
+  await shot("explain-minus-only-1024x761");
+  await d.poke('[data-reconcile="1"]');
+  await sweep("Explain after the pick (minus only)");
+  await page.locator(".il-depth-toggle").click();
+  await sweep("Explain after the pick, Engineering depth open (minus only)");
+  await page.locator(".il-depth-toggle").click();
+  await d.clip("minus");
+  await sweep("Explain after the pick, minus wire open again (reconnect line)");
+  // All 16 answer pairs before the pick, at the sizes on both sides of the 680 and 760 px rules.
+  const SIZES = [[1024, 680], [1024, 681], [1024, 689], [1024, 697], [1024, 698], [1024, 760], [1024, 761], [1060, 681], [1100, 681], [1100, 697], [1101, 681], [1280, 681], [1280, 761]];
+  const pairBad = [];
+  let pairWorst = { overflow: 0, at: "" };
+  for (let predict = 0; predict < 4; predict += 1) {
+    for (let why = 0; why < 4; why += 1) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await d.reload();
+      await toExplain(predict, why);
+      for (const [w, h] of SIZES) {
+        const r = await measure(w, h);
+        if (r.overflow > pairWorst.overflow) pairWorst = { overflow: r.overflow, at: `predict ${predict} why ${why} ${w}x${h}` };
+        if (r.overflow > 1 || !r.fits || r.more) pairBad.push(`predict ${predict} why ${why} ${w}x${h}: ${r.overflow} px`);
+      }
+    }
+  }
+  t.none(pairBad, `all 16 answer pairs on the minus-only route fit before the pick at ${SIZES.length} sizes around the 680 and 760 px rules`);
+  t.note("worstPair", pairWorst);
 });
 
 // ── Run ───────────────────────────────────────────────────────────────────────

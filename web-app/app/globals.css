@@ -626,12 +626,9 @@ h2.sio-card-meta:focus { outline: none; }
    Bench pane left (status pill, chips, art stage, caption slot), card rail right (one prompt at a time, Continue
    pinned). ── */
 .il-root { --il-focus: #12658C; --il-info-tint: #EAF5FC; --il-info-line: #9CCBE6; --il-info-ink: #105A80; }
-.il-root :focus-visible { outline: 2.5px solid var(--il-focus); outline-offset: 2px; }
-/* Chromium snaps outline widths down to whole device pixels, so 2.5px draws 2px at 1x; 3px keeps the ring at least
-   2.5px (Sheet C C8) on standard-density screens. */
-@media (max-resolution: 1.99dppx) {
-  .il-root :focus-visible, .il-root .il-hit:focus-visible, .il-root .il-option:focus-within { outline-width: 3px; }
-}
+/* Chromium rounds outline widths down to whole CSS pixels at every pixel density, so 2.5px drew 2px at 1x, 2x and 3x
+   alike. 3px keeps the ring at or above 2.5px (Sheet C C8) on every screen. */
+.il-root :focus-visible { outline: 3px solid var(--il-focus); outline-offset: 2px; }
 .il-main { grid-template-columns: minmax(0, 1fr) clamp(380px, 31vw, 430px); }
 .il-bench {
   flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; position: relative;
@@ -675,12 +672,8 @@ h2.sio-card-meta:focus { outline: none; }
 }
 .il-hit-rocker, .il-hit-switch { min-width: 48px; min-height: 48px; }
 .il-hit[aria-disabled="true"] { cursor: not-allowed; }
-.il-root .il-hit:focus-visible { outline: 2.5px solid var(--il-focus); outline-offset: 2px; box-shadow: 0 0 0 4.5px #FFFFFF; }
+.il-root .il-hit:focus-visible { outline: 3px solid var(--il-focus); outline-offset: 2px; box-shadow: 0 0 0 5px #FFFFFF; }
 .il-hit:hover:not([aria-disabled="true"]) { background: rgba(22, 119, 168, 0.08); }
-/* The 2.5px rule above would undo the 3px standard-density ring for bench hit targets (Fable P2); restate it after. */
-@media (max-resolution: 1.99dppx) {
-  .il-root .il-hit:focus-visible { outline-width: 3px; }
-}
 /* An open clip's raised jaw: a child of the clip's own button, so a click on the drawn metal toggles that clip. */
 .il-hit-jaw { position: absolute; display: block; border-radius: 6px; }
 .il-fort { transition: transform 460ms cubic-bezier(0.4, 0, 0.2, 1), opacity 460ms ease-in; }
@@ -719,7 +712,7 @@ h2.sio-card-meta:focus { outline: none; }
 }
 .il-option:hover { border-color: #C9C3B6; }
 .il-option input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #12658C; }
-.il-option:focus-within { outline: 2.5px solid var(--il-focus); outline-offset: 2px; }
+.il-option:focus-within { outline: 3px solid var(--il-focus); outline-offset: 2px; }
 .il-option input:focus-visible { outline: none; }
 .il-option[data-checked="true"] { border-color: #1677A8; background: var(--il-info-tint); color: var(--il-info-ink); }
 .il-radio-ring { flex: none; width: 16px; height: 16px; border-radius: 999px; border: 2px solid #8A9099; background: #FFFFFF; }
@@ -930,6 +923,17 @@ h2.sio-card-meta:focus { outline: none; }
   .il5-root .il5-step[data-step="predict"] .il-guess p { font-size: 13.5px; line-height: 1.3; }
   .il5-root .il5-step[data-step="predict"] .il-guess-head img { width: 22px; height: 22px; }
   .il5-root .il5-step[data-step="predict"] .il-options { gap: 4px; }
+}
+/* Screen 2 Explain before the pick, with the longest Student Ohmie result line (minus wire only) in the 356 px rail,
+   overflowed by up to 17 px from 681 to 697 px of height, just above the 680 px rule. The Explain card keeps that
+   rule's compact padding, gaps and footer up to 760 px; the full sizes fit from 698 px, so no height sits on a
+   cliff. */
+@media (min-width: 960px) and (max-height: 760px) {
+  .il5-root .il-card-body:has(> .il5-step[data-step="explain"]) { padding: 10px 12px 8px; gap: 6px; }
+  .il5-root .il-card:has(.il5-step[data-step="explain"]) .il-primary { padding: 8px 12px 10px; gap: 4px; }
+  .il5-root .il-card:has(.il5-step[data-step="explain"]) .il-primary .sio-btn { min-height: 44px; padding: 9px 16px; font-size: 15px; }
+  .il5-root .il-card-body:has(> .il5-step[data-step="explain"]) :is(.il-depth, .il-depth-locked) { padding-top: 4px; }
+  .il5-root .il-card-body:has(> .il5-step[data-step="explain"]) .il-depth-locked { font-size: 12.5px; }
 }
 /* Screen 2 Explain is the fullest rail state: it takes the compact sizes so the Professor's line stays on screen
    without scrolling. Only a window both wider than 1400 px and taller than 1000 px keeps the full sizes: the rail is

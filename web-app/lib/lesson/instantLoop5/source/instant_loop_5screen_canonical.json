@@ -897,7 +897,7 @@
         {
           "id": "il5.s5.entryLive",
           "role": "bench_explanation",
-          "new": "Independent check. Another fort lamp is dark. Use the same trace method to find and fix the loose clip."
+          "new": "Independent check. Another fort lamp is dark. Trace the loop and restore light to the book."
         },
         {
           "id": "il5.s5.text",
@@ -907,7 +907,7 @@
         {
           "id": "il5.s5.prompt",
           "role": "bench_prompt",
-          "new": "Find and fix the loose clip."
+          "new": "Trace the loop and restore the light."
         },
         {
           "id": "il5.s5.neutralInitial",
@@ -932,7 +932,7 @@
         {
           "id": "il5.s5.hint1",
           "role": "bench_explanation",
-          "new": "Hint 1: Confirm the switch is on, then trace both wires from the battery to the bulb and back."
+          "new": "Hint 1: Confirm the switch is on. If the lamp stays dark, trace both wires from the battery to the bulb and back."
         },
         {
           "id": "il5.s5.hint2Plus",
@@ -947,7 +947,7 @@
         {
           "id": "il5.s5.hint2Switch",
           "role": "bench_explanation",
-          "new": "Hint 2: Close the switch first, then check every clip around the loop for a loose connection."
+          "new": "Hint 2: Close the switch first. If the lamp stays dark, check every clip around the loop for a loose connection."
         },
         {
           "id": "il5.s5.hint2Both",

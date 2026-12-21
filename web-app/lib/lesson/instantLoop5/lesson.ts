@@ -7,8 +7,8 @@
 //   S4 Guided    Professor Ohmie's two-step trace finds the loose lampOut clip; the learner reconnects it. Every
 //                instruction after the trace (prompt chip, guidance line, lock line, spoken line) is derived from the
 //                switch and the set of open clips, so all 128 configurations read true
-//   S5 Check     one differently located loose clip, no cues; two opt-in hint levels; assisted, practice and skipped
-//                runs never count as unaided mastery
+//   S5 Check     one differently located loose clip, no cues; one neutral goal for every unsolved state; two opt-in
+//                hint levels; assisted, practice and skipped runs never count as unaided mastery
 //
 // One series loop throughout: two AA cells (3 V nominal) + → plus-side wire → bulb → minus-side wire → switch → −.
 // Every rule Leo listed as "must never earn credit" is enforced here, in `step`, and pinned by lesson.test.ts. `step`
@@ -152,8 +152,8 @@ export interface Lesson {
   result: RunResult | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Mastery clips dealt as a first or fresh fault this session (a solve in a skipped run gives its clip back). Kept
-   * across Replay from start. */
+  /** Mastery clips dealt as a first or fresh fault this session (an unhinted solve in a skipped run gives back the
+   * spot its own deal took, and nothing else). Kept across Replay from start. */
   seen: ClipId[];
   lastDealt: ClipId | null;
   deals: number;
@@ -603,12 +603,22 @@ function stepLoopChange(state: Lesson, loop: Loop, changed: { clip?: ClipId; liv
   if (!a) return state;
   const solved = loopLit(loop);
   const attempt: Attempt = { ...a, touched: true, solved };
-  if (!solved) return { ...state, loop, attempt, live: `${changed.live} ${IL5["il5.s5.neutralStillDark"]}` };
+  if (!solved) {
+    const next = { ...state, loop, attempt };
+    // Hints stay opt-in: nothing about them is spoken before the learner asked. Once More help is showing, an edit
+    // that changes its text (switch off or on, a second clip opened, the fault moved to the other side) is spoken
+    // too, so what is heard matches the hint box. An unchanged hint is not repeated.
+    const hintNow = s5Hint(next)?.text;
+    const synced = hintNow && hintNow !== s5Hint(state)?.text ? ` ${hintNow}` : "";
+    return { ...next, live: `${changed.live} ${IL5["il5.s5.neutralStillDark"]}${synced}` };
+  }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
   const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-  // A solve in a skipped run certifies nothing, so its spot is not used up: it can still be a fresh fault later.
-  const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.clip) : state.seen;
+  // A solve in a skipped run certifies nothing, so the spot this deal took is given back: it can still be a fresh
+  // fault later. Only that: a practice fault took no spot (its clip was seen in an earlier run and stays seen), and a
+  // hinted attempt keeps its spot, so a clip whose hints were shown never comes back as a fresh fault.
+  const seen = outcome === "skipped" && a.kind !== "practice" && !a.assisted ? state.seen.filter((id) => id !== a.clip) : state.seen;
   const next = { ...state, loop, attempt, result, best, seen };
   const view = s5View(next);
   return { ...next, live: [changed.live, view?.line, IL5["il5.s5.bookRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };

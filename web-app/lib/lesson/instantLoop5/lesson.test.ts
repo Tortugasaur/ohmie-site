@@ -936,6 +936,226 @@ describe("Screen 5: independent repair", () => {
   });
 });
 
+describe("Screen 5 copy v5: one neutral goal, conditional hints, hint changes spoken only after opt-in", () => {
+  type Kind = "first" | "fresh" | "practice" | "practiceMastered" | "replay" | "skippedRun";
+  const DEALT: ClipId = "batteryPlus";
+  /** A Screen 5 attempt of each kind, dealt on battery plus (random 0), unsolved and untouched. */
+  const enter = (kind: Kind): Lesson => {
+    let s = atS5(seq(0));
+    if (kind === "fresh") {
+      // An assisted solve, then Try a fresh fault.
+      s = run(s, [A.hint, fix(s)]);
+      s = step(s, A.deal, seq(0));
+    } else if (kind === "practice") {
+      // All five spots used up with hints, then Practice another fault.
+      for (let i = 0; i < 5; i += 1) {
+        s = run(s, [A.hint, fix(s)]);
+        s = step(s, A.deal, seq(0));
+      }
+    } else if (kind === "practiceMastered") {
+      s = step(s, fix(s));
+      s = step(s, A.deal, seq(0));
+    } else if (kind === "replay") {
+      // An assisted solve, Replay from start, and the whole lesson again.
+      s = run(s, [A.hint, fix(s), A.restart]);
+      s = run(s, TO_S5, seq(0));
+    } else if (kind === "skippedRun") {
+      s = run(startLesson(), [A.skip, A.skip, A.skip, A.skip], seq(0));
+    }
+    // Move the fault to battery plus so every kind walks the same 128 states.
+    const dealt = s.attempt!.clip;
+    return dealt === DEALT ? s : { ...s, attempt: { ...s.attempt!, clip: DEALT }, loop: { ...s.loop, clips: { ...s.loop.clips, [dealt]: true, [DEALT]: false } } };
+  };
+  const ENTRY_TEXT: Record<Kind, Il5Key> = {
+    first: "il5.s5.text",
+    fresh: "il5.s5.replayTextFresh",
+    practice: "il5.s5.replayTextPractice",
+    practiceMastered: "il5.s5.replayTextPracticeMastered",
+    replay: "il5.s5.text",
+    skippedRun: "il5.s5.text",
+  };
+  /** The hint the predicates give for a loop, written from the circuit and not from s5Hint. */
+  const expectedHint = (level: 0 | 1 | 2, sw: boolean, open: ClipId[]): { key: Il5Key; region: "plus" | "minus" | null } | null => {
+    if (level === 0) return null;
+    if (level === 1) return { key: "il5.s5.hint1", region: null };
+    if (!sw) return { key: "il5.s5.hint2Switch", region: null };
+    if (open.length >= 2) return { key: "il5.s5.hint2Both", region: null };
+    return ["batteryPlus", "lampIn"].includes(open[0]) ? { key: "il5.s5.hint2Plus", region: "plus" } : { key: "il5.s5.hint2Minus", region: "minus" };
+  };
+  const CONTROLS = [DEALT, ...CLIP_IDS.filter((id) => id !== DEALT), "switch"] as const;
+  const HINT_KEYS: Il5Key[] = ["il5.s5.hint1", "il5.s5.hint2Switch", "il5.s5.hint2Both", "il5.s5.hint2Plus", "il5.s5.hint2Minus"];
+  const CLIP_WORDS = CLIP_IDS.map((id) => IL5[`il5.clip.${id}` as Il5Key]);
+
+  it("installs the four updated Screen 5 lines", () => {
+    expect(IL5["il5.s5.entryLive"]).toBe("Independent check. Another fort lamp is dark. Trace the loop and restore light to the book.");
+    expect(IL5["il5.s5.prompt"]).toBe("Trace the loop and restore the light.");
+    expect(IL5["il5.s5.hint1"]).toBe("Hint 1: Confirm the switch is on. If the lamp stays dark, trace both wires from the battery to the bulb and back.");
+    expect(IL5["il5.s5.hint2Switch"]).toBe("Hint 2: Close the switch first. If the lamp stays dark, check every clip around the loop for a loose connection.");
+    // The goal, the entry line and the observation lines never say a clip is loose, so they are true with every clip on.
+    for (const key of ["il5.s5.prompt", "il5.s5.entryLive", "il5.s5.neutralInitial", "il5.s5.neutralStillDark"] as Il5Key[]) expect(IL5[key]).not.toMatch(/loose/i);
+  });
+
+  it("all 128 states, every kind of attempt and every hint level: pill, entry text, observation, hint, band and spoken line follow the loop", () => {
+    let visited = 0;
+    for (const kind of ["first", "fresh", "practice", "practiceMastered", "replay", "skippedRun"] as Kind[]) {
+      for (const level of [0, 1, 2] as const) {
+        let s = enter(kind);
+        expect(s.attempt).toMatchObject({ clip: DEALT, solved: false, hintLevel: 0, assisted: false });
+        expect(s5View(s)).toMatchObject({ text: IL5[ENTRY_TEXT[kind]], line: IL5["il5.s5.neutralInitial"], solved: false });
+        for (let i = 0; i < level; i += 1) s = step(s, A.hint);
+        const seen = new Set<number>();
+        const counts: Record<string, number> = {};
+        // A Gray-code walk from "only the dealt clip open, switch on" through all 127 unsolved states, ending solved.
+        for (let k = 1; k <= 128; k += 1) {
+          const g = (k % 128) ^ ((k % 128) >> 1);
+          if (k > 1) {
+            const prev = (k - 1) ^ ((k - 1) >> 1);
+            const control = CONTROLS[Math.log2(g ^ prev)];
+            const before = s;
+            s = step(s, control === "switch" ? A.sw : A.clip(control));
+            const sw = (g & 64) === 0;
+            const open = CLIP_IDS.filter((id) => g & (1 << CONTROLS.indexOf(id)));
+            if (g !== 0) {
+              const said = control === "switch" ? `${statusPill(s)}.` : IL5[s.loop.clips[control] ? "il5.clip.stateClosed" : "il5.clip.stateOpen"].replace("{name}", IL5[`il5.clip.${control}` as Il5Key]);
+              const was = expectedHint(level, before.loop.switchClosed, openClips(before.loop));
+              const now = expectedHint(level, sw, open);
+              const synced = now && was && now.key !== was.key ? ` ${IL5[now.key]}` : "";
+              // Spoken: the learner's own change, the neutral line, and the hint only when it is showing and changed.
+              expect(s.live, `${kind} h${level} ${g}`).toBe(`${said} ${IL5["il5.s5.neutralStillDark"]}${synced}`);
+              if (level < 2) for (const key of HINT_KEYS) expect(s.live).not.toContain(IL5[key]);
+              if (level === 0) expect(s.live.replace(said, "")).not.toMatch(/loose|clip|switch/i);
+            }
+          }
+          const sw = (g & 64) === 0;
+          const open = CLIP_IDS.filter((id) => g & (1 << CONTROLS.indexOf(id)));
+          expect(s.loop.switchClosed).toBe(sw);
+          expect(openClips(s.loop)).toEqual(open);
+          seen.add(g);
+          visited += 1;
+          if (g === 0) continue;
+          const view = s5View(s)!;
+          const where = `${kind} h${level} ${sw ? "on" : "off"} [${open.join(",")}]`;
+          expect(view, where).toMatchObject({ text: IL5[ENTRY_TEXT[kind]], line: IL5[k === 1 ? "il5.s5.neutralInitial" : "il5.s5.neutralStillDark"], solved: false, thisRun: null, dealLabel: null });
+          expect(statusPill(s), where).toBe(IL5[sw ? "il5.status.lampDarkSwitchOn" : "il5.status.lampOff"]);
+          expect(controlsLive(s), where).toBe(true);
+          expect(s.result, where).toBeNull();
+          // Nothing the unhinted learner reads names a clip, a side or the switch as the fault.
+          for (const text of [view.text, view.line, IL5["il5.s5.prompt"]]) for (const word of CLIP_WORDS) expect(text, where).not.toContain(word);
+          const want = expectedHint(level, sw, open);
+          const hint = s5Hint(s);
+          if (!want) expect(hint, where).toBeNull();
+          else expect(hint, where).toEqual({ level, text: IL5[want.key], region: want.region });
+          const bucket = !want ? "none" : want.key;
+          counts[bucket] = (counts[bucket] ?? 0) + 1;
+        }
+        expect(seen.size).toBe(128);
+        expect(counts).toEqual(
+          level === 0 ? { none: 127 } : level === 1 ? { "il5.s5.hint1": 127 } : { "il5.s5.hint2Switch": 64, "il5.s5.hint2Both": 57, "il5.s5.hint2Plus": 2, "il5.s5.hint2Minus": 4 },
+        );
+        // The 128th state is the only solved one, and the result follows the hints and the kind, never the path.
+        expect(s.attempt!.solved).toBe(true);
+        const outcome = kind === "skippedRun" ? "skipped" : kind === "practice" || kind === "practiceMastered" ? "practice" : level === 0 ? "unaided" : "assisted";
+        expect(s.result, `${kind} h${level}`).toMatchObject({ outcome, xp: outcome === "unaided" ? 30 : outcome === "assisted" ? 25 : 0 });
+        expect(s.live).toContain(IL5["il5.s5.bookRestoredLive"]);
+      }
+    }
+    expect(visited).toBe(6 * 3 * 128);
+  });
+
+  it("Astra's repro: switch off, loose clip reconnected, so the switch is the only break, at every hint level", () => {
+    for (const kind of ["first", "fresh", "practice", "practiceMastered", "replay"] as Kind[]) {
+      for (const level of [0, 1, 2] as const) {
+        let s = enter(kind);
+        for (let i = 0; i < level; i += 1) s = step(s, A.hint);
+        s = run(s, [A.sw, A.clip(DEALT)]);
+        expect(openClips(s.loop)).toEqual([]);
+        expect(s.loop.switchClosed).toBe(false);
+        expect(s.attempt!.solved).toBe(false);
+        expect(statusPill(s)).toBe(IL5["il5.status.lampOff"]);
+        expect(s5View(s)).toMatchObject({ text: IL5[ENTRY_TEXT[kind]], line: IL5["il5.s5.neutralStillDark"], solved: false });
+        const hint = s5Hint(s);
+        expect(hint?.text ?? null).toBe(level === 0 ? null : level === 1 ? IL5["il5.s5.hint1"] : IL5["il5.s5.hint2Switch"]);
+        expect(hint?.region ?? null).toBeNull();
+        // Whatever is shown asks for a clip search only if the lamp stays dark after the switch.
+        if (hint) expect(hint.text).toMatch(/If the lamp stays dark/);
+        expect(s.live).toBe(`${IL5["il5.clip.stateClosed"].replace("{name}", IL5["il5.clip.batteryPlus"])} ${IL5["il5.s5.neutralStillDark"]}`);
+        // The switch alone ends the attempt, scored on hints and kind only.
+        s = step(s, A.sw);
+        const practice = kind === "practice" || kind === "practiceMastered";
+        expect(s.result).toMatchObject(practice ? { outcome: "practice", xp: 0 } : level === 0 ? { outcome: "unaided", xp: 30 } : { outcome: "assisted", xp: 25 });
+      }
+    }
+  });
+
+  it("switch off with zero, one and several open clips reads the same before hints and is switch-first after both", () => {
+    for (const extra of [[], ["lampIn"], ["lampIn", "switchBulb", "batteryMinus"]] as ClipId[][]) {
+      for (const dealtOpen of [true, false]) {
+        for (const level of [0, 1, 2] as const) {
+          let s = enter("first");
+          for (let i = 0; i < level; i += 1) s = step(s, A.hint);
+          s = run(s, [A.sw, ...extra.map((id) => A.clip(id)), ...(dealtOpen ? [] : [A.clip(DEALT)])]);
+          expect(openClips(s.loop)).toHaveLength(extra.length + (dealtOpen ? 1 : 0));
+          expect(statusPill(s)).toBe(IL5["il5.status.lampOff"]);
+          expect(s5View(s)!.line).toBe(IL5["il5.s5.neutralStillDark"]);
+          expect(s5Hint(s)?.text ?? null).toBe(level === 0 ? null : level === 1 ? IL5["il5.s5.hint1"] : IL5["il5.s5.hint2Switch"]);
+          expect(s5Hint(s)?.region ?? null).toBeNull();
+        }
+      }
+    }
+  });
+
+  it("More help is spoken again only when its text changes, and never before it was asked for", () => {
+    const said = (id: ClipId, on: boolean) => IL5[on ? "il5.clip.stateClosed" : "il5.clip.stateOpen"].replace("{name}", IL5[`il5.clip.${id}` as Il5Key]);
+    const still = IL5["il5.s5.neutralStillDark"];
+    // No hint and Hint 1: the same edits speak only the change and the neutral line.
+    for (const level of [0, 1] as const) {
+      let s = enter("first");
+      for (let i = 0; i < level; i += 1) s = step(s, A.hint);
+      s = step(s, A.sw);
+      expect(s.live).toBe(`${IL5["il5.status.lampOff"]}. ${still}`);
+      s = step(s, A.clip("switchBulb"));
+      expect(s.live).toBe(`${said("switchBulb", false)} ${still}`);
+      s = step(s, A.sw);
+      expect(s.live).toBe(`${IL5["il5.status.lampDarkSwitchOn"]}. ${still}`);
+    }
+    let s = run(enter("first"), [A.hint, A.hint]);
+    expect(s.live).toBe(IL5["il5.s5.hint2Plus"]);
+    // Switch off: the hint becomes switch-first, and is spoken.
+    s = step(s, A.sw);
+    expect(s.live).toBe(`${IL5["il5.status.lampOff"]}. ${still} ${IL5["il5.s5.hint2Switch"]}`);
+    // More clips opened with the switch off: the hint is unchanged, so it is not repeated.
+    s = step(s, A.clip("switchBulb"));
+    expect(s.live).toBe(`${said("switchBulb", false)} ${still}`);
+    // Switch on with two clips open: both sides.
+    s = step(s, A.sw);
+    expect(s.live).toBe(`${IL5["il5.status.lampDarkSwitchOn"]}. ${still} ${IL5["il5.s5.hint2Both"]}`);
+    // The plus-side clip repaired: the fault is now on the minus side.
+    s = step(s, A.clip(DEALT));
+    expect(s.live).toBe(`${said(DEALT, true)} ${still} ${IL5["il5.s5.hint2Minus"]}`);
+    expect(s5Hint(s)).toMatchObject({ region: "minus" });
+    // A second minus-side clip: both again; closing it: minus again.
+    s = step(s, A.clip("batteryMinus"));
+    expect(s.live).toBe(`${said("batteryMinus", false)} ${still} ${IL5["il5.s5.hint2Both"]}`);
+    s = step(s, A.clip("batteryMinus"));
+    expect(s.live).toBe(`${said("batteryMinus", true)} ${still} ${IL5["il5.s5.hint2Minus"]}`);
+    // The last repair is the solved announcement, with no hint in it.
+    s = step(s, A.clip("switchBulb"));
+    expect(s.result).toEqual({ outcome: "assisted", xp: 25, kind: "first" });
+    for (const key of HINT_KEYS) expect(s.live).not.toContain(IL5[key]);
+  });
+
+  it("scoring stays on the final state and the hints: the path to it never matters", () => {
+    // Unhinted, with every other control moved and put back first: still unaided +30.
+    let s = enter("first");
+    s = run(s, [A.sw, ...CLIP_IDS.map((id) => A.clip(id)), ...CLIP_IDS.filter((id) => id !== DEALT).map((id) => A.clip(id)), A.sw]);
+    expect(s.result).toEqual({ outcome: "unaided", xp: 30, kind: "first" });
+    // The same path after one hint: assisted +25.
+    s = step(enter("first"), A.hint);
+    s = run(s, [A.sw, ...CLIP_IDS.map((id) => A.clip(id)), ...CLIP_IDS.filter((id) => id !== DEALT).map((id) => A.clip(id)), A.sw]);
+    expect(s.result).toEqual({ outcome: "assisted", xp: 25, kind: "first" });
+  });
+});
+
 describe("Skips, restarts and interruptions", () => {
   it("a run with any QA skip earns no XP, even with an unhinted repair", () => {
     for (const skipAt of [0, 1, 2, 3]) {
@@ -978,6 +1198,100 @@ describe("Skips, restarts and interruptions", () => {
     s = step(s, fix(s));
     expect(s.result).toEqual({ outcome: "unaided", xp: 30, kind: "fresh" });
     expect(s.best).toBe("unaided");
+  });
+
+  it("a skipped solve of a practice fault never puts an already seen clip back in the pool (exhausted pool)", () => {
+    // Five assisted solves use up the five spots.
+    let s = atS5(seq(0));
+    for (let i = 0; i < 5; i += 1) {
+      s = run(s, [A.hint, fix(s)]);
+      if (i < 4) s = step(s, A.deal, seq(0));
+    }
+    expect([...s.seen].sort()).toEqual([...MASTERY_CLIPS].sort());
+    const best = s.best;
+    // Replay from start, skip every screen, solve the practice fault in the skipped run.
+    for (let n = 0; n < 6; n += 1) {
+      s = run(step(s, A.restart), [A.skip, A.skip, A.skip, A.skip], seq(n / 6 + 0.01));
+      expect(s.attempt!.kind).toBe("practice");
+      s = step(s, fix(s));
+      expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "practice" });
+      expect([...s.seen].sort()).toEqual([...MASTERY_CLIPS].sort());
+      expect(s.best).toBe(best);
+    }
+    // A clean replay is still practice: nothing came back, so nothing can pay +30.
+    s = run(step(s, A.restart), TO_S5, seq(0));
+    expect(s.attempt!.kind).toBe("practice");
+    s = step(s, fix(s));
+    expect(s.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(earnsUnaidedMastery(s)).toBe(false);
+    expect(s.best).toBe("assisted");
+  });
+
+  it("a skipped solve never puts back a clip certified in an earlier run", () => {
+    // One assisted solve (battery plus is seen and certified at +25), then a skipped run on a fresh clip.
+    let s = atS5(seq(0));
+    const certified = s.attempt!.clip;
+    s = run(s, [A.hint, fix(s), A.restart, A.skip, A.skip, A.skip, A.skip], seq(0));
+    const skippedClip = s.attempt!.clip;
+    expect(skippedClip).not.toBe(certified);
+    expect(s.attempt!.kind).toBe("fresh");
+    s = step(s, fix(s));
+    expect(s.result?.outcome).toBe("skipped");
+    // Only the spot the skipped run's own deal took is given back.
+    expect(s.seen).toEqual([certified]);
+    for (let n = 0; n < 8; n += 1) {
+      s = run(step(s, A.restart), [A.skip, A.skip, A.skip, A.skip], seq(n / 8 + 0.01));
+      expect(s.attempt!.clip).not.toBe(certified);
+      s = step(s, fix(s));
+      expect(s.seen).toEqual([certified]);
+    }
+  });
+
+  it("a skipped solve never erases a hint latch: the hinted clip keeps its spot and never returns as a fresh fault", () => {
+    for (const level of [1, 2]) {
+      // Hints on the first fault, skip Screen 5, Replay from start.
+      let s = atS5(seq(0));
+      const hinted = s.attempt!.clip;
+      s = run(s, [...Array.from({ length: level }, () => A.hint), A.skip, A.restart]);
+      expect(s.attempt).toMatchObject({ clip: hinted, assisted: true, hintLevel: level, solved: false });
+      // Skip back to Screen 5: the same fault, its hint still latched. Solve it in the skipped run.
+      s = run(s, [A.skip, A.skip, A.skip, A.skip], seq(0.9));
+      expect(s.attempt).toMatchObject({ clip: hinted, assisted: true, hintLevel: level });
+      expect(s5Hint(s)?.level).toBe(level);
+      s = step(s, fix(s));
+      expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+      expect(s.best).toBeNull();
+      // The hinted clip stays seen.
+      expect(s.seen).toEqual([hinted]);
+      // Every later deal in this session, in clean or skipped runs, avoids it as a fresh fault.
+      const later: ClipId[] = [];
+      for (let n = 0; n < 4; n += 1) {
+        s = run(step(s, A.restart), TO_S5, seq(n / 4 + 0.01));
+        expect(s.attempt!.kind).toBe("fresh");
+        expect(s.attempt!.clip).not.toBe(hinted);
+        later.push(s.attempt!.clip);
+        s = run(s, [A.hint, fix(s)]);
+        expect(s.result?.outcome).toBe("assisted");
+      }
+      expect(new Set(later).size).toBe(4);
+      // The pool is used up: the hinted clip can only ever come back as practice.
+      s = run(step(s, A.restart), TO_S5, seq(0));
+      expect(s.attempt!.kind).toBe("practice");
+      s = step(s, fix(s));
+      expect(s.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    }
+  });
+
+  it("a skipped Screen 5 and a skipped solve both lock the bench", () => {
+    let s = step(atS5(), A.skip);
+    expect(controlsLive(s)).toBe(false);
+    s = run(startLesson(), [A.skip, A.skip, A.skip, A.skip], seq(0));
+    s = step(s, fix(s));
+    expect(controlsLive(s)).toBe(false);
+    // A finished Screen 4 bench is locked too.
+    const s4 = run(atS4(), [...READY, A.clip(GUIDED_CLIP)]);
+    expect(s4.s4.done).toBe(true);
+    expect(controlsLive(s4)).toBe(false);
   });
 
   it("skipping Screen 5 shows the skipped recap with no XP and locks the bench", () => {

@@ -177,8 +177,10 @@ export function LoopModel({ loop, screen, label, locked, traced = 0, onSegment, 
   const overlay = (
     <>
       <ScaleProbe target={scale} />
-      <SwitchHit checked={loop.switchClosed} locked={locked} inert={solved} clips={clipsLive} onToggle={onSwitch} />
-      {clipsLive ? <ClipHits loop={loop} locked={locked} inert={solved} onClip={onClip} /> : null}
+      {/* A locked bench (before and during the worked trace, a finished Screen 4, a solved or skipped Screen 5) takes
+          no input, so its switch and clips leave the Tab order. */}
+      <SwitchHit checked={loop.switchClosed} locked={locked} inert={locked} clips={clipsLive} onToggle={onSwitch} />
+      {clipsLive ? <ClipHits loop={loop} locked={locked} inert={locked} onClip={onClip} /> : null}
       {screen === "s3"
         ? TRACE_HITS.map((p, i) => (
             <button

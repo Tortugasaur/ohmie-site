@@ -1,5 +1,5 @@
 // GENERATED from source/instant_loop_5screen_canonical.json by scripts/instant-loop/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 d29517644532697f8bbcedc0f841ed8e6d9928dd82f766fedb9aa199cb793c56. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const IL5 = {
   "il5.meta.chapter": "Electronics · Path & Loop",
@@ -180,17 +180,17 @@ export const IL5 = {
   "il5.s4.success": "Fixed. Checking the switch and tracing both wires found the loose return clip. Closing it restored one complete closed circuit.",
   "il5.s4.successRestored": "Fixed. With the switch on and every clip connected, the closed circuit lights the fort lamp again.",
   "il5.s5.paneAria": "Independent repair lamp model",
-  "il5.s5.entryLive": "Independent check. Another fort lamp is dark. Use the same trace method to find and fix the loose clip.",
+  "il5.s5.entryLive": "Independent check. Another fort lamp is dark. Trace the loop and restore light to the book.",
   "il5.s5.text": "Student Ohmie's fort lamp went dark again from a loose clip in a new spot. Trace the loop and restore light to the book.",
-  "il5.s5.prompt": "Find and fix the loose clip.",
+  "il5.s5.prompt": "Trace the loop and restore the light.",
   "il5.s5.neutralInitial": "The fort lamp is dark. Inspect the switch and every clip around the loop.",
   "il5.s5.neutralStillDark": "The fort lamp is still dark. The circuit is not complete yet.",
   "il5.s5.showHintBtn": "Show hint",
   "il5.s5.moreHelpBtn": "More help",
-  "il5.s5.hint1": "Hint 1: Confirm the switch is on, then trace both wires from the battery to the bulb and back.",
+  "il5.s5.hint1": "Hint 1: Confirm the switch is on. If the lamp stays dark, trace both wires from the battery to the bulb and back.",
   "il5.s5.hint2Plus": "Hint 2: The switch is on. Check the clips along the plus-side wire between battery plus and the bulb.",
   "il5.s5.hint2Minus": "Hint 2: The switch is on. Check the clips along the minus-side return wire from the bulb through the switch to battery minus.",
-  "il5.s5.hint2Switch": "Hint 2: Close the switch first, then check every clip around the loop for a loose connection.",
+  "il5.s5.hint2Switch": "Hint 2: Close the switch first. If the lamp stays dark, check every clip around the loop for a loose connection.",
   "il5.s5.hint2Both": "Hint 2: Multiple clips are open. Reconnect every loose clip with the switch on to complete the loop.",
   "il5.s5.solvedUnaided": "Fort book lit unaided. You found the open clip and closed the circuit without hints.",
   "il5.s5.solvedAssisted": "Fort book lit with hints. Try a fresh fault without hints to prove unaided mastery.",
@@ -219,7 +219,7 @@ export const IL5 = {
 
 export type Il5Key = keyof typeof IL5;
 
-export const IL5_CANONICAL_SHA256 = "02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350";
+export const IL5_CANONICAL_SHA256 = "d29517644532697f8bbcedc0f841ed8e6d9928dd82f766fedb9aa199cb793c56";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const IL5_QUESTIONS = {"S2_Predict":{"correctIndex":2,"options":4},"S2_Why":{"correctIndex":1,"options":4},"S2_Reconcile":{"correctIndex":0,"options":2}} as const;

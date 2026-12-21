@@ -142,12 +142,14 @@ export function InstantLoop5Lesson() {
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
     // A Screen 5 solve locks the bench, so focus leaves the pressed clip for the heading above the result.
+    // The Screen 4 repair locks its bench the same way.
     const s5Solved = after.screen === "s5" && !!after.attempt?.solved && !before.attempt?.solved;
+    const s4Solved = after.screen === "s4" && after.s4.done && !before.s4.done;
     if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0)) {
       focusHeading.current = true;
       setDepthOpen(false);
     } else if (after.s2.step !== before.s2.step) focusStep.current = true;
-    else if (s5Solved && hadFocus.current) focusHeading.current = true;
+    else if ((s5Solved || s4Solved) && hadFocus.current) focusHeading.current = true;
 
     // Sound.
     const play = (file: string) => playSoundFile(file, 0.6);

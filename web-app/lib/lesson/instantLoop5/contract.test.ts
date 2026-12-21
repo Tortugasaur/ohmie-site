@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { IL5, IL5_CANONICAL_SHA256, IL5_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "02e377233a5aa8670a381ea0d2936c7eb946a5c04e4f1e0725e933a1b3e69350";
+const APPROVED_SHA256 = "d29517644532697f8bbcedc0f841ed8e6d9928dd82f766fedb9aa199cb793c56";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/instantLoop5");
 const uiDir = join(root, "components/lesson/instantLoop5");
