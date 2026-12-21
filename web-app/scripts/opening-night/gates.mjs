@@ -39,7 +39,7 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 248) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 248`);
+if (Object.keys(L5).length !== 250) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 250`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
@@ -1244,7 +1244,7 @@ const S4_OFF = {
   switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
   unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
   shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
-  clip: { prompt: "l5.s4.round1Prompt", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
+  clip: { prompt: "l5.s2.test.promptClipCopper", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
   other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
 };
 /** Professor's text, the prompt, the frame, the line and the live line all say the one diagnosis. */
@@ -1261,7 +1261,7 @@ async function expectS4(t, label, diagnosis, round) {
   // Off the round's own fault, none of the round's own words are left on screen.
   if (diagnosis !== "clean") {
     const rail = await railText(t.page);
-    for (const r of S4_ROUND) t.ok(!rail.includes(L(r.text)) && (r.prompt === "l5.s4.round1Prompt" || !rail.includes(L(r.prompt))), `${label}: a round's own guidance is still shown (${r.text})`);
+    for (const r of S4_ROUND) t.ok(!rail.includes(L(r.text)) && !rail.includes(L(r.prompt)), `${label}: a round's own guidance is still shown (${r.text})`);
   }
 }
 
@@ -1871,6 +1871,378 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
   t.eq(await page.evaluate(() => document.activeElement?.id), "on5-heading", "focus after the solve");
   t.eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => /lesson|opening|l5/i.test(k)).length), 0, "the QA route wrote lesson storage");
 });
+
+// ── Review 2819465 (copy 52e10d47) ───────────────────────────────────────────
+// The rail never scrolls: every full card, at every width and height between the breakpoints, in normal and both
+// forced palettes (Neon e6197, Darren e6209). One play per state; the window is then resized through the sweep.
+const SWEEP_W = [1024, 1101, 1150, 1225, 1226, 1263, 1264, 1280, 1366, 1440];
+const SWEEP_H = [640, 647, 653, 654, 660, 680, 681, 690, 700, 701, 702, 703, 705, 708, 709, 710, 720, 725, 735, 750, 763, 764, 765, 766, 780, 800];
+const SWEEP_MIN = { over: 0, button: Infinity, text: Infinity };
+async function sweep(t, label, widths = SWEEP_W, heights = SWEEP_H) {
+  const { page } = t;
+  const bad = [];
+  let worst = 0;
+  for (const w of widths)
+    for (const h of heights) {
+      await page.setViewportSize({ width: w, height: h });
+      const m = await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                const body = document.querySelector(".il-card-body");
+                const q = (sel) => [...document.querySelectorAll(sel)];
+                const lines = q(".il-card-body p, .il-card-body label, .il-card-body button, .il-card-body summary").filter((e) => e.textContent.trim() && e.getClientRects().length);
+                done({
+                  rail: body ? body.scrollHeight - body.clientHeight : 0,
+                  page: Math.max(document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight),
+                  button: Math.min(...q(".sio-rail button, .sio-rail label.il-option").filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().height), 999),
+                  text: Math.min(...lines.map((e) => parseFloat(getComputedStyle(e).fontSize)), 999),
+                });
+              }),
+            ),
+          ),
+      );
+      SWEEP_MIN.over = Math.max(SWEEP_MIN.over, m.rail);
+      SWEEP_MIN.button = Math.min(SWEEP_MIN.button, m.button);
+      SWEEP_MIN.text = Math.min(SWEEP_MIN.text, m.text);
+      worst = Math.max(worst, m.rail);
+      const why = [m.rail > 1 ? `rail +${m.rail}px` : null, m.page > 0 ? `page scrolls ${m.page}px` : null, m.button < 43.9 ? `a rail button is ${m.button.toFixed(1)}px` : null, m.text < 12.49 ? `rail text at ${m.text}px` : null].filter(Boolean);
+      if (why.length) bad.push(`${w}x${h} ${why.join(", ")}`);
+    }
+  t.ok(bad.length === 0, `${label}: ${bad.length} of ${widths.length * heights.length} windows, worst +${worst}px: ${bad.slice(0, 4).join("; ")}`);
+}
+const home = async (t) => {
+  await t.page.setViewportSize({ width: 1280, height: 800 });
+  await t.page.goto(`http://${HOST}/qa/section1-l5?review=1`, { waitUntil: "networkidle" });
+  await t.page.waitForSelector(".on5-root");
+};
+const skips = async (t, n) => {
+  for (let i = 0; i < n; i++) await click(t.page, '[data-action="skip"]');
+};
+/** Screen 2 from Predict to Explain before the pick, with any prediction and reason. */
+async function toExplain(t, predict, why) {
+  const { page } = t;
+  await skips(t, 1);
+  await page.locator('input[name="on5-predict"]').nth(predict).check();
+  for (let i = 0; i < 3 && (await page.locator(".il5-step").getAttribute("data-step")) === "predict"; i++) await primary(page).click({ force: true });
+  await page.locator('input[name="on5-why"]').nth(why).check();
+  for (let i = 0; i < 3 && (await page.locator(".il5-step").getAttribute("data-step")) === "why"; i++) await primary(page).click({ force: true });
+  t.eq(await page.locator(".il5-step").getAttribute("data-step"), "test", `p${predict}y${why}: Test step`);
+}
+// Screen 5: an open Hint 2 follows the board, and each change of it is said once, after the hardware line and any
+// cutoff line (Astra e6189, Neon e6197, Leo e6196).
+const HINT2 = { switch: "l5.s5.hint2Switch", insulation: "l5.s5.hint2Insulation", row: "l5.s5.hint2Row", led: "l5.s5.hint2Led" };
+/** One press with Hint 2 open: the hint shown afterwards, and the hint said (null when it did not change). */
+async function hintStep(t, label, press, shown, said) {
+  await press();
+  const live = await liveText(t.page);
+  t.eq(await t.page.locator('[data-hint="2"]').innerText(), L(HINT2[shown]), `${label}: Hint 2 shown`);
+  for (const [check, key] of Object.entries(HINT2)) t.eq(live.includes(L(key)), check === said, `${label}: the live line and hint ${check}: ${JSON.stringify(live)}`);
+  if (said) t.ok(live.endsWith(L(HINT2[said])) && !live.startsWith(L(HINT2[said])), `${label}: the hint is not said after the hardware line: ${JSON.stringify(live)}`);
+}
+const hint2Open = async (t) => {
+  await click(t.page, '[data-action="hint"]');
+  await click(t.page, '[data-action="hint"]');
+};
+for (const window of ["1280x640", "1024x640"])
+  await gate(`s5-hint2-live-${window}`, { window, seed: 0.25 }, async (t) => {
+    const { page } = t;
+    const sw = () => click(page, '[data-control="switch"]');
+    // Astra: layout B, flip, R-5 to R+5, h6 to h5, both hints. The rail lead is in the wrong rail: check 3, whose
+    // words take in the powered rails, with every hole and rail framed.
+    await skipToS5(t);
+    t.eq(await variantOnBench(page), "B", "layout B");
+    await click(page, '[data-control="flip"]');
+    await moveEnd(page, "jmpB", "R+5");
+    await moveEnd(page, "jmpA", "h5");
+    await hint2Open(t);
+    t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Row"), "Astra: Hint 2 is check 3");
+    t.ok(/powered plus and minus rails/.test(L("l5.s5.hint2Row")) && !/wrong row/.test(L("l5.s5.hint2Row")), "check 3 hint names the powered rails");
+    t.eq(await liveText(page), L("l5.s5.hint2Row"), "Astra: Hint 2 said when opened");
+    await audit(t, "astra-rail-hint2");
+    // Neon: clip, switch and rail changes on that board.
+    await hintStep(t, "plus clip to plastic", () => click(page, '[data-control="clip-plus"]'), "insulation", "insulation");
+    await hintStep(t, "minus clip to plastic too", () => click(page, '[data-control="clip-minus"]'), "insulation", null);
+    await audit(t, "both-clips-hint2");
+    await hintStep(t, "minus clip to copper", () => click(page, '[data-control="clip-minus"]'), "insulation", null);
+    await hintStep(t, "plus clip to copper", () => click(page, '[data-control="clip-plus"]'), "row", "row");
+    await hintStep(t, "switch off", sw, "switch", "switch");
+    await audit(t, "switch-hint2");
+    await hintStep(t, "switch on", sw, "row", "row");
+    await hintStep(t, "LED turned back", () => click(page, '[data-control="flip"]'), "row", null);
+    await hintStep(t, "rail end home", () => moveEnd(page, "jmpB", "R-5"), "led", "led");
+    await audit(t, "led-hint2");
+    // A rail short: the move, the cutoff line, then the changed hint.
+    await hintStep(t, "rail short", () => moveEnd(page, "jmpA", "R+1"), "row", "row");
+    const short = await liveText(page);
+    t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short: cutoff pill");
+    t.ok(short.includes(L("l5.s5.rejectShort")) && short.indexOf(L("l5.s5.rejectShort")) < short.indexOf(L("l5.s5.hint2Row")), `rail short: cutoff line before the hint: ${JSON.stringify(short)}`);
+    await audit(t, "short-hint2");
+    // Leo: the jumper's rail end in the unpowered left minus rail is check 3.
+    await page.reload({ waitUntil: "networkidle" });
+    await skipToS5(t);
+    await moveEnd(page, "jmpB", "L-5");
+    await hint2Open(t);
+    t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Row"), "unpowered rail: Hint 2 is check 3");
+    await audit(t, "unpowered-rail-hint2");
+    // One repair of two with the hint open: B h6 to h5 (check 3 to check 4). No hint, or Hint 1 only: never said.
+    await page.reload({ waitUntil: "networkidle" });
+    await skipToS5(t);
+    await click(page, '[data-action="hint"]');
+    await moveEnd(page, "jmpA", "h4");
+    const hint1Live = await liveText(page);
+    t.ok(!Object.values(HINT2).some((k) => hint1Live.includes(L(k))), `Hint 1 open: a move spoke Hint 2: ${JSON.stringify(hint1Live)}`);
+    await moveEnd(page, "jmpA", "h6");
+    await click(page, '[data-action="hint"]');
+    await hintStep(t, "B h6 to h5", () => moveEnd(page, "jmpA", "h5"), "led", "led");
+    await click(page, '[data-control="flip"]');
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "skipped", "B solved");
+    const solvedLive = await liveText(page);
+    t.ok(!Object.values(HINT2).some((k) => solvedLive.includes(L(k))), "the solve speaks no hint");
+  });
+await gate("s5-hint2-live-A", { seed: 0 }, async (t) => {
+  const { page } = t;
+  await toS5(t);
+  t.eq(await variantOnBench(page), "A", "layout A");
+  await hint2Open(t);
+  t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Insulation"), "A: Hint 2 is check 2");
+  await hintStep(t, "A clip to copper", () => click(page, '[data-control="clip-plus"]'), "led", "led");
+  await click(page, '[data-control="flip"]');
+  // The hinted layout is assisted, whatever the hint said afterwards.
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "assisted", "A solved with hints is assisted (+25)");
+  t.ok((await railText(page)).includes(L("l5.s5.xpAssisted")), "A: +25 line");
+});
+
+// Screen 4: a lit round shows the done text and orders nothing, by every route; the success line names the round's
+// fix only when the board shows it (Astra e6189, Leo e6196, review e6200).
+await gate("s4-done-text", { mode: "reduced" }, async (t) => {
+  const { page } = t;
+  const done = async (label, round, key) => {
+    t.eq(await liveText(page), L(key), `${label}: live`);
+    const got = await s4State(page);
+    t.eq(JSON.stringify(got), JSON.stringify({ diagnosis: "done", text: L("l5.s4.textDone"), prompt: null, line: L(key), zone: null }), `${label}: Screen 4 says`);
+    const chip = page.locator(`[data-chip="round${round}"]`);
+    t.eq(`${await chip.getAttribute("data-state")} ${(await chip.innerText()).trim()}`, `done ${L(`l5.s4.chipRound${round}Done`)}`, `${label}: chip`);
+    const rail = await railText(page);
+    for (const r of S4_ROUND) t.ok(!rail.includes(L(r.text)) && !rail.includes(L(r.prompt)), `${label}: a round's order is still shown (${r.text})`);
+  };
+  const route = async (label, round, moves, key) => {
+    await toS4Round(t, round - 1);
+    for (const m of moves) await doFix(page, m);
+    await done(label, round, key);
+  };
+  await route("r1 copper", 1, [["clip", "plus"]], "l5.s4.round1Success");
+  await audit(t, "r1-done");
+  await route("r2 jumper home", 2, [["move", "jmpA", "c6"]], "l5.s4.round2Success");
+  await route("r2 jumper slid along the built strip", 2, [["move", "jmpB", "L-2"], ["move", "jmpA", "a6"]], "l5.s4.round2Success");
+  await route("r2 short leg to row 7", 2, [["move", "ledB", "e7"]], "l5.s4.round2SuccessEquivalent");
+  await audit(t, "r2-equivalent-done");
+  await route("r2 short leg to the minus rail", 2, [["move", "ledB", "L-7"]], "l5.s4.round2SuccessEquivalent");
+  await route("r3 flip", 3, [["flip"]], "l5.s4.round3Success");
+  await route("r3 legs exchanged by hand", 3, [["move", "ledA", "d6"], ["move", "ledB", "e4"]], "l5.s4.round3Success");
+  await route("r3 Astra reroute", 3, [["move", "ledA", "d4"], ["move", "resB", "b6"], ["move", "jmpA", "b4"]], "l5.s4.round3SuccessEquivalent");
+  await audit(t, "r3-astra-reroute-done");
+  await route("r3 Leo reroute", 3, [["move", "resB", "c7"], ["move", "ledB", "e7"], ["move", "jmpA", "c4"]], "l5.s4.round3SuccessEquivalent");
+  // One or two clips on plastic off the round's path: every clip is asked for.
+  await toS4Round(t, 2);
+  await click(page, '[data-control="clip-plus"]');
+  await click(page, '[data-control="flip"]');
+  await expectS4(t, "r3 flipped with the plus clip on plastic", "clip");
+  await click(page, '[data-control="clip-minus"]');
+  await expectS4(t, "r3 flipped with both clips on plastic", "clip");
+  t.ok(/every power clip/.test(L("l5.s2.test.promptClipCopper")) && /every power clip/.test(L("l5.s4.wrongClipPlastic")), "clip advice asks for every clip");
+  await audit(t, "r3-both-clips");
+});
+
+// A short stacked window scrolls its bench to what the rail asks about, without moving the page or the focus
+// (Fable e6198, Darren e6209).
+const benchSees = (p, sel) =>
+  p.evaluate((sel) => {
+    const bench = document.querySelector(".on5-bench");
+    const b = bench.getBoundingClientRect();
+    const els = [...document.querySelectorAll(sel)];
+    const active = document.activeElement;
+    return {
+      n: els.length,
+      cut: els.map((e) => e.getBoundingClientRect()).filter((r) => r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5 || r.bottom > innerHeight).length,
+      top: Math.round(bench.scrollTop),
+      page: Math.max(document.documentElement.scrollTop, document.body.scrollTop, scrollY),
+      focusInBench: !!active && bench.contains(active),
+    };
+  }, sel);
+async function sees(t, label, sel, { scrolled } = {}) {
+  await settle(t.page);
+  const m = await benchSees(t.page, sel);
+  t.ok(m.n > 0 && m.cut === 0, `${label}: ${sel} is not whole inside the bench (${m.n} found, ${m.cut} cut, bench scrolled ${m.top})`);
+  t.eq(m.page, 0, `${label}: the page scrolled`);
+  if (scrolled !== undefined) t.eq(m.top > 0, scrolled, `${label}: bench scrolled ${m.top}`);
+  return m;
+}
+for (const window of ["1024x640", "1225x640"])
+  for (const mode of ["normal", "reduced"])
+    await gate(`bench-scroll-${window}-${mode}`, { window, mode, seed: 0 }, async (t) => {
+      const { page } = t;
+      const railFocus = async (label) => t.ok(!(await benchSees(page, ".on5-bench")).focusInBench, `${label}: focus was moved into the bench`);
+      // Screen 2 Test entry: the prompt asks for the LED flip with the switch on; both are in the dock.
+      await toExplain(t, 2, 1);
+      await sees(t, "s2 test entry", '.on5-view [data-control="flip"] .on5-hit-box, .on5-view [data-control="switch"] .on5-hit-box', { scrolled: true });
+      await railFocus("s2 test entry");
+      await t.shot("s2-test-entry");
+      // Screen 3: the first numbered checkpoint, then each framed check as the rail steps through them.
+      await page.reload({ waitUntil: "networkidle" });
+      await skips(t, 2);
+      await sees(t, "s3 start", '.on5-view [data-check="0"] .on5-hit-box', { scrolled: true });
+      for (let i = 0; i < 4; i++) {
+        await click(page, '[data-action="check-next"]');
+        await sees(t, `s3 check ${i + 1}`, ".on5-view .on5-zone", { scrolled: i < 2 });
+        if (i < 3) await railFocus(`s3 check ${i + 1}`);
+        if (i < 2) await t.shot(`s3-check-${i + 1}`);
+      }
+      // Screen 4: both of Professor's steps, then round 1's clips; a switch-off diagnosis; round 2 back at the board.
+      await page.reload({ waitUntil: "networkidle" });
+      await skips(t, 3);
+      await click(page, '[data-action="prof-check"]');
+      await page.waitForSelector(".on5-view .on5-zone");
+      await sees(t, "s4 Professor step 1", ".on5-view .on5-zone", { scrolled: true });
+      await t.shot("s4-prof-step-1");
+      const first = await page.locator(".on5-view .on5-zone").getAttribute("x");
+      if (t.reduced) await click(page, '[data-action="prof-check"]');
+      else await page.waitForFunction((x) => document.querySelector(".on5-view .on5-zone")?.getAttribute("x") !== x || !!document.querySelector(".il-prompt"), first, { timeout: 8000 });
+      if ((await page.locator(".il-prompt").count()) === 0) {
+        await sees(t, "s4 Professor step 2", ".on5-view .on5-zone", { scrolled: true });
+        await t.shot("s4-prof-step-2");
+        if (t.reduced) await click(page, '[data-action="prof-check"]');
+      } else t.ok(t.reduced === false && false, "s4 Professor step 2 was never seen");
+      await page.waitForSelector(".il-prompt", { timeout: 8000 });
+      await sees(t, "s4 round 1", '.on5-view .on5-zone, .on5-view [data-control="clip-plus"] .on5-hit-box, .on5-view [data-control="clip-minus"] .on5-hit-box', { scrolled: true });
+      await railFocus("s4 round 1");
+      await t.shot("s4-round-1");
+      await click(page, '[data-control="switch"]');
+      await sees(t, "s4 switch off", ".on5-view .on5-zone");
+      await click(page, '[data-control="switch"]');
+      await click(page, '[data-control="clip-plus"]');
+      await primary(page).click({ force: true });
+      await sees(t, "s4 round 2", ".on5-view .on5-zone", { scrolled: false });
+      // Screen 5: Hint 2 on the clips, the switch, then the LED.
+      await page.reload({ waitUntil: "networkidle" });
+      await skips(t, 4);
+      t.eq((await benchSees(page, ".on5-bench")).top, 0, "s5 entry: the bench starts at its top");
+      await hint2Open(t);
+      await sees(t, "s5 Hint 2 insulation", '.on5-view .on5-zone, .on5-view [data-control="clip-plus"] .on5-hit-box', { scrolled: true });
+      await railFocus("s5 Hint 2");
+      await t.shot("s5-hint2-insulation");
+      await click(page, '[data-control="switch"]');
+      await sees(t, "s5 Hint 2 switch", ".on5-view .on5-zone", { scrolled: true });
+      await click(page, '[data-control="switch"]');
+      await click(page, '[data-control="clip-plus"]');
+      await sees(t, "s5 Hint 2 LED", ".on5-view .on5-zone", { scrolled: false });
+      await t.shot("s5-hint2-led");
+    });
+
+// Screen 1: closing the close-up after the switch says the same line again as a new node; the toggle stands clear of
+// the board in the narrowest wide window (Neon e6197).
+for (const [window, mode] of [["1226x640", "forced"], ["1280x640", "normal"], ["1024x640", "normal"]])
+  await gate(`s1-inspect-${window}-${mode}`, { window, mode }, async (t) => {
+    const { page } = t;
+    await click(page, '[data-action="inspect"]');
+    await page.waitForSelector('[data-stage="board"]');
+    await click(page, '[data-control="switch"]');
+    t.eq(await liveText(page), L("l5.s1.afterBoth"), "switch on in the close-up");
+    const gaps = await page.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const gap = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
+      const btn = r('[data-action="inspect"]');
+      const stage = r(".on5-stage");
+      return { board: gap(btn, r(".on5-view .on5-board")), pill: gap(btn, r(".on5-top .il-pill")), h: btn.height, inside: btn.left >= stage.left && btn.right <= stage.right && btn.top >= stage.top && btn.bottom <= stage.bottom };
+    });
+    t.ok(gaps.board >= 2 && gaps.pill >= 8 && gaps.h >= 44 && gaps.inside, `Inspect in the close-up: ${JSON.stringify(gaps)}`);
+    await audit(t, "closeup-switch-on");
+    await page.evaluate(() => {
+      window.__on5Live = 0;
+      new MutationObserver((list) => (window.__on5Live += list.length)).observe(document.querySelector("[data-live]"), { childList: true, subtree: true, characterData: true });
+    });
+    await click(page, '[data-action="inspect"]');
+    await page.waitForSelector('[data-stage="fort"]');
+    t.eq(await liveText(page), L("l5.s1.afterBoth"), "closing the close-up: the line");
+    t.ok((await page.evaluate(() => window.__on5Live)) > 0, "closing the close-up left the live region untouched, so nothing is said");
+  });
+
+for (const mode of ["normal", "forced", "forced-dark"]) {
+  await gate(`rail-fit-${mode}`, { window: "1280x800", mode, seed: 0 }, async (t) => {
+    const { page } = t;
+    // Screen 2 Predict.
+    await skips(t, 1);
+    await sweep(t, "s2 predict");
+    // Screen 2 Test: the dark first fix with the fixed-feed line under it.
+    await home(t);
+    await toExplain(t, 2, 1);
+    await click(page, '[data-control="flip"]');
+    await click(page, '[data-hole="L+10"]');
+    t.eq(await page.locator("[data-bench-note]").count(), 1, "s2 test: the feed line is shown");
+    await sweep(t, "s2 test dark with the feed line");
+    // Screen 2 Explain before the pick: all 16 pairs of prediction and reason (Darren: p0y0 is the fullest).
+    for (let p = 0; p < 4; p++)
+      for (let y = 0; y < 4; y++) {
+        await home(t);
+        await toExplain(t, p, y);
+        await click(page, '[data-control="flip"]');
+        await moveEnd(page, "jmpA", "c6");
+        await primary(page).click({ force: true });
+        t.eq(await page.locator(".il5-step").getAttribute("data-step"), "explain", `p${p}y${y}: Explain step`);
+        await sweep(t, `s2 explain before the pick p${p}y${y}`, [1024, 1225, 1226, 1263, 1264, 1280, 1440], [640, 647, 653, 654, 660, 680, 681, 701, 702]);
+        if (p === 0 && y === 0) {
+          await page.setViewportSize({ width: 1024, height: 640 });
+          await t.shot("s2-explain-p0y0-1024x640");
+          await click(page, '[data-reconcile="0"]');
+          await click(page, ".il-depth-toggle");
+          await sweep(t, "s2 explain picked with depth p0y0");
+        }
+      }
+    // Screen 3 complete with Engineering depth open.
+    await home(t);
+    await skips(t, 2);
+    for (let i = 0; i < 4; i++) await click(page, '[data-action="check-next"]');
+    await click(page, ".il-depth-toggle");
+    await sweep(t, "s3 done with depth");
+    await page.setViewportSize({ width: 1225, height: 764 });
+    await t.shot("s3-depth-1225x764");
+    // Screen 4: an off-path diagnosis in round 3 (the fullest guided card).
+    await home(t);
+    await toS4Round(t, 2);
+    await click(page, '[data-control="clip-minus"]');
+    await sweep(t, "s4 round 3 with a clip line");
+    // Screen 5 unsolved with Hint 2 and a cutoff line.
+    await home(t);
+    await skips(t, 4);
+    await click(page, '[data-action="hint"]');
+    await click(page, '[data-action="hint"]');
+    const ledHome = await endHole(page, "ledA");
+    await moveEnd(page, "ledA", "L+2");
+    await sweep(t, "s5 hint 2 with a move made");
+    await moveEnd(page, "ledA", ledHome);
+    // Screen 5 solved in a skipped run.
+    await solveS5(t, await variantOnBench(page));
+    await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
+    await sweep(t, "s5 solved after a skip");
+    // Screen 5 solved unaided (+30), then practice with the session best line.
+    await home(t);
+    await toS5(t);
+    await solveS5(t, await variantOnBench(page));
+    await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "unaided solve");
+    await sweep(t, "s5 solved unaided");
+    await click(page, '[data-action="deal"]');
+    await solveS5(t, await variantOnBench(page));
+    await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
+    t.eq((await page.locator(".il-result-best").innerText()).trim(), L("l5.s5.bestUnaided"), "practice shows the session best");
+    await sweep(t, "s5 practice solved with the session best");
+    await page.setViewportSize({ width: 1024, height: 702 });
+    await t.shot("s5-practice-best-1024x702");
+    await page.setViewportSize({ width: 1280, height: 702 });
+    await t.shot("s5-practice-best-1280x702");
+  });
+}
 
 if (!argv.includes("--list")) {
   mkdirSync(OUT, { recursive: true });

@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 0bac8f283bcbfde8719593b13e1364e24138524818a7bfc76708c51838fbac1a.
+// Copy SHA-256 52e10d474836552376cd8192a62f244209142933ef7c43ab82ec9665e4b5dafc.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -132,9 +132,9 @@ export const L5 = {
   "l5.s2.test.promptStillOpen": "Check clips, powered rails, strips, and LED.",
   "l5.s2.test.nudgeSwitchOn": "Flip the beacon switch on first so you can observe the effect of each repair under power.",
   "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next.",
-  "l5.s2.test.nudgeClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
+  "l5.s2.test.nudgeClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper.",
   "l5.s2.test.nudgeCutoff": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short.",
-  "l5.s2.test.nudgeStillOpen": "The beacon is still dark. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
+  "l5.s2.test.nudgeStillOpen": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
   "l5.s2.test.lockContinue": "Test fixing both faults first.",
   "l5.s2.liveOneFixedDark": "First fault fixed, yet the beacon stays dark. A second fault still blocks the loop.",
   "l5.s2.liveBothFixedLit": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon.",
@@ -161,37 +161,39 @@ export const L5 = {
   "l5.s3.stepBtn": "Check next point",
   "l5.s3.check1Btn": "1. Switch on",
   "l5.s3.check2Btn": "2. Bare copper contact",
-  "l5.s3.check3Btn": "3. Shared breadboard strips",
+  "l5.s3.check3Btn": "3. Powered rails and strips",
   "l5.s3.check4Btn": "4. LED clues and resistor",
   "l5.s3.check1Caption": "Check 1: Confirm the power switch is on and the two AA cells sit firmly in the holder.",
   "l5.s3.check2Caption": "Check 2: Confirm every clip and jumper touches bare copper, never the outer plastic jacket.",
-  "l5.s3.check3Caption": "Check 3: Trace each shared five-hole strip and make sure no leg sits off by a row or across the trench.",
+  "l5.s3.check3Caption": "Check 3: Match rail leads to powered plus and minus rails. Trace shared strips so no leg sits off-row or across the trench.",
   "l5.s3.check4Caption": "Check 4: Confirm the series resistor is in line and the LED longer leg faces plus while its flat edge faces minus.",
   "l5.s3.chipChecksNeeded": "Four checks: needed",
   "l5.s3.chipChecksDone": "Four checks: complete",
   "l5.s3.lockContinue": "Walk through all four checkpoints first.",
-  "l5.s3.explain": "Checking switch, bare metal contact, shared strips, and LED orientation in order catches every fault without undoing good wiring.",
+  "l5.s3.explain": "Checking switch, bare copper, powered rails, shared strips, and LED orientation in order catches faults without undoing good wiring.",
   "l5.s3.eng": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable troubleshooting routine used on real prototypes.",
   "l5.s4.paneAria": "Guided three-fault practice bench",
   "l5.s4.switchAria": "Guided practice beacon switch",
   "l5.s4.entryLive": "Guided practice. Fix a clip on plastic, a wrong breadboard row, and a reversed LED one by one.",
   "l5.s4.textModel": "Practice the checklist on three single faults before the two-fault rescue. Watch Professor Ohmie spot the first fault, then fix all three.",
   "l5.s4.textChanged": "The board changed from the starting fault. Follow the four-point check in order to restore the light.",
+  "l5.s4.textDone": "This practice check is complete. Keeping each step in order restores light without undoing working wiring.",
   "l5.s4.traceBtn": "Watch Professor check",
   "l5.s4.traceBtnAria": "Watch Professor check the four points",
   "l5.s4.liveModelDone": "Professor Ohmie checked the switch and spotted the power clip gripping plastic insulation on Round 1. Fix each practice fault in turn.",
   "l5.s4.chipRound1Needed": "1. Insulation: needed",
-  "l5.s4.chipRound1Done": "1. Insulation: fixed",
+  "l5.s4.chipRound1Done": "1. Insulation: done",
   "l5.s4.chipRound2Needed": "2. Wrong row: needed",
-  "l5.s4.chipRound2Done": "2. Wrong row: fixed",
+  "l5.s4.chipRound2Done": "2. Wrong row: done",
   "l5.s4.chipRound3Needed": "3. LED direction: needed",
-  "l5.s4.chipRound3Done": "3. LED direction: fixed",
+  "l5.s4.chipRound3Done": "3. LED direction: done",
   "l5.s4.round1Text": "First fault: Check 2 spots a clip gripping the plastic jacket. Move that clip onto the bare copper tip.",
   "l5.s4.round1Prompt": "Move the clip onto bare copper.",
   "l5.s4.round1Success": "Clip moved onto bare copper and beacon lit. Next practice round: check the breadboard rows.",
   "l5.s4.round2Text": "Second fault: Bare copper and LED clues look fine. Move the off-row jumper into the shared five-hole strip.",
   "l5.s4.round2Prompt": "Move the jumper into the shared row.",
   "l5.s4.round2Success": "Wrong breadboard row fixed and beacon lit. Final practice round: inspect LED orientation.",
+  "l5.s4.round2SuccessEquivalent": "Protected loop restored and beacon lit. Final practice round: inspect LED orientation.",
   "l5.s4.round3Text": "Third fault: Switch, copper contacts, and rows all match. Flip the reversed LED so its longer leg faces plus.",
   "l5.s4.round3Prompt": "Flip the reversed LED to light it.",
   "l5.s4.promptSwitchOn": "Flip the power switch back on.",
@@ -199,8 +201,8 @@ export const L5 = {
   "l5.s4.round3SuccessEquivalent": "Protected loop restored and beacon lit. You practiced all three fault types and are ready for the opening night rescue.",
   "l5.s4.wrongSwitchOff": "The power switch is off. Flip the switch on so you can verify your guided repair.",
   "l5.s4.wrongUnprotected": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED.",
-  "l5.s4.wrongClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
-  "l5.s4.wrongOtherPart": "Another part on the board is out of place. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
+  "l5.s4.wrongClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper.",
+  "l5.s4.wrongOtherPart": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
   "l5.s4.lockContinue": "Finish all three guided repairs first.",
   "l5.s5.paneAria": "Independent two-fault opening night bench",
   "l5.s5.switchAria": "Opening night beacon switch",
@@ -215,8 +217,8 @@ export const L5 = {
   "l5.s5.moreHelpBtn": "More help",
   "l5.s5.hint1": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes.",
   "l5.s5.hint2Switch": "Hint 2: Check 1 first. Flip the power switch on so you can verify repairs.",
-  "l5.s5.hint2Insulation": "Hint 2: Check 2 fails. One wire clip grips the plastic jacket instead of bare copper. Fix it, then keep checking.",
-  "l5.s5.hint2Row": "Hint 2: Check 3 fails. One lead sits in the wrong row or across the center trench from its partner strip.",
+  "l5.s5.hint2Insulation": "Hint 2: Check 2 fails. Move every wire clip off the plastic jacket onto bare copper, then keep checking.",
+  "l5.s5.hint2Row": "Hint 2: Check 3 fails. Trace the powered plus and minus rails, shared strips, and trench for a misplaced lead.",
   "l5.s5.hint2Led": "Hint 2: Check 4 fails. Verify the series resistor stays in line and match the LED longer leg toward battery plus.",
   "l5.s5.solvedUnaided": "Fort entrance lit unaided. You diagnosed and repaired both faults systematically without hints.",
   "l5.s5.solvedAssisted": "Fort entrance lit with hints. Try a fresh two-fault board without hints to prove unaided mastery.",
@@ -254,7 +256,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "0bac8f283bcbfde8719593b13e1364e24138524818a7bfc76708c51838fbac1a";
+export const L5_COPY_SHA256 = "52e10d474836552376cd8192a62f244209142933ef7c43ab82ec9665e4b5dafc";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

@@ -115,6 +115,9 @@ export function OpeningNight5Lesson() {
   const focusStep = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const benchRef = useRef<HTMLDivElement | null>(null);
+  /** Screen 1: closing the close-up says the same line the switch already said. A new number makes it a new node in
+   * the live region, so it is said again. */
+  const [liveSeq, setLiveSeq] = useState(0);
   const hadFocus = useRef(false);
 
   useEffect(() => {
@@ -130,6 +133,7 @@ export function OpeningNight5Lesson() {
     if (after === before) return before;
     latest.current = after;
     setState(after);
+    if (action.type === "inspect" && after.live === before.live) setLiveSeq((n) => n + 1);
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
@@ -194,6 +198,32 @@ export function OpeningNight5Lesson() {
   useLayoutEffect(() => {
     if (benchRef.current) benchRef.current.scrollTop = 0;
   }, [benchView]);
+
+  // In that scrolling bench, what the rail is asking about is brought into view: the framed region (Screen 3 checks,
+  // Professor's steps, a guided round, a Screen 5 hint), Screen 3's next numbered checkpoint, and on Screen 2 the LED
+  // flip and the switch while the first test is still to be made. Only the bench moves, never the page, by the least
+  // that shows the target, at once (no animated scroll), and focus stays where it is.
+  const s2FirstTest = state.screen === "s2" && state.s2.step === "test" && !state.s2.seenDark;
+  const benchTarget = `${benchView}|${mode}|${state.s3.visited}|${state.s4.modelStep}|${s2FirstTest}|${s4View(state).zone ?? ""}|${s5Hint(state)?.check ?? ""}`;
+  useLayoutEffect(() => {
+    const bench = benchRef.current;
+    if (!bench || bench.scrollHeight <= bench.clientHeight + 1) return;
+    const zoneEl = bench.querySelector(".on5-view .on5-zone");
+    const spot = bench.querySelector('.on5-view [data-check][data-state="current"]');
+    const targets = [zoneEl, spot, ...(s2FirstTest ? [bench.querySelector('.on5-view [data-control="flip"]'), bench.querySelector('.on5-view [data-control="switch"]')] : [])].filter((e): e is Element => !!e);
+    if (targets.length === 0) return;
+    const frame = bench.getBoundingClientRect();
+    const MARGIN = 10;
+    const boxes = targets.map((e) => e.getBoundingClientRect());
+    const span = (list: DOMRect[]) => ({ top: Math.min(...list.map((b) => b.top)) - frame.top + bench.scrollTop, bottom: Math.max(...list.map((b) => b.bottom)) - frame.top + bench.scrollTop });
+    // Everything asked about when it fits the bench together; otherwise the frame (or the first target) alone.
+    let want = span(boxes);
+    if (want.bottom - want.top > bench.clientHeight - 2 * MARGIN) want = span([boxes[0]]);
+    let top = bench.scrollTop;
+    if (want.bottom > top + bench.clientHeight - MARGIN) top = want.bottom - bench.clientHeight + MARGIN;
+    if (want.top < top + MARGIN) top = want.top - MARGIN;
+    bench.scrollTop = Math.max(0, top);
+  }, [benchTarget, s2FirstTest]);
 
   useLayoutEffect(() => {
     if (!depthOpen) return;
@@ -595,7 +625,7 @@ export function OpeningNight5Lesson() {
     ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-ended={screen === "s5" && state.result ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-s2-step={screen === "s2" && state.s2.step === "explain" && state.s2.reconcile === null ? "explain-open" : undefined} data-ended={screen === "s5" && state.result ? "true" : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L5["l5.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>
@@ -619,7 +649,7 @@ export function OpeningNight5Lesson() {
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}
           <p className="sr-only" aria-live="polite" data-live="true">
-            {note ? <span key={note.seq}>{note.text}</span> : state.live}
+            {note ? <span key={note.seq}>{note.text}</span> : <span key={`live-${liveSeq}`}>{state.live}</span>}
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="on5-heading">

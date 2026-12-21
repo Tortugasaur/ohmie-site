@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 0bac8f28).
+// come from the generated copy contract (Leo's canonical copy 52e10d47).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -654,6 +654,23 @@ export function s4Diagnosis(state: Lesson): S4Diagnosis | null {
 
 /** The strips the LED's longer and short legs sit in. */
 const ledNets = (board: Board): string => `${netOf(board.ends[longLegEnd(board)])}>${netOf(board.ends[shortLegEnd(board)])}`;
+/** The strips or rails a two-ended part joins, whichever end is where. */
+const pairNets = (board: Board, a: EndId, b: EndId): string => [netOf(board.ends[a]), netOf(board.ends[b])].sort().join("=");
+/** The loop as wired: the resistor's and the jumper's strips and the LED's by leg. A part slid along its own strip or
+ * rail leaves it unchanged. */
+const loopNets = (board: Board): string => `${pairNets(board, "resA", "resB")}|${ledNets(board)}|${pairNets(board, "jmpA", "jmpB")}`;
+
+/** A finished round's line. A round names its own fix only when that fix is what the board shows:
+ *   round 2  the resistor, the LED by leg and the jumper sit in the built strips and rails (a slide along one is the
+ *            same wiring); any other protected lit board is the equivalent line
+ *   round 3  the LED was flipped and its legs are not back in the strips they were dealt in, or its legs sit in the
+ *            built strips (turned around by hand); a loop rerouted around the reversed LED is the equivalent line */
+function s4SuccessKey(state: Lesson): L5Key {
+  const { s4, board, start } = state;
+  if (s4.round === 1) return loopNets(board) === loopNets(BENCH_BOARD) ? "l5.s4.round2Success" : "l5.s4.round2SuccessEquivalent";
+  if (s4.round === ROUNDS - 1) return (!board.ledFlipped && ledNets(board) !== ledNets(start)) || ledNets(board) === ledNets(BENCH_BOARD) ? "l5.s4.round3Success" : "l5.s4.round3SuccessEquivalent";
+  return ROUND_SUCCESS[s4.round];
+}
 
 /** What each diagnosis off the round's own fault says and frames. `zone` is a point of the check, or the whole hole
  * area with every rail ("board"), or nothing. */
@@ -662,7 +679,7 @@ const S4_OFF: Record<Exclude<S4Diagnosis, "done" | "clean">, { prompt: L5Key; li
   switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
   unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
   shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
-  clip: { prompt: "l5.s4.round1Prompt", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
+  clip: { prompt: "l5.s2.test.promptClipCopper", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
   other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
 };
 const ROUND_ZONE: readonly CheckId[] = ["insulation", "row", "led"];
@@ -685,10 +702,9 @@ export function s4View(state: Lesson): S4View {
   const diagnosis = s4Diagnosis(state);
   if (diagnosis === null) return { diagnosis, text: L5["l5.s4.textModel"], prompt: null, lineKey: null, line: null, zone: null };
   if (diagnosis === "done") {
-    // Round 3 lit with the LED's legs in the strips they were dealt in (the loop was rerouted around the reversed LED)
-    // gets the line that names no fix.
-    const lineKey: L5Key = s4.round === ROUNDS - 1 && ledNets(state.board) === ledNets(state.start) ? "l5.s4.round3SuccessEquivalent" : ROUND_SUCCESS[s4.round];
-    return { diagnosis, text: L5[ROUND_TEXT[s4.round]], prompt: null, lineKey, line: { tone: "ok", text: L5[lineKey] }, zone: null };
+    // A lit round asks for nothing more: Professor's text is the done line in every round, however it was lit.
+    const lineKey = s4SuccessKey(state);
+    return { diagnosis, text: L5["l5.s4.textDone"], prompt: null, lineKey, line: { tone: "ok", text: L5[lineKey] }, zone: null };
   }
   if (diagnosis === "clean") return { diagnosis, text: L5[ROUND_TEXT[s4.round]], prompt: L5[ROUND_PROMPT[s4.round]], lineKey: null, line: null, zone: ROUND_ZONE[s4.round] };
   const off = S4_OFF[diagnosis];
@@ -881,7 +897,12 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   if (!lit) {
     const next: Lesson = { ...state, board, attempt };
     // A partial repair speaks only the hardware action; the neutral line stays on screen. A cutoff adds its line.
-    return { ...next, live: say(moved, cutoff(board) ? L5[s5ObservationKey(next)] : null) };
+    // An open Hint 2 that now names another point of the check is said once, after them; unchanged, it is not said
+    // again.
+    const was = s5Hint(state);
+    const now = s5Hint(next);
+    const hintChanged = now?.level === 2 && was?.level === 2 && now.text !== was.text ? now.text : null;
+    return { ...next, live: say(moved, cutoff(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
   }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };

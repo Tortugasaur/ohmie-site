@@ -657,7 +657,7 @@
         {
           "id": "l5.s2.test.nudgeClipPlastic",
           "role": "bench_explanation",
-          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper."
+          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper."
         },
         {
           "id": "l5.s2.test.nudgeCutoff",
@@ -667,7 +667,7 @@
         {
           "id": "l5.s2.test.nudgeStillOpen",
           "role": "bench_explanation",
-          "new": "The beacon is still dark. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
+          "new": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s2.test.lockContinue",
@@ -802,7 +802,7 @@
         {
           "id": "l5.s3.check3Btn",
           "role": "option",
-          "new": "3. Shared breadboard strips"
+          "new": "3. Powered rails and strips"
         },
         {
           "id": "l5.s3.check4Btn",
@@ -822,7 +822,7 @@
         {
           "id": "l5.s3.check3Caption",
           "role": "bench_explanation",
-          "new": "Check 3: Trace each shared five-hole strip and make sure no leg sits off by a row or across the trench."
+          "new": "Check 3: Match rail leads to powered plus and minus rails. Trace shared strips so no leg sits off-row or across the trench."
         },
         {
           "id": "l5.s3.check4Caption",
@@ -847,7 +847,7 @@
         {
           "id": "l5.s3.explain",
           "role": "bench_explanation",
-          "new": "Checking switch, bare metal contact, shared strips, and LED orientation in order catches every fault without undoing good wiring."
+          "new": "Checking switch, bare copper, powered rails, shared strips, and LED orientation in order catches faults without undoing good wiring."
         },
         {
           "id": "l5.s3.eng",
@@ -880,6 +880,11 @@
           "new": "The board changed from the starting fault. Follow the four-point check in order to restore the light."
         },
         {
+          "id": "l5.s4.textDone",
+          "role": "teaching_page",
+          "new": "This practice check is complete. Keeping each step in order restores light without undoing working wiring."
+        },
+        {
           "id": "l5.s4.traceBtn",
           "role": "option",
           "new": "Watch Professor check"
@@ -902,7 +907,7 @@
         {
           "id": "l5.s4.chipRound1Done",
           "role": "option",
-          "new": "1. Insulation: fixed"
+          "new": "1. Insulation: done"
         },
         {
           "id": "l5.s4.chipRound2Needed",
@@ -912,7 +917,7 @@
         {
           "id": "l5.s4.chipRound2Done",
           "role": "option",
-          "new": "2. Wrong row: fixed"
+          "new": "2. Wrong row: done"
         },
         {
           "id": "l5.s4.chipRound3Needed",
@@ -922,7 +927,7 @@
         {
           "id": "l5.s4.chipRound3Done",
           "role": "option",
-          "new": "3. LED direction: fixed"
+          "new": "3. LED direction: done"
         },
         {
           "id": "l5.s4.round1Text",
@@ -953,6 +958,11 @@
           "id": "l5.s4.round2Success",
           "role": "bench_explanation",
           "new": "Wrong breadboard row fixed and beacon lit. Final practice round: inspect LED orientation."
+        },
+        {
+          "id": "l5.s4.round2SuccessEquivalent",
+          "role": "bench_explanation",
+          "new": "Protected loop restored and beacon lit. Final practice round: inspect LED orientation."
         },
         {
           "id": "l5.s4.round3Text",
@@ -992,12 +1002,12 @@
         {
           "id": "l5.s4.wrongClipPlastic",
           "role": "bench_explanation",
-          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper."
+          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper."
         },
         {
           "id": "l5.s4.wrongOtherPart",
           "role": "bench_explanation",
-          "new": "Another part on the board is out of place. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
+          "new": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s4.lockContinue",
@@ -1072,12 +1082,12 @@
         {
           "id": "l5.s5.hint2Insulation",
           "role": "bench_explanation",
-          "new": "Hint 2: Check 2 fails. One wire clip grips the plastic jacket instead of bare copper. Fix it, then keep checking."
+          "new": "Hint 2: Check 2 fails. Move every wire clip off the plastic jacket onto bare copper, then keep checking."
         },
         {
           "id": "l5.s5.hint2Row",
           "role": "bench_explanation",
-          "new": "Hint 2: Check 3 fails. One lead sits in the wrong row or across the center trench from its partner strip."
+          "new": "Hint 2: Check 3 fails. Trace the powered plus and minus rails, shared strips, and trench for a misplaced lead."
         },
         {
           "id": "l5.s5.hint2Led",

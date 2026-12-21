@@ -117,7 +117,8 @@ export function checkZone(mode: StageMode, board: Board, check: CheckId, tight: 
   // a wrong row too).
   if (!tight) return union([holeBox(mode, "L+1"), holeBox(mode, `R-${ROW_COUNT}`)], 2);
   const rows = END_IDS.map((id) => parseHole(board.ends[id])!.row);
-  return union([holeBox(mode, `a${Math.min(...rows)}`), holeBox(mode, `j${Math.max(...rows)}`)], 2);
+  // The parts' own rows, from rail to rail: check 3 matches the rail leads to the powered rails as well as the strips.
+  return union([holeBox(mode, `L+${Math.min(...rows)}`), holeBox(mode, `R-${Math.max(...rows)}`)], 2);
 }
 
 /** Screen 3: the 44 x 44 numbered hotspot of each checkpoint, clear of the others. */
