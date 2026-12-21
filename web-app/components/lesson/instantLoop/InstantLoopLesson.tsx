@@ -174,6 +174,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const [live, setLive] = useState("");
   const [paused, setPaused] = useState(false);
   const [depthOpen, setDepthOpen] = useState(false);
+  // Rail scroll cue: a bottom fade while more of the card is below the fold (Fable V3/V4, Astra P2 short height).
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [railMore, setRailMore] = useState(false);
   const [zooming, setZooming] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const [entryCaption, setEntryCaption] = useState<string | null>(null);
@@ -542,6 +545,29 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     setLive(hintFor(bench) ?? "");
   }, [attempt, bench]);
 
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const check = () => setRailMore(el.scrollTop + el.clientHeight < el.scrollHeight - 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [card.id, replay.active, replay.count]);
+
+  // Opening Engineering depth scrolls its text into view inside the rail (Fable V3: it opened below the fold).
+  useLayoutEffect(() => {
+    if (!depthOpen) return;
+    railRef.current?.querySelector<HTMLElement>(".il-depth-text")?.scrollIntoView({ block: "nearest" });
+  }, [depthOpen]);
+
   // ── Derived view state ─────────────────────────────────────────────────────────
   const c4Drifting = card.id === "c4" && c4Phase !== "off";
   const glow =
@@ -658,7 +684,14 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const sides = card.id === "c5" && phase !== "predict" && observe ? sideCycles(observe) : null;
 
   const benchPane = (
-    <div className={`il-bench ${card.id === "c1" ? "il-bench-dark" : ""}`} data-card={card.id}>
+    <div
+      className={`il-bench ${card.id === "c1" ? "il-bench-dark" : ""}`}
+      data-card={card.id}
+      data-legend={card.id === "c5" && !replay.active && disc.observed && openClips(bench).length === 0 ? "true" : undefined}
+      // Card 8 recap: the bench is a still picture (every control disabled), so it leaves the Tab order and the
+      // recap buttons come first (Fable: ten disabled stops preceded them).
+      inert={card.id === "c8" && !replay.active ? true : undefined}
+    >
       <div className="il-bench-top">
         <span className="il-pill" data-lit={lampOn ? "true" : "false"}>
           <span className="il-pill-dot" aria-hidden="true" />
@@ -936,7 +969,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         </section>
         <aside className="sio-rail" aria-label="Lesson card">
           <div className="sio-card il-card" key={`${card.id}-${replay.active ? `r${replay.count}` : "c"}`}>
-            <div className="il-card-body">{rail}</div>
+            <div className="il-card-body" ref={railRef} data-more={railMore ? "true" : undefined}>
+              {rail}
+            </div>
             {primary}
           {skipButton}
           </div>

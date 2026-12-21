@@ -32,6 +32,7 @@ import {
   Stage,
   at,
   useCircuit,
+  useStageScale,
 } from "./parts";
 
 export const BENCH_W = 640;
@@ -148,6 +149,41 @@ function Clip({ id, open, dim, hint }: { id: ClipId; open: boolean; dim: boolean
   );
 }
 
+/** Hit boxes never shrink under this many CSS px (globals.css .il-hit min size). */
+const CLIP_MIN_PX = 44;
+const SWITCH_MIN_PX = 48;
+
+/**
+ * The bench switch's hit box, kept disjoint from the clip boxes above and below it at every stage scale (Astra P1: at
+ * 1280x640 the switch and clip 4 shared 44x12 px). Clip boxes are 44 art units or 44 CSS px, whichever is larger, so
+ * the switch box spans the room left between them (with a 2-unit margin), centred on the blade, capped at 112 units.
+ */
+export function switchHitBox(scale: number, clips: boolean): { cy: number; h: number } {
+  if (!clips) return { cy: SWITCH_CENTER.y, h: 112 };
+  const half = Math.max(22, CLIP_MIN_PX / 2 / scale);
+  const top = CLIP_POINTS.switchBulb.y + half + 2;
+  const bottom = CLIP_POINTS.switchSupply.y - half - 2;
+  const h = Math.max(SWITCH_MIN_PX / scale, Math.min(112, bottom - top));
+  return { cy: (top + bottom) / 2, h };
+}
+
+function SwitchHit({ checked, label, locked, clips, onToggle }: { checked: boolean; label: string; locked: boolean; clips: boolean; onToggle: () => void }) {
+  const scale = useStageScale();
+  const box = switchHitBox(scale, clips);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-disabled={locked || undefined}
+      className="il-hit il-hit-switch"
+      style={at(SWITCH_CENTER.x, box.cy, BENCH_W, BENCH_H, 76, box.h)}
+      onClick={onToggle}
+    />
+  );
+}
+
 export interface SupplyBenchProps {
   bench: Bench;
   kind: "adjustable" | "fixed";
@@ -203,15 +239,12 @@ export function SupplyBench(props: SupplyBenchProps) {
 
   const overlay = (
     <>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={bench.switchClosed}
-        aria-label={switchLabel}
-        aria-disabled={locked || undefined}
-        className="il-hit il-hit-switch"
-        style={at(SWITCH_CENTER.x, SWITCH_CENTER.y, BENCH_W, BENCH_H, 76, 112)}
-        onClick={() => {
+      <SwitchHit
+        checked={bench.switchClosed}
+        label={switchLabel}
+        locked={locked}
+        clips={Boolean(clips)}
+        onToggle={() => {
           if (!locked) onAction({ type: "toggleSwitch" });
         }}
       />

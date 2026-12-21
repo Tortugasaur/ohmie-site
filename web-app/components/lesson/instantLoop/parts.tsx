@@ -43,6 +43,11 @@ export function useLabelK(base: number): number {
   return Math.max(1, MIN_LABEL_PX / (scale * base));
 }
 
+/** Rendered CSS px per art unit of the enclosing Stage (art and control layer). */
+export function useStageScale(): number {
+  return useContext(StageScaleContext);
+}
+
 /** Font size in art units: `base`, or larger where the stage is drawn small (short viewports). */
 export function useLabelSize(): (base: number) => number {
   const scale = useContext(StageScaleContext);
@@ -105,7 +110,7 @@ export function Stage({
         <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
           <StageScaleContext.Provider value={scale}>{children}</StageScaleContext.Provider>
         </svg>
-        {overlay}
+        <StageScaleContext.Provider value={scale}>{overlay}</StageScaleContext.Provider>
       </div>
     </div>
   );
