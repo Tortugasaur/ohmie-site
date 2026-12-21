@@ -46,6 +46,11 @@ export interface CircuitBenchProps {
   continuity: boolean;
   /** Guided recovery: dashed trace from + up to the first break. */
   guidedTrace: boolean;
+  /**
+   * Neutral Engineering depth (an unaided check, unsolved and unassisted): no schematic with its gap marks and no loop
+   * resistance, since an infinite reading or a marked gap points at the fault. Supply, lamp volts and current stay.
+   */
+  neutral?: boolean;
   reducedMotion: boolean;
   statusText: string;
   /**
@@ -350,6 +355,7 @@ export function CircuitBench({
   engineering,
   continuity,
   guidedTrace,
+  neutral = false,
   reducedMotion,
   statusText,
   electrical,
@@ -371,7 +377,12 @@ export function CircuitBench({
   const { battery, switchGeo, lamp, push } = geometry;
   const m = geometry.mirrored;
   const bladeTip = bench.switchClosed ? switchGeo.contact : rotateAbout(switchGeo.contact, switchGeo.hinge, switchGeo.openAngle);
-  const traceRuns = guidedTrace || continuity ? traceFromPlus(geometry, elec) : [];
+  // Runs follow the leads as drawn (pulled back at an open clip) and the filament, never the air gap or a lug chord.
+  const plusRuns = guidedTrace || continuity ? traceFromPlus(geometry, elec, { drawnClips: bench.clips }) : [];
+  const minusRuns =
+    continuity && !guidedTrace
+      ? traceFromPlus(geometry, elec, { drawnClips: bench.clips, fromMinus: true }).slice(plusRuns.length)
+      : [];
   const interactive = !locked;
 
   const pushY = push.bottom - (push.bottom - push.top) * bench.push;
@@ -423,22 +434,34 @@ export function CircuitBench({
           </radialGradient>
         </defs>
 
-        {engineering && !centerContent ? <Schematic geometry={geometry} bench={elec} /> : null}
+        {engineering && !neutral && !centerContent ? <Schematic geometry={geometry} bench={elec} /> : null}
 
-        {/* Engineering continuity highlight, under the leads. */}
+        {/* Engineering continuity, under the leads: the stretch joined to + has a solid ink outline, the stretch joined
+            to − a dashed one, and an open gap stays visibly unbridged between them. */}
         {continuity && !guidedTrace
-          ? traceRuns.map((run, i) => (
-              <path
-                key={`cont-${i}`}
-                d={polylineD(run)}
-                fill="none"
-                stroke="#9ED6F2"
-                strokeWidth={30}
-                strokeOpacity={0.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              />
+          ? [
+              ...plusRuns.map((run) => ({ run, side: "plus" as const })),
+              ...minusRuns.map((run) => ({ run, side: "minus" as const })),
+            ].map(({ run, side }, i) => (
+              <g key={`cont-${side}-${i}`} aria-hidden="true">
+                <path
+                  d={polylineD(run)}
+                  fill="none"
+                  stroke="#3C3C3C"
+                  strokeWidth={34}
+                  strokeDasharray={side === "minus" ? "7 6" : undefined}
+                  strokeLinecap={side === "minus" ? "butt" : "round"}
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={polylineD(run)}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth={28}
+                  strokeLinecap={side === "minus" ? "butt" : "round"}
+                  strokeLinejoin="round"
+                />
+              </g>
             ))
           : null}
 
@@ -481,21 +504,30 @@ export function CircuitBench({
           );
         })}
 
-        {/* Guided recovery: a dashed trace along the conducting stretch from +, stopping at the first break. */}
+        {/* Guided recovery: ink dashes in a white casing along the conducting stretch from +, ending at the first break.
+            Three gentle pulses when it appears, then stationary (static at once under reduced motion); never streaming,
+            since no current flows in an open loop. */}
         {guidedTrace
-          ? traceRuns.map((run, i) => (
-              <path
-                key={`trace-${i}`}
-                d={polylineD(run)}
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth={5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="14 22"
-                className={reducedMotion ? undefined : "sio-trace"}
-                aria-hidden="true"
-              />
+          ? plusRuns.map((run, i) => (
+              <g key={`trace-${i}`} aria-hidden="true" className={reducedMotion ? undefined : "sio-trace"}>
+                <path
+                  d={polylineD(run)}
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth={10}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={polylineD(run)}
+                  fill="none"
+                  stroke="#3C3C3C"
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray="14 12"
+                />
+              </g>
             ))
           : null}
 
@@ -925,10 +957,12 @@ export function CircuitBench({
             <dt>Current</dt>
             <dd className="sio-num">{formatAmps(values.currentAmps)}</dd>
           </div>
-          <div>
-            <dt>Loop resistance</dt>
-            <dd className="sio-num">{formatOhms(values.loopOhms)}</dd>
-          </div>
+          {neutral ? null : (
+            <div>
+              <dt>Loop resistance</dt>
+              <dd className="sio-num">{formatOhms(values.loopOhms)}</dd>
+            </div>
+          )}
         </dl>
       ) : null}
     </div>

@@ -30,7 +30,15 @@ export interface BenchGeometry {
   battery: { center: Point; width: number; height: number; plus: Point; minus: Point };
   push: { x: number; top: number; bottom: number };
   switchGeo: { hinge: Point; contact: Point; openAngle: number };
-  lamp: { bulb: Point; radius: number; socketTop: number; inTerminal: Point; outTerminal: Point };
+  lamp: {
+    bulb: Point;
+    radius: number;
+    socketTop: number;
+    inTerminal: Point;
+    outTerminal: Point;
+    /** The conductor inside the bulb, from the in terminal up one support wire, across the filament, down the other. */
+    filament: Point[];
+  };
   clips: Record<ClipId, Point>;
   leads: LeadGeometry[];
   /** The loop in the direction electrons drift through the outside circuit: from − around to +, then through the cell. */
@@ -101,6 +109,7 @@ export function benchGeometry(layout: BenchLayout): BenchGeometry {
     socketTop: BASE.lamp.socketTop,
     inTerminal: mp(BASE.lamp.inTerminal),
     outTerminal: mp(BASE.lamp.outTerminal),
+    filament: [...BASE.lampInside].reverse().map(mp),
   };
 
   const supplyA = BASE.leads.supplyA.map(mp);
@@ -246,27 +255,53 @@ export function polylineD(points: Point[]): string {
 }
 
 /**
- * The conducting stretch from the + terminal up to the first break, as polylines over the hardware, for the dashed
- * trace (guided recovery) and the Engineering continuity highlight. Walks the loop in conventional-current order.
+ * The conducting stretches as polylines over the hardware, for the dashed trace (guided recovery, from + up to the
+ * first break) and the Engineering continuity band (`fromMinus`: also from − back to the last break). Runs follow the
+ * leads as drawn, so a run ends at the pulled-back wire tip of an open clip and never spans the air gap; inside the
+ * lamp it follows the support wires and filament. `drawnClips` is the hardware as drawn when it differs from the
+ * electrical state (a clip on its post biting plastic conducts nothing but is drawn on the post).
  */
 export function traceFromPlus(
   geometry: BenchGeometry,
   state: { switchClosed: boolean; clips: Record<ClipId, boolean> },
+  options: { drawnClips?: Record<ClipId, boolean>; fromMinus?: boolean } = {},
 ): Point[][] {
-  const lead = (id: LeadId) => geometry.leads.find((item) => item.id === id) as LeadGeometry;
-  const runs: Point[][] = [];
-  const stops = (id: ClipId) => !state.clips[id];
+  const drawn = options.drawnClips ?? state.clips;
+  const lead = (id: LeadId) => drawnLeadPoints(geometry.leads.find((item) => item.id === id) as LeadGeometry, drawn);
+  type Step = { clip: ClipId } | { blade: true } | { run: () => Point[] };
+  const steps: Step[] = [
+    { clip: "batteryPlus" },
+    { run: () => lead("supplyA") },
+    { clip: "switchIn" },
+    { blade: true },
+    { clip: "switchOut" },
+    { run: () => lead("supplyB") },
+    { clip: "lampIn" },
+    { run: () => geometry.lamp.filament },
+    { clip: "lampOut" },
+    { run: () => lead("return") },
+    { clip: "batteryMinus" },
+  ];
+  const blocks = (step: Step) =>
+    ("clip" in step && !state.clips[step.clip]) || ("blade" in step && !state.switchClosed);
+  const segment = (step: Step): Point[] | null =>
+    "run" in step ? step.run() : "blade" in step ? [geometry.switchGeo.hinge, geometry.switchGeo.contact] : null;
 
-  if (stops("batteryPlus")) return runs;
-  runs.push(lead("supplyA").points);
-  if (stops("switchIn")) return runs;
-  if (!state.switchClosed) return runs;
-  runs.push([geometry.switchGeo.hinge, geometry.switchGeo.contact]);
-  if (stops("switchOut")) return runs;
-  runs.push(lead("supplyB").points);
-  if (stops("lampIn")) return runs;
-  runs.push([geometry.lamp.inTerminal, geometry.lamp.outTerminal]);
-  if (stops("lampOut")) return runs;
-  runs.push(lead("return").points);
+  const runs: Point[][] = [];
+  let closed = true;
+  for (const step of steps) {
+    if (blocks(step)) {
+      closed = false;
+      break;
+    }
+    const pts = segment(step);
+    if (pts) runs.push(pts);
+  }
+  if (closed || !options.fromMinus) return runs;
+  for (const step of [...steps].reverse()) {
+    if (blocks(step)) break;
+    const pts = segment(step);
+    if (pts) runs.push(pts);
+  }
   return runs;
 }
