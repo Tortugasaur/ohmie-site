@@ -560,8 +560,14 @@ describe("Screen 5 credit", () => {
     expect(seen.size).toBe(4);
     const practice = solve(step(s, { type: "deal" }, at(0.3)));
     expect(practice.result).toMatchObject({ outcome: "practice", xp: 0 });
-    expect(practice.attempt!.assisted).toBe(true);
-    expect(s5Result(practice)?.line).toBe(L5["l5.s5.solvedPracticeAssisted"]);
+    // Practice speaks for this attempt only: the layout was hinted earlier, but no hint was opened now.
+    expect(practice.attempt!.hintLevel).toBe(0);
+    expect(s5Result(practice)?.line).toBe(L5["l5.s5.solvedPracticeNoHint"]);
+    expect(s5Result(practice)?.thisRun).toBe(L5["l5.s5.xpPracticeOnly"]);
+    expect(s5Result(practice)?.best).toBe(L5["l5.s5.bestAssisted"]);
+    const hintedPractice = solve(step(step(practice, { type: "deal" }, at(0.6)), { type: "hint" }));
+    expect(hintedPractice.result).toMatchObject({ outcome: "practice", xp: 0 });
+    expect(s5Result(hintedPractice)?.line).toBe(L5["l5.s5.solvedPracticeAssisted"]);
     const replay = toS5("B", step(practice, { type: "restart" }));
     expect(replay.attempt!.kind).toBe("practice");
     const again = solve(replay);
@@ -601,7 +607,9 @@ describe("Screen 5 credit", () => {
     expect(done.attempt!.solved).toBe(true);
     expect(done.result).toMatchObject({ outcome: "skipped", xp: 0 });
     expect(done.best).toBeNull();
-    expect(done.seen).not.toContain(variantOf(done));
+    // The solved layout is used up: it stays seen, and the result shows no session best at zero.
+    expect(done.seen).toContain(variantOf(done));
+    expect(s5Result(done)?.best).toBeNull();
     expect(s5Result(done)?.line).toBe(L5["l5.s5.skippedPriorSolved"]);
     expect(s5Result(done)?.dealLabel).toBeNull();
     expect(step(done, { type: "deal" })).toBe(done);
@@ -758,8 +766,10 @@ describe("review 9b17332 repairs", () => {
     const flipped = step(s2Test(), { type: "flipLed" });
     expect(s2LineKey(flipped)).toBe("l5.s2.test.nudgeSecondFault");
     expect(s2Prompt(flipped)).toBe(L5["l5.s2.test.promptJumper"]);
+    // Two things are now wrong (the jumper and a clip): no single part is named.
     const clipOff = step(flipped, { type: "toggleClip", lead: "plus" });
-    expect(s2LineKey(clipOff)).toBe("l5.s2.test.nudgeSecondFault");
+    expect(s2LineKey(clipOff)).toBe("l5.s2.test.nudgeStillOpen");
+    expect(s2Prompt(clipOff)).toBe(L5["l5.s2.test.promptStillOpen"]);
     const jumperHome = step(clipOff, { type: "moveEnd", end: "jmpA", hole: "c6" });
     expect(isLit(jumperHome)).toBe(false);
     expect(s2LineKey(jumperHome)).toBe("l5.s2.test.nudgeClipPlastic");
@@ -780,6 +790,133 @@ describe("review 9b17332 repairs", () => {
     // Something else opened the loop with the jumper still off-row and the LED turned back: no blame on one part.
     const back = run(flipped, [{ type: "flipLed" }]);
     expect(s2LineKey(back)).toBe("l5.s2.test.nudgeStillOpen");
+    expect(s2Prompt(back)).toBe(L5["l5.s2.test.promptStillOpen"]);
+  });
+
+  it("Screen 2 names a part only when the circuit says it is the one thing left (review 4e26a6f)", () => {
+    const flipped = step(s2Test(), { type: "flipLed" });
+    // Astra 1: clip to plastic, then the LED short leg to the jumper's row. The jumper is now a sound return, so
+    // copper alone lights the beacon: the clip is named, never the jumper.
+    const viaLeg = run(flipped, [{ type: "toggleClip", lead: "plus" }, { type: "moveEnd", end: "ledB", hole: "e7" }]);
+    expect(isLit(viaLeg)).toBe(false);
+    expect(s2LineKey(viaLeg)).toBe("l5.s2.test.nudgeClipPlastic");
+    expect(s2Prompt(viaLeg)).toBe(L5["l5.s2.test.promptClipCopper"]);
+    expect(viaLeg.live).toBe(`LED flat edge leg (−) moved to row 7, column e. The beacon remains dark. ${L5["l5.s2.test.nudgeClipPlastic"]}`.replace("LED flat edge leg (−)", L5["l5.part.ledShortLeg"]));
+    expect(viaLeg.live).not.toMatch(/jumper/i);
+    const copper = step(viaLeg, { type: "toggleClip", lead: "plus" });
+    expect(isLit(copper)).toBe(true);
+    expect(copper.s2.tested).toBe(true);
+    // Astra 2: the resistor pulled a row down, then the jumper seated right. Both good repairs stand: the line and
+    // the prompt stay neutral, and neither asks for the LED or the jumper again.
+    const resistorOff = step(flipped, { type: "moveEnd", end: "resB", hole: "c5" });
+    expect(s2LineKey(resistorOff)).toBe("l5.s2.test.nudgeStillOpen");
+    expect(s2Prompt(resistorOff)).toBe(L5["l5.s2.test.promptStillOpen"]);
+    const jumperSeated = step(resistorOff, { type: "moveEnd", end: "jmpA", hole: "c6" });
+    expect(isLit(jumperSeated)).toBe(false);
+    expect(s2LineKey(jumperSeated)).toBe("l5.s2.test.nudgeStillOpen");
+    expect(s2Prompt(jumperSeated)).toBe(L5["l5.s2.test.promptStillOpen"]);
+    expect(jumperSeated.live).toBe(`Jumper wire end 1 moved to row 6, column c. The beacon remains dark. ${L5["l5.s2.test.nudgeStillOpen"]}`);
+    expect(jumperSeated.live).not.toMatch(/wrong row|Fix the jumper|Flip the LED/);
+    expect(jumperSeated.board.ledFlipped).toBe(false);
+    expect(jumperSeated.board.ends.jmpA).toBe("c6");
+    const whole = step(jumperSeated, { type: "moveEnd", end: "resB", hole: "c4" });
+    expect(isLit(whole)).toBe(true);
+    // An equivalent repair lights it with the jumper never touched: the LED short leg joins the jumper's row.
+    const equivalent = step(flipped, { type: "moveEnd", end: "ledB", hole: "e7" });
+    expect(isLit(equivalent)).toBe(true);
+    expect(equivalent.s2.tested).toBe(true);
+    // Switch off comes first, whatever else is wrong.
+    const off = step(viaLeg, { type: "toggleSwitch" });
+    expect(s2LineKey(off)).toBe("l5.s2.test.nudgeSwitchOn");
+    expect(s2Prompt(off)).toBe(L5["l5.s2.test.promptSwitchOn"]);
+    // A cutoff comes before the clip.
+    const short = run(flipped, [{ type: "moveEnd", end: "jmpA", hole: "L+7" }]);
+    expect(s2LineKey(short)).toBe("l5.s2.test.nudgeCutoff");
+  });
+
+  it("a layout solved in a skipped run is used up: it never comes back for +30 (review 4e26a6f, Leo)", () => {
+    const skip4: Action[] = [{ type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }];
+    // Skip Screens 1 to 4, solve A for nothing.
+    const first = solve(run(startLesson(), skip4, at(0)));
+    expect(variantOf(first)).toBe("A");
+    expect(first.result).toMatchObject({ outcome: "skipped", xp: 0 });
+    expect(first.seen).toEqual(["A"]);
+    // Replay normally: B is dealt. Hint and solve for +25, then ask for a fresh beacon.
+    const second = run(step(first, { type: "restart" }), [...S1, ...S2, ...S3, ...S4], at(0));
+    expect(variantOf(second)).toBe("B");
+    const assisted = solve(step(second, { type: "hint" }));
+    expect(assisted.result).toMatchObject({ outcome: "assisted", xp: ASSISTED_XP });
+    let s = step(assisted, { type: "deal" }, at(0));
+    const later: VariantId[] = [];
+    // Every fresh beacon from here on: A is never one of them, at any draw.
+    for (const r of [0, 0.99]) {
+      let t = step(assisted, { type: "deal" }, at(r));
+      while (t.attempt!.kind !== "practice") {
+        later.push(variantOf(t));
+        expect(variantOf(t)).not.toBe("A");
+        t = step(solve(t), { type: "deal" }, at(r));
+      }
+    }
+    expect(new Set(later)).toEqual(new Set(["C", "D"]));
+    expect(variantOf(s)).toBe("C");
+    expect(solve(s).result).toMatchObject({ outcome: "unaided", xp: UNAIDED_XP });
+  });
+
+  it("four skipped solves exhaust the layouts into practice", () => {
+    const skip4: Action[] = [{ type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }];
+    let s = startLesson();
+    const dealt: VariantId[] = [];
+    for (let i = 0; i < 4; i++) {
+      s = solve(run(s, skip4, at(0)));
+      dealt.push(variantOf(s));
+      expect(s.result).toMatchObject({ outcome: "skipped", xp: 0 });
+      expect(s5Result(s)?.line).toBe(L5[i < 3 ? "l5.s5.skippedPriorSolved" : "l5.s5.skippedPriorSolvedExhausted"]);
+      expect(s5Result(s)?.best).toBeNull();
+      expect(s5Result(s)?.dealLabel).toBeNull();
+      s = step(s, { type: "restart" });
+    }
+    expect(new Set(dealt).size).toBe(4);
+    // The next run, unskipped, is practice: nothing is left to earn on, with or without hints.
+    const practice = run(s, [...S1, ...S2, ...S3, ...S4], at(0));
+    expect(practice.attempt!.kind).toBe("practice");
+    const noHint = solve(practice);
+    expect(noHint.result).toMatchObject({ outcome: "practice", xp: 0 });
+    expect(s5Result(noHint)?.line).toBe(L5["l5.s5.solvedPracticeNoHint"]);
+    expect(s5Result(noHint)?.thisRun).toBe(L5["l5.s5.xpPracticeOnly"]);
+    expect(s5Result(noHint)?.best).toBeNull();
+    expect(sessionXp(noHint)).toBe(0);
+    const withHint = solve(step(practice, { type: "hint" }));
+    expect(s5Result(withHint)?.line).toBe(L5["l5.s5.solvedPracticeAssisted"]);
+    expect(sessionXp(withHint)).toBe(0);
+    // A practice beacon skipped directly, and one solved in a skipped run, both say nothing is left.
+    expect(s5Result(step(practice, { type: "skip" }))?.line).toBe(L5["l5.s5.skippedRecapExhausted"]);
+    const skippedPractice = solve(run(s, skip4, at(0)));
+    expect(s5Result(skippedPractice)?.line).toBe(L5["l5.s5.skippedPriorSolvedExhausted"]);
+  });
+
+  it("each layout skipped directly comes back the same, and its recap promises XP only while that is true", () => {
+    for (const id of VARIANT_IDS) {
+      const skipped = step(toS5(id), { type: "skip" });
+      expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+      expect(s5Result(skipped)?.line).toBe(L5["l5.s5.skippedRecap"]);
+      expect(skipped.live).toBe(L5["l5.s5.skippedRecap"]);
+      expect(s5Result(skipped)?.best).toBeNull();
+      expect(skipped.seen).not.toContain(id);
+      const back = toS5("A", step(skipped, { type: "restart" }));
+      expect(variantOf(back)).toBe(id);
+      expect(solve(back).result).toMatchObject({ outcome: "unaided", xp: UNAIDED_XP });
+    }
+  });
+
+  it("practice lines follow this attempt's hints, and the mastered lines are for +30 only", () => {
+    const mastered = solve(toS5("A"));
+    expect(mastered.best).toBe("unaided");
+    const p = step(mastered, { type: "deal" }, at(0));
+    expect(p.attempt!.kind).toBe("practice");
+    expect(s5Result(solve(p))?.line).toBe(L5["l5.s5.solvedPracticeMasteredNoHint"]);
+    expect(s5Result(solve(p))?.thisRun).toBe(L5["l5.s5.xpPracticeMastered"]);
+    expect(s5Result(solve(step(p, { type: "hint" })))?.line).toBe(L5["l5.s5.solvedPracticeMasteredAssisted"]);
+    for (const key of ["l5.s5.solvedPracticeAssisted", "l5.s5.solvedPracticeNoHint", "l5.s5.xpPracticeOnly", "l5.s5.skippedRecapExhausted", "l5.s5.skippedPriorSolvedExhausted"] as const) expect(L5[key]).not.toMatch(/\+30|mastery/);
   });
 
   it("a finished guided round speaks its success line alone", () => {

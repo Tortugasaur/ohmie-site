@@ -556,11 +556,15 @@ type S2Need = "cutoff" | "jumper" | "clip" | "open";
 function s2Need(board: Board): S2Need | null {
   if (!board.switchOn || boardLit(board)) return null;
   if (cutoff(board)) return "cutoff";
-  // The return jumper is in place when it joins the strip it was built on to the minus rail, whichever end is where.
-  const nets = [netOf(board.ends.jmpA), netOf(board.ends.jmpB)];
-  const jumperHome = nets.includes(netOf(S2_GOOD.ends.jmpA)) && nets.includes(netOf(S2_GOOD.ends.jmpB));
-  if (!board.ledFlipped && !jumperHome) return "jumper";
-  if (jumperHome && LEAD_IDS.some((lead) => board.clips[lead] !== "copper")) return "clip";
+  // A part is named only when the circuit says it is the one thing left: each test asks what the board would do
+  // with that one part put right, whatever else the learner has moved and in whatever order.
+  // Clips first: the breadboard path and the LED are sound, and copper alone would light the beacon.
+  if (LEAD_IDS.some((lead) => board.clips[lead] !== "copper") && boardLit({ ...board, clips: { plus: "copper", minus: "copper" } })) return "clip";
+  // The jumper: the screen's own second fault, with nothing else changed. Seating the jumper where it was built
+  // would light the beacon, and every other part still sits as the screen dealt it (the LED turned right).
+  const others = changedElements(board, S2_GOOD).filter((el) => el !== "end:jmpA" && el !== "end:jmpB");
+  if (others.length === 0 && boardLit({ ...board, ends: { ...board.ends, jmpA: S2_GOOD.ends.jmpA, jmpB: S2_GOOD.ends.jmpB } })) return "jumper";
+  // Anything else stays neutral: no part is blamed and no good repair is asked to be undone.
   return "open";
 }
 
@@ -570,7 +574,7 @@ export function s2Prompt(state: Lesson): string {
   const need = s2Need(state.board);
   if (need === "cutoff") return L5["l5.s2.test.promptCutoff"];
   if (need === "clip") return L5["l5.s2.test.promptClipCopper"];
-  return need === "open" ? L5["l5.s2.test.prompt"] : L5["l5.s2.test.promptJumper"];
+  return need === "jumper" ? L5["l5.s2.test.promptJumper"] : L5["l5.s2.test.promptStillOpen"];
 }
 
 /** Screen 2 Test: the one line for the board as it stands, or null. */
@@ -671,24 +675,32 @@ export interface S5Result {
 
 const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L5["l5.s5.bestUnaided"] : best === "assisted" ? L5["l5.s5.bestAssisted"] : null);
 
+/** The recap of a Screen 5 skip. The skipped layout comes back on the next run, so nothing is left to earn on only
+ * when the skipped beacon was practice and every layout has appeared. */
+const skipRecapLine = (state: Lesson): string => L5[state.attempt?.kind === "practice" && unseenVariants(state.seen).length === 0 ? "l5.s5.skippedRecapExhausted" : "l5.s5.skippedRecap"];
+
 /** Screen 5 once the run has a result: the solve, or the skipped recap. Null while the beacon is being repaired. */
 export function s5Result(state: Lesson): S5Result | null {
   if (state.screen !== "s5" || !state.result) return null;
   const a = state.attempt;
   const outcome = state.result.outcome;
-  if (!a?.solved) return { line: L5["l5.s5.skippedRecap"], tone: "hint", solved: false, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
-  if (outcome === "skipped") return { line: L5["l5.s5.skippedPriorSolved"], tone: "hint", solved: true, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   const unseenLeft = unseenVariants(state.seen).length > 0;
+  // A skipped run: the recap, or its exhausted twin once every layout has appeared (nothing fresh is left to earn on).
+  if (!a?.solved) return { line: skipRecapLine(state), tone: "hint", solved: false, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { line: L5[unseenLeft ? "l5.s5.skippedPriorSolved" : "l5.s5.skippedPriorSolvedExhausted"], tone: "hint", solved: true, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   if (outcome === "practice") {
+    // Practice says what happened on this attempt: hints count only if one was opened now. The mastered lines are
+    // for a +30 session only.
     const mastered = state.best === "unaided";
+    const hints = a.hintLevel > 0;
     const line = mastered
-      ? a.assisted
+      ? hints
         ? L5["l5.s5.solvedPracticeMasteredAssisted"]
         : L5["l5.s5.solvedPracticeMasteredNoHint"]
-      : a.assisted
+      : hints
         ? L5["l5.s5.solvedPracticeAssisted"]
         : L5["l5.s5.solvedPracticeNoHint"];
-    return { line, tone: a.assisted ? "hint" : "ok", solved: true, thisRun: mastered ? L5["l5.s5.xpPracticeMastered"] : L5["l5.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L5["l5.s5.practiceAnotherBtn"] };
+    return { line, tone: hints ? "hint" : "ok", solved: true, thisRun: mastered ? L5["l5.s5.xpPracticeMastered"] : L5["l5.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L5["l5.s5.practiceAnotherBtn"] };
   }
   if (outcome === "unaided") return { line: L5["l5.s5.solvedUnaided"], tone: "ok", solved: true, thisRun: L5["l5.s5.xpUnaided"], best: null, dealLabel: L5["l5.s5.practiceAnotherBtn"] };
   // Assisted: a fresh beacon is promised only while an unseen layout is left. An earlier unaided best stays shown.
@@ -809,9 +821,9 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
   const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-  // A solve in a skipped run certifies nothing, so its layout is not used up: it can still be a fresh beacon later.
-  const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
-  const next: Lesson = { ...state, board, attempt, result, best, seen };
+  // A solved layout has been worked, so it stays seen even in a skipped run: it can never come back as a fresh
+  // beacon for +30.
+  const next: Lesson = { ...state, board, attempt, result, best };
   const view = s5Result(next);
   return { ...next, live: say(L5["l5.s5.fortRelitLive"], view?.line, view?.thisRun) };
 }
@@ -934,7 +946,8 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const a = state.attempt;
         if (!a || a.solved || state.result) return state;
         // The unsolved layout is given back: it was never worked, so it can still be a fresh beacon.
-        return { ...state, skipped: true, seen: state.seen.filter((id) => id !== a.variant), result: { outcome: "skipped", xp: 0, kind: a.kind }, live: L5["l5.s5.skippedRecap"] };
+        const next: Lesson = { ...state, skipped: true, seen: a.kind === "practice" ? state.seen : state.seen.filter((id) => id !== a.variant), result: { outcome: "skipped", xp: 0, kind: a.kind } };
+        return { ...next, live: skipRecapLine(next) };
       }
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }

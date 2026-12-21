@@ -39,13 +39,13 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 236) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 236`);
+if (Object.keys(L5).length !== 240) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 240`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
 };
 
-const WINDOWS = { "1280x640": [1280, 640], "1024x768": [1024, 768], "1280x800": [1280, 800], "1440x900": [1440, 900] };
+const WINDOWS = { "1280x640": [1280, 640], "1024x768": [1024, 768], "1280x720": [1280, 720], "1280x800": [1280, 800], "1280x970": [1280, 970], "1366x768": [1366, 768], "1440x900": [1440, 900] };
 const MODES = {
   normal: {},
   reduced: { reducedMotion: "reduce" },
@@ -93,6 +93,14 @@ async function gate(name, opts, fn) {
   const fails = [];
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  // Anything the dev server cannot serve (a sound, the app icon, a portrait) fails the gate.
+  const missing = [];
+  const served = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).host !== HOST) return;
+    if (r.status() >= 400) missing.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    else served.push(new URL(r.url()).pathname);
+  });
   let checks = 0;
   const t = {
     page,
@@ -100,6 +108,7 @@ async function gate(name, opts, fn) {
     opts,
     reduced: (opts.mode ?? "normal") === "reduced" || opts.mode === "both",
     forced: /forced|both/.test(opts.mode ?? "normal"),
+    served,
     ok(cond, what) {
       checks++;
       if (!cond) fails.push(what);
@@ -120,6 +129,7 @@ async function gate(name, opts, fn) {
     await page.waitForSelector(".on5-root");
     await fn(t);
     t.ok(errors.length === 0, `page errors: ${errors.join(" | ")}`);
+    t.ok(missing.length === 0, `the server could not serve: ${[...new Set(missing)].join(", ")}`);
   } catch (e) {
     fails.push(`threw: ${String(e).split("\n")[0]}`);
     await t.shot("failure").catch(() => {});
@@ -158,6 +168,27 @@ const endHole = (p, end) => p.locator(`[data-end="${end}"]`).getAttribute("data-
 const doFix = async (p, [kind, a, b]) => (kind === "clip" ? click(p, `[data-control="clip-${a}"]`) : kind === "flip" ? click(p, '[data-control="flip"]') : moveEnd(p, a, b));
 const railText = (p) => p.locator(".il-card").innerText();
 
+/** What the lesson says when a lifted leg is set on a full hole: the hole and the part in it, once. The part is read
+ * from the hole's own name. */
+const refusalLine = async (p, hole) => {
+  const name = await p.locator(`[data-hole="${hole}"]`).getAttribute("aria-label");
+  const part = name.slice(`${holeName(hole)}, occupied by `.length).replace(/\. .*$/, "");
+  return F("l5.part.occupiedLive", { hole: holeName(hole), part });
+};
+const promptText = async (p) => (await p.locator(".il-prompt").innerText()).replace(/^[→✓]\s*/, "").trim();
+/** Screen 2 at Test with the dark first fix seen (QA skip past Screen 1; the picks do not matter here). */
+async function toS2Dark(t) {
+  const { page } = t;
+  await click(page, '[data-action="skip"]');
+  await page.locator('input[name="on5-predict"]').nth(2).check();
+  await primary(page).click({ force: true });
+  await page.locator('input[name="on5-why"]').nth(1).check();
+  await primary(page).click({ force: true });
+  await click(page, '[data-control="flip"]');
+  t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeSecondFault", "s2 dark first fix");
+  t.eq(await promptText(page), L("l5.s2.test.promptJumper"), "s2 prompt after the dark first fix");
+}
+
 /** Rendered geometry and content checks for the screen as it stands. */
 async function audit(t, label) {
   const { page } = t;
@@ -191,6 +222,10 @@ async function audit(t, label) {
       cells: q(".on5-view .on5-holder text").map((e) => e.textContent.trim()),
       texts,
       side: document.querySelector(".on5-view svg")?.getAttribute("data-side") ?? null,
+      flip: q('.on5-view [data-control="flip"]').map((e) => ({ name: e.getAttribute("aria-label"), text: e.querySelector("[data-flip-label]")?.textContent.trim(), title: e.querySelector("title")?.textContent, label: box(e.querySelector("[data-flip-label]")) })),
+      note: q("[data-bench-note]").map((e) => ({ inRail: !!e.closest(".il-card-body"), inStage: !!e.closest(".on5-stage"), hidden: e.getAttribute("aria-hidden"), ...box(e) })),
+      card: q(".il-card-body").map(box),
+      liftedTip: q(".on5-view [data-lifted='true'] .on5-tip").map((e) => getComputedStyle(e).fill),
       // Hardware as drawn in the main view: clips, LED legs, feed tips.
       clips: q(".on5-view [data-grip]").map((g) => ({ grip: g.getAttribute("data-grip"), arm: box(g.querySelector("[data-arm]")), copper: box(g.querySelector("[data-copper]")), jaw: box(g.querySelector("[data-jaw] rect")) })),
       legs: q(".on5-view .on5-leg-long").map((e) => [e.getTotalLength(), e.nextElementSibling.getTotalLength()]),
@@ -252,6 +287,17 @@ async function audit(t, label) {
     for (const f of m.friends) t.ok(f.x >= m.stageBox.x && f.x + f.w <= m.stageBox.x + m.stageBox.w, `${label}: friend ${f.name} is cropped`);
     if (!t.forced && m.fortLit === "false") for (const f of m.friends) t.ok(f.stroke === "rgb(63, 78, 122)" && f.sw === 1.5, `${label}: friend ${f.name} rim ${f.stroke} ${f.sw}`);
   }
+  // Flip LED: a visible label under its tile, the same words on hover, and a name that starts with them.
+  for (const f of m.flip) {
+    t.eq(JSON.stringify([f.text, f.title]), JSON.stringify([L("l5.led.flipLabel"), L("l5.led.flipLabel")]), `${label}: Flip LED label and title`);
+    t.ok(f.name.startsWith(`${L("l5.led.flipAria")}. `) && f.name.startsWith(L("l5.led.flipLabel")), `${label}: Flip LED name ${JSON.stringify(f.name)}`);
+    const hits = [...m.lanes, ...m.holder, ...m.holes, ...m.controls.filter((c) => c.name !== "flip"), ...m.spots].filter((b) => over(f.label, b)).length;
+    t.ok(hits === 0 && f.label.x >= m.stageBox.x && f.label.x + f.label.w <= m.stageBox.x + m.stageBox.w && f.label.y + f.label.h <= m.stageBox.y + m.stageBox.h, `${label}: the Flip LED label is covered or cut (${hits} overlaps)`);
+  }
+  // A full hole's refusal is a line in the rail, on the rail's own surface: never on the stage, never cut off.
+  for (const n of m.note) t.ok(n.inRail && !n.inStage && n.hidden === null && n.h >= 14 && m.card.every((c) => n.y >= c.y && n.y + n.h <= c.y + c.h + 0.5), `${label}: the refusal line is off the rail or cut (${JSON.stringify(n)})`);
+  // A lifted leg's tip is drawn in system colours in forced colours.
+  if (t.forced) for (const fill of m.liftedTip) t.eq(fill, m.canvas, `${label}: lifted tip fill`);
   // The close-up toggle sits clear of every wire and of the cell holder.
   for (const b of m.inspectOpen) for (const w of [...m.lanes, ...m.holder]) t.ok(!over(b, w), `${label}: Inspect covers a wire or the holder`);
   if (t.forced) {
@@ -517,7 +563,7 @@ async function fortChecks(t, label) {
 }
 
 // ── Gates ────────────────────────────────────────────────────────────────────
-const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1280x640", "forced-dark"], ["1024x768", "normal"], ["1024x768", "both"], ["1024x768", "forced-dark"], ["1280x800", "normal"], ["1440x900", "normal"]];
+const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1280x640", "forced-dark"], ["1024x768", "normal"], ["1024x768", "both"], ["1024x768", "forced-dark"], ["1280x720", "normal"], ["1280x800", "normal"], ["1280x970", "normal"], ["1366x768", "normal"], ["1440x900", "normal"]];
 for (const [window, mode] of PLAYS)
   await gate(`play-${window}-${mode}`, { window, mode, seed: 0.25 }, async (t) => {
     t.eq(await t.page.locator(".on5-root").getAttribute("data-mode"), window === "1024x768" ? "stacked" : "wide", "stage mode");
@@ -527,6 +573,8 @@ for (const [window, mode] of PLAYS)
     t.eq(await t.page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "s5 outcome");
     t.ok((await railText(t.page)).includes(L("l5.s5.xpUnaided")), "s5 +30 line");
     await fortChecks(t, "s5");
+    // The lesson's own sounds were asked for and served.
+    for (const file of ["ff_mode.wav", "ff_probe_dead.wav", "ff_fix.wav", "ff_look.wav", "ff_found.wav", "answer_right.wav"]) t.ok(t.served.some((path) => path.endsWith(`/sounds/${file}`)), `sound ${file} was not requested and served`);
   });
 
 for (const window of ["1280x640", "1024x768"])
@@ -643,6 +691,17 @@ await gate("s5-exhausted", { seed: 0 }, async (t) => {
   t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "after the last layout the beacon is practice");
   t.ok((await railText(page)).includes(L("l5.s5.xpPracticeOnly")), "practice with no unaided best pays nothing");
   t.eq((await page.locator('[data-action="deal"]').innerText()).trim(), L("l5.s5.practiceAnotherBtn"), "practice deal button");
+  // Practice speaks for this attempt: no hint was opened, though every layout was hinted earlier.
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeNoHint"), "practice with no hint this time");
+  t.ok((await railText(page)).includes(L("l5.s5.bestAssisted")), "session best +25 shown on practice");
+  await audit(t, "practice-no-hint");
+  await click(page, '[data-action="deal"]');
+  await click(page, '[data-action="hint"]');
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeAssisted"), "practice with a hint this time");
+  t.ok((await railText(page)).includes(L("l5.s5.xpPracticeOnly")), "hinted practice pays nothing");
+  t.ok(!/\+30|mastery/i.test(await railText(page)), "a +25 session shows a mastered line");
+  await audit(t, "practice-hint");
 });
 
 await gate("s5-hints", { seed: 0.25 }, async (t) => {
@@ -678,6 +737,268 @@ await gate("s5-skip", { seed: 0.5 }, async (t) => {
   t.ok((await railText(page)).includes(L("l5.s5.xpSkipped")), "skip pays 0 XP");
   t.eq(await page.locator('[data-action="deal"]').count(), 0, "a deal offered after a skip");
   await audit(t, "skipped");
+});
+
+// Review 4e26a6f (Astra, Leo's copy rule): Screen 2 names a part only when the circuit says it is the one thing left.
+for (const window of ["1280x640", "1024x768"]) {
+  await gate(`s2-alt-clip-${window}`, { window }, async (t) => {
+    const { page } = t;
+    await toS2Dark(t);
+    // Plus clip to plastic: two things wrong, nothing named.
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeStillOpen", "clip off, jumper off: neutral line");
+    t.eq(await promptText(page), L("l5.s2.test.promptStillOpen"), "clip off, jumper off: neutral prompt");
+    // The LED short leg joins the jumper's row: the jumper is now a sound return and copper alone would light it.
+    await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
+    t.eq(await pill(page), L("l5.status.beaconDark"), "still dark with the clip on plastic");
+    t.eq(await page.locator("[data-nudge]").innerText(), L("l5.s2.test.nudgeClipPlastic"), "the clip is named");
+    t.eq(await promptText(page), L("l5.s2.test.promptClipCopper"), "the prompt asks for copper");
+    const said = await liveText(page);
+    t.eq(said, `${F("l5.part.liveMovedDark", { leg: L("l5.part.ledShortLeg"), hole: holeName("e7") })} ${L("l5.s2.test.nudgeClipPlastic")}`, "speech names the clip");
+    t.ok(!/jumper/i.test(said) && !/jumper/i.test(await promptText(page)), "the jumper is blamed");
+    await audit(t, "clip-named");
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await pill(page), L("l5.status.beaconLit"), "copper alone lights the beacon");
+    t.ok(await primaryReady(page), "Next stays locked after the equivalent repair");
+    await audit(t, "lit");
+  });
+  await gate(`s2-alt-resistor-${window}`, { window }, async (t) => {
+    const { page } = t;
+    await toS2Dark(t);
+    // The resistor pulled a row down: the loop is open somewhere else, so nothing is named.
+    await moveEnd(page, await page.locator('[data-hole="c4"]').getAttribute("data-end"), "c5");
+    t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeStillOpen", "resistor off: neutral line");
+    t.eq(await promptText(page), L("l5.s2.test.promptStillOpen"), "resistor off: neutral prompt");
+    // The jumper seated right: both good repairs stand and neither is asked for again.
+    await moveEnd(page, "jmpA", "c6");
+    t.eq(await pill(page), L("l5.status.beaconDark"), "dark with the resistor off its row");
+    t.eq(await page.locator("[data-nudge]").innerText(), L("l5.s2.test.nudgeStillOpen"), "jumper seated: neutral line");
+    t.eq(await promptText(page), L("l5.s2.test.promptStillOpen"), "jumper seated: neutral prompt");
+    const said = await liveText(page);
+    t.eq(said, `${F("l5.part.liveMovedDark", { leg: L("l5.part.jumperLeg1"), hole: holeName("c6") })} ${L("l5.s2.test.nudgeStillOpen")}`, "speech stays neutral");
+    t.ok(!/wrong row|fix the jumper|flip the led/i.test(`${said} ${await railText(page)}`.replace(L("l5.s2.test.text"), "")), "a good repair is asked for again");
+    t.eq(await page.locator(".on5-led").first().getAttribute("data-flipped"), "false", "the LED repair was undone");
+    t.eq(await endHole(page, "jmpA"), "c6", "the jumper repair was undone");
+    await audit(t, "neutral");
+    await moveEnd(page, await page.locator('[data-hole="c5"]').getAttribute("data-end"), "c4");
+    t.eq(await pill(page), L("l5.status.beaconLit"), "the resistor back on its row lights the beacon");
+    t.ok(await primaryReady(page), "Next stays locked");
+  });
+}
+
+// An equivalent repair is accepted with no comment on the part left alone.
+await gate("s2-alt-equivalent", {}, async (t) => {
+  const { page } = t;
+  await toS2Dark(t);
+  await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
+  t.eq(await pill(page), L("l5.status.beaconLit"), "LED short leg to the jumper's row lights the beacon");
+  t.eq(await endHole(page, "jmpA"), "c7", "the jumper was moved");
+  t.ok(await primaryReady(page), "Next stays locked after an equivalent repair");
+  await audit(t, "lit");
+});
+await gate("s5-alt-reseat", { seed: 0.25 }, async (t) => {
+  const { page } = t;
+  await toS5(t);
+  t.eq(await variantOnBench(page), "B", "layout dealt");
+  // The LED is turned by hand, leg by leg, with no flip: each leg goes to a free hole on the other's strip.
+  const [a, b] = [await endHole(page, "ledA"), await endHole(page, "ledB")];
+  const free = async (like) => {
+    const row = like.slice(1);
+    for (const col of ["f", "g", "h", "i", "j"]) if ((await page.locator(`[data-hole="${col}${row}"]`).getAttribute("data-end")) === null) return `${col}${row}`;
+    throw new Error(`no free hole beside ${like}`);
+  };
+  await moveEnd(page, "ledA", await free(b));
+  await moveEnd(page, "ledB", await free(a));
+  t.eq(await page.locator("[data-observation]").innerText(), L("l5.s5.neutralStillDark"), "neutral after the hand-turned LED");
+  t.ok(!LEAK.test(await liveText(page)), "the live line leaks");
+  await doFix(page, FIX.B[0]);
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "equivalent repair earns the unaided result");
+  t.ok((await railText(page)).includes(L("l5.s5.xpUnaided")), "+30 line");
+});
+
+// A full hole's refusal: one line, in the rail, with the status and the cutoff showing, regular and feed holes.
+for (const window of ["1280x640", "1024x768"])
+  for (const mode of ["normal", "forced-dark"])
+    await gate(`refusal-${window}-${mode}`, { window, mode, seed: 0.25 }, async (t) => {
+      const { page } = t;
+      const refuse = async (label, from, onto, expected) => {
+        await click(page, `[data-hole="${from}"]`);
+        await click(page, `[data-hole="${onto}"]`);
+        const line = expected ?? (await refusalLine(page, onto));
+        t.eq(await liveText(page), line, `${label}: spoken`);
+        t.eq(await page.locator("[data-bench-note]").innerText(), line, `${label}: shown`);
+        t.eq(sentences(line).length, 2, `${label}: one line, hole and part once: ${line}`);
+        t.eq(await page.locator(`[data-hole="${from}"]`).getAttribute("aria-pressed"), "true", `${label}: the leg stays lifted`);
+        await audit(t, label);
+        // Nothing of the refusal is on the stage, so the status, wires and dock are as they were.
+        t.eq(await page.locator(".on5-stage [data-bench-note]").count(), 0, `${label}: drawn on the stage`);
+        await click(page, `[data-hole="${from}"]`);
+        t.eq(await page.locator("[data-bench-note]").count(), 0, `${label}: stays after the leg is put back`);
+      };
+      await toS2Dark(t);
+      await refuse("s2-leg", "c7", "c4");
+      await refuse("s2-feed", "c7", "L+10", F("l5.part.occupiedLive", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") }));
+      // With the safety cutoff showing.
+      await moveEnd(page, "jmpA", "L+7");
+      t.eq(await pill(page), L("l5.status.cutoffTripped"), "cutoff tripped");
+      await refuse("s2-cutoff-leg", "c4", "L+4");
+      await refuse("s2-cutoff-feed", "c4", "L-10", F("l5.part.occupiedLive", { hole: holeName("L-10"), part: L("l5.part.powerFeedMinus") }));
+      // Screen 5, layout B, both hints open (the fullest rail): the jumper end onto the right minus feed.
+      for (let i = 0; i < 3; i++) await click(page, '[data-action="skip"]');
+      t.eq(await variantOnBench(page), "B", "layout dealt");
+      await click(page, '[data-action="hint"]');
+      await click(page, '[data-action="hint"]');
+      await refuse("s5-feed", "h6", "R-10", F("l5.part.occupiedLive", { hole: holeName("R-10"), part: L("l5.part.powerFeedMinus") }));
+      await refuse("s5-leg", "h6", await endHole(page, "resA"));
+    });
+
+// Review 4e26a6f (Leo): a layout solved in a skipped run is used up. It never comes back as a fresh beacon for +30.
+await gate("s5-skip-used-up", { seed: 0 }, async (t) => {
+  const { page } = t;
+  await skipToS5(t);
+  t.eq(await variantOnBench(page), "A", "first layout");
+  await solveS5(t, "A");
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "skipped", "A solved in a skipped run");
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolved"), "skipped solve line");
+  t.ok((await railText(page)).includes(L("l5.s5.xpSkipped")), "skipped solve pays 0 XP");
+  t.eq(await page.locator(".il-result-best").count(), 0, "a session best is shown at zero");
+  t.eq(await page.locator('[data-action="deal"]').count(), 0, "a deal offered in a skipped run");
+  await click(page, '[data-action="restart"]');
+  // Replay normally: the next layout, hinted, for +25. Then a fresh beacon.
+  await toS5(t);
+  t.eq(await variantOnBench(page), "B", "second layout");
+  await click(page, '[data-action="hint"]');
+  await solveS5(t, "B");
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "assisted", "B hinted solve");
+  t.ok((await railText(page)).includes(L("l5.s5.xpAssisted")), "+25 line");
+  t.eq((await page.locator('[data-action="deal"]').innerText()).trim(), L("l5.s5.tryFreshBtn"), "fresh beacon offered");
+  const later = [];
+  for (let i = 0; i < 2; i++) {
+    await click(page, '[data-action="deal"]');
+    const v = await variantOnBench(page);
+    later.push(v);
+    await solveS5(t, v);
+    if (i === 0) t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", `fresh ${v} unaided`);
+  }
+  t.ok(!later.includes("A") && !later.includes("B"), `a used layout came back fresh: ${later.join("")}`);
+  // Mastered now: what follows is practice, with the mastered lines.
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "after +30 the beacon is practice");
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeMasteredNoHint"), "mastered practice line");
+  t.ok((await railText(page)).includes(L("l5.s5.xpPracticeMastered")), "mastered practice run line");
+});
+
+// Four skipped solves use up all four layouts. After that every beacon is practice, hinted or not, skipped or not.
+await gate("s5-skipped-exhausted", { seed: 0 }, async (t) => {
+  const { page } = t;
+  const dealt = [];
+  for (let i = 0; i < 4; i++) {
+    await skipToS5(t);
+    const v = await variantOnBench(page);
+    dealt.push(v);
+    await solveS5(t, v);
+    t.eq(await page.locator("[data-solved]").innerText(), L(i < 3 ? "l5.s5.skippedPriorSolved" : "l5.s5.skippedPriorSolvedExhausted"), `skipped solve ${i + 1} (${v}) line`);
+    t.ok((await railText(page)).includes(L("l5.s5.xpSkipped")), `skipped solve ${i + 1} pays 0 XP`);
+    t.eq(await page.locator(".il-result-best").count(), 0, `skipped solve ${i + 1}: a session best is shown at zero`);
+    t.eq(await page.locator('[data-action="deal"]').count(), 0, `skipped solve ${i + 1}: a deal offered`);
+    await liveText(page);
+    if (i === 3) await audit(t, "exhausted-by-skips");
+    await click(page, '[data-action="restart"]');
+  }
+  t.eq(new Set(dealt).size, 4, `the four skipped deals were ${dealt.join("")}`);
+  // A practice beacon skipped directly.
+  await skipToS5(t);
+  await click(page, '[data-action="skip"]');
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecapExhausted"), "practice skipped directly");
+  t.eq(await liveText(page), L("l5.s5.skippedRecapExhausted"), "practice skipped directly: spoken");
+  t.eq(await page.locator(".il-result-best").count(), 0, "direct skip: a session best is shown at zero");
+  await audit(t, "practice-skipped");
+  await click(page, '[data-action="restart"]');
+  // A practice beacon solved in a skipped run.
+  await skipToS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolvedExhausted"), "practice solved in a skipped run");
+  await click(page, '[data-action="restart"]');
+  // An unskipped run: practice with no hint, then with one. 0 XP both times, no best to show.
+  await toS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "unskipped run after exhaustion is practice");
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeNoHint"), "practice, no hint");
+  t.ok((await railText(page)).includes(L("l5.s5.xpPracticeOnly")), "practice pays 0 XP");
+  t.eq(await page.locator(".il-result-best").count(), 0, "practice at zero: a session best is shown");
+  await audit(t, "practice-no-hint");
+  await click(page, '[data-action="deal"]');
+  await click(page, '[data-action="hint"]');
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeAssisted"), "practice, hinted");
+  t.eq(await page.locator(".il-result-best").count(), 0, "hinted practice at zero: a session best is shown");
+});
+
+// Each layout skipped directly on Screen 5 comes back the same; then solved after skipped screens.
+for (const variant of ["A", "B", "C", "D"])
+  await gate(`s5-direct-skip-${variant}`, { seed: SEED[variant] }, async (t) => {
+    const { page } = t;
+    await skipToS5(t);
+    t.eq(await variantOnBench(page), variant, "layout dealt");
+    await click(page, '[data-action="skip"]');
+    t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecap"), "direct skip recap");
+    t.eq(await liveText(page), L("l5.s5.skippedRecap"), "direct skip recap: spoken");
+    t.ok((await railText(page)).includes(L("l5.s5.xpSkipped")), "direct skip pays 0 XP");
+    t.eq(await page.locator(".il-result-best").count(), 0, "a session best is shown at zero");
+    t.eq(await page.locator('[data-action="deal"]').count(), 0, "a deal offered after a direct skip");
+    await audit(t, "skipped");
+    await click(page, '[data-action="restart"]');
+    await skipToS5(t);
+    t.eq(await variantOnBench(page), variant, "the skipped layout comes back");
+    await solveS5(t, variant);
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "skipped", "solved after skipped screens");
+    t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolved"), "solved after skipped screens: line");
+    await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
+    await audit(t, "solved-after-skips");
+  });
+
+// The linked local sounds and the app icon: served, decodable, and playable.
+await gate("assets", {}, async (t) => {
+  const { page } = t;
+  await click(page, '[data-control="switch"]');
+  const out = await page.evaluate(async () => {
+    const files = ["ff_mode.wav", "ff_probe_dead.wav", "ff_fix.wav", "ff_look.wav", "ff_found.wav", "answer_right.wav"];
+    const ctx = new AudioContext();
+    const sounds = [];
+    for (const f of files) {
+      const r = await fetch(`/curriculum/sounds/${f}`);
+      const type = r.headers.get("content-type") ?? "";
+      let seconds = 0;
+      try {
+        seconds = (await ctx.decodeAudioData(await r.arrayBuffer())).duration;
+      } catch {}
+      sounds.push({ f, status: r.status, type, seconds });
+    }
+    // Playback through an audio element, as the lesson plays them (after a click, so autoplay is allowed).
+    const audio = new Audio("/curriculum/sounds/ff_mode.wav");
+    let played = "no";
+    try {
+      await audio.play();
+      await new Promise((done) => {
+        audio.addEventListener("ended", done, { once: true });
+        setTimeout(done, 3000);
+      });
+      played = audio.ended || audio.currentTime > 0 ? "yes" : "silent";
+    } catch (e) {
+      played = String(e);
+    }
+    const icon = document.querySelector('link[rel~="icon"]')?.getAttribute("href") ?? null;
+    const img = new Image();
+    img.src = "/brand/app-icon-128.png";
+    const iconOk = await img.decode().then(() => img.naturalWidth, () => 0);
+    const soundBtn = document.querySelector(".sio-icon-btn")?.getAttribute("aria-pressed");
+    return { sounds, played, icon, iconOk, soundBtn };
+  });
+  for (const x of out.sounds) t.ok(x.status === 200 && /audio|wav/.test(x.type) && x.seconds > 0.02, `sound ${x.f}: ${x.status} ${x.type} ${x.seconds.toFixed(2)}s`);
+  t.eq(out.played, "yes", "a sound plays through an audio element");
+  t.eq(out.iconOk, 128, "app icon decodes at 128 px");
+  t.ok(out.icon === null || /app-icon-128\.png/.test(out.icon), `page icon is ${out.icon}`);
+  t.eq(out.soundBtn, "true", "sound is on by default");
+  t.ok(t.served.some((path) => path.endsWith("/sounds/ff_probe_dead.wav") || path.endsWith("/sounds/ff_mode.wav")), "the switch asked for its sound");
 });
 
 await gate("keyboard-run", { seed: 0.75 }, async (t) => {
@@ -723,23 +1044,16 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
   // A full hole takes no second leg: the leg stays lifted and the hole says so.
   await page.locator('[data-hole="c4"]').focus();
   await page.keyboard.press("Enter");
-  t.eq(await liveText(page), F("l5.part.occupiedLive", { hole: holeName("c4") }), "full hole line");
-  const noteBox = () =>
-    page.evaluate(() => {
-      const n = document.querySelector("[data-bench-note]");
-      if (!n) return null;
-      const r = n.getBoundingClientRect();
-      const s = document.querySelector(".on5-stage").getBoundingClientRect();
-      const hit = (b) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom;
-      return { text: n.innerText, inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, covers: [...document.querySelectorAll(".on5-view .on5-board, .on5-view [data-control] .on5-hit-box, .on5-view .on5-holder > rect, .on5-top .il-pill")].filter((e) => hit(e.getBoundingClientRect())).length, px: parseFloat(getComputedStyle(n).fontSize) };
-    });
-  t.eq(JSON.stringify(await noteBox()), JSON.stringify({ text: F("l5.part.occupiedLive", { hole: holeName("c4") }), inside: true, covers: 0, px: 13 }), "full hole line on screen");
-  // A power feed hole refuses the same way, with its wire named, shown and said.
+  const full = await refusalLine(page, "c4");
+  t.eq(await liveText(page), full, "full hole line");
+  t.eq(await page.locator("[data-bench-note]").innerText(), full, "full hole line on screen");
+  // A power feed hole refuses the same way: the hole and its wire, once, shown and said.
   await page.locator('[data-hole="L+10"]').focus();
   await page.keyboard.press("Enter");
-  const feedLine = `${F("l5.canvas.holeOccupiedAria", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") })}. ${F("l5.part.occupiedLive", { hole: holeName("L+10") })}`;
+  const feedLine = F("l5.part.occupiedLive", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") });
   t.eq(await liveText(page), feedLine, "power feed hole line");
-  t.eq(JSON.stringify(await noteBox()), JSON.stringify({ text: feedLine, inside: true, covers: 0, px: 13 }), "power feed hole line on screen");
+  t.eq(await page.locator("[data-bench-note]").innerText(), feedLine, "power feed hole line on screen");
+  await audit(t, "feed-hole-refused");
   await t.shot("feed-hole-refused");
   t.eq(await endHole(page, "jmpA"), "c7", "a power feed hole took the leg");
   t.eq(await endHole(page, "jmpA"), "c7", "a full hole took the leg");

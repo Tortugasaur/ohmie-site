@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0.
+// Copy SHA-256 3430d270624f7f9064109b01c2e1cbeb7c531ff99cd0a49be84610908bbfb868.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -76,8 +76,9 @@ export const L5 = {
   "l5.part.liveMovedLit": "{leg} moved to {hole}. The beacon lit up.",
   "l5.part.liveMovedWentDark": "{leg} moved to {hole}. The beacon went dark.",
   "l5.part.liveMovedDark": "{leg} moved to {hole}. The beacon remains dark.",
-  "l5.part.occupiedLive": "{hole} already holds a leg. Pick an empty hole.",
-  "l5.led.flipAria": "Flip red LED around",
+  "l5.part.occupiedLive": "{hole} is already occupied by {part}. Pick an empty hole.",
+  "l5.led.flipLabel": "Flip LED",
+  "l5.led.flipAria": "Flip LED around",
   "l5.led.liveFlippedLit": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon lit up.",
   "l5.led.liveFlippedWentDark": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon went dark.",
   "l5.led.liveFlippedDark": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon remains dark.",
@@ -127,9 +128,10 @@ export const L5 = {
   "l5.s2.test.promptSwitchOn": "Switch on, then test the repairs.",
   "l5.s2.test.promptClipCopper": "Move every power clip onto bare copper.",
   "l5.s2.test.promptCutoff": "Clear the safety cutoff on the board.",
+  "l5.s2.test.promptStillOpen": "Check clips, shared rows, and LED direction.",
   "l5.s2.test.nudgeSwitchOn": "Flip the beacon switch on first so you can observe the effect of each repair under power.",
   "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next.",
-  "l5.s2.test.nudgeClipPlastic": "The off-row jumper is fixed, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
+  "l5.s2.test.nudgeClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
   "l5.s2.test.nudgeCutoff": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short.",
   "l5.s2.test.nudgeStillOpen": "The beacon is still dark. Check bare copper clips, shared five-hole strips, and LED orientation.",
   "l5.s2.test.lockContinue": "Test fixing both faults first.",
@@ -213,23 +215,25 @@ export const L5 = {
   "l5.s5.solvedUnaided": "Fort entrance lit unaided. You diagnosed and repaired both faults systematically without hints.",
   "l5.s5.solvedAssisted": "Fort entrance lit with hints. Try a fresh two-fault board without hints to prove unaided mastery.",
   "l5.s5.solvedAssistedExhausted": "Fort entrance lit with hints. Every two-fault board appeared this session, so further rounds stay practice and keep your +25 XP score.",
-  "l5.s5.solvedPracticeNoHint": "Practice rescue passed without hints. Because every two-fault board already appeared this session, this repeat stays practice and keeps your prior score.",
-  "l5.s5.solvedPracticeAssisted": "Practice rescue passed with hints. Your earlier session score stays saved, and you can practice another board anytime.",
+  "l5.s5.solvedPracticeNoHint": "Practice rescue passed without hints. Every two-fault board already appeared this session, so this round stays practice with 0 new XP.",
+  "l5.s5.solvedPracticeAssisted": "Practice rescue passed with hints. Every two-fault board already appeared this session, so this round stays practice with 0 new XP.",
   "l5.s5.solvedPracticeMasteredNoHint": "Practice rescue passed without hints. Your +30 XP unaided mastery score stays saved.",
   "l5.s5.solvedPracticeMasteredAssisted": "Practice rescue passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "l5.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
   "l5.s5.xpAssisted": "This run: +25 XP · Solved with hints",
-  "l5.s5.xpPracticeOnly": "This run: Practice repeat · Prior score kept",
+  "l5.s5.xpPracticeOnly": "This run: Practice repeat · 0 XP",
   "l5.s5.xpPracticeMastered": "This run: Extra practice · Prior score kept",
   "l5.s5.xpSkipped": "This run: Preview skip · 0 XP",
   "l5.s5.bestUnaided": "Session best: +30 XP (unaided)",
   "l5.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "l5.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: two complete lamps with different brightness.",
+  "l5.s5.skippedRecapExhausted": "Preview reached via skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP.",
   "l5.s5.skippedPriorSolved": "Entrance beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
+  "l5.s5.skippedPriorSolvedExhausted": "Entrance beacon lit after a preview skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP.",
   "l5.s5.tryFreshBtn": "Try a fresh two-fault board",
   "l5.s5.practiceAnotherBtn": "Practice another two-fault board",
   "l5.s5.replayTextFresh": "A fresh bumped entrance beacon sits dark with two new faults. Run the four-point check and restore light without hints.",
-  "l5.s5.replayTextPractice": "Practice round: every two-fault board already appeared this session. Restore the beacon while keeping your earlier score.",
+  "l5.s5.replayTextPractice": "Practice round: every two-fault board already appeared this session. Restore the beacon for practice without changing your session score.",
   "l5.s5.replayTextPracticeMastered": "Extra practice: diagnose both faults and relight the entrance beacon while keeping your unaided mastery score.",
   "l5.s5.nextMystery": "Inside the lit fort, two complete lamps turn on side by side. Both loops are closed, yet one glows bright and one stays dim.",
   "l5.s5.fortRelitLive": "The entrance beacon lit up and welcomed Student Ohmie's friends into the blanket fort for opening night.",
@@ -242,7 +246,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0";
+export const L5_COPY_SHA256 = "3430d270624f7f9064109b01c2e1cbeb7c531ff99cd0a49be84610908bbfb868";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

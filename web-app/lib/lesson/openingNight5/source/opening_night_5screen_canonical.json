@@ -377,12 +377,17 @@
         {
           "id": "l5.part.occupiedLive",
           "role": "bench_explanation",
-          "new": "{hole} already holds a leg. Pick an empty hole."
+          "new": "{hole} is already occupied by {part}. Pick an empty hole."
+        },
+        {
+          "id": "l5.led.flipLabel",
+          "role": "option",
+          "new": "Flip LED"
         },
         {
           "id": "l5.led.flipAria",
           "role": "option",
-          "new": "Flip red LED around"
+          "new": "Flip LED around"
         },
         {
           "id": "l5.led.liveFlippedLit",
@@ -630,6 +635,11 @@
           "new": "Clear the safety cutoff on the board."
         },
         {
+          "id": "l5.s2.test.promptStillOpen",
+          "role": "bench_prompt",
+          "new": "Check clips, shared rows, and LED direction."
+        },
+        {
           "id": "l5.s2.test.nudgeSwitchOn",
           "role": "bench_explanation",
           "new": "Flip the beacon switch on first so you can observe the effect of each repair under power."
@@ -642,7 +652,7 @@
         {
           "id": "l5.s2.test.nudgeClipPlastic",
           "role": "bench_explanation",
-          "new": "The off-row jumper is fixed, but a power clip grips the plastic jacket. Move that clip onto bare copper."
+          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper."
         },
         {
           "id": "l5.s2.test.nudgeCutoff",
@@ -1062,12 +1072,12 @@
         {
           "id": "l5.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice rescue passed without hints. Because every two-fault board already appeared this session, this repeat stays practice and keeps your prior score."
+          "new": "Practice rescue passed without hints. Every two-fault board already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l5.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice rescue passed with hints. Your earlier session score stays saved, and you can practice another board anytime."
+          "new": "Practice rescue passed with hints. Every two-fault board already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l5.s5.solvedPracticeMasteredNoHint",
@@ -1092,7 +1102,7 @@
         {
           "id": "l5.s5.xpPracticeOnly",
           "role": "bench_prompt",
-          "new": "This run: Practice repeat · Prior score kept"
+          "new": "This run: Practice repeat · 0 XP"
         },
         {
           "id": "l5.s5.xpPracticeMastered",
@@ -1120,9 +1130,19 @@
           "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: two complete lamps with different brightness."
         },
         {
+          "id": "l5.s5.skippedRecapExhausted",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
           "id": "l5.s5.skippedPriorSolved",
           "role": "bench_explanation",
           "new": "Entrance beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l5.s5.skippedPriorSolvedExhausted",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit after a preview skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l5.s5.tryFreshBtn",
@@ -1142,7 +1162,7 @@
         {
           "id": "l5.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every two-fault board already appeared this session. Restore the beacon while keeping your earlier score."
+          "new": "Practice round: every two-fault board already appeared this session. Restore the beacon for practice without changing your session score."
         },
         {
           "id": "l5.s5.replayTextPracticeMastered",

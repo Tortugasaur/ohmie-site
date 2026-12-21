@@ -118,8 +118,8 @@ export function OpeningNight5Lesson() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setReviewMode(reviewSkipAllowed({ qa: true, previewBuild: isPreviewBuild(), reviewParam: params.get("review") }));
-    // Professor Ohmie's portrait is fetched ahead of the first card that shows it.
-    new Image().src = PORTRAIT.professor;
+    // Both portraits are fetched ahead of the first card that shows them.
+    for (const src of [PORTRAIT.professor, PORTRAIT.student]) new Image().src = src;
   }, []);
 
   const dispatch = useCallback((action: Action): Lesson => {
@@ -256,12 +256,6 @@ export function OpeningNight5Lesson() {
             </span>
           ) : null}
         </div>
-        {/* A full hole's refusal, on screen as well as spoken (the live region below says it once). */}
-        {note?.show && !fortView ? (
-          <p className="on5-note" data-bench-note="true" aria-hidden="true">
-            {note.text}
-          </p>
-        ) : null}
         {screen === "s1" ? (
           <button type="button" className="sio-btn sio-btn-quiet on5-inspect" data-action="inspect" aria-pressed={state.s1.closeUp} onClick={() => act({ type: "inspect" })}>
             {L5["l5.s1.inspectBtn"]}
@@ -326,6 +320,9 @@ export function OpeningNight5Lesson() {
       {text}
     </p>
   );
+  // A full hole's refusal, on screen as well as spoken (the live region says it once). It sits in the rail with the
+  // rest of the feedback, on the rail's own surface, so it can never cover the status, a wire or the dock.
+  const refusal = note?.show ? line(note.text, "hint", { "data-bench-note": "true" }) : null;
 
   let rail: ReactNode;
   let primary: ReactNode;
@@ -394,6 +391,7 @@ export function OpeningNight5Lesson() {
           <Prompt text={s2Prompt(state)} done={s2.tested} />
           {/* The dark first fix is held still for a beat before its line arrives (openingNight5.css on5-still). */}
           {key ? line(L5[key], s2.tested ? "ok" : "hint", { "data-nudge": key, "data-still": key === "l5.s2.test.nudgeSecondFault" ? "true" : "false" }) : null}
+          {refusal}
         </>
       );
       primary = footer(L5["l5.runner.nextStep"], canAdvance(state), L5["l5.s2.test.lockContinue"], advance);
@@ -505,6 +503,7 @@ export function OpeningNight5Lesson() {
           <Prompt text={view.prompt} />
         ) : null}
         {view.line ? line(view.line.text, view.line.tone, { "data-s4-line": "true" }) : null}
+        {refusal}
       </>
     );
     primary = s4.roundDone && s4.round < ROUNDS - 1 ? footer(L5["l5.runner.nextStep"], true, null, advance) : footer(L5["l5.runner.continue"], done, L5["l5.s4.lockContinue"], goNext);
@@ -536,6 +535,7 @@ export function OpeningNight5Lesson() {
           {L5[s5ObservationKey(state)]}
         </p>
         {hint ? line(hint.text, "hint", { "data-hint": String(hint.level) }) : null}
+        {refusal}
         {attempt && attempt.hintLevel < 2 ? (
           <div className="il-help-row">
             <button type="button" className="sio-btn sio-btn-quiet il5-hint-btn" data-action="hint" onClick={() => act({ type: "hint" })}>

@@ -66,10 +66,10 @@ export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnou
     }
     if (here === held) putBack(held);
     // A hole that holds a leg, or a power feed wire, takes no second one: the lifted leg stays lifted, and the
-    // refusal is shown as well as said. A feed hole is named with its wire first.
+    // refusal is shown as well as said. One line names the hole and what is in it, once.
     else if (here || powerFeedAt(board, h)) {
-      const refusal = fillLine(L5["l5.part.occupiedLive"], { hole: holeLabel(h) });
-      onAnnounce?.(here ? refusal : `${holeTileLabel(board, h)}. ${refusal}`, true);
+      const part = here ? legLabel(board, here) : L5[powerFeedAt(board, h) === "plus" ? "l5.part.powerFeedPlus" : "l5.part.powerFeedMinus"];
+      onAnnounce?.(fillLine(L5["l5.part.occupiedLive"], { hole: holeLabel(h), part }), true);
     }
     else {
       onMove?.(held, h);
@@ -344,6 +344,11 @@ export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnou
             <g transform={`translate(${flip.x} ${flip.y})`} className="on5-flip-art">
               <path d="M7 -6.5A9.5 9.5 0 1 0 7 6.5Z" className="on5-led-rim" />
               <path d="M-16 -13a20 20 0 0 1 30 -2M14 -15l1 -7M14 -15l-7 -1M16 13a20 20 0 0 1 -30 2M-14 15l-1 7M-14 15l7 1" className="on5-turn" />
+              {/* The control's visible name, under its tile, and the same words on hover. */}
+              <text y={40} textAnchor="middle" className="on5-label on5-flip-label" data-flip-label="true">
+                {L5["l5.led.flipLabel"]}
+              </text>
+              <title>{L5["l5.led.flipLabel"]}</title>
             </g>
           ))}
           <g ref={gridRef} role="group" aria-label={L5["l5.canvas.gridAria"]} data-grid="true" data-grid-live={gridLive ? "true" : "false"}>
