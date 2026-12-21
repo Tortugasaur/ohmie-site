@@ -42,7 +42,7 @@ const SWITCH_CENTER: Pt = BENCH.switchCenter;
 export { CLIP_POINTS };
 
 const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "end" }> = {
-  supplyPlus: { x: 20, y: 176, anchor: "start" },
+  supplyPlus: { x: 20, y: 156, anchor: "start" },
   lampIn: { x: 20, y: 56, anchor: "start" },
   lampOut: { x: 620, y: 56, anchor: "end" },
   switchBulb: { x: 492, y: 146, anchor: "end" },
@@ -50,14 +50,18 @@ const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "en
   supplyMinus: { x: 20, y: 362, anchor: "start" },
 };
 
-/** Card 5 completed (Sheet C v4.3 C6): every clip numbered 1-6 from supply +, with its place and side. */
-const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start" | "end" }; badge: Pt }> = {
-  supplyPlus: { box: { x: 20, y: 170, anchor: "start" }, badge: { x: 222, y: 230 } },
-  lampIn: { box: { x: 20, y: 56, anchor: "start" }, badge: { x: 274, y: 143 } },
-  lampOut: { box: { x: 620, y: 56, anchor: "end" }, badge: { x: 368, y: 143 } },
-  switchBulb: { box: { x: 492, y: 138, anchor: "end" }, badge: { x: 564, y: 150 } },
-  switchSupply: { box: { x: 492, y: 296, anchor: "end" }, badge: { x: 564, y: 330 } },
-  supplyMinus: { box: { x: 20, y: 364, anchor: "start" }, badge: { x: 222, y: 341 } },
+/**
+ * Card 5 completed (Sheet C v4.3 C6): every clip numbered 1-6 from supply +, with its place and side. Boxes, badges and
+ * leaders are placed clear of each other, the supply plate, the + and − marks and the copper (badge 3 no longer sits
+ * under box 4; the drift chevrons and e⁻ tags near badges are hidden while the legend shows).
+ */
+const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start" | "end" }; badge: Pt; lead: Pt }> = {
+  supplyPlus: { box: { x: 40, y: 150, anchor: "start" }, badge: { x: 230, y: 224 }, lead: { x: 224, y: 243 } },
+  lampIn: { box: { x: 20, y: 56, anchor: "start" }, badge: { x: 274, y: 143 }, lead: { x: 272, y: 110 } },
+  lampOut: { box: { x: 620, y: 56, anchor: "end" }, badge: { x: 368, y: 143 }, lead: { x: 370, y: 110 } },
+  switchBulb: { box: { x: 492, y: 162, anchor: "end" }, badge: { x: 564, y: 150 }, lead: { x: 532, y: 152 } },
+  switchSupply: { box: { x: 492, y: 296, anchor: "end" }, badge: { x: 564, y: 330 }, lead: { x: 532, y: 331 } },
+  supplyMinus: { box: { x: 40, y: 364, anchor: "start" }, badge: { x: 230, y: 348 }, lead: { x: 224, y: 327 } },
 };
 
 const GAP = CLIP_GAP;
@@ -69,32 +73,73 @@ export const A_BADGE: Pt = { x: 598, y: 178 };
 /** The right-hand drift chevron sits inside the loop, clear of the marker leader, the A badge and Card 5 badge 4. */
 export const RIGHT_CHEVRON: Pt = { x: 518, y: 146 };
 
+/**
+ * Where each lifted (open) clip sits, in the clip's own frame before the vertical turn. The supply clips stand straight
+ * up (plus) or down (minus) so the jaws clear the + and − marks and the supply plate; lampOut is mirrored so its jaws
+ * clear the bulb socket.
+ */
+const OPEN_JAW: Record<ClipId, string> = {
+  supplyPlus: "translate(0 -30) rotate(-90)",
+  lampIn: "translate(-4 -24) rotate(-28)",
+  lampOut: "translate(4 -24) scale(-1 1) rotate(-28)",
+  switchBulb: "translate(-4 -24) rotate(-28)",
+  switchSupply: "translate(-4 -24) rotate(-28)",
+  supplyMinus: "translate(0 30) rotate(90)",
+};
+
+/** Card 5 open-clip callouts point at the lifted jaws; closed ones at the clip on the wire. */
+function calloutTarget(id: ClipId, open: boolean): Pt {
+  const p = CLIP_POINTS[id];
+  if (!open) return { x: p.x, y: p.y - (p.vertical ? 0 : 12) };
+  if (id === "supplyPlus") return { x: 213, y: 212 };
+  if (id === "supplyMinus") return { x: 213, y: 360 };
+  if (id === "lampIn") return { x: 279, y: 84 };
+  if (id === "lampOut") return { x: 364, y: 86 };
+  return { x: p.x, y: p.y };
+}
+
 /** "Plus-side clip at bulb supply end" → title "Plus-side clip", place "Bulb supply end" (verified names, split). */
 function clipParts(id: ClipId): { title: string; place: string } {
   const [title, place = ""] = CLIP_NAMES[id].split(" at ");
   return { title, place: place.charAt(0).toUpperCase() + place.slice(1) };
 }
 
-function Clip({ point, open, dim }: { point: Pt & { vertical: boolean }; open: boolean; dim: boolean }) {
-  const angle = point.vertical ? 90 : 0;
+/** Plus-side clips amber, minus-side dark slate; an open clip keeps its body colour with a red outline. */
+const CLIP_STYLE = {
+  plus: { body: "#E8902E", edge: "#8A4B1F", boot: "#B4561B" },
+  minus: { body: "#4A4F57", edge: "#22262C", boot: "#2F3440" },
+} as const;
+
+/** The copper gap at an open clip, drawn under the electrons (which skip it). */
+function ClipGap({ point }: { point: Pt & { vertical: boolean } }) {
   return (
-    <g transform={`translate(${point.x} ${point.y}) rotate(${angle})`} opacity={dim ? 0.6 : 1} aria-hidden="true">
+    <g transform={`translate(${point.x} ${point.y}) rotate(${point.vertical ? 90 : 0})`} aria-hidden="true" className="il-clip-gap">
+      <rect x={-GAP} y={-14} width={GAP * 2} height={28} fill="#F3EFE6" />
+      <line x1={-GAP} y1={-9} x2={-GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
+      <line x1={GAP} y1={-9} x2={GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
+    </g>
+  );
+}
+
+/** The clip itself, drawn above the electrons so no dot crosses it. `hint` adds Card 5's red dashed ring (only there). */
+function Clip({ id, open, dim, hint }: { id: ClipId; open: boolean; dim: boolean; hint: boolean }) {
+  const point = CLIP_POINTS[id];
+  const style = isPlusSide(id) ? CLIP_STYLE.plus : CLIP_STYLE.minus;
+  return (
+    <g transform={`translate(${point.x} ${point.y}) rotate(${point.vertical ? 90 : 0})`} opacity={dim ? 0.6 : 1} aria-hidden="true" className="il-clip" data-side={isPlusSide(id) ? "plus" : "minus"} data-open={open || undefined}>
       {open ? (
         <>
-          <rect x={-GAP} y={-14} width={GAP * 2} height={28} fill="#F3EFE6" />
-          <line x1={-GAP} y1={-9} x2={-GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
-          <line x1={GAP} y1={-9} x2={GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
-          <circle r={19} fill="none" stroke={COLORS.red} strokeWidth={2} strokeDasharray="4 3" />
-          <g transform="translate(-4 -24) rotate(-28)">
+          {hint ? <circle className="il-clip-hint" r={19} fill="none" stroke={COLORS.red} strokeWidth={2} strokeDasharray="4 3" /> : null}
+          <g transform={OPEN_JAW[id]}>
             <path d="M -16 -5 L 8 -5 L 16 -11 M 8 5 L 16 11 M -16 5 L 8 5" fill="none" stroke={COLORS.red} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-            <rect x={-26} y={-6} width={14} height={12} rx={3} fill="#E8902E" stroke={COLORS.red} strokeWidth={1.6} />
+            <rect x={-26} y={-6} width={14} height={12} rx={3} fill={style.body} stroke={COLORS.red} strokeWidth={1.6} />
           </g>
         </>
       ) : (
         <>
-          <rect x={-16} y={-8} width={26} height={16} rx={4} fill="#4A4F57" stroke="#22262C" strokeWidth={1.4} />
+          <rect x={-16} y={-8} width={26} height={16} rx={4} fill={style.body} stroke={style.edge} strokeWidth={1.4} />
           <path d="M 10 -8 L 16 -3 L 10 -1 M 10 8 L 16 3 L 10 1" fill="#B8BEC6" stroke="#22262C" strokeWidth={1} />
-          <rect x={-24} y={-5} width={9} height={10} rx={2} fill="#E8902E" stroke="#8A4B1F" strokeWidth={1} />
+          <rect x={-24} y={-5} width={9} height={10} rx={2} fill={style.boot} stroke={style.edge} strokeWidth={1} />
         </>
       )}
     </g>
@@ -149,6 +194,7 @@ export function SupplyBench(props: SupplyBenchProps) {
   const knob = (-135 + (bench.pct / 100) * 270) * (Math.PI / 180);
   const open = CLIP_IDS.filter((id) => !bench.clips[id]);
   const card4 = props.card4 ?? null;
+  const legendShown = Boolean(props.clipLegend && clips);
   const markerS = card4 ? arcOf(circuit, { x: 540, y: 168 }) : arcOf(circuit, { x: 395, y: 400 });
 
   const overlay = (
@@ -253,7 +299,7 @@ export function SupplyBench(props: SupplyBenchProps) {
 
       <Bulb cx={320} cy={52} r={28} glow={glow} heating={heating} socket={{ left: 292.5, right: 347.5, top: 78, bottom: 106 }} />
 
-      {clips ? CLIP_IDS.map((id) => <Clip key={id} point={CLIP_POINTS[id]} open={!bench.clips[id]} dim={locked} />) : null}
+      {clips ? CLIP_IDS.filter((id) => !bench.clips[id]).map((id) => <ClipGap key={id} point={CLIP_POINTS[id]} />) : null}
 
       <Electrons
         circuit={circuit}
@@ -267,13 +313,19 @@ export function SupplyBench(props: SupplyBenchProps) {
         marker={card4 ? { s: markerS, ghost: card4.drifting, resetKey: card4.markerKey, leaderFrom: MARKER_LEADER_FROM } : null}
       />
 
+      {clips ? CLIP_IDS.map((id) => <Clip key={id} id={id} open={!bench.clips[id]} dim={locked} hint={Boolean(props.clipCallouts)} />) : null}
+
       {drift > 0 ? (
         <g aria-hidden="true">
-          <DriftChevron x={272} y={96} angle={180} length={26} />
-          <EBadge x={281} y={146} />
-          <DriftChevron x={404} y={98} angle={180} length={30} />
-          <EBadge x={440} y={98} />
-          <DriftChevron x={RIGHT_CHEVRON.x} y={RIGHT_CHEVRON.y} angle={-90} length={28} />
+          {legendShown ? null : (
+            <>
+              <DriftChevron x={272} y={96} angle={180} length={26} />
+              <EBadge x={281} y={146} />
+              <DriftChevron x={404} y={98} angle={180} length={30} />
+              <EBadge x={440} y={98} />
+              <DriftChevron x={RIGHT_CHEVRON.x} y={RIGHT_CHEVRON.y} angle={-90} length={28} />
+            </>
+          )}
           <DriftChevron x={226} y={190} angle={90} length={30} />
           <DriftChevron x={440} y={428} angle={0} length={60} tag />
         </g>
@@ -325,13 +377,13 @@ export function SupplyBench(props: SupplyBenchProps) {
         </g>
       ) : null}
 
-      {props.clipLegend && clips
+      {legendShown
         ? CLIP_IDS.map((id, i) => {
             const place = CLIP_LEGEND[id];
             const parts = clipParts(id);
             return (
               <g key={id} aria-hidden="true">
-                <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={CLIP_POINTS[id]} />
+                <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={place.lead} />
                 <circle cx={place.badge.x} cy={place.badge.y} r={9} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={1.6} />
                 <text x={place.badge.x} y={place.badge.y + 4} textAnchor="middle" fontSize={11.5} fontWeight={800} fill={COLORS.ink}>
                   {i + 1}
@@ -348,7 +400,6 @@ export function SupplyBench(props: SupplyBenchProps) {
               const isOpen = !bench.clips[id];
               const place = CLIP_CALLOUT[id];
               const parts = clipParts(id);
-              const point = CLIP_POINTS[id];
               return (
                 <Callout
                   key={id}
@@ -359,7 +410,7 @@ export function SupplyBench(props: SupplyBenchProps) {
                   tone={isOpen ? "danger" : "plain"}
                   title={isOpen ? (isPlusSide(id) ? IL["l1.c5.clipOpenPlus"] : IL["l1.c5.clipOpenMinus"]) : parts.title}
                   sub={isOpen ? (open.length === 1 && bench.switchClosed && bench.pct > 0 ? IL["l1.c5.clipOpenSub"] : IL["l1.c5.clipOpenNeutral"]) : open.length === 1 ? IL["l1.c5.clipClosedZero"] : parts.place}
-                  to={{ x: point.x, y: point.y - (point.vertical ? 0 : 12) }}
+                  to={calloutTarget(id, isOpen)}
                 />
               );
             })

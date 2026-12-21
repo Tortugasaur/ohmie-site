@@ -9,6 +9,7 @@ import {
   PERP_MAX,
   electronPoint,
   makeCircuit,
+  inGap,
   nearestCarrier,
   type Circuit,
   type Pt,
@@ -162,8 +163,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
         }
         const node = refs.current[i];
         if (!node) continue;
-        const wrapped = ((s % circuit.total) + circuit.total) % circuit.total;
-        const hidden = gapList.some(([a, b]) => wrapped >= a - DOT_R && wrapped <= b + DOT_R);
+        const hidden = inGap(gapList, s + along, circuit.total);
         node.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
         node.setAttribute("opacity", hidden ? "0" : "1");
       }

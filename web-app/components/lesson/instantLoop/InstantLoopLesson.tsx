@@ -1156,7 +1156,8 @@ function DiscoveryBody({
   } else {
     text = IL["l1.c5.observe.text"];
     const n = observe ? c5Nudge(observe, bench) : null;
-    if (n === "closeToRestore" || n === null) prompt = n ? C5_NUDGE_TEXT[n] : IL["l1.c5.observe.prompt"];
+    // Every Card 5 nudge, closeToRestore included, is the amber nudge card of Sheet C v4.3 C5.
+    if (n === null) prompt = IL["l1.c5.observe.prompt"];
     else nudgeAmber = C5_NUDGE_TEXT[n];
   }
 

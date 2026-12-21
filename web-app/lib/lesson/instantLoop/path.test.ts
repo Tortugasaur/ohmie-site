@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CLIP_IDS, MINUS_SIDE, PLUS_SIDE } from "./bench";
 import { BENCH, BENCH_TRACKS, CLIP_POINTS, LAMP, LAMP_TRACKS } from "./geometry";
-import { DOT_R, PERP_MAX, WIRE_W, arcOf, distanceToPolyline, electronPoint, locate, makeCircuit, nearestCarrier, type Pt } from "./path";
+import { DOT_R, PERP_MAX, WIRE_W, arcOf, distanceToPolyline, electronPoint, inGap, locate, makeCircuit, nearestCarrier, DOT_EXTENT, type Pt } from "./path";
 
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -84,5 +84,17 @@ describe("Card 4 marker carrier (E1)", () => {
       const p = electronPoint(circuit, s, 0, 0);
       expect(Math.hypot(p.x - 540, p.y - 168)).toBeLessThan(step / 2 + DOT_R + 1);
     }
+  });
+});
+
+describe("open-clip gap mask (F7)", () => {
+  it("hides a dot whose drawn position, random motion included, would touch the gap", () => {
+    const gaps: Array<[number, number]> = [[100, 122]];
+    // Base position outside the gap, but random motion carries the drawn dot's edge into it.
+    expect(inGap(gaps, 100 - DOT_EXTENT - 2 + 3.2, 1000)).toBe(true);
+    expect(inGap(gaps, 122 + DOT_EXTENT + 0.5, 1000)).toBe(false);
+    expect(inGap(gaps, 100 - DOT_EXTENT - 0.5, 1000)).toBe(false);
+    // Wraps around the loop.
+    expect(inGap(gaps, 1110, 1000)).toBe(true);
   });
 });

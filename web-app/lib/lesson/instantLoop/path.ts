@@ -133,3 +133,12 @@ export function nearestCarrier(total: number, count: number, offset: number, s: 
   const rel = (((s - offset) % total) + total) % total;
   return Math.round(rel / step) % count;
 }
+
+/** Half the drawn dot (radius plus half its 1.7 stroke): no part of a drawn dot may enter an open-clip gap. */
+export const DOT_EXTENT = DOT_R + 0.85;
+
+/** Whether a dot drawn at arc length `drawn` (its random motion included) would touch any gap [a, b] on the loop. */
+export function inGap(gaps: Array<[number, number]>, drawn: number, total: number): boolean {
+  const w = ((drawn % total) + total) % total;
+  return gaps.some(([a, b]) => w >= a - DOT_EXTENT && w <= b + DOT_EXTENT);
+}
