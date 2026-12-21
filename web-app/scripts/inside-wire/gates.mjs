@@ -19,10 +19,17 @@
 //   s3-nudge-by-state        the Screen 3 nudge follows the current switch state
 //   sound-toggle             one fixed "Sound" name, aria-pressed, tooltip for the next action; only the sound
 //                            preference may be stored
-//   s2-pairs*                all 16 prediction and reason pairs x both reconcile picks at 1280x640, 1280x720, 1366x768,
-//                            1280x800 (also forced colours), 1280x970 and 1440x900: line, nothing disclosed before the
+//   s2-pairs*                all 16 prediction and reason pairs x both reconcile picks at 1280x640, 1280x681 (also forced
+//                            colours in the light and dark schemes), 1280x700 forced, 1280x706 forced dark, 1280x720,
+//                            1366x768, 1280x800 (also forced colours), 1280x970 and 1440x900: line, nothing disclosed before the
 //                            pick (screen, accessible names, hidden and live text), plain one-press buttons with no
 //                            radio ring, recap rule, zero overflow with depth closed and open, depth toggle never moves
+//   s2-band-*                the band above the shared compact sizes (680 px), in normal colours and forced colours
+//                            (light and dark schemes): every pixel of height 680 to 745 at 1024, 1280, 1366 and 1440
+//                            wide, at the Predict and Why steps (four options each), before the reconcile pick (both
+//                            choices) and after it with depth closed and open: no rail overflow or scroll, no page
+//                            scroll, nothing clipped, Continue in view, every rail target 44 px or more, recap cards
+//                            stepped back, depth toggle never moves
 //   s5-entry-no-cue          no Professor, no target ring, identical rack cells, observable-only labels
 //   s5-negatives             all three cable sets: unstripped, non-metal, bare (lights the lamp and the cover probe, never
 //                            passes), the same neutral answer for an unprobed insulated and an unprobed bare wire, clip on
@@ -39,7 +46,9 @@
 //   tick-*                   two actions in one tick, double clicks, solved bench locks
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
 //   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768 (also
-//                            forced), 1280x720, 1366x768, 1280x800 (also forced), 1280x970 and 1440x900 (also forced):
+//                            forced), 1280x681 forced, 1280x690, 1280x700 and 1024x700 forced dark, 1366x706 forced,
+//                            1440x719, 1280x720 (also forced), 1366x768, 1280x800 (also forced), 1280x970 and 1440x900
+//                            (also forced):
 //                            at every screen, sub-step and clip place: hit sizes, 8 px clearance, every control hit at
 //                            its edges, labels clear of controls, rail fit, canonical copy only, forbidden content,
 //                            holder text, 120x46 probe target, teaser rays, Screen 1 lens jacket (dark and lit),
@@ -166,11 +175,12 @@ const MULBERRY = (seed) => {
 // The app-wide sound preference (lib/curriculum/sfx.ts) is the one thing the Sound button may store.
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).filter(([k]) => k !== "ohmie_web_sfx_muted").sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7 }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     reducedMotion: reduced ? "reduce" : "no-preference",
     forcedColors: forced ? "active" : "none",
+    colorScheme: scheme,
   });
   const blocked = [];
   const writes = [];
@@ -1048,6 +1058,11 @@ gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
 // All 16 prediction and reason pairs x both reconcile picks, at every window size the recap rule turns on.
 const PAIR_MODES = [
   { name: "", width: 1280, height: 640 },
+  { name: "-1280x681", width: 1280, height: 681 },
+  { name: "-1280x681-forced", width: 1280, height: 681, forced: true },
+  { name: "-1280x681-forced-dark", width: 1280, height: 681, forced: true, scheme: "dark" },
+  { name: "-1280x700-forced", width: 1280, height: 700, forced: true },
+  { name: "-1280x706-forced-dark", width: 1280, height: 706, forced: true, scheme: "dark" },
   { name: "-1280x720", width: 1280, height: 720 },
   { name: "-1366x768", width: 1366, height: 768 },
   { name: "-1280x800", width: 1280, height: 800 },
@@ -1085,6 +1100,121 @@ for (const mode of PAIR_MODES) {
           if (p === 3 && w === 0 && r === 0) await shot("s2-pair-uncertain-depth-open");
         }
     t.eq(seen.size, 7, "the sixteen pairs use all seven of Leo's lines");
+  });
+}
+
+// The band above 680 px, where the shared compact rail sizes stop (the lesson keeps them to 719 px, and to 739 px in
+// forced colours): every pixel of height from 680 to 745 at four window widths, in normal colours and both forced-colour schemes. The window is resized in place at the Predict and
+// Why steps, before the reconcile pick, and after it with Engineering depth closed and open.
+const BAND_WIDTHS = [1024, 1280, 1366, 1440];
+const BAND_HEIGHTS = Array.from({ length: 66 }, (_, i) => 680 + i);
+const BAND_SCHEMES = [
+  { name: "normal" },
+  { name: "forced", forced: true },
+  { name: "forced-dark", forced: true, scheme: "dark" },
+];
+const bandProbe = (page) =>
+  page.evaluate(() => {
+    const body = document.querySelector(".il-card-body");
+    const br = body.getBoundingClientRect();
+    const se = document.scrollingElement;
+    const shown = (el) => {
+      const r = el.getBoundingClientRect();
+      return getComputedStyle(el).display !== "none" && r.width > 1 && r.height > 1;
+    };
+    const targets = [...document.querySelectorAll(".sio-rail label.il-option, .sio-rail [data-reconcile], .sio-rail .il-depth-toggle, .il-primary button")].filter(shown).map((el) => el.getBoundingClientRect());
+    const parts = [...body.querySelectorAll(".il5-step > *, .il-option, [data-reconcile], .il-evidence, .il-prof, .il-depth, .il-depth-text")].filter(shown).map((el) => el.getBoundingClientRect());
+    const buttons = [...document.querySelectorAll(".il-primary button")].map((b) => b.getBoundingClientRect());
+    return {
+      overflow: Math.round(body.scrollHeight - body.clientHeight),
+      scrollTop: Math.round(body.scrollTop),
+      pageScroll: Math.max(0, se.scrollHeight - innerHeight, se.scrollWidth - innerWidth, Math.round(se.scrollTop)),
+      buttonsInView: buttons.length > 0 && buttons.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth),
+      clipped: parts.filter((r) => r.bottom > br.bottom + 1 || r.top < br.top - 1 || r.right > br.right + 1 || r.left < br.left - 1).length,
+      minTarget: targets.length ? Math.min(...targets.map((r) => Math.min(r.width, r.height))) : null,
+      options: [...document.querySelectorAll(".sio-rail label.il-option")].filter(shown).length,
+      reconcile: [...document.querySelectorAll(".sio-rail [data-reconcile]")].filter(shown).length,
+      toggleTop: document.querySelector(".il-depth-toggle")?.getBoundingClientRect().top ?? null,
+      recap: [...document.querySelectorAll(".il5-step > .il-guess, .il5-step > .il5-echo")].filter(shown).length,
+    };
+  });
+for (const scheme of BAND_SCHEMES) {
+  gate(`s2-band-${scheme.name}`, { width: 1280, height: 700, forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, timeout: 720000 }, async ({ t, page, d, shot }) => {
+    /** Resizes through the band and returns one line per window size that breaks a rule. */
+    const sweep = async ({ options = 0, reconcile = 0, recap = 0, toggles = null } = {}) => {
+      const bad = [];
+      const tops = {};
+      let count = 0;
+      for (const width of BAND_WIDTHS)
+        for (const height of BAND_HEIGHTS) {
+          await page.setViewportSize({ width, height });
+          await d.settle(45);
+          const m = await bandProbe(page);
+          count += 1;
+          const size = `${width}x${height}`;
+          tops[size] = m.toggleTop;
+          const why = [];
+          if (m.overflow > 1) why.push(`rail overflow ${m.overflow} px`);
+          if (m.scrollTop !== 0) why.push(`rail scrolled ${m.scrollTop} px`);
+          if (m.pageScroll) why.push(`page scrolls ${m.pageScroll} px`);
+          if (!m.buttonsInView) why.push("Continue out of view");
+          if (m.clipped) why.push(`${m.clipped} parts clipped`);
+          if (m.minTarget === null || m.minTarget < 43.9) why.push(`target ${m.minTarget} px`);
+          if (m.options !== options) why.push(`${m.options} options, expected ${options}`);
+          if (m.reconcile !== reconcile) why.push(`${m.reconcile} reconcile choices, expected ${reconcile}`);
+          if (m.recap !== recap) why.push(`${m.recap} recap cards, expected ${recap}`);
+          if (toggles && Math.abs(m.toggleTop - toggles[size]) > 1) why.push(`depth toggle moved ${(m.toggleTop - toggles[size]).toFixed(1)} px`);
+          if (why.length) bad.push(`${size}: ${why.join(", ")}`);
+        }
+      await page.setViewportSize({ width: 1280, height: 700 });
+      await d.settle(120);
+      return { bad, tops, count };
+    };
+    const pairs = [[1, 2, 1], [2, 1, 0], [3, 0, 0], [2, 2, 0]];
+    let first = true;
+    for (const [p, w, r] of pairs) {
+      if (!first) await d.reload();
+      const where = `predict ${p}, why ${w}, pick ${r}`;
+      await d.passS1();
+      if (first) {
+        let b = await sweep({ options: 4, recap: 1 });
+        t.none(b.bad, `Predict step: four options of 44 px or more and Student Ohmie's guess, rail fits, at ${b.count} window sizes 680 to 745 px tall`);
+        await d.pick("predict", p);
+        await d.primary();
+        b = await sweep({ options: 4, recap: 1 });
+        t.none(b.bad, `Why step: four options of 44 px or more and Student Ohmie's guess, rail fits, at ${b.count} window sizes 680 to 745 px tall`);
+        await d.pick("why", w);
+        await d.primary();
+      } else await d.toS2Test({ predict: p, why: w });
+      await d.testSamples();
+      await d.primary();
+      const s = await d.snap();
+      t.eq([s.step, s.primary.ready, s.reconcileBtns], ["explain", false, 2], `${where}: Explain before the pick, both choices shown`);
+      const pre = await sweep({ reconcile: 2, recap: 2 });
+      t.none(pre.bad, `${where}: before the pick the rail fits with no scroll or clipping, both choices 44 px or more and both recap cards shown, at ${pre.count} window sizes (680 to 745 px tall, 1024 to 1440 wide)`);
+      if (first) {
+        await page.setViewportSize({ width: 1280, height: 681 });
+        await shot("s2-band-681-before-pick");
+        await page.setViewportSize({ width: 1280, height: 700 });
+        await d.settle(120);
+      }
+      await d.poke(`[data-reconcile="${r}"]`);
+      await d.settle(120);
+      const closed = await sweep();
+      t.none(closed.bad, `${where}: after the pick, depth closed, the rail fits and the recap cards stay stepped back at ${closed.count} window sizes`);
+      await d.poke(".il-depth-toggle");
+      await d.settle(140);
+      t.eq((await d.snap()).depthText, L("l2.s2.eng"), `${where}: Engineering depth opens`);
+      const open = await sweep({ toggles: closed.tops });
+      t.none(open.bad, `${where}: after the pick, depth open, the rail fits and the depth toggle sits where it was at ${open.count} window sizes`);
+      if (first) {
+        await page.setViewportSize({ width: 1280, height: 681 });
+        await shot("s2-band-681-depth-open");
+        await page.setViewportSize({ width: 1280, height: 700 });
+        await d.settle(120);
+      }
+      first = false;
+    }
   });
 }
 
@@ -2310,7 +2440,14 @@ const MODES = [
   { name: "1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true },
   { name: "1024x768", width: 1024, height: 768 },
   { name: "1024x768-forced", width: 1024, height: 768, forced: true },
+  { name: "1280x681-forced", width: 1280, height: 681, forced: true },
+  { name: "1280x690", width: 1280, height: 690 },
+  { name: "1280x700-forced-dark", width: 1280, height: 700, forced: true, scheme: "dark" },
+  { name: "1024x700-forced-dark", width: 1024, height: 700, forced: true, scheme: "dark" },
+  { name: "1366x706-forced", width: 1366, height: 706, forced: true },
+  { name: "1440x719", width: 1440, height: 719 },
   { name: "1280x720", width: 1280, height: 720 },
+  { name: "1280x720-forced", width: 1280, height: 720, forced: true },
   { name: "1366x768", width: 1366, height: 768 },
   { name: "1280x800", width: 1280, height: 800 },
   { name: "1280x800-forced", width: 1280, height: 800, forced: true },
