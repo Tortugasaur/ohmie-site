@@ -44,9 +44,14 @@ afterEach(() => {
 });
 
 describe("web readiness defaults to unavailable", () => {
-  it("opens only Electronics as a course and no lesson until the Switch it on bench passes its checks", () => {
+  it("opens only Electronics as a course and only the reviewed Switch it on bench (Instant Loop), as preview", () => {
     expect(Object.keys(WEB_READINESS.courses)).toEqual(["electronics"]);
-    expect(Object.keys(WEB_READINESS.lessons)).toEqual([]);
+    expect(WEB_READINESS.lessons).toEqual({ "electronics:0": "preview" });
+    setPreviewBuildForTests(true);
+    expect(isLessonOpenOnWeb("electronics", 0)).toBe(true);
+    setPreviewBuildForTests(false);
+    expect(isLessonOpenOnWeb("electronics", 0)).toBe(false);
+    setPreviewBuildForTests(null);
     expect(isCourseOpenOnWeb("electronics")).toBe(true);
     for (const id of ["programming", "robotics", "arduino-coding", "embedded", "calculus1", ""]) {
       expect(isCourseOpenOnWeb(id), id).toBe(false);

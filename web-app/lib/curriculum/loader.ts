@@ -3,6 +3,8 @@
 // maintains an in-memory LRU cache for courses + manifest + lessonId->subjectId index,
 // and exposes asset URL helpers.
 
+import { withDesktopChapter1Titles } from "../readiness/desktopChapter1";
+import { isPreviewBuild } from "../readiness/webReadiness";
 import { isLessonPlayableOnWeb } from "./engines";
 import type {
   AssetsManifest,
@@ -176,7 +178,9 @@ export async function fetchCourse(
   }
 
   const url = `${getCurriculumBaseUrl()}/courses/${encodeURIComponent(cleanId)}.json`;
-  const request = fetchJson<CourseFile>(url, fetchImpl).then((course) => {
+  const request = fetchJson<CourseFile>(url, fetchImpl).then((raw) => {
+    // Preview builds show the desktop Chapter 1 names (lesson 0 is "Instant Loop"); display only, ids unchanged.
+    const course = isPreviewBuild() ? withDesktopChapter1Titles(raw) : raw;
     courseCache.set(cleanId, course);
     return course;
   });

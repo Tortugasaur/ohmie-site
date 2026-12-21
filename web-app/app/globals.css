@@ -16,6 +16,9 @@
   --card: #FFFFFF;
   --electric: #2EA8E6;
   --electric-dk: #136A97;
+  /* Primary CTA fill: white text passes WCAG AA (4.95:1), unlike --electric (2.74:1). Darren, 2026-12-20. */
+  --cta: #1677A8;
+  --cta-dk: #105A80;
   --electric-tint: #EAF6FD;
   --amber: #FFB020;
   --amber-dk: #D68F0A;
@@ -107,10 +110,10 @@ body {
 }
 
 .ohmie-btn-primary {
-  background: var(--electric);
+  background: var(--cta);
   color: #FFFFFF;
   border: 0;
-  box-shadow: 0 4px 0 var(--electric-dk);
+  box-shadow: 0 4px 0 var(--cta-dk);
 }
 .ohmie-btn-primary:hover:not(:disabled) {
   filter: brightness(1.04);

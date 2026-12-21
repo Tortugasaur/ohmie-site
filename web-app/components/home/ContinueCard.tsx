@@ -22,6 +22,7 @@ import {
   hasCompletedGuestPreview,
   type GuestPreviewState,
 } from "@/lib/entitlements/paywallGate";
+import { useDesktopOrderedProgress } from "@/lib/readiness/useDesktopChapter1";
 import { useProgress } from "@/lib/sync/progressContext";
 
 export interface ContinueCardProps {
@@ -91,10 +92,12 @@ export function ContinueCard({ manifest }: ContinueCardProps) {
     };
   }, [activeSubject]);
 
+  // Preview builds resume Electronics in the desktop Chapter 1 order with isolated completions.
+  const ordered = useDesktopOrderedProgress(activeSubject, snapshot.completedLessons);
   const progress = useMemo(() => {
-    if (!activeSubject || !course) return null;
-    return findNextPlayableLesson(activeSubject, course, snapshot.completedLessons);
-  }, [activeSubject, course, snapshot.completedLessons]);
+    if (!ordered.subject || !course) return null;
+    return findNextPlayableLesson(ordered.subject, course, ordered.completedLessons);
+  }, [ordered.subject, ordered.completedLessons, course]);
 
   if (!activeSubject) {
     return null;
@@ -134,7 +137,7 @@ export function ContinueCard({ manifest }: ContinueCardProps) {
 
     switch (decision.reason) {
       case "guest_preview":
-        router.push(`/try/${activeSubject.id}?lesson=${nextLesson.id}`);
+        router.push(`/try/${activeSubject.id}?lesson=${nextLesson.id}&from=home`);
         return;
       case "signup_required":
         openAuthModal({
@@ -153,7 +156,7 @@ export function ContinueCard({ manifest }: ContinueCardProps) {
         });
         return;
       case "pro":
-        router.push(`/learn/${nextLesson.id}`);
+        router.push(`/learn/${nextLesson.id}?from=home`);
         return;
       case "ios_only":
         router.push(`/course/${activeSubject.id}`);

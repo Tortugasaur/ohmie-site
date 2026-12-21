@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthModal } from "@/components/auth/AuthModalContext";
 import { usePaywallModal } from "@/components/billing/PaywallModalContext";
+import { DesktopChapterOneRoadmap, desktopChapterOneTotals } from "@/components/course/DesktopChapterOne";
+import { LessonNode } from "@/components/course/LessonNode";
 import { SubjectIcon } from "@/components/home/SubjectIcon";
 import {
   findNextPlayableLesson,
@@ -31,6 +33,8 @@ import {
   hasCompletedGuestPreview,
   type GuestPreviewState,
 } from "@/lib/entitlements/paywallGate";
+import { DESKTOP_CHAPTER_1, DESKTOP_CHAPTER_1_ID } from "@/lib/readiness/desktopChapter1";
+import { useDesktopOrderedProgress, usesDesktopChapter1 } from "@/lib/readiness/useDesktopChapter1";
 import { useProgress } from "@/lib/sync/progressContext";
 
 export interface CourseRoadmapProps {
@@ -72,9 +76,17 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
   const guestXpToSave = guestState.xpEarned > 0 ? guestState.xpEarned : 25;
   const tintHex = subject.tintHex ?? "#2EA8E6";
 
+  // Preview builds: Electronics Chapter 1 is the desktop sequence (lib/readiness/desktopChapter1.ts) with its own
+  // isolated completions; synced iOS progress never marks a Chapter 1 lesson done.
+  const desktop = usesDesktopChapter1(subject.id);
+  const ordered = useDesktopOrderedProgress(subject, snapshot.completedLessons);
+  const orderedSubject = ordered.subject ?? subject;
+  const completedLessons = ordered.completedLessons;
+  const isDesktopComplete = ordered.isComplete;
+
   const completedSet = useMemo(
-    () => new Set<number>(snapshot.completedLessons),
-    [snapshot.completedLessons],
+    () => new Set<number>(completedLessons),
+    [completedLessons],
   );
 
   const lessonsById = useMemo(
@@ -88,8 +100,8 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
   );
 
   const nextInfo = useMemo(
-    () => findNextPlayableLesson(subject, course, snapshot.completedLessons),
-    [subject, course, snapshot.completedLessons],
+    () => findNextPlayableLesson(orderedSubject, course, completedLessons),
+    [orderedSubject, course, completedLessons],
   );
 
   const nextUpLessonId = nextInfo.allPlayableCompleted
@@ -97,6 +109,21 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
     : (nextInfo.nextLesson?.id ?? null);
 
   const totals = useMemo(() => {
+    if (desktop) {
+      // Chapter 1 counts its 15 desktop lessons (hidden and folded ones are not on the map); other chapters as listed.
+      const ch1 = desktopChapterOneTotals(lessonsById, isDesktopComplete);
+      const desktopSectionIds = new Set(DESKTOP_CHAPTER_1.map((s) => s.id));
+      const others = orderedSubject.sections
+        .filter((s) => !desktopSectionIds.has(s.id))
+        .flatMap((s) => s.lessonIDs)
+        .map((id) => lessonsById.get(id))
+        .filter((lesson): lesson is Lesson => Boolean(lesson));
+      const totalLessons = ch1.total + others.length;
+      const playableLessons = ch1.playable + others.filter((l) => isLessonPlayableOnWeb(l)).length;
+      const completedCount = ch1.completed + others.filter((l) => completedSet.has(l.id)).length;
+      const pct = totalLessons > 0 ? Math.min(100, Math.round((completedCount / totalLessons) * 100)) : 0;
+      return { totalLessons, playableLessons, completedCount, pct };
+    }
     const totalLessons = course.lessons.length || subject.coverage.lessons;
     const playableLessons = course.lessons.filter((lesson) =>
       isLessonPlayableOnWeb(lesson),
@@ -109,7 +136,7 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
         ? Math.min(100, Math.round((completedCount / totalLessons) * 100))
         : 0;
     return { totalLessons, playableLessons, completedCount, pct };
-  }, [course.lessons, subject.coverage.lessons, completedSet]);
+  }, [course.lessons, subject.coverage.lessons, completedSet, desktop, lessonsById, isDesktopComplete, orderedSubject]);
 
   const launchPlayableLesson = useCallback(
     (lesson: Lesson, nodeState: LessonNodeState | "header_preview" | "ios_handoff_jump") => {
@@ -179,6 +206,8 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
     }
     launchPlayableLesson(lesson, state);
   };
+
+  const startLabel = !isSignedIn && !hasUsedGuestPreview ? "Free Preview" : "Start";
 
   let runningSectionIndex = 0;
 
@@ -325,26 +354,6 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
             </div>
           )}
 
-          {/* Subtle 1-Free-Lesson Preview banner for guests */}
-          {!isSignedIn && !hasUsedGuestPreview && totals.playableLessons > 0 && (
-            <div className="rounded-2xl border-2 border-[var(--electric)]/30 bg-[var(--electric-tint)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs sm:text-sm font-bold text-[var(--electric-dk)]">
-                <span className="font-black">1 Free Interactive Preview:</span>{" "}
-                Click any web-playable lesson below to try it immediately — no account needed.
-              </div>
-              {nextInfo.nextLesson && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    launchPlayableLesson(nextInfo.nextLesson!, "header_preview")
-                  }
-                  className="shrink-0 rounded-xl bg-[var(--electric)] text-white px-3.5 py-1.5 text-xs font-extrabold cursor-pointer border-0 hover:brightness-105 transition"
-                >
-                  Try first lesson
-                </button>
-              )}
-            </div>
-          )}
         </div>
       </header>
 
@@ -370,6 +379,22 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
         <div className="space-y-10">
           {chapterGroups.map((group, groupIdx) => {
             const chapterTint = group.chapter?.tintHex ?? tintHex;
+            if (desktop && group.chapter?.id === DESKTOP_CHAPTER_1_ID) {
+              runningSectionIndex += DESKTOP_CHAPTER_1.length;
+              return (
+                <DesktopChapterOneRoadmap
+                  key={group.chapter.id}
+                  chapterName={group.chapter.name}
+                  chapterBlurb={group.chapter.blurb}
+                  chapterTint={chapterTint}
+                  lessonsById={lessonsById}
+                  isComplete={isDesktopComplete}
+                  nextUpLessonId={nextUpLessonId}
+                  startLabel={startLabel}
+                  onOpen={handleLessonClick}
+                />
+              );
+            }
             return (
               <section
                 key={group.chapter?.id ?? `ungrouped-${groupIdx}`}
@@ -454,158 +479,16 @@ export function CourseRoadmap({ subject, course }: CourseRoadmapProps) {
                         {/* Lesson nodes grid */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                           {sectionLessons.map((lesson, idx) => {
-                            const state = getLessonNodeState(
-                              lesson,
-                              completedSet,
-                              nextUpLessonId,
-                            );
-                            const displayPos = idx + 1;
-
-                            if (state === "completed") {
-                              return (
-                                <button
-                                  key={lesson.id}
-                                  type="button"
-                                  onClick={() => handleLessonClick(lesson, state)}
-                                  className="group w-full text-left rounded-2xl border-2 border-[var(--leaf)] bg-[var(--leaf-tint)]/45 hover:bg-[var(--leaf-tint)] px-4 py-3.5 flex items-center gap-3.5 transition-all cursor-pointer"
-                                >
-                                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--leaf)] text-white ring-4 ring-[var(--leaf-tint)]">
-                                    <svg
-                                      width="18"
-                                      height="18"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="3"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      aria-hidden="true"
-                                    >
-                                      <path d="M20 6L9 17l-5-5" />
-                                    </svg>
-                                  </span>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-extrabold text-[var(--leaf-text)]">
-                                      Lesson {displayPos} · Completed
-                                    </div>
-                                    <div className="text-sm sm:text-base font-extrabold text-[var(--navy)] truncate">
-                                      {lesson.title}
-                                    </div>
-                                  </div>
-                                  <span className="shrink-0 rounded-full bg-[var(--card)] border border-[var(--leaf)]/40 px-2.5 py-1 text-xs font-extrabold text-[var(--leaf-text)]">
-                                    Review
-                                  </span>
-                                </button>
-                              );
-                            }
-
-                            if (state === "next_up") {
-                              return (
-                                <button
-                                  key={lesson.id}
-                                  type="button"
-                                  onClick={() => handleLessonClick(lesson, state)}
-                                  className="group w-full text-left rounded-2xl border-2 border-[var(--electric)] bg-[var(--electric-tint)]/75 hover:bg-[var(--electric-tint)] px-4 py-3.5 flex items-center gap-3.5 shadow-[0_3px_0_var(--electric)] active:translate-y-0.5 transition-all cursor-pointer"
-                                >
-                                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--electric)] text-white font-black text-sm ring-4 ring-[var(--electric-tint)]">
-                                    {displayPos}
-                                  </span>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-extrabold text-[var(--electric-dk)]">
-                                      Lesson {displayPos} · Up Next
-                                    </div>
-                                    <div className="text-sm sm:text-base font-black text-[var(--navy)] truncate">
-                                      {lesson.title}
-                                    </div>
-                                  </div>
-                                  <span className="shrink-0 rounded-xl bg-[var(--electric)] px-3 py-1.5 text-xs font-extrabold text-white shadow-[0_2px_0_var(--electric-dk)]">
-                                    {!isSignedIn && !hasUsedGuestPreview
-                                      ? "Free Preview"
-                                      : "Start"}
-                                  </span>
-                                </button>
-                              );
-                            }
-
-                            if (state === "playable") {
-                              return (
-                                <button
-                                  key={lesson.id}
-                                  type="button"
-                                  onClick={() => handleLessonClick(lesson, state)}
-                                  className="group w-full text-left rounded-2xl border-2 border-[var(--stroke)] bg-[var(--card)] hover:border-[var(--electric)] hover:-translate-y-0.5 px-4 py-3.5 flex items-center gap-3.5 shadow-[0_2px_0_var(--stroke)] transition-all cursor-pointer"
-                                >
-                                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--cream)] border-2 border-[var(--stroke)] text-sm font-black text-[var(--navy)] group-hover:border-[var(--electric)] group-hover:text-[var(--electric-dk)] transition-colors">
-                                    {displayPos}
-                                  </span>
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-bold text-[var(--ink-soft)]">
-                                      Lesson {displayPos}
-                                    </div>
-                                    <div className="text-sm sm:text-base font-extrabold text-[var(--navy)] group-hover:text-[var(--electric-dk)] transition-colors truncate">
-                                      {lesson.title}
-                                    </div>
-                                  </div>
-                                  <span
-                                    className="text-[var(--ink-soft)] group-hover:text-[var(--electric-dk)] transition-colors"
-                                    aria-hidden="true"
-                                  >
-                                    <svg
-                                      width="16"
-                                      height="16"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2.5"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                    >
-                                      <path d="M9 6l6 6-6 6" />
-                                    </svg>
-                                  </span>
-                                </button>
-                              );
-                            }
-
-                            // state === "ios_only": Coming soon. Focusable and announced, but disabled: no click, key,
-                            // resume or handoff opens it (lib/readiness/webReadiness.ts).
+                            const state = getLessonNodeState(lesson, completedSet, nextUpLessonId);
                             return (
-                              <button
+                              <LessonNode
                                 key={lesson.id}
-                                type="button"
-                                aria-disabled="true"
-                                aria-label={`${displayPos}. ${lesson.title}. ${IOS_ONLY_BADGE_LABEL}`}
-                                data-readiness="coming-soon"
-                                onClick={(event) => event.preventDefault()}
-                                className="group w-full text-left rounded-2xl border-2 border-dashed border-[var(--stroke)] bg-[var(--cream)] px-4 py-3.5 flex items-center gap-3.5 cursor-not-allowed"
-                              >
-                                <span
-                                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--cream-deep)] text-[var(--ink-soft)]"
-                                  aria-hidden="true"
-                                >
-                                  <svg
-                                    width="17"
-                                    height="17"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  >
-                                    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
-                                    <path d="M11 18h2" />
-                                  </svg>
-                                </span>
-                                <div className="flex-1 min-w-0 space-y-1">
-                                  <div className="text-sm font-extrabold text-[var(--ink-mid)] truncate">
-                                    {displayPos}. {lesson.title}
-                                  </div>
-                                  <span className="inline-flex items-center rounded-full bg-[var(--card)] border border-[var(--stroke)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-mid)]">
-                                    {IOS_ONLY_BADGE_LABEL}
-                                  </span>
-                                </div>
-                              </button>
+                                state={state}
+                                position={idx + 1}
+                                title={lesson.title}
+                                startLabel={startLabel}
+                                onOpen={() => handleLessonClick(lesson, state)}
+                              />
                             );
                           })}
                         </div>

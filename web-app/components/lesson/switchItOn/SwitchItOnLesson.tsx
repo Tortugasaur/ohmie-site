@@ -2,15 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useAuthModal } from "@/components/auth/AuthModalContext";
 import type { LessonRunnerProps } from "@/components/lesson/LessonRunner";
 import { CircuitBench } from "@/components/lesson/switchItOn/CircuitBench";
 import { OhmieAvatar, type OhmieMood } from "@/components/mascot/OhmieAvatar";
 import { trackInteraction } from "@/lib/analytics/posthog";
-import { useAuth } from "@/lib/auth/session";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
-import { guestPreviewStore } from "@/lib/entitlements/paywallGate";
 import {
   attemptBench,
   hasUnaidedMastery,
@@ -43,13 +40,10 @@ import {
   UNAIDED_CHECK_COPY,
   type LessonCard,
 } from "@/lib/lesson/switchItOn/script";
+import { desktopPreviewStore } from "@/lib/readiness/desktopPreviewStore";
+import { desktopEntryForSource, nextDesktopEntry } from "@/lib/readiness/desktopChapter1";
 import { isPreviewBuild } from "@/lib/readiness/webReadiness";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useProgress } from "@/lib/sync/progressContext";
-import { logWebLessonSession } from "@/lib/telemetry/learnerEvents";
-
-/** The lesson after this one on the roadmap (Chapter 1, item 564). */
-const NEXT_LESSON_ID = 2;
 
 const UNAIDED_XP = 30;
 const ASSISTED_XP = 25;
@@ -83,14 +77,6 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-function newSessionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
-    const rand = Math.floor(Math.random() * 16);
-    return (char === "x" ? rand : (rand & 0x3) | 0x8).toString(16);
-  });
-}
-
 type ReplayState = { active: boolean; previous: FaultVariant | null; count: number };
 
 interface CompletionInfo {
@@ -100,9 +86,7 @@ interface CompletionInfo {
 
 export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItOnLessonProps) {
   const cards = SWITCH_IT_ON_CARDS;
-  const { isSignedIn } = useAuth();
   const progress = useProgress();
-  const { openAuthModal } = useAuthModal();
   const [sfxMuted] = useSfxMuted();
   const reducedMotion = useReducedMotion();
 
@@ -124,18 +108,25 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
 
   const attemptIdRef = useRef(1);
   const startedAtRef = useRef(Date.now());
-  const sessionIdRef = useRef(newSessionId());
   const helpCountRef = useRef(0);
   const wrongCountRef = useRef(0);
   const railHeadingRef = useRef<HTMLHeadingElement | null>(null);
 
   const card: LessonCard = cards[cardIndex];
-  const courseHref = qa ? "/" : `/course/${encodeURIComponent(course.subjectID)}`;
+  // Desktop Section 1 (preview only): this bench is "Instant Loop", built from Electronics lesson 0. Its result lives
+  // in the isolated desktop preview store, never in iOS lesson progress (Collin, 2026-12-20, msg f5ca35e06b8a).
+  const desktopEntry = desktopEntryForSource(course.subjectID, lesson.id);
+  const desktopKey = desktopEntry?.key ?? "instant-loop";
+  const lessonTitle = desktopEntry?.title ?? lesson.title;
+  // Exit returns to where the lesson was opened: Home (from=home, and the QA route) or the course roadmap.
+  const [fromHome, setFromHome] = useState(false);
+  const courseHref = qa || fromHome ? "/" : `/course/${encodeURIComponent(course.subjectID)}`;
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     setReviewMode(params.get("review") === "1" && isPreviewBuild());
+    setFromHome(params.get("from") === "home");
   }, []);
 
   const sound = useCallback((file: string) => playSoundFile(file, 0.6), []);
@@ -170,7 +161,9 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
     [attempt, cards, lesson.id, qa],
   );
 
-  // ── Completion (copied from LessonRunner.handleStepAdvance's persistence) ─────────────
+  // ── Completion: isolated desktop preview store only ─────────────────────────────────
+  // No progress.completeLesson, guest preview slot or lesson-session log: the desktop preview lessons share nothing
+  // with iOS progress (no XP totals, completion inheritance or migration). The QA route saves nothing at all.
   const recordCompletion = useCallback(
     (unaided: boolean) => {
       if (completion) return;
@@ -181,78 +174,33 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
       trackInteraction("switch_it_on", "lesson_complete", {
         lessonId: lesson.id,
         subjectId: course.subjectID,
+        desktopKey,
         mode,
         xpEarned: xp,
         unaided,
         helpCount: helpCountRef.current,
+        wrongCount: wrongCountRef.current,
         seconds,
         qa,
       });
       if (qa) return;
-      if (isSignedIn) {
-        void progress
-          .completeLesson({
-            lessonId: lesson.id,
-            subjectId: course.subjectID,
-            sectionId: lesson.sectionID,
-            xpEarned: xp,
-            coinsEarned: 10,
-          })
-          .catch(() => {
-            // ProgressProvider marks sync offline on a remote error.
-          });
-        try {
-          void logWebLessonSession(getSupabaseBrowserClient(), {
-            id: sessionIdRef.current,
-            lessonId: lesson.id,
-            sectionId: lesson.sectionID,
-            seconds,
-            stepsDone: cards.length,
-            stepCount: cards.length,
-            firstTry: unaided ? 1 : 0,
-            wrong: wrongCountRef.current,
-            hints: helpCountRef.current,
-            finished: true,
-            reached: cards.length,
-            mode,
-          }).catch(() => undefined);
-        } catch {
-          // Supabase may be unconfigured in local preview builds.
-        }
-      } else {
-        guestPreviewStore.recordCompletion({ lessonId: lesson.id, subjectId: course.subjectID, xpEarned: xp });
-        progress.refreshGuestSnapshot();
-      }
+      desktopPreviewStore.recordCompletion(desktopKey, { xpEarned: xp, unaided });
     },
-    [cards.length, completion, course.subjectID, isSignedIn, lesson.id, lesson.sectionID, mode, progress, qa],
+    [completion, course.subjectID, desktopKey, lesson.id, mode, qa],
   );
 
   /**
-   * An unaided solve after an assisted pass (a replay from Card 7 or the recap) upgrades the result to unaided mastery.
-   * Persists only the XP difference, once, as a top-up: no second lesson completion, never a downgrade.
+   * An unaided solve after an assisted pass (a replay from Card 7 or the recap) upgrades the result to unaided mastery:
+   * the same preview record goes up, once; never a second completion, never a downgrade.
    */
   const upgradeCompletion = useCallback(() => {
     if (!completion || completion.unaided) return;
     const delta = UNAIDED_XP - completion.xp;
     setCompletion({ xp: UNAIDED_XP, unaided: true });
-    trackInteraction("switch_it_on", "mastery_upgrade", { lessonId: lesson.id, delta, qa });
-    if (qa || delta <= 0) return;
-    if (isSignedIn) {
-      void progress
-        .completeLesson({
-          lessonId: lesson.id,
-          subjectId: course.subjectID,
-          sectionId: lesson.sectionID,
-          xpEarned: delta,
-          coinsEarned: 0,
-          topUpOnly: true,
-        })
-        .catch(() => undefined);
-    } else {
-      guestPreviewStore.upgradeXp({ lessonId: lesson.id, subjectId: course.subjectID, xpEarned: UNAIDED_XP });
-      progress.refreshGuestSnapshot();
-    }
-  }, [completion, course.subjectID, isSignedIn, lesson.id, lesson.sectionID, progress, qa]);
+    trackInteraction("switch_it_on", "mastery_upgrade", { lessonId: lesson.id, desktopKey, delta, qa });
+    if (qa) return;
+    desktopPreviewStore.upgradeToUnaided(desktopKey, UNAIDED_XP);
+  }, [completion, desktopKey, lesson.id, qa]);
 
   const goNext = useCallback(() => {
     const nextIndex = cardIndex + 1;
@@ -406,7 +354,12 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   const clipsEnabled =
     replay.active || card.kind === "fault" || card.kind === "recap" || (card.kind === "action" && card.goal === "twoGaps");
 
-  const nextLesson = useMemo(() => course.lessons.find((item) => item.id === NEXT_LESSON_ID) ?? null, [course.lessons]);
+  // Up next is the following desktop Section 1 lesson; it opens only once readiness lists its source lesson.
+  const nextEntry = nextDesktopEntry(desktopKey);
+  const nextLesson = useMemo(
+    () => course.lessons.find((item) => item.id === nextEntry?.sourceLessonId) ?? null,
+    [course.lessons, nextEntry?.sourceLessonId],
+  );
   const nextOpen = nextLesson ? isLessonPlayableOnWeb(nextLesson) : false;
 
   const segments = cards.map((c, i) => (i < cardIndex ? "done" : i === cardIndex ? "current" : "todo"));
@@ -414,12 +367,12 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   return (
     <div className="sio-root sio-shell" data-reduced-motion={reducedMotion ? "true" : "false"}>
       <header className="sio-chrome">
-        <Link href={courseHref} className="sio-exit" aria-label={qa ? "Exit lesson to Home" : `Exit lesson to ${course.subjectName}`}>
+        <Link href={courseHref} className="sio-exit" aria-label={qa || fromHome ? "Exit lesson to Home" : `Exit lesson to ${course.subjectName}`}>
           <span aria-hidden="true">✕</span>
         </Link>
         <div className="sio-title">
           <span className="sio-chapter">{LESSON_CHAPTER_LABEL}</span>
-          <span className="sio-lesson-name">{lesson.title}</span>
+          <span className="sio-lesson-name">{lessonTitle}</span>
         </div>
         <ol className="sio-progress" aria-label={`Card ${cardIndex + 1} of ${cards.length}`}>
           {segments.map((state, i) => (
@@ -510,17 +463,10 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
                 card7Solved={card7Solved}
                 onReplayFresh={dealFresh}
                 completion={completion}
-                isSignedIn={isSignedIn}
                 nextOpen={nextOpen}
-                nextHref={`/learn/${NEXT_LESSON_ID}`}
-                onSignUp={() =>
-                  openAuthModal({
-                    mode: "signup",
-                    reason: "signup_required",
-                    xpToSave: completion?.xp ?? 25,
-                    nextPath: "/",
-                  })
-                }
+                nextHref={nextLesson ? `/learn/${nextLesson.id}${fromHome ? "?from=home" : ""}` : courseHref}
+                nextTitle={nextEntry?.title ?? null}
+                nextTeaser={nextEntry?.teaser ?? null}
                 onReplayLesson={() => {
                   setAttempt(null);
                   setCard7Solved(false);
@@ -681,10 +627,11 @@ interface CardBodyProps {
   card7Solved: boolean;
   onReplayFresh: () => void;
   completion: CompletionInfo | null;
-  isSignedIn: boolean;
   nextOpen: boolean;
   nextHref: string;
-  onSignUp: () => void;
+  /** Desktop Section 1 title of the next lesson; replaces the script's up-next title and continue label. */
+  nextTitle: string | null;
+  nextTeaser: string | null;
   onReplayLesson: () => void;
 }
 
@@ -816,7 +763,8 @@ function CardBody(props: CardBodyProps) {
   }
 
   // Recap
-  const { completion, isSignedIn, nextOpen, nextHref, onSignUp, onReplayFresh, onReplayLesson } = props;
+  const { completion, nextOpen, nextHref, nextTitle, nextTeaser, onReplayFresh, onReplayLesson } = props;
+  const nextLabel = nextTitle ? `Continue: ${nextTitle}` : card.nextLabel;
   return (
     <>
       <CardHeader mode={card.mode} position={position} headingRef={headingRef}>
@@ -831,17 +779,17 @@ function CardBody(props: CardBodyProps) {
       ) : null}
       <div className="sio-upnext">
         <span className="sio-upnext-label">Up next</span>
-        <span className="sio-upnext-title">{card.upNextTitle}</span>
-        <span className="sio-upnext-text">{card.upNext}</span>
+        <span className="sio-upnext-title">{nextTitle ?? card.upNextTitle}</span>
+        <span className="sio-upnext-text">{nextTeaser ?? card.upNext}</span>
       </div>
       <div className="sio-actions sio-actions-stack">
         {nextOpen ? (
           <Link href={nextHref} className="sio-btn sio-btn-leaf no-underline">
-            {card.nextLabel}
+            {nextLabel}
           </Link>
         ) : (
           <button type="button" className="sio-btn sio-btn-leaf" aria-disabled="true">
-            {card.nextLabel} · Coming soon
+            {nextLabel} · Coming soon
           </button>
         )}
         <button type="button" className="sio-btn sio-btn-primary" onClick={onReplayFresh}>
@@ -851,14 +799,6 @@ function CardBody(props: CardBodyProps) {
           {card.replayLessonLabel}
         </button>
       </div>
-      {!isSignedIn ? (
-        <div className="sio-guest">
-          <span>{card.guestNote}</span>
-          <button type="button" className="sio-link-btn" onClick={onSignUp}>
-            Create a free account
-          </button>
-        </div>
-      ) : null}
     </>
   );
 }

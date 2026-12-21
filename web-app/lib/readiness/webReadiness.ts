@@ -24,8 +24,10 @@ export const WEB_READINESS: WebReadiness = {
     electronics: "ready",
   },
   lessons: {
-    // "Switch it on" (electronics:0) is NOT listed yet: its bench view is unfinished. When the view passes its checks,
-    // add `"electronics:0": "preview"` here, then promote it to "ready" after review (coordinator, 2026-12-20).
+    // "Switch it on" bench, shown on desktop as Section 1 "Instant Loop". Leo and Darren passed it at a5907a1; open in
+    // the private development preview only, with its result in the isolated desktop preview store (Collin, 2026-12-20,
+    // msg f5ca35e06b8a). Every other lesson stays closed until its own review.
+    "electronics:0": "preview",
   },
   labs: {
     // None verified on desktop yet: PCB Explorer, Robot Arm and Logic Lab show as Coming soon.

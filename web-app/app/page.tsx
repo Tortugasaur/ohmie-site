@@ -17,10 +17,15 @@ import {
   isFeatureOpenOnWeb,
   isLabOpenOnWeb,
   isLessonOpenOnWeb,
+  isPreviewBuild,
 } from "@/lib/readiness/webReadiness";
+import { DesktopChapterOneMap } from "@/components/course/DesktopChapterOne";
+import { desktopEntryForSource } from "@/lib/readiness/desktopChapter1";
+import { lessonsByIdOf, usesDesktopChapter1 } from "@/lib/readiness/useDesktopChapter1";
 
 const CHAPTER_ONE_ID = "basics";
-const FIRST_LESSON_HREF = "/try/electronics?lesson=0";
+// from=home: the lesson's exit returns here, not to the course page (Darren's review, 2026-12-20).
+const FIRST_LESSON_HREF = "/try/electronics?lesson=0&from=home";
 
 const LAB_PREVIEWS = [
   { id: "pcb-explorer", name: "PCB Explorer", detail: "Inspect a board's traces in 3D" },
@@ -83,6 +88,16 @@ export default function HomePage() {
 
   const breadboardOpen = isFeatureOpenOnWeb(FEATURE_GUEST_BREADBOARD);
   const firstLessonOpen = isLessonOpenOnWeb("electronics", 0);
+  // Preview builds: the same desktop Chapter 1 model as the Courses roadmap (15 lessons, four sections).
+  const desktopChapterOne = usesDesktopChapter1("electronics");
+  const electronicsLessons = useMemo(() => lessonsByIdOf(electronics), [electronics]);
+  const chapterTwoName = useMemo(() => {
+    const chapters = electronicsSubject?.chapters ?? [];
+    const index = chapters.findIndex((c) => c.id === CHAPTER_ONE_ID);
+    return index >= 0 ? (chapters[index + 1]?.name ?? null) : null;
+  }, [electronicsSubject]);
+  // Preview builds use the desktop Section 1 name for the Switch it on bench (Collin, 2026-12-20).
+  const firstLessonTitle = isPreviewBuild() ? (desktopEntryForSource("electronics", 0)?.title ?? "Switch it on") : "Switch it on";
 
   return (
     <DesktopShell>
@@ -96,7 +111,7 @@ export default function HomePage() {
                 <span>Electronics · Chapter 1</span>
               </div>
               <h1 id="chapter-one-heading" className="text-4xl sm:text-5xl font-black tracking-tight text-[var(--navy)] leading-[1.06]">
-                Switch it on
+                {firstLessonTitle}
               </h1>
               <p className="text-lg text-[var(--ink-mid)] leading-relaxed max-w-xl">
                 Your first lesson is a live circuit on your desk: flip the switch, watch the charges drift, then find
@@ -146,6 +161,15 @@ export default function HomePage() {
 
             {/* Chapter 1 at a glance */}
             <div className="lg:col-span-5 border-t-2 lg:border-t-0 lg:border-l-2 border-[var(--stroke)] bg-[var(--cream)] p-6 sm:p-7">
+              {desktopChapterOne ? (
+                <DesktopChapterOneMap
+                  chapterName={chapterOne?.chapter.name ?? "Basics"}
+                  lessonsById={electronicsLessons}
+                  hrefFor={(lessonId) => (lessonId === 0 ? FIRST_LESSON_HREF : `/learn/${lessonId}?from=home`)}
+                  nextChapterName={chapterTwoName}
+                />
+              ) : (
+              <>
               <h2 className="text-xs font-black uppercase tracking-wider text-[var(--ink-mid)]">
                 {chapterOne?.chapter.name ?? "Basics"} · 18 lessons
               </h2>
@@ -184,6 +208,8 @@ export default function HomePage() {
               <p className="mt-4 text-xs font-bold text-[var(--ink-mid)]">
                 Dashed lessons are {COMING_SOON_LABEL.toLowerCase()}. They open here as each one is finished.
               </p>
+              </>
+              )}
             </div>
           </div>
         </section>

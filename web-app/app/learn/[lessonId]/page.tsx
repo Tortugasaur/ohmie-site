@@ -12,8 +12,11 @@ import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { trackInteraction } from "@/lib/analytics/posthog";
 import { useAuth } from "@/lib/auth/session";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
+import { findNextPlayableInCourse } from "@/lib/curriculum/nextLesson";
+import { isHiddenOnDesktopRoadmap } from "@/lib/readiness/desktopChapter1";
+import { usesDesktopChapter1 } from "@/lib/readiness/useDesktopChapter1";
 import { findLessonById, type FoundLesson } from "@/lib/curriculum/loader";
-import { IOS_ONLY_BADGE_LABEL, type CourseFile } from "@/lib/curriculum/types";
+import { IOS_ONLY_BADGE_LABEL } from "@/lib/curriculum/types";
 import {
   evaluateLessonAccess,
   guestPreviewStore,
@@ -22,23 +25,12 @@ import {
 } from "@/lib/entitlements/paywallGate";
 import { useProgress } from "@/lib/sync/progressContext";
 
-function findNextPlayableInCourse(course: CourseFile, currentLessonId: number): number | null {
-  const currentIdx = course.lessons.findIndex((item) => item.id === currentLessonId);
-  const start = currentIdx >= 0 ? currentIdx + 1 : 0;
-  for (let i = start; i < course.lessons.length; i++) {
-    const candidate = course.lessons[i];
-    if (candidate.id !== currentLessonId && isLessonPlayableOnWeb(candidate)) {
-      return candidate.id;
-    }
-  }
-  return null;
-}
-
 export default function LearnLessonPage() {
   const params = useParams<{ lessonId?: string | string[] }>();
   const rawLessonId = Array.isArray(params?.lessonId) ? params.lessonId[0] : params?.lessonId;
   const parsedLessonId = rawLessonId ? Number(rawLessonId) : Number.NaN;
-  const isValidLessonId = Number.isInteger(parsedLessonId) && parsedLessonId > 0;
+  // 0 is a real lesson id (Electronics "Switch it on", shown on desktop as Instant Loop).
+  const isValidLessonId = Number.isInteger(parsedLessonId) && parsedLessonId >= 0;
 
   const auth = useAuth();
   const { snapshot } = useProgress();
@@ -271,11 +263,19 @@ export default function LearnLessonPage() {
               <h1 className="text-2xl sm:text-3xl font-black text-[var(--navy)]">
                 {lesson.title}
               </h1>
+              {usesDesktopChapter1(course.subjectID) && isHiddenOnDesktopRoadmap(course.subjectID, lesson.id) ? (
+                // Stale link to a lesson folded out of the desktop Chapter 1 path: never a runner.
+                <p className="text-sm sm:text-base font-semibold text-[var(--ink-mid)] leading-relaxed">
+                  This lesson is not on the desktop Chapter 1 path. Pick a lesson from the{" "}
+                  <span className="font-extrabold text-[var(--navy)]">{course.subjectName}</span> roadmap.
+                </p>
+              ) : (
               <p className="text-sm sm:text-base font-semibold text-[var(--ink-mid)] leading-relaxed">
                 This interactive bench is available today in the Ohmie iOS app and is being brought
                 to Ohmie Desktop next. You can keep learning with the web-ready lessons in{" "}
                 <span className="font-extrabold text-[var(--navy)]">{course.subjectName}</span>.
               </p>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">

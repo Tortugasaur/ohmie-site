@@ -13,6 +13,9 @@ import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
 import { trackInteraction } from "@/lib/analytics/posthog";
 import { useAuth } from "@/lib/auth/session";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
+import { findNextPlayableInCourse } from "@/lib/curriculum/nextLesson";
+import { isHiddenOnDesktopRoadmap } from "@/lib/readiness/desktopChapter1";
+import { usesDesktopChapter1 } from "@/lib/readiness/useDesktopChapter1";
 import { fetchCourse, getFirstPlayableLesson } from "@/lib/curriculum/loader";
 import type { CourseFile, Lesson } from "@/lib/curriculum/types";
 import {
@@ -21,18 +24,6 @@ import {
   type GuestPreviewState,
 } from "@/lib/entitlements/paywallGate";
 import { useProgress } from "@/lib/sync/progressContext";
-
-function findNextPlayableInCourse(course: CourseFile, currentLessonId: number): number | null {
-  const currentIdx = course.lessons.findIndex((item) => item.id === currentLessonId);
-  const start = currentIdx >= 0 ? currentIdx + 1 : 0;
-  for (let i = start; i < course.lessons.length; i++) {
-    const candidate = course.lessons[i];
-    if (candidate.id !== currentLessonId && isLessonPlayableOnWeb(candidate)) {
-      return candidate.id;
-    }
-  }
-  return null;
-}
 
 function TryCourseLoadingView() {
   return (
@@ -115,7 +106,9 @@ function TryCourseContent() {
           chosen = candidate;
         }
       }
-      if (!chosen) {
+      // A link to a specific lesson that is not open (closed, or folded out of the desktop path) shows Coming soon;
+      // it never silently opens a different lesson. Only a bare /try/<course> falls back to the first open lesson.
+      if (!chosen && requestedLessonId === null) {
         chosen = await getFirstPlayableLesson(courseSlug);
       }
       setLesson(chosen);
@@ -248,7 +241,13 @@ function TryCourseContent() {
       <DesktopShell>
         <ComingSoonPanel
           title={requestedTitle ?? course.subjectName}
-          body="This lesson is still being finished for Ohmie Desktop. It opens here once it is checked."
+          body={
+            requestedLessonId !== null &&
+            usesDesktopChapter1(course.subjectID) &&
+            isHiddenOnDesktopRoadmap(course.subjectID, requestedLessonId)
+              ? "This lesson is not on the desktop Chapter 1 path. Pick a lesson from the Chapter 1 roadmap."
+              : "This lesson is still being finished for Ohmie Desktop. It opens here once it is checked."
+          }
           backHref={courseHref}
           backLabel={`See ${course.subjectName}`}
         />
