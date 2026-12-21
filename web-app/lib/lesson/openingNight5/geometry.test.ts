@@ -98,3 +98,21 @@ describe("grid travel", () => {
     expect(nextHole("c5", "ArrowDown")).toBe("c6");
   });
 });
+
+describe("review 21fdc2b layout repairs", () => {
+  it("the Screen 5 row hint frames every hole a lead can sit in, the rails included", () => {
+    for (const mode of ["wide", "stacked"] as StageMode[]) {
+      const z = checkZone(mode, BENCH_BOARD, "row", false);
+      for (const h of ["L+1", "L-10", "a1", "j10", "R+1", "R-10"]) expect(inside(holeBox(mode, h), z)).toBe(true);
+      expect(inside(z, stageBox(mode))).toBe(true);
+    }
+  });
+
+  it("Screen 3's first checkpoint stands below the status pill in the wide stage", () => {
+    // The pill is HTML, about 34 px tall at any scale; the wide stage is never drawn under scale 1.
+    const pillBottom = DOCK.wide.pill.y + 34;
+    const spot = checkHotspot("wide", BENCH_BOARD, "switch");
+    expect(spot.y - pillBottom).toBeGreaterThanOrEqual(CLEARANCE);
+    expect(overlap(spot, DOCK.wide.holder)).toBe(false);
+  });
+});

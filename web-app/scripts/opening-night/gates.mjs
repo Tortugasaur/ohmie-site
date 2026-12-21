@@ -39,7 +39,7 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 240) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 240`);
+if (Object.keys(L5).length !== 245) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 245`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
@@ -141,6 +141,9 @@ async function gate(name, opts, fn) {
 
 // ── Driving ──────────────────────────────────────────────────────────────────
 let CURRENT = null;
+/** Smallest measured values over the whole run, printed with the summary. */
+const TOP_GAP = { min: Infinity, solid: Infinity };
+const ROCKER = { min: Infinity };
 /** Every image decoded and every finite animation finished (capped), so a screenshot is the settled screen. */
 const settle = (p) =>
   p.evaluate(async () => {
@@ -188,6 +191,43 @@ async function toS2Dark(t) {
   t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeSecondFault", "s2 dark first fix");
   t.eq(await promptText(page), L("l5.s2.test.promptJumper"), "s2 prompt after the dark first fix");
 }
+
+/** Screen 2 lit by a route other than the intended one: the line that names no fix, said alone, and no prompt. */
+async function s2Equivalent(t, label) {
+  const { page } = t;
+  t.eq(await liveText(page), L("l5.s2.liveEquivalentLit"), `${label}: spoken`);
+  t.eq(await page.locator("[data-nudge]").innerText(), L("l5.s2.liveEquivalentLit"), `${label}: shown`);
+  t.eq(await page.locator(".il-prompt").count(), 0, `${label}: prompt still shown once the beacon is lit`);
+  t.ok(!/jumper|off-row|first good fix/i.test(await liveText(page)), `${label}: the equivalent line names a fix`);
+}
+
+/** Screen 4 at the start of round n (0 to 2), by QA skip, with the earlier rounds repaired the taught way. The gate
+ * runs under reduced motion, so Professor's check is two presses. */
+async function toS4Round(t, n) {
+  const { page } = t;
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector(".on5-root");
+  for (let i = 0; i < 3; i++) await click(page, '[data-action="skip"]');
+  t.eq(await screenOf(page), "s4", "screen after three skips");
+  await click(page, '[data-action="prof-check"]');
+  await click(page, '[data-action="prof-check"]');
+  await page.waitForSelector(".il-prompt", { timeout: 6000 });
+  if (n >= 1) {
+    await click(page, '[data-control="clip-plus"]');
+    await primary(page).click({ force: true });
+  }
+  if (n >= 2) {
+    await moveEnd(page, "jmpA", "c6");
+    await primary(page).click({ force: true });
+  }
+  t.eq(await page.locator(`[data-chip="round${n + 1}"]`).getAttribute("data-state"), "todo", `round ${n + 1} is open`);
+}
+/** Screen 4's line for the board as it stands: its copy key, or null when there is none. */
+const s4Line = async (p) => {
+  if ((await p.locator("[data-s4-line]").count()) === 0) return null;
+  const text = await p.locator("[data-s4-line]").innerText();
+  return Object.keys(L5).find((k) => k.startsWith("l5.s4.") && L5[k] === text) ?? Object.keys(L5).find((k) => L5[k] === text) ?? text;
+};
 
 /** Rendered geometry and content checks for the screen as it stands. */
 async function audit(t, label) {
@@ -246,6 +286,11 @@ async function audit(t, label) {
       inspectOpen: q('[data-action="inspect"][aria-pressed="true"]').map(box),
       lanes: q(".on5-view .on5-jumper, .on5-view polyline.on5-wire").map(box),
       holder: q(".on5-view .on5-holder > rect").map(box),
+      // The status pill and the lock chip, which are HTML over the stage, and the board face.
+      tops: q(".on5-top .il-pill, .on5-top .il-chip-lock").map((e) => ({ name: e.classList.contains("il-pill") ? "status pill" : "lock chip", ...box(e) })),
+      face: q(".on5-view .on5-board").map(box),
+      // The switch drawn on: its I and the key it sits on.
+      rockerOn: q('.on5-view .on5-rocker[data-on="true"]:not(.on5-tease-rocker)').map((e) => ({ glyph: getComputedStyle(e.querySelector("text:last-of-type")).fill, key: getComputedStyle(e.querySelector(".on5-rocker-key")).fill })),
       // The wires as drawn: a small box every few pixels along each stroke, not the bounding box of an L-shaped run.
       wire: q(".on5-view .on5-wire").flatMap((e) => {
         const ctm = e.getScreenCTM();
@@ -306,6 +351,19 @@ async function audit(t, label) {
     const hits = [...m.wire, ...m.holder, ...m.holes, ...m.controls.filter((c) => c.name !== "flip"), ...m.spots].filter((b) => over(f.label, b)).length;
     t.ok(hits === 0 && f.label.x >= m.stageBox.x && f.label.x + f.label.w <= m.stageBox.x + m.stageBox.w && f.label.y + f.label.h <= m.stageBox.y + m.stageBox.h, `${label}: the Flip LED label is covered or cut (${hits} overlaps)`);
   }
+  // The status pill and the lock chip stand clear of everything on the stage: 8 px from every target (checkpoints,
+  // controls, hole tiles), and off the holder, the board face and every wire.
+  for (const top of m.tops) {
+    for (const target of [...m.spots, ...m.controls, ...m.holes]) {
+      const g = gapOf(top, target);
+      TOP_GAP.min = Math.min(TOP_GAP.min, g);
+      t.ok(g >= 7.5, `${label}: the ${top.name} is ${g.toFixed(1)}px from ${target.name}`);
+    }
+    const solid = [...m.holder, ...m.face, ...m.wire].filter((b) => over(top, b)).length;
+    t.ok(solid === 0, `${label}: the ${top.name} covers the holder, the board or a wire (${solid})`);
+    for (const b of [...m.holder, ...m.face]) TOP_GAP.solid = Math.min(TOP_GAP.solid, gapOf(top, b));
+  }
+  for (let i = 0; i < m.tops.length; i++) for (let j = i + 1; j < m.tops.length; j++) t.ok(!over(m.tops[i], m.tops[j]), `${label}: the status pill and the lock chip overlap`);
   // A full hole's refusal is a line in the rail, on the rail's own surface: never on the stage, never cut off.
   for (const n of m.note) t.ok(n.inRail && !n.inStage && n.hidden === null && n.h >= 14 && m.card.every((c) => n.y >= c.y && n.y + n.h <= c.y + c.h + 0.5), `${label}: the refusal line is off the rail or cut (${JSON.stringify(n)})`);
   // A lifted leg's tip is drawn in system colours in forced colours.
@@ -318,6 +376,18 @@ async function audit(t, label) {
     const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     const weak = m.strokes.filter((x) => x.c !== "none" && contrast(x.c, m.canvas) < 7);
     t.ok(weak.length === 0, `${label}: forced colours under 7:1 on ${m.canvas}: ${[...new Set(weak.map((x) => `${x.what} ${x.c} ${contrast(x.c, m.canvas).toFixed(2)}`))].join(", ")}`);
+    // The rocker's I on its key, measured as painted (a see-through key is laid over the canvas first).
+    const over1 = (c, under) => {
+      const [r, g, b, a = 1] = (c.match(/[\d.]+/g) ?? []).map(Number);
+      const u = rgb(under);
+      return `rgb(${[r, g, b].map((v, i) => Math.round(v * a + u[i] * (1 - a))).join(", ")})`;
+    };
+    for (const r of m.rockerOn) {
+      const key = over1(r.key, m.canvas);
+      const ratio = contrast(over1(r.glyph, key), key);
+      ROCKER.min = Math.min(ROCKER.min, ratio);
+      t.ok(ratio >= 4.5, `${label}: the rocker's I is ${ratio.toFixed(2)}:1 on its key (${r.glyph} on ${r.key})`);
+    }
   }
   // Professor Ohmie's approved portrait: rail only, 36 to 40 px, decorative, beside the speaker label.
   t.eq(m.stageProf, 0, `${label}: Professor artwork on the stage`);
@@ -402,7 +472,10 @@ async function playS2(t, predict = 2, why = 1) {
   t.ok(!(await primaryReady(page)), "s2 Next open after one fix");
   await audit(t, "s2-test-dark");
   await moveEnd(page, "jmpA", "c6");
-  t.ok((await liveText(page)).startsWith(F("l5.part.liveMovedLit", { leg: L("l5.part.jumperLeg1"), hole: holeName("c6") })), `s2 live line for the jumper: ${await liveText(page)}`);
+  // The intended repair: lit is said once, by the line that names both fixes, and the prompt is gone.
+  t.eq(await liveText(page), L("l5.s2.liveBothFixedLit"), "s2 live line for the jumper");
+  t.eq(await page.locator("[data-nudge]").innerText(), L("l5.s2.liveBothFixedLit"), "s2 line after both fixes");
+  t.eq(await page.locator(".il-prompt").count(), 0, "s2 prompt still shown once the beacon is lit");
   t.eq(await pill(page), L("l5.status.beaconLit"), "s2 pill after both fixes");
   await audit(t, "s2-test-lit");
   await primary(page).click({ force: true });
@@ -773,6 +846,7 @@ for (const window of ["1280x640", "1024x768"]) {
     await audit(t, "clip-named");
     await click(page, '[data-control="clip-plus"]');
     t.eq(await pill(page), L("l5.status.beaconLit"), "copper alone lights the beacon");
+    await s2Equivalent(t, "copper alone");
     t.ok(await primaryReady(page), "Next stays locked after the equivalent repair");
     await audit(t, "lit");
   });
@@ -796,6 +870,9 @@ for (const window of ["1280x640", "1024x768"]) {
     await audit(t, "neutral");
     await moveEnd(page, await page.locator('[data-hole="c5"]').getAttribute("data-end"), "c4");
     t.eq(await pill(page), L("l5.status.beaconLit"), "the resistor back on its row lights the beacon");
+    // Everything is back as built: this is the intended repair after all.
+    t.eq(await liveText(page), L("l5.s2.liveBothFixedLit"), "resistor back: spoken");
+    t.eq(await page.locator(".il-prompt").count(), 0, "resistor back: prompt still shown");
     t.ok(await primaryReady(page), "Next stays locked");
   });
 }
@@ -808,6 +885,36 @@ await gate("s2-alt-equivalent", {}, async (t) => {
   t.eq(await pill(page), L("l5.status.beaconLit"), "LED short leg to the jumper's row lights the beacon");
   t.eq(await endHole(page, "jmpA"), "c7", "the jumper was moved");
   t.ok(await primaryReady(page), "Next stays locked after an equivalent repair");
+  await s2Equivalent(t, "short leg to row 7");
+  await audit(t, "lit");
+  // Explain says the second fault, not the jumper.
+  await primary(page).click({ force: true });
+  t.ok((await railText(page)).includes(L("l5.s2.studentDidNotHold")), "Explain: Student Ohmie's line");
+  t.ok(!/until the off-row jumper was fixed/.test(await railText(page)), "Explain credits the jumper");
+  await audit(t, "explain");
+});
+
+// Review 21fdc2b (Leo, Astra, Neon): more Screen 2 routes to a lit, protected beacon.
+await gate("s2-alt-reroute", {}, async (t) => {
+  const { page } = t;
+  await toS2Dark(t);
+  // The flip undone after the dark test, then the loop rerouted around the LED as it was dealt.
+  await click(page, '[data-control="flip"]');
+  await moveEnd(page, await page.locator('[data-hole="c4"]').getAttribute("data-end"), "c6");
+  t.eq(await pill(page), L("l5.status.beaconDark"), "dark with the resistor on row 6");
+  await moveEnd(page, "jmpA", "c4");
+  t.eq(await pill(page), L("l5.status.beaconLit"), "rerouted loop lights the beacon");
+  t.eq(await page.locator(".on5-led").first().getAttribute("data-flipped"), "true", "the LED was flipped");
+  await s2Equivalent(t, "reroute");
+  await audit(t, "lit");
+});
+await gate("s2-alt-rail", {}, async (t) => {
+  const { page } = t;
+  await toS2Dark(t);
+  await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "L-7");
+  t.eq(await pill(page), L("l5.status.beaconLit"), "short leg into the minus rail lights the beacon");
+  t.eq(await endHole(page, "jmpA"), "c7", "the jumper was moved");
+  await s2Equivalent(t, "short leg to the rail");
   await audit(t, "lit");
 });
 await gate("s5-alt-reseat", { seed: 0.25 }, async (t) => {
@@ -925,6 +1032,7 @@ await gate("s5-skipped-exhausted", { seed: 0 }, async (t) => {
   await click(page, '[data-action="skip"]');
   t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecapExhausted"), "practice skipped directly");
   t.eq(await liveText(page), L("l5.s5.skippedRecapExhausted"), "practice skipped directly: spoken");
+  t.ok(!/mastery/i.test(await railText(page)), "no +30 was earned, but the recap speaks of mastery");
   t.eq(await page.locator(".il-result-best").count(), 0, "direct skip: a session best is shown at zero");
   await audit(t, "practice-skipped");
   await click(page, '[data-action="restart"]');
@@ -932,6 +1040,7 @@ await gate("s5-skipped-exhausted", { seed: 0 }, async (t) => {
   await skipToS5(t);
   await solveS5(t, await variantOnBench(page));
   t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolvedExhausted"), "practice solved in a skipped run");
+  t.ok((await liveText(page)).includes(L("l5.s5.skippedPriorSolvedExhausted")) && !/mastery/i.test(await railText(page)), "practice solved in a skipped run: spoken, no mastery");
   await click(page, '[data-action="restart"]');
   // An unskipped run: practice with no hint, then with one. 0 XP both times, no best to show.
   await toS5(t);
@@ -957,6 +1066,7 @@ for (const variant of ["A", "B", "C", "D"])
     await click(page, '[data-action="skip"]');
     t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecap"), "direct skip recap");
     t.eq(await liveText(page), L("l5.s5.skippedRecap"), "direct skip recap: spoken");
+    t.ok(!/mastery/i.test(await railText(page)), "direct skip with no +30 speaks of mastery");
     t.ok((await railText(page)).includes(L("l5.s5.xpSkipped")), "direct skip pays 0 XP");
     t.eq(await page.locator(".il-result-best").count(), 0, "a session best is shown at zero");
     t.eq(await page.locator('[data-action="deal"]').count(), 0, "a deal offered after a direct skip");
@@ -970,6 +1080,275 @@ for (const variant of ["A", "B", "C", "D"])
     await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
     await audit(t, "solved-after-skips");
   });
+
+
+// ── Review 21fdc2b ───────────────────────────────────────────────────────────
+// Screen 4: the line comes from the board's connections. Extra faults are neutral, copper alone is named, each
+// round's own part (plus clip; either jumper end; the LED and its legs) is never blamed, and a reroute in round 3
+// gets the equivalent success line.
+for (const window of ["1280x640", "1024x768"])
+  await gate(`s4-connectivity-${window}`, { window, mode: "reduced" }, async (t) => {
+    const { page } = t;
+    const bad = /already correct|[Rr]estore it/;
+    // Round 1 (Astra): flip the LED, then the plus clip onto copper. Neutral, nothing to restore.
+    await toS4Round(t, 0);
+    await click(page, '[data-control="flip"]');
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await pill(page), L("l5.status.beaconDark"), "r1: dark with the LED turned");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r1: extra fault line");
+    t.ok((await liveText(page)).endsWith(L("l5.s4.wrongOtherPart")) && !bad.test(await railText(page)), "r1: extra fault spoken, nothing to restore");
+    await audit(t, "r1-extra-fault");
+    await click(page, '[data-control="flip"]');
+    t.eq(await s4Line(page), "l5.s4.round1Success", "r1: the LED turned back lights it");
+    // Round 1: the minus clip pulled off too. Copper alone is what the round already asks for: no extra line.
+    await toS4Round(t, 0);
+    await click(page, '[data-control="clip-minus"]');
+    t.eq(await s4Line(page), null, "r1: both clips on plastic, no extra line");
+    t.eq(await promptText(page), L("l5.s4.round1Prompt"), "r1: the round's prompt stands");
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await s4Line(page), null, "r1: minus clip still on plastic, no extra line");
+    await click(page, '[data-control="clip-minus"]');
+    t.eq(await s4Line(page), "l5.s4.round1Success", "r1: both clips on copper");
+    // Round 2 (Astra): plus clip onto plastic, then the short leg into the jumper's row. Only copper is left.
+    await toS4Round(t, 1);
+    await click(page, '[data-control="clip-plus"]');
+    await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
+    t.eq(await pill(page), L("l5.status.beaconDark"), "r2: dark with the clip on plastic");
+    t.eq(await s4Line(page), "l5.s4.wrongClipPlastic", "r2: copper alone is named");
+    t.ok((await liveText(page)).endsWith(L("l5.s4.wrongClipPlastic")) && !bad.test(await railText(page)), "r2: copper alone spoken, the valid repair is not undone");
+    await audit(t, "r2-clip-plastic");
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await s4Line(page), "l5.s4.round2Success", "r2: copper lights it");
+    // Round 2 (Fable): jumper end 2 is the jumper too. Another sound part moved is neutral.
+    await toS4Round(t, 1);
+    const end2 = await endHole(page, "jmpB");
+    await moveEnd(page, "jmpB", "L-3");
+    t.eq(await s4Line(page), null, `r2: jumper end 2 moved from ${end2}, no line`);
+    await moveEnd(page, await page.locator('[data-hole="c4"]').getAttribute("data-end"), "d5");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r2: resistor moved, neutral line");
+    t.ok(!bad.test(await railText(page)), "r2: asks for a restore");
+    // Round 2: the short leg alone into row 7 lights it.
+    await toS4Round(t, 1);
+    await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
+    t.eq(await s4Line(page), "l5.s4.round2Success", "r2: equivalent row lights it");
+    t.eq(await liveText(page), L("l5.s4.round2Success"), "r2: success said alone");
+    // Round 3 (Leo): short leg out, long leg across, short leg back. The legs are the LED: no line on the way.
+    await toS4Round(t, 2);
+    const [legA, legB] = [await page.locator('[data-hole="e4"]').getAttribute("data-end"), await page.locator('[data-hole="e6"]').getAttribute("data-end")];
+    await moveEnd(page, legA, "d7");
+    t.eq(await s4Line(page), null, "r3: leg e4 to d7, no line");
+    await moveEnd(page, legB, "e4");
+    t.eq(await s4Line(page), null, "r3: leg e6 to e4, no line");
+    await moveEnd(page, legA, "e6");
+    t.eq(await s4Line(page), "l5.s4.round3Success", "r3: legs swapped by hand");
+    t.ok(await primaryReady(page), "r3: Continue locked after the hand swap");
+    // Round 3 (Fable): e4 to d6, then e6 to e4.
+    await toS4Round(t, 2);
+    await moveEnd(page, legA, "d6");
+    t.eq(await s4Line(page), null, "r3: leg e4 to d6, no line");
+    t.ok(!bad.test(await railText(page)) && !(await liveText(page)).includes(L("l5.s4.wrongOtherPart")), "r3: the LED leg is blamed");
+    await audit(t, "r3-leg-lifted");
+    await moveEnd(page, legB, "e4");
+    t.eq(await s4Line(page), "l5.s4.round3Success", "r3: e6 to e4 lights it");
+    // Round 3 (Leo, Neon): the loop rerouted with the LED untouched gets the line that names no fix.
+    await toS4Round(t, 2);
+    await moveEnd(page, await page.locator('[data-hole="c4"]').getAttribute("data-end"), "d6");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r3: resistor moved, neutral line");
+    await moveEnd(page, "jmpA", "d4");
+    t.eq(await pill(page), L("l5.status.beaconLit"), "r3: reroute lights it");
+    t.eq(await page.locator(".on5-led").first().getAttribute("data-flipped"), "true", "r3: the LED was flipped");
+    t.eq(await s4Line(page), "l5.s4.round3SuccessEquivalent", "r3: equivalent success line");
+    t.eq(await liveText(page), L("l5.s4.round3SuccessEquivalent"), "r3: equivalent success said alone");
+    t.ok(!/orientation fixed/.test(await railText(page)), "r3: reroute is called an LED fix");
+    t.ok(await primaryReady(page), "r3: Continue locked after the reroute");
+    await audit(t, "r3-equivalent");
+    // The switch off and a rail short keep their own lines.
+    await toS4Round(t, 1);
+    await click(page, '[data-control="switch"]');
+    t.eq(await s4Line(page), "l5.s4.wrongSwitchOff", "switch off line");
+    await click(page, '[data-control="switch"]');
+    await moveEnd(page, "jmpA", "L+1");
+    t.eq(await s4Line(page), "l5.s5.rejectShort", "rail short line");
+    t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short pill");
+    await audit(t, "r2-short");
+  });
+
+// Screen 5 after +30: a skip says the mastery is saved (never that XP can still be earned), layouts unseen or not.
+await gate("s5-mastered-skip", { seed: 0 }, async (t) => {
+  const { page } = t;
+  const mastered = async (label) => {
+    // Direct skip of a practice beacon.
+    await click(page, '[data-action="deal"]');
+    await click(page, '[data-action="skip"]');
+    t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecapMastered"), `${label}: direct skip recap`);
+    t.eq(await liveText(page), L("l5.s5.skippedRecapMastered"), `${label}: direct skip spoken`);
+    t.eq((await page.locator(".il-result-best").innerText()).trim(), L("l5.s5.bestUnaided"), `${label}: direct skip keeps the +30 best`);
+    t.ok(!/to earn XP/.test(await railText(page)), `${label}: direct skip still promises XP`);
+    await audit(t, `${label}-direct`);
+    // Solved after earlier screens were skipped.
+    await click(page, '[data-action="restart"]');
+    await skipToS5(t);
+    await solveS5(t, await variantOnBench(page));
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "skipped", `${label}: solved in a skipped run`);
+    t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolvedMastered"), `${label}: skipped solve line`);
+    t.ok((await liveText(page)).includes(L("l5.s5.skippedPriorSolvedMastered")), `${label}: skipped solve spoken`);
+    t.ok(!/to earn XP/.test(await railText(page)) && (await railText(page)).includes(L("l5.s5.xpSkipped")), `${label}: skipped solve pays 0 and promises nothing`);
+    t.eq((await page.locator(".il-result-best").innerText()).trim(), L("l5.s5.bestUnaided"), `${label}: skipped solve keeps the +30 best`);
+    await page.waitForSelector('[data-stage="fort"]', { timeout: 4000 });
+    await audit(t, `${label}-prior`);
+  };
+  // +30 on the first layout: three layouts are still unseen.
+  await toS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "+30 earned");
+  await mastered("unseen-left");
+});
+await gate("s5-mastered-skip-exhausted", { seed: 0 }, async (t) => {
+  const { page } = t;
+  // Three layouts used up by skipped solves, then +30 on the last unseen one.
+  for (let i = 0; i < 3; i++) {
+    await skipToS5(t);
+    await solveS5(t, await variantOnBench(page));
+    t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolved"), `skipped solve ${i + 1}: no mastery yet`);
+    await click(page, '[data-action="restart"]');
+  }
+  await toS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "+30 on the last unseen layout");
+  await click(page, '[data-action="deal"]');
+  await click(page, '[data-action="skip"]');
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecapMastered"), "exhausted: direct skip recap");
+  t.eq(await liveText(page), L("l5.s5.skippedRecapMastered"), "exhausted: direct skip spoken");
+  await audit(t, "exhausted-direct");
+  await click(page, '[data-action="restart"]');
+  await skipToS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolvedMastered"), "exhausted: skipped solve line");
+  t.ok((await liveText(page)).includes(L("l5.s5.skippedPriorSolvedMastered")), "exhausted: skipped solve spoken");
+  t.ok(!/Every two-fault board already appeared/.test(await railText(page)), "exhausted wording used over mastery");
+});
+// Negative: +25 is not mastery. Both skip routes keep the ordinary lines.
+await gate("s5-assisted-skip", { seed: 0 }, async (t) => {
+  const { page } = t;
+  await toS5(t);
+  await click(page, '[data-action="hint"]');
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "assisted", "+25 earned");
+  await click(page, '[data-action="restart"]');
+  await skipToS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedPriorSolved"), "assisted best: skipped solve line");
+  t.ok(!/mastery/i.test(`${await railText(page)} ${await liveText(page)}`), "assisted best: skipped solve speaks of mastery");
+  await click(page, '[data-action="restart"]');
+  await skipToS5(t);
+  await click(page, '[data-action="skip"]');
+  t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.skippedRecap"), "assisted best: direct skip recap");
+  t.eq(await liveText(page), L("l5.s5.skippedRecap"), "assisted best: direct skip spoken");
+  t.ok(!/mastery/i.test(await railText(page)), "assisted best: direct skip speaks of mastery");
+});
+
+// Screen 5 (Fable): a rail short with Hint 2 open. The outline takes in the rails, so it holds the shorting lead.
+for (const window of ["1280x640", "1024x768"])
+  await gate(`s5-rail-short-hint-${window}`, { window, seed: 0.25 }, async (t) => {
+    const { page } = t;
+    await skipToS5(t);
+    t.eq(await variantOnBench(page), "B", "layout dealt");
+    await click(page, '[data-action="hint"]');
+    await click(page, '[data-action="hint"]');
+    await moveEnd(page, "jmpA", "R+1");
+    t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short trips the cutoff");
+    t.eq(await page.locator("[data-observation]").innerText(), L("l5.s5.rejectShort"), "rail short line");
+    t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Row"), "Hint 2 is the row check");
+    const cue = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const z = r(document.querySelector(".on5-view .on5-zone"));
+      const inside = (h) => {
+        const b = r(document.querySelector(`.on5-view [data-hole="${h}"] .on5-hit-box`));
+        return b.left >= z.left - 0.5 && b.right <= z.right + 0.5 && b.top >= z.top - 0.5 && b.bottom <= z.bottom + 0.5;
+      };
+      const stage = r(document.querySelector(".on5-stage"));
+      return { holes: ["R+1", "R-10", "L+1", "L-10", "a1", "j10"].filter((h) => !inside(h)), inStage: z.left >= stage.left && z.right <= stage.right && z.top >= stage.top && z.bottom <= stage.bottom };
+    });
+    t.eq(cue.holes.join(","), "", "holes outside the Hint 2 outline");
+    t.ok(cue.inStage, "the Hint 2 outline is cut by the stage");
+    await audit(t, "short-hint2");
+  });
+
+// Keyboard focus on a hole keeps its ring when the pointer is over it, in every palette (Neon).
+for (const mode of ["normal", "forced", "forced-dark"])
+  await gate(`focus-hover-${mode}`, { mode }, async (t) => {
+    const { page } = t;
+    await toS2Dark(t);
+    const ring = (h) => page.evaluate((hole) => {
+      const el = document.querySelector(`.on5-view [data-hole="${hole}"]`);
+      const cs = getComputedStyle(el.querySelector(":scope > .on5-ring"));
+      return { stroke: cs.stroke, width: parseFloat(cs.strokeWidth), focus: el.matches(":focus-visible"), hover: el.matches(":hover") };
+    }, h);
+    await page.mouse.move(2, 2);
+    await page.locator('[data-hole="e5"]').focus();
+    await page.keyboard.press("ArrowUp");
+    const focused = await ring("e4");
+    t.ok(focused.focus && !focused.hover && focused.stroke !== "none" && focused.width >= 2.5, `focus ring ${JSON.stringify(focused)}`);
+    await page.locator('[data-hole="e4"]').hover({ force: true });
+    const both = await ring("e4");
+    t.ok(both.focus && both.hover, `e4 is focused and hovered: ${JSON.stringify(both)}`);
+    t.eq(JSON.stringify([both.stroke, both.width]), JSON.stringify([focused.stroke, focused.width]), "hover changed the focus ring");
+    await t.shot("focus-and-hover");
+    // Hover alone, on another hole: a thin ring, in a system colour when colours are forced.
+    await page.locator('[data-hole="b2"]').hover({ force: true });
+    const hovered = await ring("b2");
+    const still = await ring("e4");
+    t.eq(JSON.stringify([still.stroke, still.width]), JSON.stringify([focused.stroke, focused.width]), "focus ring after the pointer left");
+    t.ok(hovered.hover && !hovered.focus && hovered.width === 1.5 && hovered.stroke !== focused.stroke, `hover ring ${JSON.stringify(hovered)}`);
+    if (t.forced) {
+      const sys = await page.evaluate(() => ({ text: getComputedStyle(document.querySelector(".on5-view .on5-board")).stroke, canvas: getComputedStyle(document.querySelector(".on5-stage")).backgroundColor }));
+      t.eq(hovered.stroke, sys.text, "forced colours: the hover ring is not CanvasText");
+      t.ok(focused.stroke !== sys.text && focused.stroke !== sys.canvas && focused.width === 3, `forced colours: focus ring ${JSON.stringify(focused)}`);
+    }
+  });
+
+// The same refusal twice is announced twice: each one is a new node in the live region and a new line in the rail.
+await gate("refusal-repeat", {}, async (t) => {
+  const { page } = t;
+  await toS2Dark(t);
+  await page.evaluate(() => {
+    window.__live = 0;
+    new MutationObserver((list) => (window.__live += list.length)).observe(document.querySelector("[data-live]"), { childList: true, characterData: true, subtree: true });
+  });
+  const count = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(window.__live), 30))));
+  const tagNote = () => page.evaluate(() => {
+    const el = document.querySelector("[data-bench-note]");
+    const old = el.__seen === true;
+    el.__seen = true;
+    return old;
+  });
+  let before = await count();
+  const again = async (label, act, line) => {
+    await act();
+    const now = await count();
+    t.ok(now > before, `${label}: the live region did not change (${before} to ${now})`);
+    before = now;
+    t.eq(await liveText(page), line, `${label}: spoken`);
+    t.eq(await page.locator("[data-bench-note]").innerText(), line, `${label}: shown`);
+    t.eq(await page.locator("[data-bench-note]").count(), 1, `${label}: one refusal line`);
+    t.ok(!(await tagNote()), `${label}: the rail line is the old node`);
+  };
+  await click(page, '[data-hole="c7"]');
+  before = await count();
+  const leg = await refusalLine(page, "c4");
+  await again("leg, first", () => click(page, '[data-hole="c4"]'), leg);
+  await again("leg, second", () => click(page, '[data-hole="c4"]'), leg);
+  await again("leg, third by keyboard", async () => {
+    await page.locator('[data-hole="c4"]').focus();
+    await page.keyboard.press("Enter");
+  }, leg);
+  const feed = F("l5.part.occupiedLive", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") });
+  await again("feed, first", () => click(page, '[data-hole="L+10"]'), feed);
+  await again("feed, second", () => click(page, '[data-hole="L+10"]'), feed);
+  await again("leg after feed", () => click(page, '[data-hole="c4"]'), leg);
+  t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "true", "the leg stays lifted through every refusal");
+  await audit(t, "repeated");
+});
 
 // The linked local sounds and the app icon: served, decodable, and playable.
 await gate("assets", {}, async (t) => {
@@ -1113,7 +1492,7 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
 if (!argv.includes("--list")) {
   mkdirSync(OUT, { recursive: true });
   const failed = results.filter((r) => r.fails.length);
-  const summary = `${results.length} gates, ${results.reduce((n, r) => n + r.checks, 0)} checks, ${failed.length} failed${failed.map((r) => `\nFAIL ${r.name}: ${r.fails.join("; ")}`).join("")}\n`;
+  const summary = `${results.length} gates, ${results.reduce((n, r) => n + r.checks, 0)} checks, ${failed.length} failed${failed.map((r) => `\nFAIL ${r.name}: ${r.fails.join("; ")}`).join("")}\n` + `measured minimums: status pill or lock chip to a target ${TOP_GAP.min.toFixed(1)}px, to the holder or board ${TOP_GAP.solid.toFixed(1)}px; forced-colours rocker I contrast ${ROCKER.min.toFixed(2)}:1\n`;
   writeFileSync(join(OUT, "summary.txt"), summary);
   writeFileSync(join(OUT, "summary.json"), JSON.stringify({ host: HOST, results }, null, 1));
   console.log(summary);

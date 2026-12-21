@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 8886080f).
+// come from the generated copy contract (Leo's canonical copy f2f216c0).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -201,6 +201,8 @@ export const S2_FAULTS: readonly Fault[] = [{ type: "led" }, { type: "move", end
 export const ROUND_FAULTS: readonly Fault[] = [{ type: "clip", lead: "plus" }, { type: "move", end: "jmpA", hole: "c7" }, { type: "led" }];
 export const ROUND_ELEMENT: readonly Element[] = ["clip:plus", "end:jmpA", "led"];
 export const ROUNDS = ROUND_FAULTS.length;
+/** The parts each round's repair may move without a word: the plus clip, either jumper end, the LED and its legs. */
+const ROUND_PARTS: readonly (readonly Element[])[] = [["clip:plus"], ["end:jmpA", "end:jmpB"], ["led", "end:ledA", "end:ledB"]];
 
 /** Screen 5: the four changed two-fault beacons of the teaching contract. */
 export const VARIANTS = {
@@ -568,7 +570,9 @@ function s2Need(board: Board): S2Need | null {
   return "open";
 }
 
-export function s2Prompt(state: Lesson): string {
+export function s2Prompt(state: Lesson): string | null {
+  // Once both repairs were tested under power there is nothing left to ask for.
+  if (state.s2.tested) return null;
   if (!state.board.switchOn) return L5["l5.s2.test.promptSwitchOn"];
   if (!state.s2.seenDark) return L5["l5.s2.test.prompt"];
   const need = s2Need(state.board);
@@ -580,7 +584,9 @@ export function s2Prompt(state: Lesson): string {
 /** Screen 2 Test: the one line for the board as it stands, or null. */
 export function s2LineKey(state: Lesson): L5Key | null {
   if (state.screen !== "s2" || state.s2.step !== "test") return null;
-  if (state.s2.tested) return "l5.s2.liveBothFixedLit";
+  // The beacon lit the intended way (the LED flipped back, the jumper seated home, nothing else moved) names those
+  // two fixes. Any other protected loop gets the line that names none.
+  if (state.s2.tested) return state.board.ledFlipped || changedElements(state.board, S2_GOOD).length > 0 ? "l5.s2.liveEquivalentLit" : "l5.s2.liveBothFixedLit";
   if (!state.board.switchOn) return "l5.s2.test.nudgeSwitchOn";
   const need = s2Need(state.board);
   if (need === "cutoff") return "l5.s2.test.nudgeCutoff";
@@ -615,13 +621,23 @@ export function s4Chips(state: Lesson): { text: string; done: boolean; current: 
 export function s4LineKey(state: Lesson): L5Key | null {
   const { s4, board } = state;
   if (state.screen !== "s4" || !s4.modelDone) return null;
-  if (s4.roundDone) return ROUND_SUCCESS[s4.round];
+  const changed = changedElements(board, state.start);
+  const own = ROUND_PARTS[s4.round];
+  if (s4.roundDone) {
+    // Round 3 lit with the LED left as dealt (the loop was rerouted around it) gets the line that names no fix.
+    if (s4.round === ROUNDS - 1 && !changed.some((e) => own.includes(e))) return "l5.s4.round3SuccessEquivalent";
+    return ROUND_SUCCESS[s4.round];
+  }
   if (!board.switchOn) return "l5.s4.wrongSwitchOff";
   const c = evaluate(board);
   if (c === "unprotected") return "l5.s4.wrongUnprotected";
   if (c === "shorted") return "l5.s5.rejectShort";
-  // A part that started this round sound has been moved, and the beacon is dark.
-  if (changedElements(board, state.start).some((e) => e !== ROUND_ELEMENT[s4.round])) return "l5.s4.wrongOtherPart";
+  // Worked out from the board's connections, never from which part was touched. Copper alone would light it: round 1
+  // already asks for exactly that, the later rounds say so.
+  if (LEAD_IDS.some((lead) => board.clips[lead] !== "copper") && boardLit({ ...board, clips: { plus: "copper", minus: "copper" } })) return s4.round === 0 ? null : "l5.s4.wrongClipPlastic";
+  // Something outside this round's own part is out of place and the beacon is dark: a neutral line, no part blamed
+  // and no good repair asked to be undone.
+  if (changed.some((e) => !own.includes(e))) return "l5.s4.wrongOtherPart";
   return null;
 }
 
@@ -675,9 +691,11 @@ export interface S5Result {
 
 const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L5["l5.s5.bestUnaided"] : best === "assisted" ? L5["l5.s5.bestAssisted"] : null);
 
-/** The recap of a Screen 5 skip. The skipped layout comes back on the next run, so nothing is left to earn on only
- * when the skipped beacon was practice and every layout has appeared. */
-const skipRecapLine = (state: Lesson): string => L5[state.attempt?.kind === "practice" && unseenVariants(state.seen).length === 0 ? "l5.s5.skippedRecapExhausted" : "l5.s5.skippedRecap"];
+/** The recap of a Screen 5 skip. Unaided mastery comes first: +30 is already saved and every later round is practice,
+ * however many layouts are unseen. Otherwise the skipped layout comes back on the next run, so nothing is left to
+ * earn on only when the skipped beacon was practice and every layout has appeared. */
+const skipRecapLine = (state: Lesson): string =>
+  L5[state.best === "unaided" ? "l5.s5.skippedRecapMastered" : state.attempt?.kind === "practice" && unseenVariants(state.seen).length === 0 ? "l5.s5.skippedRecapExhausted" : "l5.s5.skippedRecap"];
 
 /** Screen 5 once the run has a result: the solve, or the skipped recap. Null while the beacon is being repaired. */
 export function s5Result(state: Lesson): S5Result | null {
@@ -687,7 +705,7 @@ export function s5Result(state: Lesson): S5Result | null {
   const unseenLeft = unseenVariants(state.seen).length > 0;
   // A skipped run: the recap, or its exhausted twin once every layout has appeared (nothing fresh is left to earn on).
   if (!a?.solved) return { line: skipRecapLine(state), tone: "hint", solved: false, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
-  if (outcome === "skipped") return { line: L5[unseenLeft ? "l5.s5.skippedPriorSolved" : "l5.s5.skippedPriorSolvedExhausted"], tone: "hint", solved: true, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { line: L5[state.best === "unaided" ? "l5.s5.skippedPriorSolvedMastered" : unseenLeft ? "l5.s5.skippedPriorSolved" : "l5.s5.skippedPriorSolvedExhausted"], tone: "hint", solved: true, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   if (outcome === "practice") {
     // Practice says what happened on this attempt: hints count only if one was opened now. The mastered lines are
     // for a +30 session only.
@@ -799,7 +817,8 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
     const seenDark = state.s2.seenDark || darkFirstFix;
     const next: Lesson = { ...state, board, s2: { ...state.s2, seenDark, tested: seenDark && lit } };
     const key = s2LineKey(next);
-    return { ...next, live: say(moved, key ? L5[key] : null) };
+    // Lit is said once: the tested line alone.
+    return { ...next, live: next.s2.tested && key ? L5[key] : say(moved, key ? L5[key] : null) };
   }
 
   if (state.screen === "s4") {

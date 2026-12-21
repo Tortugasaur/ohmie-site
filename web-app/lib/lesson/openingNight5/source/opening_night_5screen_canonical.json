@@ -507,7 +507,7 @@
         {
           "id": "l5.s2.studentDidNotHold",
           "role": "bench_explanation",
-          "new": "Student Ohmie's guess did not hold. Flipping only the LED left the beacon dark until the off-row jumper was fixed too."
+          "new": "Student Ohmie's guess did not hold. Flipping only the LED left the beacon dark until the second fault was fixed too."
         },
         {
           "id": "l5.s2.stepPredict",
@@ -678,6 +678,11 @@
           "id": "l5.s2.liveBothFixedLit",
           "role": "bench_explanation",
           "new": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon."
+        },
+        {
+          "id": "l5.s2.liveEquivalentLit",
+          "role": "bench_explanation",
+          "new": "Protected loop closed and beacon lit. Both original faults had to be cleared before light returned."
         },
         {
           "id": "l5.s2.fb.bothMatched",
@@ -955,6 +960,11 @@
           "new": "LED orientation fixed. All three fault types are practiced and you are ready for the two-fault opening night rescue."
         },
         {
+          "id": "l5.s4.round3SuccessEquivalent",
+          "role": "bench_explanation",
+          "new": "Protected loop restored and beacon lit. You practiced all three fault types and are ready for the opening night rescue."
+        },
+        {
           "id": "l5.s4.wrongSwitchOff",
           "role": "bench_explanation",
           "new": "The power switch is off. Flip the switch on so you can verify your guided repair."
@@ -965,9 +975,14 @@
           "new": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED."
         },
         {
+          "id": "l5.s4.wrongClipPlastic",
+          "role": "bench_explanation",
+          "new": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper."
+        },
+        {
           "id": "l5.s4.wrongOtherPart",
           "role": "bench_explanation",
-          "new": "That part was already correct. Restore it and focus on the failing checkpoint for this practice round."
+          "new": "Another part on the board is out of place. Check bare copper clips, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s4.lockContinue",
@@ -1135,6 +1150,11 @@
           "new": "Preview reached via skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
+          "id": "l5.s5.skippedRecapMastered",
+          "role": "teaching_page",
+          "new": "Practice round skipped in preview. Your +30 XP unaided mastery score stays saved, and extra rounds stay practice."
+        },
+        {
           "id": "l5.s5.skippedPriorSolved",
           "role": "bench_explanation",
           "new": "Entrance beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
@@ -1143,6 +1163,11 @@
           "id": "l5.s5.skippedPriorSolvedExhausted",
           "role": "bench_explanation",
           "new": "Entrance beacon lit after a preview skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
+          "id": "l5.s5.skippedPriorSolvedMastered",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit after a preview skip. Your +30 XP unaided mastery score stays saved, and extra rounds stay practice."
         },
         {
           "id": "l5.s5.tryFreshBtn",

@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 3430d270624f7f9064109b01c2e1cbeb7c531ff99cd0a49be84610908bbfb868.
+// Copy SHA-256 f2f216c083cb9aa81c2070603172442772d8655ddfc11e92282074b2f95c9cc0.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -102,7 +102,7 @@ export const L5 = {
   "l5.s2.studentChipUntested": "Untested",
   "l5.s2.studentChipDidNotHold": "Didn't hold",
   "l5.s2.studentBet": "Student Ohmie thinks flipping the reversed LED alone will make the beacon glow right away, even with the off-row jumper.",
-  "l5.s2.studentDidNotHold": "Student Ohmie's guess did not hold. Flipping only the LED left the beacon dark until the off-row jumper was fixed too.",
+  "l5.s2.studentDidNotHold": "Student Ohmie's guess did not hold. Flipping only the LED left the beacon dark until the second fault was fixed too.",
   "l5.s2.stepPredict": "Predict",
   "l5.s2.stepWhy": "Why?",
   "l5.s2.stepTest": "Test",
@@ -137,6 +137,7 @@ export const L5 = {
   "l5.s2.test.lockContinue": "Test fixing both faults first.",
   "l5.s2.liveOneFixedDark": "First fault fixed, yet the beacon stays dark. A second fault still blocks the loop.",
   "l5.s2.liveBothFixedLit": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon.",
+  "l5.s2.liveEquivalentLit": "Protected loop closed and beacon lit. Both original faults had to be cleared before light returned.",
   "l5.s2.fb.bothMatched": "Your prediction and reason matched the board. The off-row jumper kept the loop open until both faults were fixed.",
   "l5.s2.fb.outcomeOnly": "Your prediction matched the dark beacon, though the reason was the off-row jumper still breaking the loop.",
   "l5.s2.fb.outcomeUncertainWhy": "Your prediction matched the board, and testing both repairs showed why one fix alone stayed dark.",
@@ -192,9 +193,11 @@ export const L5 = {
   "l5.s4.round3Text": "Third fault: Switch, copper contacts, and rows all match. Flip the reversed LED so its longer leg faces plus.",
   "l5.s4.round3Prompt": "Flip the reversed LED to light it.",
   "l5.s4.round3Success": "LED orientation fixed. All three fault types are practiced and you are ready for the two-fault opening night rescue.",
+  "l5.s4.round3SuccessEquivalent": "Protected loop restored and beacon lit. You practiced all three fault types and are ready for the opening night rescue.",
   "l5.s4.wrongSwitchOff": "The power switch is off. Flip the switch on so you can verify your guided repair.",
   "l5.s4.wrongUnprotected": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED.",
-  "l5.s4.wrongOtherPart": "That part was already correct. Restore it and focus on the failing checkpoint for this practice round.",
+  "l5.s4.wrongClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move that clip onto bare copper.",
+  "l5.s4.wrongOtherPart": "Another part on the board is out of place. Check bare copper clips, shared five-hole strips, and LED orientation.",
   "l5.s4.lockContinue": "Finish all three guided repairs first.",
   "l5.s5.paneAria": "Independent two-fault opening night bench",
   "l5.s5.switchAria": "Opening night beacon switch",
@@ -228,8 +231,10 @@ export const L5 = {
   "l5.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "l5.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: two complete lamps with different brightness.",
   "l5.s5.skippedRecapExhausted": "Preview reached via skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l5.s5.skippedRecapMastered": "Practice round skipped in preview. Your +30 XP unaided mastery score stays saved, and extra rounds stay practice.",
   "l5.s5.skippedPriorSolved": "Entrance beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
   "l5.s5.skippedPriorSolvedExhausted": "Entrance beacon lit after a preview skip. Every two-fault board already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l5.s5.skippedPriorSolvedMastered": "Entrance beacon lit after a preview skip. Your +30 XP unaided mastery score stays saved, and extra rounds stay practice.",
   "l5.s5.tryFreshBtn": "Try a fresh two-fault board",
   "l5.s5.practiceAnotherBtn": "Practice another two-fault board",
   "l5.s5.replayTextFresh": "A fresh bumped entrance beacon sits dark with two new faults. Run the four-point check and restore light without hints.",
@@ -246,7 +251,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "3430d270624f7f9064109b01c2e1cbeb7c531ff99cd0a49be84610908bbfb868";
+export const L5_COPY_SHA256 = "f2f216c083cb9aa81c2070603172442772d8655ddfc11e92282074b2f95c9cc0";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

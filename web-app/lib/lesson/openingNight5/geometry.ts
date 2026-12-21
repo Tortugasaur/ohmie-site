@@ -58,19 +58,24 @@ export interface Dock {
   flip: Box;
   /** Where the status pill sits (top-left corner). */
   pill: Point;
+  /** Where the Controls locked chip sits when it is not under the pill. */
+  lock?: Point;
 }
 
 /** The power dock: the cell holder, the rocker switch (56 x 56), both clips (48 x 48) and the LED flip (48 x 48). */
 export const DOCK: Record<StageMode, Dock> = {
   wide: {
-    pill: { x: 10, y: 10 },
-    holder: { x: 22, y: 86, w: 170, h: 96 },
-    switch: sq(107, 236, 56),
+    pill: { x: 6, y: 4 },
+    // The holder sits low enough for Screen 3's first checkpoint to stand above it, clear of the status pill.
+    holder: { x: 22, y: 110, w: 170, h: 96 },
+    switch: sq(107, 250, 56),
     clip: { plus: sq(58, 330, 48), minus: sq(156, 330, 48) },
     flip: sq(107, 472, 48),
   },
   stacked: {
-    pill: { x: 14, y: 500 },
+    pill: { x: 14, y: 508 },
+    // The lock chip stands beside the pill, right of the minus feed wire, not under it against the holder.
+    lock: { x: 462, y: 508 },
     holder: { x: 14, y: 566, w: 170, h: 96 },
     switch: sq(238, 614, 56),
     clip: { plus: sq(334, 614, 48), minus: sq(430, 614, 48) },
@@ -107,7 +112,9 @@ export function checkZone(mode: StageMode, board: Board, check: CheckId, tight: 
   if (check === "switch") return union([dock.holder, dock.switch], 6);
   if (check === "insulation") return union([dock.clip.plus, dock.clip.minus], 6);
   if (check === "led") return union([board.ends.resA, board.ends.resB, board.ends.ledA, board.ends.ledB].map((h) => holeBox(mode, h)), 2);
-  if (!tight) return union([holeBox(mode, "a1"), holeBox(mode, `j${ROW_COUNT}`)], 2);
+  // The Screen 5 hint: every hole a lead can sit in, both pairs of rails included (a lead in the wrong rail hole is
+  // a wrong row too).
+  if (!tight) return union([holeBox(mode, "L+1"), holeBox(mode, `R-${ROW_COUNT}`)], 2);
   const rows = END_IDS.map((id) => parseHole(board.ends[id])!.row);
   return union([holeBox(mode, `a${Math.min(...rows)}`), holeBox(mode, `j${Math.max(...rows)}`)], 2);
 }

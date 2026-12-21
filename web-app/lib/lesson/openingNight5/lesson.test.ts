@@ -717,8 +717,9 @@ describe("names and live announcements from the copy", () => {
         const line = changeLine(s.board, next.board)!;
         const solvedS5 = next.screen === "s5" && !!next.attempt?.solved;
         const roundWon = next.screen === "s4" && next.s4.roundDone;
-        // A Screen 5 solve and a finished guided round speak their own line alone; every other change opens with what it did.
-        expect(solvedS5 ? next.live.startsWith(L5["l5.s5.fortRelitLive"]) : roundWon ? !next.live.includes(line) : next.live.startsWith(line)).toBe(true);
+        const testedS2 = next.screen === "s2" && next.s2.tested;
+        // A Screen 5 solve, a finished guided round and the tested Screen 2 beacon speak their own line alone; every other change opens with what it did.
+        expect(solvedS5 ? next.live.startsWith(L5["l5.s5.fortRelitLive"]) : roundWon || testedS2 ? !next.live.includes(line) : next.live.startsWith(line)).toBe(true);
         expect(repeats(next.live)).toEqual([]);
         const lit = boardLit(next.board);
         expect(/lit up\.$/.test(line)).toBe(lit);
@@ -777,7 +778,9 @@ describe("review 9b17332 repairs", () => {
     expect(jumperHome.live).toBe(`Jumper wire end 1 moved to row 6, column c. The beacon remains dark. ${L5["l5.s2.test.nudgeClipPlastic"]}`);
     const lit = step(jumperHome, { type: "toggleClip", lead: "plus" });
     expect(lit.s2.tested).toBe(true);
-    expect(lit.live).toBe(`Plus-side power clip moved to bare copper. The beacon lit up. ${L5["l5.s2.liveBothFixedLit"]}`);
+    // Lit is said once, and the prompt is gone.
+    expect(lit.live).toBe(L5["l5.s2.liveBothFixedLit"]);
+    expect(s2Prompt(lit)).toBeNull();
     // The jumper home by its other end, or on another hole of the same strip, still counts as home.
     const other = run(flipped, [{ type: "moveEnd", end: "jmpA", hole: "d6" }]);
     expect(isLit(other)).toBe(true);
@@ -945,5 +948,167 @@ describe("review 9b17332 repairs", () => {
       expect(done.live).not.toContain("The beacon lit up.");
       expect(repeats(done.live)).toEqual([]);
     }
+  });
+});
+
+describe("review 21fdc2b repairs (copy f2f216c0)", () => {
+  const s2Flipped = () => run(toS2(), [{ type: "pickPredict", index: 2 }, { type: "advance" }, { type: "pickWhy", index: 1 }, { type: "advance" }, { type: "flipLed" }]);
+  const round = (n: number) => {
+    const fixes: Action[] = [{ type: "toggleClip", lead: "plus" }, { type: "advance" }, { type: "moveEnd", end: "jmpA", hole: "c6" }, { type: "advance" }];
+    return run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }, ...fixes.slice(0, n * 2)]);
+  };
+  const move = (end: Action extends infer A ? (A extends { type: "moveEnd"; end: infer E } ? E : never) : never, hole: string): Action => ({ type: "moveEnd", end, hole });
+
+  it("Screen 2 lit the intended way names both fixes, says lit once and drops the prompt", () => {
+    const lit = step(s2Flipped(), move("jmpA", "c6"));
+    expect(lit.s2.tested).toBe(true);
+    expect(s2LineKey(lit)).toBe("l5.s2.liveBothFixedLit");
+    expect(lit.live).toBe(L5["l5.s2.liveBothFixedLit"]);
+    expect(s2Prompt(lit)).toBeNull();
+    // The jumper's other strip hole is still the intended fix only when nothing differs from the built board.
+    expect(s2LineKey(step(s2Flipped(), move("jmpA", "d6")))).toBe("l5.s2.liveEquivalentLit");
+  });
+
+  it("Screen 2 lit another way gets the line that names no fix (Leo, Astra)", () => {
+    // The short leg joins the jumper's row: the jumper never moved.
+    const leg = step(s2Flipped(), move("ledB", "e7"));
+    expect(leg.s2.tested).toBe(true);
+    expect(leg.board.ends.jmpA).toBe("c7");
+    expect(leg.live).toBe(L5["l5.s2.liveEquivalentLit"]);
+    expect(s2Prompt(leg)).toBeNull();
+    // The flip undone after the dark test, then the loop rerouted around the LED as it was dealt.
+    const reroute = run(s2Flipped(), [{ type: "flipLed" }, move("resB", "c6"), move("jmpA", "c4")]);
+    expect(reroute.board.ledFlipped).toBe(true);
+    expect(reroute.s2.tested).toBe(true);
+    expect(reroute.live).toBe(L5["l5.s2.liveEquivalentLit"]);
+    // The short leg straight into the minus rail.
+    const rail = step(s2Flipped(), move("ledB", "L-7"));
+    expect(rail.s2.tested).toBe(true);
+    expect(s2LineKey(rail)).toBe("l5.s2.liveEquivalentLit");
+    for (const key of ["l5.s2.liveEquivalentLit", "l5.s2.studentDidNotHold"] as const) expect(L5[key]).not.toMatch(/jumper|off-row/);
+  });
+
+  it("Screen 4 round 1: an extra fault is neutral, and copper alone is the round's own prompt", () => {
+    // Astra: flip the LED, then the plus clip onto copper. Nothing is to be restored.
+    const extra = run(round(0), [{ type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(isLit(extra)).toBe(false);
+    expect(s4LineKey(extra)).toBe("l5.s4.wrongOtherPart");
+    expect(L5["l5.s4.wrongOtherPart"]).not.toMatch(/already correct|[Rr]estore/);
+    // The minus clip pulled off as well: copper alone would light it, which is what round 1 already asks for.
+    const bothOff = step(round(0), { type: "toggleClip", lead: "minus" });
+    expect(s4LineKey(bothOff)).toBeNull();
+    const plusOn = step(bothOff, { type: "toggleClip", lead: "plus" });
+    expect(s4LineKey(plusOn)).toBeNull();
+    expect(step(plusOn, { type: "toggleClip", lead: "minus" }).s4.roundDone).toBe(true);
+  });
+
+  it("Screen 4 round 2: copper alone wins, either jumper end is the round's part, an equivalent row lights it", () => {
+    // Astra: plus clip onto plastic, then the short leg into the jumper's row. Only the clip is left.
+    const clip = run(round(1), [{ type: "toggleClip", lead: "plus" }, move("ledB", "e7")]);
+    expect(isLit(clip)).toBe(false);
+    expect(s4LineKey(clip)).toBe("l5.s4.wrongClipPlastic");
+    expect(step(clip, { type: "toggleClip", lead: "plus" }).s4.roundDone).toBe(true);
+    // Fable: jumper end 2 is the jumper too.
+    const end2 = step(round(1), move("jmpB", "L-3"));
+    expect(isLit(end2)).toBe(false);
+    expect(s4LineKey(end2)).toBeNull();
+    // Another sound part moved, beacon dark: neutral.
+    expect(s4LineKey(step(round(1), move("resB", "d5")))).toBe("l5.s4.wrongOtherPart");
+    // The short leg alone into row 7 lights it.
+    const eq = step(round(1), move("ledB", "e7"));
+    expect(eq.s4.roundDone).toBe(true);
+    expect(eq.live).toBe(L5["l5.s4.round2Success"]);
+  });
+
+  it("Screen 4 round 3: the LED's legs are the LED, and a reroute around it gets the equivalent line", () => {
+    // Leo: short leg out, long leg across, short leg back.
+    const a = step(round(2), move("ledA", "d7"));
+    expect(s4LineKey(a)).toBeNull();
+    const b = step(a, move("ledB", "e4"));
+    expect(s4LineKey(b)).toBeNull();
+    const c = step(b, move("ledA", "e6"));
+    expect(c.s4.roundDone).toBe(true);
+    expect(c.live).toBe(L5["l5.s4.round3Success"]);
+    // Fable: e4 to d6, then e6 to e4.
+    const f1 = step(round(2), move("ledA", "d6"));
+    expect(s4LineKey(f1)).toBeNull();
+    const f2 = step(f1, move("ledB", "e4"));
+    expect(f2.s4.roundDone).toBe(true);
+    expect(s4LineKey(f2)).toBe("l5.s4.round3Success");
+    // The flip itself.
+    expect(step(round(2), { type: "flipLed" }).live).toBe(L5["l5.s4.round3Success"]);
+    // Leo: the loop rerouted with the LED untouched.
+    const r1 = step(round(2), move("resB", "d6"));
+    expect(s4LineKey(r1)).toBe("l5.s4.wrongOtherPart");
+    const r2 = step(r1, move("jmpA", "d4"));
+    expect(r2.board.ledFlipped).toBe(true);
+    expect(r2.s4.roundDone).toBe(true);
+    expect(r2.live).toBe(L5["l5.s4.round3SuccessEquivalent"]);
+    expect(screenDone(r2)).toBe(true);
+    expect(L5["l5.s4.round3SuccessEquivalent"]).not.toMatch(/orientation fixed/);
+    // The switch, the resistor cutoff and a rail short keep their own lines in every round.
+    for (const n of [0, 1, 2]) {
+      expect(s4LineKey(step(round(n), { type: "toggleSwitch" }))).toBe("l5.s4.wrongSwitchOff");
+      // Round 1's plus clip is on plastic, so its rails cannot short until the clip is on copper.
+      if (n > 0) expect(s4LineKey(step(round(n), move("jmpA", "L+1")))).toBe("l5.s5.rejectShort");
+    }
+  });
+
+  it("after +30 a skip says the mastery is saved, with layouts unseen or used up, on screen and in the live line", () => {
+    const skip4: Action[] = [{ type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }];
+    const mastered = solve(toS5("A"));
+    expect(mastered.best).toBe("unaided");
+    expect(mastered.seen).toEqual(["A"]);
+    // Direct skip of a practice beacon, three layouts still unseen.
+    const practice = step(mastered, { type: "deal" }, at(0));
+    const direct = step(practice, { type: "skip" });
+    expect(s5Result(direct)?.line).toBe(L5["l5.s5.skippedRecapMastered"]);
+    expect(direct.live).toBe(L5["l5.s5.skippedRecapMastered"]);
+    expect(s5Result(direct)?.best).toBe(L5["l5.s5.bestUnaided"]);
+    expect(sessionXp(direct)).toBe(UNAIDED_XP);
+    // Solved after an earlier screen was skipped, layouts still unseen.
+    const prior = solve(run(step(mastered, { type: "restart" }), skip4, at(0)));
+    expect(prior.result).toMatchObject({ outcome: "skipped", xp: 0 });
+    expect(s5Result(prior)?.line).toBe(L5["l5.s5.skippedPriorSolvedMastered"]);
+    expect(prior.live).toContain(L5["l5.s5.skippedPriorSolvedMastered"]);
+    expect(prior.live).not.toMatch(/Replay from start without skipping to earn XP/);
+    expect(sessionXp(prior)).toBe(UNAIDED_XP);
+    // The same two routes with no mastery and every layout used up say exhausted, never mastered.
+    let s = startLesson();
+    for (let i = 0; i < 4; i++) s = step(solve(run(s, skip4, at(0))), { type: "restart" });
+    const used = run(s, [...S1, ...S2, ...S3, ...S4], at(0));
+    expect(used.best).toBeNull();
+    const usedDirect = step(used, { type: "skip" });
+    expect(s5Result(usedDirect)?.line).toBe(L5["l5.s5.skippedRecapExhausted"]);
+    expect(usedDirect.live).toBe(L5["l5.s5.skippedRecapExhausted"]);
+    const usedPrior = solve(run(s, skip4, at(0)));
+    expect(s5Result(usedPrior)?.line).toBe(L5["l5.s5.skippedPriorSolvedExhausted"]);
+    expect(usedPrior.live).toContain(L5["l5.s5.skippedPriorSolvedExhausted"]);
+    // Mastery earned on the last unseen layout, then both routes after exhaustion: mastered, not exhausted.
+    let m = startLesson();
+    for (let i = 0; i < 3; i++) m = step(solve(run(m, skip4, at(0))), { type: "restart" });
+    const last = solve(run(m, [...S1, ...S2, ...S3, ...S4], at(0)));
+    expect(last.result).toMatchObject({ outcome: "unaided", xp: UNAIDED_XP });
+    expect(last.seen.length).toBe(4);
+    const lastDirect = step(step(last, { type: "deal" }, at(0)), { type: "skip" });
+    expect(s5Result(lastDirect)?.line).toBe(L5["l5.s5.skippedRecapMastered"]);
+    expect(lastDirect.live).toBe(L5["l5.s5.skippedRecapMastered"]);
+    const lastPrior = solve(run(step(last, { type: "restart" }), skip4, at(0)));
+    expect(s5Result(lastPrior)?.line).toBe(L5["l5.s5.skippedPriorSolvedMastered"]);
+    expect(lastPrior.live).toContain(L5["l5.s5.skippedPriorSolvedMastered"]);
+    // Negatives: no mastery, no mastered line. A first beacon skipped directly still promises XP.
+    const fresh = step(toS5("B"), { type: "skip" });
+    expect(s5Result(fresh)?.line).toBe(L5["l5.s5.skippedRecap"]);
+    const assisted = solve(step(toS5("A"), { type: "hint" }));
+    expect(assisted.best).toBe("assisted");
+    const assistedPrior = solve(run(step(assisted, { type: "restart" }), skip4, at(0)));
+    expect(s5Result(assistedPrior)?.line).toBe(L5["l5.s5.skippedPriorSolved"]);
+    for (const view of [fresh, assistedPrior, usedDirect, usedPrior]) expect(view.live).not.toMatch(/mastery/);
+  });
+
+  it("a rail short's Hint 2 is the row check", () => {
+    const short = run(toS5("B"), [{ type: "hint" }, { type: "hint" }, move("jmpA", "R+1")]);
+    expect(evaluate(short.board)).toBe("shorted");
+    expect(s5Hint(short)).toMatchObject({ level: 2, check: "row" });
   });
 });

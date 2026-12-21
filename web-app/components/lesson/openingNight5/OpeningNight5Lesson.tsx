@@ -105,8 +105,10 @@ export function OpeningNight5Lesson() {
   /** Screen 5: the attempt whose fort view is showing (after the lit beacon has held). */
   const [fortFor, setFortFor] = useState(0);
   /** Bench words that change no lesson state (a lifted leg, a full hole, the trench). They hold until the next change. */
-  const [benchNote, setBenchNote] = useState<{ text: string; at: Lesson; show: boolean } | null>(null);
-  const announce = useCallback((text: string, show = false) => setBenchNote({ text, at: latest.current, show }), []);
+  const [benchNote, setBenchNote] = useState<{ text: string; at: Lesson; show: boolean; seq: number } | null>(null);
+  // Every announcement gets a new number, so the same sentence twice is still a new node in the live region (it is
+  // said again) and a new line in the rail.
+  const announce = useCallback((text: string, show = false) => setBenchNote((was) => ({ text, at: latest.current, show, seq: (was?.seq ?? 0) + 1 })), []);
   const railRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
@@ -237,6 +239,15 @@ export function OpeningNight5Lesson() {
   const stageStyle = { "--on5-w": stage.w, "--on5-h": stage.h, "--on5-max": MAX_SCALE } as CSSProperties;
   const pillAt = fortView ? { left: "1.4%", top: "1.8%" } : { left: `${(DOCK[mode].pill.x / stage.w) * 100}%`, top: `${(DOCK[mode].pill.y / stage.h) * 100}%` };
 
+  const lockPoint = fortView ? undefined : DOCK[mode].lock;
+  const lockAt = lockPoint ? { left: `${(lockPoint.x / stage.w) * 100}%`, top: `${(lockPoint.y / stage.h) * 100}%` } : null;
+  const lockChip = (
+    <span className="il-chip il-chip-lock">
+      <span aria-hidden="true">🔒︎</span>
+      {L5["l5.status.controlsLocked"]}
+    </span>
+  );
+
   const benchPane = (
     <div className="on5-bench" data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
       <div className="on5-stage" style={stageStyle} data-mode={mode}>
@@ -249,13 +260,13 @@ export function OpeningNight5Lesson() {
             <span className="il-pill-dot" aria-hidden="true" />
             {pill}
           </span>
-          {locked ? (
-            <span className="il-chip il-chip-lock">
-              <span aria-hidden="true">🔒︎</span>
-              {L5["l5.status.controlsLocked"]}
-            </span>
-          ) : null}
+          {locked && !lockAt ? lockChip : null}
         </div>
+        {locked && lockAt ? (
+          <div className="on5-top" style={lockAt} data-lock="true">
+            {lockChip}
+          </div>
+        ) : null}
         {screen === "s1" ? (
           <button type="button" className="sio-btn sio-btn-quiet on5-inspect" data-action="inspect" aria-pressed={state.s1.closeUp} onClick={() => act({ type: "inspect" })}>
             {L5["l5.s1.inspectBtn"]}
@@ -322,7 +333,11 @@ export function OpeningNight5Lesson() {
   );
   // A full hole's refusal, on screen as well as spoken (the live region says it once). It sits in the rail with the
   // rest of the feedback, on the rail's own surface, so it can never cover the status, a wire or the dock.
-  const refusal = note?.show ? line(note.text, "hint", { "data-bench-note": "true" }) : null;
+  const refusal = note?.show ? (
+    <p className="il-feedback on5-refusal" data-tone="hint" data-bench-note="true" key={note.seq}>
+      {note.text}
+    </p>
+  ) : null;
 
   let rail: ReactNode;
   let primary: ReactNode;
@@ -388,7 +403,7 @@ export function OpeningNight5Lesson() {
         <>
           {summary(true)}
           <p className="il-text">{L5["l5.s2.test.text"]}</p>
-          <Prompt text={s2Prompt(state)} done={s2.tested} />
+          {s2Prompt(state) ? <Prompt text={s2Prompt(state)!} /> : null}
           {/* The dark first fix is held still for a beat before its line arrives (openingNight5.css on5-still). */}
           {key ? line(L5[key], s2.tested ? "ok" : "hint", { "data-nudge": key, "data-still": key === "l5.s2.test.nudgeSecondFault" ? "true" : "false" }) : null}
           {refusal}
@@ -595,7 +610,7 @@ export function OpeningNight5Lesson() {
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}
           <p className="sr-only" aria-live="polite" data-live="true">
-            {note ? note.text : state.live}
+            {note ? <span key={note.seq}>{note.text}</span> : state.live}
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="on5-heading">

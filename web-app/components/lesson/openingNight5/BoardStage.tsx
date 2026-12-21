@@ -341,7 +341,7 @@ export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnou
       {inert ? null : (
         <>
           {control(dock.flip, "flip", { role: "button", "aria-label": `${L5["l5.led.flipAria"]}. ${ledOrientationLabel(board)}` }, live === "all" || live === "led", onFlip, (
-            <g transform={`translate(${flip.x} ${flip.y})`} className="on5-flip-art">
+            <g transform={`translate(${flip.x} ${flip.y})`} className="on5-flip-art" aria-hidden="true">
               <path d="M7 -6.5A9.5 9.5 0 1 0 7 6.5Z" className="on5-led-rim" />
               <path d="M-16 -13a20 20 0 0 1 30 -2M14 -15l1 -7M14 -15l-7 -1M16 13a20 20 0 0 1 -30 2M-14 15l-1 7M-14 15l7 1" className="on5-turn" />
               {/* The control's visible name, under its tile, and the same words on hover. */}

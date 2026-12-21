@@ -41,6 +41,9 @@
 /* Professor Ohmie's portrait: 38 px beside the speaker label, in the rail only, at every window size. */
 .on5-root.il5-root .il-prof .il-prof-head img.on5-portrait { width: 38px; height: 38px; }
 .on5-root .il-feedback[data-still="true"] { animation: on5-still 700ms steps(1, end); }
+/* A refusal is a new line each time, the same sentence included: it arrives again. */
+.on5-root .on5-refusal { animation: on5-refusal 220ms ease-out; }
+@keyframes on5-refusal { from { opacity: 0.35; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 
 /* Stage drawing */
 .on5-label { font: 600 11px/1 system-ui, sans-serif; fill: #3C3C3C; }
@@ -90,7 +93,8 @@
 .on5-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
 [data-control] > .on5-hit-box, .on5-static > .on5-plate { fill: #FAF9F5; stroke: #CFC8B8; stroke-width: 1.5; }
 [data-control][aria-disabled="true"] > .on5-hit-box { fill: #EFEBE2; stroke-dasharray: 4 3; }
-.on5-cell-hit:not([aria-disabled="true"]):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; }
+/* Hover never replaces the keyboard focus ring. */
+.on5-cell-hit:not([aria-disabled="true"]):not(:focus-visible):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; }
 .on5-cell-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
 .on5-spot-disc { fill: #FAF9F5; stroke: #12658C; stroke-width: 2; }
 .on5-spot[data-state="current"] .on5-spot-disc { fill: #12658C; }
@@ -153,7 +157,7 @@
   .on5-root .il5-step[data-step="explain"][data-picked="true"] ~ .il-depth .il-depth-text { font-size: 13px; line-height: 1.35; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"] { animation: none; }
+  .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"], .on5-root .on5-refusal { animation: none; }
 }
 @media (forced-colors: active) {
   .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
@@ -173,6 +177,9 @@
   .on5-hole { fill: CanvasText; }
   .on5-rocker[data-on="true"] .on5-rocker-key, [data-led="lit"] .on5-led-dome, .on5-led-dome[data-led="lit"], .on5-lamp-glass[data-bright="true"], .on5-spot[data-state="current"] .on5-spot-disc { fill: Highlight; }
   .on5-spot[data-state="current"] .on5-spot-num { fill: HighlightText; }
+  /* The rocker's I sits on the Highlight key when the switch is on. */
+  .on5-stage .on5-rocker[data-on="true"] text:last-of-type { fill: HighlightText; }
+  .on5-stage .on5-cell-hit:not([aria-disabled="true"]):not(:focus-visible):hover > .on5-ring { stroke: CanvasText; stroke-width: 1.5; }
   .on5-led-core { fill: Canvas; }
   .on5-ray, .on5-fort .on5-ray, .on5-tease .on5-ray { stroke: CanvasText; }
   .on5-glow, .on5-star { display: none; }
