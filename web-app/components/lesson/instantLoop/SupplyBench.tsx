@@ -352,7 +352,7 @@ export function SupplyBench(props: SupplyBenchProps) {
                   anchor={place.anchor}
                   tone={isOpen ? "danger" : "plain"}
                   title={isOpen ? (isPlusSide(id) ? IL["l1.c5.clipOpenPlus"] : IL["l1.c5.clipOpenMinus"]) : parts.title}
-                  sub={isOpen ? IL["l1.c5.clipOpenSub"] : open.length === 1 ? IL["l1.c5.clipClosedZero"] : parts.place}
+                  sub={isOpen ? (open.length === 1 && bench.switchClosed && bench.pct > 0 ? IL["l1.c5.clipOpenSub"] : IL["l1.c5.clipOpenNeutral"]) : open.length === 1 ? IL["l1.c5.clipClosedZero"] : parts.place}
                   to={{ x: point.x, y: point.y - (point.vertical ? 0 : 12) }}
                 />
               );
