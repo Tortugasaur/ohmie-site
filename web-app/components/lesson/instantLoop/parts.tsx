@@ -3,7 +3,7 @@
 // Shared Instant Loop v4 layers: the stage (SVG art with HTML controls laid over it in the same coordinate box), the
 // animated electron cutaway, drift chevrons and callout boxes.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
 import {
   DOT_R,
   PERP_MAX,
@@ -31,6 +31,40 @@ export const COLORS = {
   red: "#C62F25",
 } as const;
 
+/** Smallest on-screen size for any art label, in CSS px (Sheet B v4.4: at least 10 px, short heights included). */
+export const MIN_LABEL_PX = 10.25;
+
+/** Rendered CSS px per art unit for the enclosing Stage (1 until measured). */
+const StageScaleContext = createContext(1);
+
+/** Growth factor for a label drawn at `base` art units so it renders at least MIN_LABEL_PX (1 when already large). */
+export function useLabelK(base: number): number {
+  const scale = useContext(StageScaleContext);
+  return Math.max(1, MIN_LABEL_PX / (scale * base));
+}
+
+/** Font size in art units: `base`, or larger where the stage is drawn small (short viewports). */
+export function useLabelSize(): (base: number) => number {
+  const scale = useContext(StageScaleContext);
+  return (base) => Math.max(base, MIN_LABEL_PX / scale);
+}
+
+/** An art text whose font grows on short viewports so it renders at least MIN_LABEL_PX. */
+export function Label({ size, children, ...rest }: { size: number; children: ReactNode } & Omit<SVGProps<SVGTextElement>, "fontSize" | "children">) {
+  const fs = useLabelSize();
+  return (
+    <text {...rest} fontSize={fs(size)}>
+      {children}
+    </text>
+  );
+}
+
+/** A label group drawn around (0, 0) at its base size, grown about its centre when the stage is drawn small. */
+export function Scaled({ x, y, base, children }: { x: number; y: number; base: number; children: ReactNode }) {
+  const k = useLabelK(base);
+  return <g transform={`translate(${x} ${y})${k > 1 ? ` scale(${k.toFixed(3)})` : ""}`}>{children}</g>;
+}
+
 /** The art box: SVG and its HTML control layer share one aspect-locked box, so overlays stay on their parts. */
 export function Stage({
   width,
@@ -49,11 +83,27 @@ export function Stage({
   className?: string;
   style?: CSSProperties;
 }) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      // Floor to 0.01 so rounding never leaves a label a fraction under the minimum.
+      setScale(Math.floor(Math.min(r.width / width, r.height / height) * 100) / 100);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width, height]);
   return (
     <div className="il-stage-wrap">
-      <div className={`il-stage ${className ?? ""}`} style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
+      <div ref={boxRef} className={`il-stage ${className ?? ""}`} data-scale={scale} style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
         <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
-          {children}
+          <StageScaleContext.Provider value={scale}>{children}</StageScaleContext.Provider>
         </svg>
         {overlay}
       </div>
@@ -89,7 +139,7 @@ interface ElectronsProps {
   /** Global arc-length intervals where copper is missing (an open clip): no electron is drawn there. */
   gaps?: Array<[number, number]>;
   /** A ringed carrier whose start position is kept as a dashed ghost (Card 4 marker, Sheet C C8). */
-  marker?: { s: number; ghost: boolean; resetKey: string; leaderFrom?: Pt } | null;
+  marker?: { s: number; ghost: boolean; resetKey: string; leaderFrom?: { x: number; top: number; h: number } } | null;
   /** Static random-motion ticks while paused or with reduced motion and no drift. */
   ticks?: boolean;
 }
@@ -122,6 +172,8 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
   state.current.drift = drift;
   state.current.gaps = gaps;
   const ghostOn = Boolean(marker?.ghost);
+  /** The marker callout grows on short viewports (Callout with a subline), so its leader leaves the grown box bottom. */
+  const leaderK = useLabelK(11);
   /** No drift: the random-motion ticks (paused or reduced) mount, so the frame is placed again. */
   const still = drift === 0;
   const gapsKey = gaps.map(([a, b]) => `${a.toFixed(1)}:${b.toFixed(1)}`).join(",");
@@ -187,7 +239,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
         ghostRef.current.setAttribute("cx", ghost.x.toFixed(2));
         ghostRef.current.setAttribute("cy", ghost.y.toFixed(2));
       }
-      const from = marker?.leaderFrom;
+      const from = marker?.leaderFrom ? { x: marker.leaderFrom.x, y: marker.leaderFrom.top + marker.leaderFrom.h * leaderK } : null;
       if (ring && from && leaderRef.current) {
         const dx = ring.x - from.x;
         const dy = ring.y - from.y;
@@ -211,7 +263,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [circuit, count, paused, reduced, seeds, speed, step, gapsKey, ghostOn, ticks, still, marker?.resetKey, markerS, marker?.leaderFrom?.x, marker?.leaderFrom?.y]);
+  }, [circuit, count, paused, reduced, seeds, speed, step, gapsKey, ghostOn, ticks, still, marker?.resetKey, markerS, marker?.leaderFrom?.x, marker?.leaderFrom?.top, marker?.leaderFrom?.h, leaderK]);
 
   return (
     <g className="il-electrons" aria-hidden="true">
@@ -250,12 +302,13 @@ export function Copper({ points, width = 18 }: { points: Pt[]; width?: number })
 
 /** External electron drift chevrons (− to +), shown only while current flows. */
 export function DriftChevron({ x, y, angle, tag = false, length = 34, double = true }: { x: number; y: number; angle: number; tag?: boolean; length?: number; double?: boolean }) {
+  const k = useLabelK(11);
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle})`} className="il-chevron" aria-hidden="true">
       <line x1={-length / 2} y1={0} x2={length / 2} y2={0} stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" />
       <path d={`M ${length / 2 - 7} -5 L ${length / 2} 0 L ${length / 2 - 7} 5${double ? ` M ${length / 2 - 13} -5 L ${length / 2 - 6} 0 L ${length / 2 - 13} 5` : ""}`} fill="none" stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       {tag ? (
-        <g transform={`rotate(${-angle}) translate(${-length / 2 - 34} 0)`}>
+        <g transform={`rotate(${-angle}) translate(${-length / 2 - 12 - 22 * k} 0) scale(${k.toFixed(3)})`}>
           <rect x={-22} y={-9} width={44} height={18} rx={9} fill="#FFFFFF" stroke={COLORS.chevron} strokeWidth={1.4} />
           <text x={0} y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill={COLORS.chevron}>
             {IL["l1.canvas.driftTag"]}
@@ -272,8 +325,9 @@ export function DriftChevron({ x, y, angle, tag = false, length = 34, double = t
 
 /** Small "e⁻" bubble beside a chevron (Sheet A Row 3). */
 export function EBadge({ x, y }: { x: number; y: number }) {
+  const k = useLabelK(10.5);
   return (
-    <g transform={`translate(${x} ${y})`} aria-hidden="true">
+    <g transform={`translate(${x} ${y}) scale(${k.toFixed(3)})`} aria-hidden="true">
       <rect x={-11} y={-8} width={22} height={16} rx={8} fill="#FFFFFF" stroke={COLORS.chevron} strokeWidth={1.3} />
       <text x={0} y={4} textAnchor="middle" fontSize={10.5} fontWeight={700} fill={COLORS.chevron}>
         e⁻
@@ -302,21 +356,24 @@ export function Callout({
   tone?: "plain" | "warn" | "danger" | "info";
   anchor?: "start" | "end";
 }) {
-  const h = sub ? 40 : 24;
+  // Short viewports: the whole box grows with its text so every line still renders at least MIN_LABEL_PX.
+  const k = useLabelK(sub ? 11 : 12.5);
+  const bw = w * k;
+  const h = (sub ? 40 : 24) * k;
   const stroke = tone === "danger" ? COLORS.red : tone === "warn" ? "#D99A1E" : tone === "info" ? "#1677A8" : COLORS.labelEdge;
   const titleFill = tone === "danger" ? COLORS.red : tone === "info" ? "#105A80" : COLORS.ink;
-  const left = anchor === "end" ? x - w : x;
-  const lx = to ? (to.x < left ? left : to.x > left + w ? left + w : to.x) : 0;
+  const left = anchor === "end" ? x - bw : x;
+  const lx = to ? (to.x < left ? left : to.x > left + bw ? left + bw : to.x) : 0;
   const ly = to ? (to.y < y ? y : y + h) : 0;
   return (
     <g className="il-callout" aria-hidden="true">
       {to ? <path d={`M ${lx} ${ly} L ${to.x} ${to.y}`} stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
-      <rect x={left} y={y} width={w} height={h} rx={7} fill="#FFFFFF" stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
-      <text x={left + 9} y={y + 16} fontSize={12.5} fontWeight={700} fill={titleFill}>
+      <rect x={left} y={y} width={bw} height={h} rx={7} fill="#FFFFFF" stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
+      <text x={left + 9 * k} y={y + 16 * k} fontSize={12.5 * k} fontWeight={700} fill={titleFill}>
         {title}
       </text>
       {sub ? (
-        <text x={left + 9} y={y + 32} fontSize={11} fontWeight={500} fill={COLORS.inkSoft}>
+        <text x={left + 9 * k} y={y + 32 * k} fontSize={11 * k} fontWeight={500} fill={COLORS.inkSoft}>
           {sub}
         </text>
       ) : null}

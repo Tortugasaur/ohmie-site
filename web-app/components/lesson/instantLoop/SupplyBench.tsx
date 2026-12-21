@@ -27,6 +27,8 @@ import {
   EBadge,
   Electrons,
   GlowDefs,
+  Label,
+  Scaled,
   Stage,
   at,
   useCircuit,
@@ -67,7 +69,7 @@ const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start"
 const GAP = CLIP_GAP;
 
 /** Card 4: the marker callout's leader leaves the box right of the copper corner and follows the ringed carrier. */
-export const MARKER_LEADER_FROM: Pt = { x: 596, y: 56 };
+export const MARKER_LEADER_FROM = { x: 596, top: 16, h: 40 };
 /** Card 4: the A badge sits just outside the switch housing (x 498 to 582), level with the switch end. */
 export const A_BADGE: Pt = { x: 598, y: 178 };
 /** The right-hand drift chevron sits inside the loop, clear of the marker leader, the A badge and Card 5 badge 4. */
@@ -254,9 +256,9 @@ export function SupplyBench(props: SupplyBenchProps) {
       <rect x={36} y={212} width={160} height={136} rx={14} fill="#222C44" stroke="#111827" strokeWidth={2} />
       {kind === "adjustable" ? (
         <>
-          <text x={116} y={234} textAnchor="middle" fontSize={11.5} fontWeight={700} fill="#E6ECF5">
+          <Label x={116} y={234} textAnchor="middle" size={11.5} fontWeight={700} fill="#E6ECF5">
             {IL["l1.bench.supplyPlateTitle"]}
-          </text>
+          </Label>
           <rect x={54} y={246} width={124} height={36} rx={8} fill="#16203A" stroke="#3BA3E0" strokeWidth={2} />
           <text x={116} y={270} textAnchor="middle" fontSize={15} fontWeight={800} fill="#A8DCFF">
             {readoutVisual(bench)}
@@ -265,9 +267,9 @@ export function SupplyBench(props: SupplyBenchProps) {
           <line x1={80} y1={316} x2={80 + Math.sin(knob) * 13} y2={316 - Math.cos(knob) * 13} stroke="#E6ECF5" strokeWidth={3} strokeLinecap="round" />
         </>
       ) : (
-        <text x={116} y={286} textAnchor="middle" fontSize={13} fontWeight={800} fill="#E6ECF5">
+        <Label x={116} y={286} textAnchor="middle" size={13} fontWeight={800} fill="#E6ECF5">
           {IL["l1.c4.fixedSupplyPlate"]}
-        </text>
+        </Label>
       )}
       <text x={204} y={240} fontSize={15} fontWeight={800} fill="#B4561B">
         {IL["l1.canvas.symbolPlus"]}
@@ -283,9 +285,9 @@ export function SupplyBench(props: SupplyBenchProps) {
           <rect x={140} y={122} width={16} height={11} rx={2} fill="#E8B27A" />
           <rect x={70} y={138} width={70} height={11} rx={3} fill="#9AA0AA" />
           <rect x={140} y={138} width={16} height={11} rx={2} fill="#E8B27A" />
-          <text x={113} y={164} textAnchor="middle" fontSize={11} fontWeight={600} fill={COLORS.inkSoft}>
+          <Label x={113} y={164} textAnchor="middle" size={11} fontWeight={600} fill={COLORS.inkSoft}>
             {IL["l1.bench.aaOutLabel"]}
-          </text>
+          </Label>
           <path d="M 113 176 L 113 204 M 106 197 L 113 205 L 120 197" fill="none" stroke="#1677A8" strokeWidth={2} />
         </g>
       ) : null}
@@ -347,18 +349,24 @@ export function SupplyBench(props: SupplyBenchProps) {
 
       {card4 ? (
         <g aria-hidden="true">
-          <circle cx={A_BADGE.x} cy={A_BADGE.y} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
-          <text x={A_BADGE.x} y={A_BADGE.y + 4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
-            A
-          </text>
-          <circle cx={362} cy={96} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
-          <text x={362} y={100.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
-            B
-          </text>
-          <rect x={386} y={134} width={118} height={24} rx={6} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.4} />
-          <text x={445} y={150.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
-            {IL["l1.c4.segmentBadge"]}
-          </text>
+          <Scaled x={A_BADGE.x} y={A_BADGE.y} base={12}>
+            <circle r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
+            <text y={4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+              A
+            </text>
+          </Scaled>
+          <Scaled x={362} y={96} base={12}>
+            <circle r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
+            <text y={4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+              B
+            </text>
+          </Scaled>
+          <Scaled x={445} y={146} base={12}>
+            <rect x={-59} y={-12} width={118} height={24} rx={6} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.4} />
+            <text y={4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+              {IL["l1.c4.segmentBadge"]}
+            </text>
+          </Scaled>
           <Callout
             x={20}
             y={16}
@@ -386,10 +394,12 @@ export function SupplyBench(props: SupplyBenchProps) {
             return (
               <g key={id} aria-hidden="true">
                 <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={place.lead} />
-                <circle cx={place.badge.x} cy={place.badge.y} r={9} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={1.6} />
-                <text x={place.badge.x} y={place.badge.y + 4} textAnchor="middle" fontSize={11.5} fontWeight={800} fill={COLORS.ink}>
-                  {i + 1}
-                </text>
+                <Scaled x={place.badge.x} y={place.badge.y} base={11.5}>
+                  <circle r={9} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={1.6} />
+                  <text y={4} textAnchor="middle" fontSize={11.5} fontWeight={800} fill={COLORS.ink}>
+                    {i + 1}
+                  </text>
+                </Scaled>
               </g>
             );
           })

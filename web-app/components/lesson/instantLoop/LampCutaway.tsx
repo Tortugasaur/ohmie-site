@@ -17,7 +17,9 @@ import {
   EBadge,
   Electrons,
   GlowDefs,
+  Label,
   Rocker,
+  Scaled,
   Stage,
   at,
   useCircuit,
@@ -46,9 +48,9 @@ function Cell({ x, y, plusLeft }: { x: number; y: number; plusLeft: boolean }) {
       <text x={plusLeft ? x + w - 10 : x + 10} y={y + 19} textAnchor="middle" fontSize={15} fontWeight={800} fill="#FFFFFF">
         {IL["l1.canvas.symbolMinus"]}
       </text>
-      <text x={plusLeft ? x + capW + (w - capW - 18) / 2 : x + 18 + (w - capW - 18) / 2} y={y + 18} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="#FFFFFF">
+      <Label x={plusLeft ? x + capW + (w - capW - 18) / 2 : x + 18 + (w - capW - 18) / 2} y={y + 18} textAnchor="middle" size={10.5} fontWeight={700} fill="#FFFFFF">
         {IL["l1.canvas.cellLabel"]}
-      </text>
+      </Label>
     </g>
   );
 }
@@ -163,12 +165,12 @@ export function LampCutaway({
             { x: 320, y: 330 },
             { x: 392, y: 554 },
           ].map((p) => (
-            <g key={`${p.x}-${p.y}`}>
-              <circle cx={p.x} cy={p.y} r={9} fill="#FFFFFF" stroke="#4E5868" strokeWidth={1.6} />
-              <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize={12} fontWeight={800} fill="#2F3440">
+            <Scaled key={`${p.x}-${p.y}`} x={p.x} y={p.y} base={12}>
+              <circle r={9} fill="#FFFFFF" stroke="#4E5868" strokeWidth={1.6} />
+              <text y={4} textAnchor="middle" fontSize={12} fontWeight={800} fill="#2F3440">
                 ?
               </text>
-            </g>
+            </Scaled>
           ))}
         </g>
       ) : (
