@@ -483,7 +483,7 @@ export function InstantLoop5Lesson() {
             </li>
           ))}
         </ol>
-        <div className="il5-step" data-step={s2.step} tabIndex={-1} ref={stepRef}>
+        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} data-reconnect={s2.step === "explain" && s2Nudge(state) ? "true" : undefined} tabIndex={-1} ref={stepRef}>
           {body}
         </div>
         {depth(IL5["il5.s2.eng"])}

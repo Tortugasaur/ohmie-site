@@ -863,7 +863,7 @@ h2.sio-card-meta:focus { outline: none; }
 .il5-root .sio-progress { display: grid; }
 .il5-root .sio-seg { display: block; }
 /* Rail controls are 44 px targets at every window size. */
-.il5-root .il-option-btn { min-height: 44px; }
+.il5-root .il-option { min-height: 44px; }
 .il5-root .il-depth-toggle { min-height: 44px; display: inline-flex; align-items: center; }
 /* Screen 3: a pressed pointer traces the loop, so a finger drag never scrolls the stage away. */
 .il-stage[data-drag="true"] { touch-action: none; }
@@ -935,6 +935,15 @@ h2.sio-card-meta:focus { outline: none; }
   .il5-root .il5-step[data-step="explain"] .il-prof-head img { width: 22px; height: 22px; }
   .il5-root .il5-step[data-step="explain"] .il-prof-text { font-size: 13.5px; line-height: 1.32; }
 }
+/* Once the explanation is picked, a narrow rail or a short window drops the two recap cards (Student Ohmie's guess, your prediction and
+   reason) so the Professor's line, the reconnect line and Engineering depth all fit without scrolling. */
+@media (max-width: 1100px), (max-height: 820px) {
+  .il5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
+  .il5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
+}
+/* The reconnect line (a wire opened after the pick) takes the recap cards' place at every window size. */
+.il5-root .il5-step[data-step="explain"][data-reconnect="true"] > .il-guess,
+.il5-root .il5-step[data-step="explain"][data-reconnect="true"] > .il5-echo { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .il5-loop, .il-cutaway, .il5-sweep, .il5-insets { animation: none; }
 }
