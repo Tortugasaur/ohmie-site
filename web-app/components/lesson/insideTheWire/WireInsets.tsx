@@ -171,14 +171,19 @@ export function AtomZoom({
   const outerAt = outerPulled ? wanderTo : outerHome;
   return (
     <InsetFrame box={box} title="Zoom · one copper atom">
-      {/* neighbours at the edges: the atom sits in a grid */}
-      {[
-        [box.left + 20, cy],
-        [box.right - 20, cy],
-        [cx, box.bottom - 6],
-      ].map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r={26} fill={C.copper} fillOpacity={0.25} aria-hidden="true" />
-      ))}
+      {/* neighbours at the edges: the atom sits in a grid; clipped above the footer line and inside the frame */}
+      <clipPath id="itw-atom-neighbours">
+        <rect x={box.left + 2} y={box.top + 2} width={box.right - box.left - 4} height={box.bottom - box.top - 40} />
+      </clipPath>
+      <g clipPath="url(#itw-atom-neighbours)" aria-hidden="true">
+        {[
+          [box.left + 20, cy],
+          [box.right - 20, cy],
+          [cx, box.bottom - 30],
+        ].map(([x, y]) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r={26} fill={C.copper} fillOpacity={0.25} />
+        ))}
+      </g>
       {SHELLS.map((shell) => (
         <circle key={shell.r} cx={cx} cy={cy} r={shell.r} fill="none" stroke={C.stroke} strokeWidth={2} aria-hidden="true" />
       ))}
@@ -257,7 +262,8 @@ export function Lattice({
   towardLeft: boolean;
   reducedMotion: boolean;
 }) {
-  const inner = { left: box.left + 24, right: box.right - 24, top: box.top + 46, bottom: box.bottom - 50 };
+  // The bottom 88 units hold two rows: the drift arrow (bottom - 58), then the legend (bottom - 30), so they never overlap.
+  const inner = { left: box.left + 24, right: box.right - 24, top: box.top + 46, bottom: box.bottom - 88 };
   const w = inner.right - inner.left;
   const h = inner.bottom - inner.top;
   const atoms = useMemo(
@@ -336,7 +342,7 @@ export function Lattice({
           </g>
         ))}
         {drift > 0 ? (
-          <g transform={`translate(${arrowX} ${box.bottom - 30})`}>
+          <g transform={`translate(${arrowX} ${box.bottom - 58})`}>
             <path
               d={towardLeft ? "M 30 0 L -24 0 M -12 -10 L -24 0 L -12 10" : "M -30 0 L 24 0 M 12 -10 L 24 0 L 12 10"}
               stroke={C.cta}
