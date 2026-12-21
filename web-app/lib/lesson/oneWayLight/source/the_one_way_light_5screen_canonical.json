@@ -61,8 +61,8 @@
         },
         {
           "id": "l3.runner.nextLockedAria",
-          "role": "option",
-          "new": "Build a Beacon is locked"
+          "role": "bench_prompt",
+          "new": "Continue: Build a Beacon · Coming soon (locked)"
         },
         {
           "id": "l3.runner.replayStart",
@@ -507,7 +507,7 @@
         {
           "id": "l3.s2.lockWhy",
           "role": "bench_prompt",
-          "new": "Pick a reason to test LED."
+          "new": "Pick a reason to test the LED."
         },
         {
           "id": "l3.s2.test.text",
@@ -532,7 +532,7 @@
         {
           "id": "l3.s2.test.nudgeFlipBack",
           "role": "bench_explanation",
-          "new": "Reversed LED stayed dark. Flip it back around to confirm it lights again in the forward direction."
+          "new": "Flip the LED back around to see whether it lights again in the other direction."
         },
         {
           "id": "l3.s2.test.lockContinue",
@@ -572,12 +572,12 @@
         {
           "id": "l3.s2.fb.bothMatched",
           "role": "bench_explanation",
-          "new": "Your prediction and reason matched the tester. The red LED only lets current pass one way."
+          "new": "Your prediction and reason matched what happened in the protected tester."
         },
         {
           "id": "l3.s2.fb.outcomeOnly",
           "role": "bench_explanation",
-          "new": "Your prediction matched the dark LED, though the reason is that an LED blocks reverse current."
+          "new": "Your prediction matched the dark reversed LED, though the underlying reason works differently."
         },
         {
           "id": "l3.s2.fb.outcomeUncertainWhy",
@@ -592,12 +592,12 @@
         {
           "id": "l3.s2.fb.uncertainWithReason",
           "role": "bench_explanation",
-          "new": "Testing settled your open guess, and your reason matched how the LED blocks reverse current."
+          "new": "Testing both directions settled your open guess, and your reason matched the tester."
         },
         {
           "id": "l3.s2.fb.uncertainExplored",
           "role": "bench_explanation",
-          "new": "Testing both directions settled the guess. Unlike the fort bulb, the LED lights in only one direction."
+          "new": "Testing both directions settled your guess. Now match that bench evidence to the choice below."
         },
         {
           "id": "l3.s2.fb.neitherMatched",
@@ -662,7 +662,7 @@
         {
           "id": "l3.s3.prompt",
           "role": "bench_prompt",
-          "new": "Inspect all three clues and align LED."
+          "new": "Inspect all three clues and align the LED."
         },
         {
           "id": "l3.s3.clueLongBtn",
@@ -747,12 +747,12 @@
         {
           "id": "l3.s3.lockContinue",
           "role": "bench_prompt",
-          "new": "Inspect three clues and align LED."
+          "new": "Check three clues and align the LED."
         },
         {
           "id": "l3.s3.explain",
           "role": "bench_explanation",
-          "new": "Check the longer leg for plus, and match the shorter leg plus flat rim edge to minus before turning an LED circuit on."
+          "new": "Check the longer leg for plus, and match the shorter leg and flat rim edge to minus before turning an LED circuit on."
         },
         {
           "id": "l3.s3.eng",
@@ -762,7 +762,17 @@
         {
           "id": "l3.s4.paneAria",
           "role": "option",
-          "new": "Guided reversed LED repair bench"
+          "new": "Guided protected LED repair bench"
+        },
+        {
+          "id": "l3.s4.ledAlignedAria",
+          "role": "option",
+          "new": "Doorway LED aligned with plus"
+        },
+        {
+          "id": "l3.s4.ledReversedAria",
+          "role": "option",
+          "new": "Doorway LED reversed at plus"
         },
         {
           "id": "l3.s4.switchAria",
@@ -857,7 +867,7 @@
         {
           "id": "l3.s4.promptCloseClip",
           "role": "bench_prompt",
-          "new": "Reconnect the open clip to light LED."
+          "new": "Reconnect the open clip to light the LED."
         },
         {
           "id": "l3.s4.promptFlipAndClip",
@@ -867,12 +877,12 @@
         {
           "id": "l3.s4.promptSwitchOn",
           "role": "bench_prompt",
-          "new": "Flip the switch on to light LED."
+          "new": "Flip the switch on to light the LED."
         },
         {
           "id": "l3.s4.promptSwitchAndFix",
           "role": "bench_prompt",
-          "new": "Switch on, close clips, and align LED."
+          "new": "Switch on, close clips, and align the LED."
         },
         {
           "id": "l3.s4.promptSolved",
@@ -1007,12 +1017,27 @@
         {
           "id": "l3.s5.text",
           "role": "teaching_page",
-          "new": "Another protected fort marker light sits dark with battery plus on the opposite side. Check the clips and LED clues to light it."
+          "new": "Restore two fort marker lights with battery plus in new spots. Inspect clips and LED clues while powered off, then switch on to test."
         },
         {
           "id": "l3.s5.prompt",
           "role": "bench_prompt",
-          "new": "Diagnose and restore the fort marker LED."
+          "new": "Check clips and LED, then switch on."
+        },
+        {
+          "id": "l3.s5.markerProgress",
+          "role": "option",
+          "new": "Marker {current} of {total}"
+        },
+        {
+          "id": "l3.s5.nextMarkerBtn",
+          "role": "option",
+          "new": "Next marker"
+        },
+        {
+          "id": "l3.s5.marker1DoneLive",
+          "role": "bench_explanation",
+          "new": "Marker 1 lit. Move on to Marker 2 to finish the fort doorway check."
         },
         {
           "id": "l3.s5.neutralInitial",
@@ -1062,17 +1087,27 @@
         {
           "id": "l3.s5.solvedUnaided",
           "role": "bench_explanation",
-          "new": "Doorway marker lit unaided. You read the battery marks and LED clues to restore the circuit without hints."
+          "new": "Both doorway markers lit unaided on the first power test. You read the battery marks, clips, and LED clues without hints."
+        },
+        {
+          "id": "l3.s5.solvedRecovered",
+          "role": "bench_explanation",
+          "new": "Both doorway markers lit after a dark test. Try a fresh pair to prove first-try unaided mastery."
+        },
+        {
+          "id": "l3.s5.solvedRecoveredExhausted",
+          "role": "bench_explanation",
+          "new": "Both doorway markers lit after a dark test. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "l3.s5.solvedAssisted",
           "role": "bench_explanation",
-          "new": "Doorway marker lit with hints. Try a fresh layout without hints to prove unaided mastery."
+          "new": "Both doorway markers lit with hints. Try a fresh marker pair without hints to prove unaided mastery."
         },
         {
           "id": "l3.s5.solvedAssistedExhausted",
           "role": "bench_explanation",
-          "new": "Doorway marker lit with hints. Every layout appeared this session, so further rounds stay practice and keep your +25 XP score."
+          "new": "Both doorway markers lit with hints. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "l3.s5.solvedPracticeNoHint",
@@ -1105,6 +1140,11 @@
           "new": "This run: +25 XP · Solved with hints"
         },
         {
+          "id": "l3.s5.xpRecovered",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved after retry"
+        },
+        {
           "id": "l3.s5.xpPracticeOnly",
           "role": "bench_prompt",
           "new": "This run: Practice repeat · Prior score kept"
@@ -1130,6 +1170,11 @@
           "new": "Session best: +25 XP (assisted)"
         },
         {
+          "id": "l3.s5.bestRecovered",
+          "role": "option",
+          "new": "Session best: +25 XP (retry)"
+        },
+        {
           "id": "l3.s5.skippedRecap",
           "role": "teaching_page",
           "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs."
@@ -1142,17 +1187,17 @@
         {
           "id": "l3.s5.tryFreshBtn",
           "role": "option",
-          "new": "Try a fresh layout"
+          "new": "Try a fresh marker pair"
         },
         {
           "id": "l3.s5.practiceAnotherBtn",
           "role": "option",
-          "new": "Practice another layout"
+          "new": "Practice another marker pair"
         },
         {
           "id": "l3.s5.replayTextFresh",
           "role": "teaching_page",
-          "new": "A fresh protected fort marker sits dark in a new battery orientation. Check the clips and LED clues without hints."
+          "new": "A fresh pair of fort markers waits powered off. Check clips and LED clues on both, then switch on without hints."
         },
         {
           "id": "l3.s5.replayTextPractice",

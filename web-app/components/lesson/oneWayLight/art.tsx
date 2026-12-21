@@ -6,7 +6,7 @@
 // Instant Loop ones. No voltage, resistor value, meter, schematic symbol or electron exists anywhere in this lesson.
 // A loop is drawn in its own frame and turned as a whole; every word and every + / − mark is placed upright after.
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { L3 } from "@/lib/lesson/oneWayLight/contract";
 import {
   CARD,
@@ -57,6 +57,14 @@ export interface LedSpec {
 
 const RAY_ANGLES = [-168, -142, -116, -90, -64, -38, -12];
 
+/** True once `value` has changed since this part was first drawn. A part that is only being shown (a new screen, a
+ * new marker, the teaser) never plays the turn-and-seat animation; a part the learner turned does. */
+export function useTurned(value: unknown): boolean {
+  const seen = useRef({ value, turned: false });
+  if (seen.current.value !== value) seen.current = { value, turned: true };
+  return seen.current.turned;
+}
+
 /**
  * A standard untrimmed LED: dome, a rim with one flat edge on the shorter leg's side, two straight legs. Forward
  * puts the longer leg on the left of its centre line. Reversed is the same part turned round, so the longer leg and
@@ -66,12 +74,13 @@ const RAY_ANGLES = [-168, -142, -116, -90, -64, -38, -12];
 export function LedArt({ spec, way, lit, unit = 1 }: { spec: LedSpec; way: LedWay; lit: boolean; unit?: number }) {
   const { axis, dome, bodyBottom, rim, pitch, legTop, longTip, shortTip, legWidth } = spec;
   const colors = lit ? LED_COLORS.lit : LED_COLORS.dark;
+  const turned = useTurned(way);
   const leg = (x: number, tip: number, id: "long" | "short") => (
     <rect className="owl-leg" data-leg={id} x={x - legWidth / 2} y={legTop} width={legWidth} height={tip - legTop} rx={legWidth / 3} fill={LED_COLORS.leg} stroke={LED_COLORS.legEdge} strokeWidth={0.7 * unit} />
   );
   return (
     <g className="owl-led" data-way={way} data-lit={lit ? "true" : "false"} aria-hidden="true">
-      <g key={way} className="owl-seat" transform={way === "forward" ? undefined : `translate(${2 * axis} 0) scale(-1 1)`}>
+      <g key={way} className={turned ? "owl-seat" : undefined} data-turned={turned ? "true" : "false"} transform={way === "forward" ? undefined : `translate(${2 * axis} 0) scale(-1 1)`}>
         {leg(axis - pitch / 2, longTip, "long")}
         {leg(axis + pitch / 2, shortTip, "short")}
         {lit
@@ -94,7 +103,8 @@ export function LedArt({ spec, way, lit, unit = 1 }: { spec: LedSpec; way: LedWa
         {lit ? <ellipse className="owl-core" cx={dome.cx} cy={dome.cy + dome.r * 0.25} rx={dome.r * 0.4} ry={dome.r * 0.62} fill={LED_COLORS.core} /> : null}
         {/* The rim: a step past the dome on the longer leg's side, cut flush with the dome on the shorter leg's side. */}
         <rect className="owl-rim" data-lit={lit ? "true" : "false"} x={dome.cx - dome.r - rim.step} y={rim.top} width={2 * dome.r + rim.step} height={rim.bottom - rim.top} fill={colors.fill} stroke={colors.edge} strokeWidth={1.6 * unit} strokeLinejoin="round" />
-        <line className="owl-flat" data-flat="true" x1={dome.cx + dome.r} y1={rim.top - 2 * unit} x2={dome.cx + dome.r} y2={rim.bottom} stroke={colors.edge} strokeWidth={2.6 * unit} strokeLinecap="round" />
+        {/* The flat edge's line sits half a unit inside, so its stroke stays flush with the dome on that side. */}
+        <line className="owl-flat" data-flat="true" x1={dome.cx + dome.r - 0.5 * unit} y1={rim.top - 2 * unit} x2={dome.cx + dome.r - 0.5 * unit} y2={rim.bottom} stroke={colors.edge} strokeWidth={2.6 * unit} strokeLinecap="round" />
       </g>
     </g>
   );
@@ -278,7 +288,9 @@ const OHMIE_SCENE = "/lesson/instant-loop/student-ohmie-rest-scene.png";
 
 /** Student Ohmie's blanket fort doorway with the red marker over the entrance: dark, or lit and warm. */
 export function Doorway({ x, y, w, h, lit }: { x: number; y: number; w: number; h: number; lit: boolean }) {
-  const marker = { cx: 130, cy: 40, r: 7 };
+  // The marker LED over the entrance. On Screen 4's small doorway it is drawn larger so it still reads.
+  const small = w < 200;
+  const marker = { cx: 130, cy: small ? 47 : 44, r: small ? 13 : 9 };
   return (
     <g className="owl-doorway" data-lit={lit ? "true" : "false"} aria-hidden="true">
       <svg x={x} y={y} width={w} height={h} viewBox="0 0 260 170" preserveAspectRatio="xMidYMid slice">
@@ -295,12 +307,12 @@ export function Doorway({ x, y, w, h, lit }: { x: number; y: number; w: number; 
           ? RAY_ANGLES.map((deg, i) => {
               const a = (deg * Math.PI) / 180;
               const from = marker.r + 4;
-              const to = from + (i % 2 === 0 ? 7 : 11);
-              return <line key={deg} className="owl-ray" x1={marker.cx + Math.cos(a) * from} y1={marker.cy + Math.sin(a) * from} x2={marker.cx + Math.cos(a) * to} y2={marker.cy + Math.sin(a) * to} stroke="#FFD9C4" strokeWidth={2.2} strokeLinecap="round" />;
+              const to = from + (i % 2 === 0 ? 7 : 11) * (small ? 1.4 : 1);
+              return <line key={deg} className="owl-ray" x1={marker.cx + Math.cos(a) * from} y1={marker.cy + Math.sin(a) * from} x2={marker.cx + Math.cos(a) * to} y2={marker.cy + Math.sin(a) * to} stroke="#FFD9C4" strokeWidth={small ? 3 : 2.2} strokeLinecap="round" />;
             })
           : null}
-        <circle className="owl-dome" data-lit={lit ? "true" : "false"} cx={marker.cx} cy={marker.cy} r={marker.r} fill={lit ? LED_COLORS.lit.fill : LED_COLORS.dark.fill} stroke={lit ? "#FFE9DF" : LED_COLORS.dark.edge} strokeWidth={1.6} />
-        {lit ? <circle className="owl-core" cx={marker.cx} cy={marker.cy} r={3} fill={LED_COLORS.core} /> : null}
+        <circle className="owl-dome" data-marker="true" data-lit={lit ? "true" : "false"} cx={marker.cx} cy={marker.cy} r={marker.r} fill={lit ? LED_COLORS.lit.fill : LED_COLORS.dark.fill} stroke={lit ? "#FFE9DF" : "#F1DAD6"} strokeWidth={small ? 2.4 : 1.8} />
+        {lit ? <circle className="owl-core" cx={marker.cx} cy={marker.cy} r={marker.r * 0.42} fill={LED_COLORS.core} /> : null}
       </svg>
       <rect x={x} y={y} width={w} height={h} rx={6} fill="none" stroke="#141A33" strokeWidth={3} />
     </g>
@@ -315,7 +327,13 @@ export function Teaser({ x, y, w, h }: { x: number; y: number; w: number; h: num
   return (
     <g className="owl-teaser" aria-hidden="true">
       <svg x={x} y={y} width={w} height={h} viewBox="0 0 220 150">
-        <rect x={1} y={1} width={218} height={148} rx={8} fill="#FFFFFF" stroke={COLORS.labelEdge} strokeWidth={1.6} />
+        <defs>
+          <clipPath id="owl-teaser-clip">
+            <rect x={1} y={1} width={218} height={148} rx={8} />
+          </clipPath>
+        </defs>
+        <rect x={1} y={1} width={218} height={148} rx={8} fill="#FFFFFF" />
+        <g clipPath="url(#owl-teaser-clip)">
         {/* The amber lead with built-in protection, ending in a clip that has slipped off the leg. */}
         <path d="M 8 112 L 30 112" fill="none" stroke={COLORS.plusEdge} strokeWidth={11} />
         <path d="M 8 112 L 30 112" fill="none" stroke={COLORS.plusJacket} strokeWidth={8} />
@@ -335,6 +353,9 @@ export function Teaser({ x, y, w, h }: { x: number; y: number; w: number; h: num
         {holes.map((p, i) => (
           <rect key={i} x={p.x - 2.2} y={p.y - 2.2} width={4.4} height={4.4} rx={1} fill="#5E646D" />
         ))}
+        </g>
+        {/* The card's own border, drawn last: the breadboard corner never paints over it. */}
+        <rect className="owl-teaser-border" x={1} y={1} width={218} height={148} rx={8} fill="none" stroke={COLORS.labelEdge} strokeWidth={1.6} />
       </svg>
     </g>
   );

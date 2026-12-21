@@ -32,7 +32,7 @@ import {
 } from "@/lib/lesson/oneWayLight/geometry";
 import { CLUE_BUTTONS, CLUE_IDS, CLUE_LABELS, type ClipId, type ClueId, type Lamp, type LedWay, type Tester } from "@/lib/lesson/oneWayLight/lesson";
 import { Bulb, COLORS, Callout, GlowDefs, Label, Stage, Wire, at as over, useStageScale } from "../instantLoop5/art";
-import { Doorway, HolderArt, INK, LedArt, LoopLabel, LoopMarks, LoopRocker, PlusSweep, Ring, SwitchHousing, Teaser, TesterArt } from "./art";
+import { Doorway, HolderArt, INK, LedArt, LoopLabel, LoopMarks, LoopRocker, PlusSweep, Ring, SwitchHousing, Teaser, TesterArt, useTurned } from "./art";
 
 // ── Controls ─────────────────────────────────────────────────────────────────────
 
@@ -120,6 +120,7 @@ export interface BenchSceneProps {
 
 export function BenchScene({ label, lamp, tester, ledLit, onFlipBulb, onLamp, onSwitch }: BenchSceneProps) {
   const { bulbArt, socket } = S1;
+  const bulbTurned = useTurned(lamp.flipped);
   const overlay = (
     <>
       <WordedButton id="flip-bulb" center={S1.flip} text={L3["l3.s1.flipBulbBtn"]} locked={false} onPress={onFlipBulb} />
@@ -138,7 +139,7 @@ export function BenchScene({ label, lamp, tester, ledLit, onFlipBulb, onLamp, on
           <Wire points={s1BulbWires.plus} side="plus" />
           <Wire points={s1BulbWires.minusA} side="minus" />
           <Wire points={s1BulbWires.minusB} side="minus" />
-          <g key={lamp.flipped ? "b" : "a"} className="owl-reseat">
+          <g key={lamp.flipped ? "b" : "a"} className={bulbTurned ? "owl-reseat" : undefined}>
             <Bulb cx={bulbArt.cx} cy={bulbArt.cy} r={bulbArt.r} lit={lamp.on} socket={socket} />
             {/* The witness dot on the bulb's base: it changes sides when the bulb is turned round. */}
             <circle className="owl-bulb-mark" data-asset="bulb-mark" cx={bulbArt.cx + (lamp.flipped ? 17 : -17)} cy={socket.top - 9} r={3.75} fill={INK} aria-hidden="true" />

@@ -5,7 +5,8 @@
 //   2 Discover  Predict, Why?, Test (reversed and dark, then forward and lit, under power), Explain
 //   3 Model     three clues on a magnified untrimmed LED, and align it on the tester
 //   4 Guided    Professor Ohmie's two checks, then the learner lights the doorway LED
-//   5 Check     one of four turned layouts, no cues; opt-in hints; the loose clip that asks for a breadboard
+//   5 Check     a pair of turned marker benches that start off, no cues; opt-in hints; the loose clip that asks for a
+//               breadboard
 // Every rule lives in the pure model (lib/lesson/oneWayLight/lesson.ts). This component keeps the latest state in a
 // ref and applies each action to it at once, so two actions in one tick both count in order. All learner-facing
 // words come from the copy contract. The QA route saves nothing.
@@ -46,6 +47,7 @@ import {
   s3Aligned,
   s3CluesDone,
   s3Nudge,
+  s4LedLabel,
   s4Line,
   s4Prompt,
   s5ClipLabel,
@@ -147,21 +149,23 @@ export function OneWayLightLesson() {
     setState(after);
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
-    // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
-    // A Screen 5 solve locks the bench, so focus leaves the pressed control for the heading above the result.
+    // Focus: a new screen, a fresh deal, the next marker or a restart goes to the heading; a new Screen 2 step goes
+    // to its prompt. A lit Screen 5 marker locks the bench, so focus leaves the pressed control for the heading above
+    // the line that says what is next.
     const s5Solved = after.screen === "s5" && !!after.attempt?.solved && !before.attempt?.solved;
-    if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0)) {
+    const markerLitNow = after.screen === "s5" && !!after.attempt?.markerLit && !before.attempt?.markerLit;
+    if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0) || (after.attempt?.marker ?? 0) !== (before.attempt?.marker ?? 0)) {
       focusHeading.current = true;
       setDepthOpen(false);
     } else if (after.s2.step !== before.s2.step) focusStep.current = true;
-    else if (s5Solved && hadFocus.current) focusHeading.current = true;
+    else if (markerLitNow && hadFocus.current) focusHeading.current = true;
 
     // Sound.
     const play = (file: string) => playSoundFile(file, 0.6);
-    const solvedNow = (after.screen === "s4" && after.s4.done && !before.s4.done) || s5Solved;
+    const solvedNow = (after.screen === "s4" && after.s4.done && !before.s4.done) || markerLitNow;
     if (solvedNow) {
       play(SOUNDS.fixed);
-      if (after.screen === "s5" && (after.result?.xp ?? 0) > 0) playSfx("complete");
+      if (s5Solved && (after.result?.xp ?? 0) > 0) playSfx("complete");
     } else if (action.type === "toggleLamp") play(SOUNDS.switch);
     else if (action.type === "toggleSwitch") play(after.tester.on && !testerLit(after.tester) ? SOUNDS.switchDark : SOUNDS.switch);
     else if (action.type === "toggleClip") play(after.tester.clips[action.clip] ? SOUNDS.clipOn : SOUNDS.clipOff);
@@ -200,6 +204,8 @@ export function OneWayLightLesson() {
 
   // Rail scroll cue: a bottom fade while more of the card is below the fold.
   const attemptId = state.attempt?.id ?? 0;
+  /** The bench on screen: a new one for every screen, every deal and every marker. */
+  const benchKey = `${state.screen}-${attemptId}-${state.attempt?.marker ?? 0}`;
   useEffect(() => {
     const el = railRef.current;
     if (!el) return;
@@ -215,7 +221,7 @@ export function OneWayLightLesson() {
       ro.disconnect();
       mo.disconnect();
     };
-  }, [state.screen, attemptId]);
+  }, [benchKey]);
 
   useLayoutEffect(() => {
     if (!depthOpen) return;
@@ -264,6 +270,7 @@ export function OneWayLightLesson() {
   } else if (screen === "s2") {
     stage = (
       <LoopScene
+        key={benchKey}
         screen="s2"
         label={`${paneAria}. ${pill}.`}
         at={S2_AT.loop}
@@ -281,14 +288,16 @@ export function OneWayLightLesson() {
   } else if (screen === "s4") {
     stage = (
       <LoopScene
+        key={benchKey}
         screen="s4"
-        label={`${paneAria}. ${pill}.`}
+        label={`${paneAria}. ${pill}. ${s4LedLabel(tester)}.`}
         at={S4_AT.loop}
         tester={tester}
         lit={lit}
         locked={!live}
         switchLabel={SWITCH_NAMES.s4}
         flipLabel={L3["l3.s4.flipLedAria"]}
+        flipDescribedBy="owl-led-pos"
         clips={CLIP_NAMES}
         clipSwitch
         // Professor's rings and sweep belong to the check: once it ends, only the guided ring is drawn.
@@ -302,9 +311,11 @@ export function OneWayLightLesson() {
     );
   } else {
     stage = (
+      // A new scene for every marker: the LED of a new bench is shown as it sits, never as if it had just been turned.
       <LoopScene
+        key={benchKey}
         screen="s5"
-        label={positions ? `${paneAria}. ${pill}. ${positions.battery} ${positions.clamp}` : `${paneAria}. ${pill}.`}
+        label={positions && view?.progress ? `${paneAria}. ${view.progress}. ${pill}. ${positions.battery} ${positions.clamp}` : `${paneAria}. ${pill}.`}
         at={S5_AT.loop(plusSide(state))}
         tester={tester}
         lit={lit}
@@ -349,6 +360,11 @@ export function OneWayLightLesson() {
       {positions ? (
         <p className="sr-only" id="owl-led-pos" data-led-pos="true">
           {positions.led}
+        </p>
+      ) : screen === "s4" ? (
+        // Which way the doorway LED sits now: it follows every flip.
+        <p className="sr-only" id="owl-led-pos" data-led-way={tester.led}>
+          {s4LedLabel(tester)}
         </p>
       ) : null}
       {screen === "s2" ? (
@@ -493,7 +509,9 @@ export function OneWayLightLesson() {
       const pair = s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE);
       body = (
         <>
-          <StudentGuess chip={L3["l3.s2.studentChipDidNotHold"]} text={L3["l3.s2.studentDidNotHold"]} held={false} />
+          {/* Before the pick: only the learner's own prediction and reason, and the neutral comparison. What became
+              of Student Ohmie's guess, Professor's explanation and Engineering depth wait for the pick. */}
+          {picked ? <StudentGuess chip={L3["l3.s2.studentChipDidNotHold"]} text={L3["l3.s2.studentDidNotHold"]} held={false} /> : null}
           {summary(true)}
           <p className="il-note il5-pair" data-pair={pair}>
             {L3[pair]}
@@ -611,12 +629,22 @@ export function OneWayLightLesson() {
     rail = view ? (
       <>
         {heading}
+        {view.progress ? (
+          <p className="owl-marker" data-marker={(attempt?.marker ?? 0) + 1}>
+            {view.progress}
+          </p>
+        ) : null}
         {!view.solved ? <p className="il-text">{view.text}</p> : null}
         {view.solved ? (
           <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
             {view.line}
           </p>
-        ) : outcome === "skipped" ? null : (
+        ) : outcome === "skipped" ? null : view.nextMarker ? (
+          // Marker 1 is lit: one neutral line and the way on. No XP, no result.
+          <p className="il-observation" data-marker-done="true">
+            {view.line}
+          </p>
+        ) : (
           <>
             <Prompt text={L3["l3.s5.prompt"]} />
             <p className="il-observation">{view.line}</p>
@@ -665,6 +693,12 @@ export function OneWayLightLesson() {
           {L3["l3.runner.replayStart"]}
         </button>
       </div>
+    ) : view?.nextMarker ? (
+      <div className="il-primary">
+        <button type="button" className="sio-btn sio-btn-primary" data-action="next-marker" onClick={() => act({ type: "nextMarker" })}>
+          {L3["l3.s5.nextMarkerBtn"]}
+        </button>
+      </div>
     ) : null;
   }
 
@@ -694,7 +728,7 @@ export function OneWayLightLesson() {
         </div>
         <span className="sio-qa-tag">{L3["l3.runner.qaBadge"]}</span>
         {skipButton}
-        <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? L3["l3.runner.soundOnAria"] : L3["l3.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
+        <button type="button" className="sio-icon-btn" data-action="sound" aria-label={sfxMuted ? L3["l3.runner.soundOnAria"] : L3["l3.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
         </button>
       </header>
@@ -706,7 +740,7 @@ export function OneWayLightLesson() {
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="owl-heading">
-          <div className="sio-card il-card" key={`${screen}-${attemptId}`}>
+          <div className="sio-card il-card" key={benchKey}>
             <div className="il-card-body" ref={railRef} data-more={railMore ? "true" : undefined}>
               {rail}
             </div>

@@ -23,7 +23,8 @@
 .owl-student-head { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: #92400E; }
 .owl-student-head img { flex: none; width: 30px; height: 30px; object-fit: contain; }
 
-/* Scenes fade in; a flipped part lifts, turns and seats again. */
+/* Scenes fade in; a part the learner turned lifts, turns and seats again. The class is only on a part that was
+   turned since it was drawn, so a new screen, a new marker and the teaser never dip. */
 .owl-scene { animation: owl-enter 260ms ease-out; }
 @keyframes owl-enter { from { opacity: 0; } to { opacity: 1; } }
 .owl-seat { animation: owl-seat 380ms ease-out; }
@@ -51,11 +52,27 @@
   .owl-dome[data-lit="true"], .owl-rim[data-lit="true"] { fill: Highlight; stroke: CanvasText; }
   .owl-dome[data-lit="false"], .owl-rim[data-lit="false"] { fill: Canvas; stroke: CanvasText; }
   .owl-core { fill: Canvas; }
+  /* The flat rim edge takes the text colour, like the rest of the LED's outline. */
+  .owl-flat { stroke: CanvasText; }
   .owl-ray { stroke: CanvasText; }
   .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
 }
+
+/* Top bar: Exit and the sound button are 44 px in a 48 px bar that clips, so their focus ring sits inside them. */
+.owl-root.il5-root .sio-exit:focus-visible,
+.owl-root.il5-root .sio-icon-btn:focus-visible { outline-offset: -2px; }
+
+/* Screen 2 Explain: after the pick the recap cards (Student Ohmie's guess, your prediction and reason) stay on at
+   1280 x 800. They step back only on a narrow rail or a window 700 px tall or less. */
+@media (min-width: 1101px) and (min-height: 701px) {
+  .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess { display: block; }
+  .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: flex; }
+}
+
+/* Screen 5: which marker of the pair is on the bench, and the way on to the next one. */
+.owl-root .owl-marker { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; color: #57534E; }
 
 /* Professor Ohmie's rail portrait: the Instant Loop export, decorative, 36 px beside the name. Rail only. The
    negative margin keeps the name row as tall as it is in Instant Loop, so the rail fits as it does there. */

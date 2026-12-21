@@ -101,11 +101,13 @@ export const LED = {
   axis: AXIS,
   dome: { cx: AXIS, cy: 46, r: 12.5 },
   bodyBottom: 64,
-  rim: { top: 64, bottom: 70, step: 2.5 },
+  /** The collar steps 4 units past the dome on the longer leg's side, so the flat edge reads at bench size. */
+  rim: { top: 64, bottom: 70, step: 4 },
   pitch: PITCH,
   legTop: 70,
-  longTip: 192,
-  shortTip: 174,
+  // 22 units apart: 13 CSS px on Screens 1 and 3 at 1024 x 768, where the loop is drawn at 0.8.
+  longTip: 195,
+  shortTip: 173,
   legWidth: 2.4,
   /** The control over the LED (Screens 4 and 5). */
   hit: { x: AXIS, y: 56 },
@@ -296,7 +298,7 @@ export const S2 = {
 /** Screens 4 and 5: the tester on the left, the doorway on the right. */
 export const S4 = {
   loop: { cx: 330, cy: 280, plus: "left", k: 1 } as Placement,
-  doorway: { x: 746, y: 20, w: 120, h: 84 },
+  doorway: { x: 722, y: 16, w: 144, h: 94 },
 } as const;
 export const S5 = {
   loop: (plus: PlusSide): Placement => ({ cx: 330, cy: 280, plus, k: 1 }),

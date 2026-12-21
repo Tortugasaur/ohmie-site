@@ -16,13 +16,23 @@
 //                            with the switch off, forward only, either reconcile pick, clues only / align only, a
 //                            Professor check that cannot be rushed (timers) and is click-to-advance under reduced
 //                            motion, the full clip / switch / LED partition, a solved bench that locks
-//   s2-pairs                 all 16 prediction and reason pairs: the one feedback line each, both reconcile picks, and
-//                            a rail that fits at 1280x640
-//   s5-positions             all four turned layouts: accessible names and live lines against the rendered places of
-//                            the battery marks, clamp marks, legs and flat edge, before and after flips; no cue before a
-//                            hint; the open-clip layout where a blind flip fails; switch off
-//   s5-*                     unaided / assisted / practice / skipped outcomes, the hint latch through skip and Replay
-//                            from start, practice after unaided mastery
+//   s2-pairs                 all 16 prediction and reason pairs: the one neutral feedback line each, nothing of the
+//                            answer in the rail, the names or the live region before the reconcile pick, Professor's
+//                            line and a collapsed Engineering depth only after it, and a rail that fits at 1280x640
+//   s5-positions             all six marker benches (three pairs): each starts off; accessible names and live lines
+//                            against the rendered places of the battery marks, clamp marks, legs and flat edge, before
+//                            and after flips; no cue before a hint; the same neutral line for every dark test; the
+//                            open-clip benches where a blind flip fails
+//   s5-mastery-negatives     paired mastery: free changes with the switch off, dark power tests counted across the
+//                            pair through later changes, a fix made with the switch on that completes the marker but
+//                            never pays +30, no XP on marker 1, blind habits on every pair, the hint latch across
+//                            Next marker, three pairs then practice only with the best kept
+//   s5-*                     unaided / assisted / practice / skipped outcomes, a skipped pair that is used up for good,
+//                            practice after unaided mastery
+//   fix-*                    the review fixes as rendered: leg difference, rim step and flat edge at 1024x768, the
+//                            Screen 4 doorway and its marker, top-bar focus rings that are not clipped, the recap
+//                            cards at 1280x800, the teaser border, no opacity dip on a part that was not turned, the
+//                            sound button, the live alignment label on Screen 4
 //   tick-*                   two actions in one tick
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
 //   geo-*                    1280x640 in normal, reduced, forced and forced+reduced: hit sizes (48 px switches and
@@ -60,7 +70,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/oneWayLight/contra
 const L3 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l3\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L3).length;
-if (COPY_KEYS !== 234) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 234`);
+if (COPY_KEYS !== 243) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 243`);
 const L = (key) => {
   if (!(key in L3)) throw new Error(`missing contract key ${key}`);
   return L3[key];
@@ -89,9 +99,19 @@ const pairKey = (predict, why) => {
   if (predict === UNSURE) return whyKey ? "l3.s2.fb.uncertainWithReason" : "l3.s2.fb.uncertainExplored";
   return whyKey ? "l3.s2.fb.reasonOnly" : "l3.s2.fb.neitherMatched";
 };
-/** Screen 5's four layouts as the page shows them: where battery plus sits, and whether a clip starts open. */
-const VARIANT_OF = (plus, openClips) => (plus === "right" ? (openClips.length ? "rightClip" : "rightReversed") : plus === "bottom" ? "bottomReversed" : plus === "top" ? "topReversed" : `unknown-${plus}`);
-const VARIANTS = ["rightReversed", "bottomReversed", "rightClip", "topReversed"];
+/** Screen 5's six marker benches as the page deals them: where battery plus sits, and whether a clip starts open. */
+const VARIANT_OF = (plus, openClips) => `${plus}${openClips.length ? "Clip" : "Reversed"}`;
+/** Leo's three pairs (e5892), in marker order. */
+const PAIRS = [
+  ["rightReversed", "bottomClip"],
+  ["rightClip", "topReversed"],
+  ["bottomReversed", "topClip"],
+];
+const VARIANTS = PAIRS.flat();
+const MARKER = (n) => fill(L("l3.s5.markerProgress"), { current: String(n), total: "2" });
+const DARK_TEST = `${L("l3.s5.liveSwitchOnDark")} ${L("l3.s5.neutralStillDark")}`;
+/** Everything that would give Screen 2's answer away before the reconcile pick. */
+const S2_ANSWER = ["l3.s2.reconcile.explain", "l3.s2.studentDidNotHold", "l3.s2.eng", "l3.s2.badgeFits", "l3.s2.badgeCheck", "l3.s2.studentChipDidNotHold"].map(L);
 const MIN_LABEL_PX = 10.5;
 /** Words that would tell a Screen 5 learner what is wrong before they ask. */
 const CUE_WORDS = /revers|backward|wrong|correct|properly|right way|faces|toward|instead|forward|should|fix/i;
@@ -102,6 +122,8 @@ const FILLED = [
   ...SIDES.flatMap((s) => [batteryLine(s), clampLine(s), ledLine(s)]),
   ...CLIPS.flatMap((c) => [s5ClipLabel(c, true), s5ClipLabel(c, false)]),
   ...[1, 2, 3, 4, 5].map(SCREEN_OF),
+  MARKER(1),
+  MARKER(2),
 ];
 
 // ── Harness ───────────────────────────────────────────────────────────────────
@@ -285,6 +307,15 @@ function driver(page, { reduced = false } = {}) {
         }),
         profImg: all(".il-prof-head img").map((e) => ({ alt: e.getAttribute("alt"), w: Math.round(e.getBoundingClientRect().width), src: e.getAttribute("src") })),
         stageImgs: all("svg.il-art image").map((e) => e.getAttribute("href")),
+        marker: q(".owl-marker") ? { n: q(".owl-marker").dataset.marker, text: txt(".owl-marker") } : null,
+        nextMarker: txt('[data-action="next-marker"]'),
+        markerDone: txt('[data-marker-done="true"]'),
+        footer: all(".il-primary button").map((e) => e.dataset.action ?? (e.dataset.primary ? "primary" : "")),
+        sound: q('[data-action="sound"]') ? { pressed: q('[data-action="sound"]').getAttribute("aria-pressed"), label: q('[data-action="sound"]').getAttribute("aria-label") } : null,
+        ledWay: q("[data-led-way]") ? { way: q("[data-led-way]").dataset.ledWay, text: txt("[data-led-way]"), id: q("[data-led-way]").id } : null,
+        // Everything the rail says out of sight: accessible names and descriptions.
+        railNames: all(".sio-rail [aria-label], .sio-rail [aria-description], .sio-rail [title]").map((e) => [e.getAttribute("aria-label"), e.getAttribute("aria-description"), e.getAttribute("title")].filter(Boolean).join(" ")).join(" | "),
+        railHidden: all(".sio-rail .sr-only").map((e) => e.textContent.trim()).join(" | "),
         focus: !a || a === document.body ? "body" : a.id || a.dataset.action || a.dataset.clip || a.dataset.clue || a.dataset.control || (a.dataset.primary ? "primary" : "") || (a.dataset.step ? "step" : "") || a.dataset.reconcile || a.name || a.className || a.tagName,
       };
     });
@@ -384,13 +415,23 @@ function driver(page, { reduced = false } = {}) {
     await toS4();
     await passS4();
   };
-  /** Light Screen 5's marker from where it stands: switch on, clips closed, LED forward. */
+  /** Light the marker on Screen 5's bench the right way from where it stands: clips closed, LED forward, and the
+   * switch on last, so a bench that is still off passes its first power test. */
   const solve = async () => {
     const before = await snap();
-    if (!before.sw) await sw();
     for (const id of before.open) await clip(id);
     if (before.way === "reversed") await flip();
+    if (!before.sw) await sw();
     return before;
+  };
+  /** Light every marker left in the pair the right way. */
+  const solvePair = async () => {
+    await solve();
+    if ((await snap()).nextMarker) {
+      await act("next-marker");
+      await settle(80);
+      await solve();
+    }
   };
   const tabTo = async (selector, max = 70) => {
     for (let i = 0; i < max; i += 1) {
@@ -399,7 +440,7 @@ function driver(page, { reduced = false } = {}) {
     }
     return false;
   };
-  return { settle, snap, poke, waitScreen, reload, sw, lamp, flipBulb, flip, clip, clue, primary, act, pick, sameTick, passS1, toS2Test, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, solve, tabTo };
+  return { settle, snap, poke, waitScreen, reload, sw, lamp, flipBulb, flip, clip, clue, primary, act, pick, sameTick, passS1, toS2Test, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, solve, solvePair, tabTo };
 }
 
 async function runGate(browser, g) {
@@ -802,12 +843,16 @@ gate("s2-no-credit", {}, async ({ t, d, page, shot }) => {
   await d.primary();
   s = await d.snap();
   t.eq([s.step, s.primary.ready, s.lock, s.depthLocked, s.reconcileBtns], ["explain", false, L("l3.s2.lockReconcile"), true, 2], "Explain: Continue and depth locked until the reconcile pick");
-  t.has(s.live, L("l3.s2.studentDidNotHold"), "Student Ohmie's guess did not hold is announced");
+  t.eq(s.live, `${L(pairKey(2, 1))} ${L("l3.s2.reconcile.stem")}`, "Explain announces only the neutral comparison and the question");
+  t.lacks([s.rail, s.railNames, s.railHidden, s.live].join(" | "), S2_ANSWER, "before the pick: nothing of the answer in the rail, its names or the live region");
+  t.eq([s.guess, s.prof, s.depthToggle, s.evidence], [null, null, false, []], "before the pick: no Didn't hold card, no Professor line, no Engineering depth, no badge");
   await d.primary();
   t.eq((await d.snap()).screen, "s2", "locked Continue does nothing");
   await d.poke('[data-reconcile="1"]');
   s = await d.snap();
   t.eq([s.primary.ready, s.depthToggle, s.prof, s.evidence], [true, true, L("l3.s2.reconcile.explain"), [{ picked: false, fits: true, badge: L("l3.s2.badgeFits") }, { picked: true, fits: false, badge: L("l3.s2.badgeCheck") }]], "the other reconcile pick also opens Continue, with both badges");
+  t.eq([s.guessChip, s.guess, s.depthText], [L("l3.s2.studentChipDidNotHold"), L("l3.s2.studentDidNotHold"), null], "after the pick: Student Ohmie's guess did not hold, and Engineering depth is there but collapsed");
+  t.has(s.live, L("l3.s2.reconcile.explain"), "the pick announces Professor's explanation");
   t.eq(s.profImg, [{ alt: "", w: 36, src: "/lesson/instant-loop/professor-ohmie-72.png" }], "Professor portrait: decorative, 36 px, the Instant Loop export");
   t.none(s.stageImgs.filter((src) => /professor/.test(src)), "no Professor art on the stage");
   await d.poke(".il-depth-toggle");
@@ -832,13 +877,22 @@ gate("s2-pairs", { timeout: 420000 }, async ({ t, d, page }) => {
       let s = await d.snap();
       const key = pairKey(predict, why);
       t.eq([s.pair, s.pairText], [key, L(key)], `${where}: feedback ${key.split(".").at(-1)}`);
-      t.eq([s.guessChip, s.guess], [L("l3.s2.studentChipDidNotHold"), L("l3.s2.studentDidNotHold")], `${where}: Student Ohmie's guess did not hold`);
+      // Before the pick: the learner's own prediction and reason, the neutral comparison and the question. Nothing
+      // of the answer is on the page, in a name or in the live region, and Engineering depth is locked.
+      t.has(s.rail, L(`l3.s2.predict.opt${predict}`), `${where}: the recorded prediction shows`);
+      t.has(s.rail, L(`l3.s2.why.opt${why}`), `${where}: the recorded reason shows`);
+      t.eq(s.live, `${L(key)} ${L("l3.s2.reconcile.stem")}`, `${where}: live line is the comparison and the question`);
+      t.lacks([s.rail, s.railNames, s.railHidden, s.live].join(" | "), S2_ANSWER, `${where}: nothing of the answer before the pick (visible, names, live)`);
+      t.eq([s.guess, s.prof, s.depthToggle, s.depthLocked, s.depthText, s.evidence, s.reconcileBtns, s.primary.ready], [null, null, false, true, null, [], 2, false], `${where}: no Didn't hold card, no Professor line, no badge, depth locked, Continue locked`);
       let r = await railState(page);
       if (r.overflow > worst.overflow) Object.assign(worst, { overflow: r.overflow, at: `${where} before the pick` });
       railChecks(t, r, `${where} before the pick`);
       await d.poke(`[data-reconcile="${reconcile}"]`);
       s = await d.snap();
       t.eq([s.primary.ready, s.evidence.find((e) => e.picked)?.fits], [true, reconcile === 0], `${where}: reconcile pick ${reconcile} opens Continue`);
+      // After the pick: Professor's explanation, what became of Student Ohmie's guess, and a collapsed depth toggle.
+      t.eq([s.prof, s.guess, s.depthToggle, s.depthLocked, s.depthText], [L("l3.s2.reconcile.explain"), L("l3.s2.studentDidNotHold"), true, false, null], `${where}: the explanation and a collapsed Engineering depth arrive with the pick`);
+      t.has(s.live, L("l3.s2.reconcile.explain"), `${where}: the pick announces the explanation`);
       r = await railState(page);
       if (r.overflow > worst.overflow) Object.assign(worst, { overflow: r.overflow, at: `${where} after the pick` });
       railChecks(t, r, `${where} after the pick`);
@@ -894,6 +948,8 @@ gate("s4-no-credit", {}, async ({ t, d, page, shot }) => {
   t.eq([s.way, s.sw, s.open, s.lit, s.doorway], ["reversed", true, [], false, false], "the doorway LED is reversed and dark, switch on, clips closed");
   t.eq([s.swName, s.flipName, s.clipNames, s.clipChecked], [L("l3.s4.switchAria"), L("l3.s4.flipLedAria"), S4_CLIP, { plus: "true", minus: "true" }], "switch, LED and clip names; clips are switches");
   t.eq(s.rings, [], "no ring before the check");
+  t.eq([s.ledWay, s.ledDescribedBy], [{ way: "reversed", text: L("l3.s4.ledReversedAria"), id: "owl-led-pos" }, "owl-led-pos"], "the doorway LED control is described by which way it sits: reversed");
+  t.has(s.stageLabel, L("l3.s4.ledReversedAria"), "the stage name says the doorway LED is reversed");
   capsuleCheck(t, s, "s4 start");
   // Nothing moves before both checks.
   await d.flip();
@@ -951,6 +1007,8 @@ gate("s4-no-credit", {}, async ({ t, d, page, shot }) => {
   s = await d.snap();
   t.eq([s.lit, s.doorway, s.s4line, s.prompt, s.primary.ready, s.rings], [true, true, L("l3.s4.successRestored"), L("l3.s4.promptSolved"), true, []], "switch on: lit, doorway lit, the restored line");
   t.eq(s.live, `${L("l3.s4.liveSwitchOn")} ${L("l3.s4.successRestored")}`, "switch on live line");
+  t.eq(s.ledWay, { way: "forward", text: L("l3.s4.ledAlignedAria"), id: "owl-led-pos" }, "the alignment label follows the LED: aligned once it is turned");
+  t.has(s.stageLabel, L("l3.s4.ledAlignedAria"), "the stage name says the doorway LED is aligned");
   rayCheck(t, s, "s4 lit");
   capsuleCheck(t, s, "s4 lit");
   // The solved bench locks.
@@ -992,63 +1050,89 @@ gate("s4-reduced", { reduced: true }, async ({ t, d, page, shot }) => {
 
 // ── Screen 5 ──────────────────────────────────────────────────────────────────
 
-gate("s5-positions", { timeout: 420000 }, async ({ t, d, page, shot }) => {
+/** Marker 1 is lit: one neutral line and Next marker. No XP, no result, no next pair, and the bench is locked. */
+async function marker1Lit(t, d, where) {
+  let s = await d.snap();
+  t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, L("l3.s5.marker1DoneLive"), L("l3.s5.marker1DoneLive"), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker 1 lit shows one line and only Next marker`);
+  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next pair, no replay, no teaser, no hint on marker 1`);
+  t.ok(!/XP/.test(`${s.rail} ${s.live}`), `${where}: no XP is named on marker 1`, `${s.rail} / ${s.live}`);
+  t.ok(s.live.endsWith(L("l3.s5.marker1DoneLive")), `${where}: the live line ends with the way on`, s.live);
+  t.eq(s.marker, { n: "1", text: MARKER(1) }, `${where}: still Marker 1 of 2`);
+  // The lit bench takes no input.
+  await d.flip();
+  await d.sw();
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.lit, s.way, s.sw, s.open], [true, "forward", true, []], `${where}: the lit marker's bench is locked`);
+}
+
+gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
   await d.toS5();
   const seen = new Set();
+  const order = [];
   let s = await d.snap();
   t.eq(s.live, L("l3.s5.entryLive"), "Screen 5 entry line");
-  for (let deals = 0; deals < 40 && seen.size < VARIANTS.length; deals += 1) {
+  for (let benches = 0; benches < 60 && seen.size < VARIANTS.length; benches += 1) {
     s = await d.snap();
     const first = await rendered(page);
     const variant = VARIANT_OF(first.battery, s.open);
+    const n = Number(s.marker?.n);
+    order.push(variant);
     if (!seen.has(variant)) {
       seen.add(variant);
       const where = variant;
+      const clipFault = variant.endsWith("Clip");
       noCue(t, s, `${where} on entry`);
-      t.eq([s.sw, s.lit, s.pill, s.observation], [true, false, L("l3.status.lightDarkSwitchOn"), L("l3.s5.neutralInitial")], `${where}: switch on, dark, the neutral line`);
+      t.eq([s.sw, s.lit, s.pill, s.observation, s.prompt], [false, false, L("l3.status.lightOff"), L("l3.s5.neutralInitial"), L("l3.s5.prompt")], `${where}: switch off, dark, the neutral line`);
+      t.eq(s.marker, { n: String(n), text: MARKER(n) }, `${where}: marker ${n} of 2 in the rail`);
+      t.has(s.stageLabel, `${MARKER(n)}.`, `${where}: the stage name says which marker`);
+      t.eq(PAIRS.some((pair) => pair[n - 1] === variant), true, `${where}: dealt as marker ${n} of its pair`);
       t.eq(first.glyphs.replace(/AA/g, ""), "+−+−+−", `${where}: only + and − marks, and AA on the cells`);
       capsuleCheck(t, s, where);
       await positionChecks(t, page, d, `${where} as dealt`);
+      t.eq([s.open, s.way], clipFault ? [["minus"], "forward"] : [[], "reversed"], `${where}: ${clipFault ? "the minus-side clip is open and the LED is forward" : "clips closed and the LED reversed"}`);
       await shot(`${variant}-dealt`);
-      // Switch off, so no flip can light it: flip twice and read every line against the drawing.
-      await d.sw();
-      s = await d.snap();
-      t.eq([s.live, s.pill], [L("l3.s5.liveSwitchOff"), L("l3.status.lightOff")], `${where}: switch off`);
+      // The switch is off, so no flip can light it: flip twice and read every line against the drawing.
       for (let i = 0; i < 2; i += 1) {
         await d.flip();
         const { s: after, r } = await positionChecks(t, page, d, `${where} after flip ${i + 1} (switch off)`);
         t.eq(after.live, fill(L("l3.s5.liveFlippedDark"), legValues(r.long)), `${where} flip ${i + 1}: live line gives the legs as drawn, and remains dark`);
+        t.eq(after.observation, L("l3.s5.neutralInitial"), `${where} flip ${i + 1}: a change with the switch off is free, the line stays the first one`);
         noCue(t, after, `${where} after flip ${i + 1}`);
         capsuleCheck(t, after, `${where} flip ${i + 1}`);
       }
+      // The first power test on the bench as dealt: the same neutral line on every bench.
       await d.sw();
       s = await d.snap();
-      t.eq([s.live, s.lit, s.observation], [L("l3.s5.liveSwitchOnDark"), false, L("l3.s5.neutralStillDark")], `${where}: switch on again, still dark`);
-      if (variant === "rightClip") {
-        t.eq([s.open, s.way], [["minus"], "forward"], "rightClip: the minus-side clip is open and the LED is forward");
+      t.eq([s.live, s.lit, s.observation, s.pill], [DARK_TEST, false, L("l3.s5.neutralStillDark"), L("l3.status.lightDarkSwitchOn")], `${where}: switch on, dark, the one neutral line`);
+      noCue(t, s, `${where} after the dark test`);
+      await positionChecks(t, page, d, `${where} switched on`);
+      if (clipFault) {
         // A blind flip makes it worse, and no line says so.
         await d.flip();
-        const { s: flipped, r } = await positionChecks(t, page, d, "rightClip after a blind flip");
-        t.eq([flipped.lit, flipped.solved, flipped.live], [false, null, fill(L("l3.s5.liveFlippedDark"), legValues(r.long))], "rightClip: a blind flip fails, and remains dark");
-        noCue(t, flipped, "rightClip after a blind flip");
+        const { s: flipped, r } = await positionChecks(t, page, d, `${where} after a blind flip`);
+        t.eq([flipped.lit, flipped.solved, flipped.markerDone, flipped.live], [false, null, null, fill(L("l3.s5.liveFlippedDark"), legValues(r.long))], `${where}: a blind flip fails, and remains dark`);
+        noCue(t, flipped, `${where} after a blind flip`);
         await d.clip("minus");
         s = await d.snap();
-        t.eq([s.lit, s.live, s.clipNames.minus], [false, fill(L("l3.clip.liveConnectedDark"), { clip: S5_CLIP.minus }), s5ClipLabel("minus", true)], "rightClip: clip closed with the LED turned round stays dark");
+        t.eq([s.lit, s.live, s.clipNames.minus], [false, fill(L("l3.clip.liveConnectedDark"), { clip: S5_CLIP.minus }), s5ClipLabel("minus", true)], `${where}: clip closed with the LED turned round stays dark`);
+        noCue(t, s, `${where} clip closed, LED turned round`);
         await d.clip("plus");
         s = await d.snap();
-        t.eq([s.live, s.clipNames.plus], [fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP.plus }), s5ClipLabel("plus", false)], "rightClip: opening a clip on a dark LED remains dark");
-        await positionChecks(t, page, d, "rightClip with the plus clip open");
-        await shot("rightClip-plus-open");
+        t.eq([s.live, s.clipNames.plus], [fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP.plus }), s5ClipLabel("plus", false)], `${where}: opening a clip on a dark LED remains dark`);
+        await positionChecks(t, page, d, `${where} with the plus clip open`);
+        await shot(`${variant}-plus-open`);
         await d.clip("plus");
         await d.sw();
+        s = await d.snap();
+        t.eq([s.live, s.pill], [L("l3.s5.liveSwitchOff"), L("l3.status.lightOff")], `${where}: switch off`);
         await d.flip();
         s = await d.snap();
-        t.eq([s.lit, s.way], [false, "forward"], "rightClip: forward again with the switch off stays dark");
+        t.eq([s.lit, s.way], [false, "forward"], `${where}: forward again with the switch off stays dark`);
         await d.sw();
         s = await d.snap();
-        t.eq([s.lit, s.live.startsWith(L("l3.s5.liveSwitchOnLit"))], [true, true], "rightClip: switch on with clips closed and the LED forward lights it");
+        t.eq([s.lit, s.live.startsWith(L("l3.s5.liveSwitchOnLit"))], [true, true], `${where}: switch on with clips closed and the LED forward lights it`);
       } else {
-        t.eq([s.open, s.way], [[], "reversed"], `${where}: clips closed and the LED reversed`);
         // Opening a clip does not help, and says nothing about the LED.
         await d.clip("minus");
         s = await d.snap();
@@ -1059,31 +1143,63 @@ gate("s5-positions", { timeout: 420000 }, async ({ t, d, page, shot }) => {
         await d.flip();
         const r = await rendered(page);
         s = await d.snap();
-        t.eq([s.lit, s.live.startsWith(fill(L("l3.s5.liveFlippedLit"), legValues(r.long))), r.long], [true, true, r.clamp], `${where}: the flip lights it, and the line gives the legs as drawn`);
+        t.eq([s.lit, s.live.startsWith(fill(L("l3.s5.liveFlippedLit"), legValues(r.long))), r.long], [true, true, r.clamp], `${where}: the flip with the switch on lights it, and the line gives the legs as drawn`);
       }
-      s = await d.snap();
-      t.eq([s.doorway, s.teaser, s.rays, s.upnext], [true, true, 7, L("l3.s5.nextMystery")], `${where}: lit doorway, the loose-clip teaser and the breadboard line`);
-      capsuleCheck(t, s, `${where} lit`);
-      t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: L("l3.runner.nextLockedAria") }, `${where}: the next lesson is locked, and says so`);
-      await shot(`${variant}-lit`);
+      capsuleCheck(t, await d.snap(), `${where} lit`);
+      rayCheck(t, await d.snap(), `${where} lit`);
+      if (n === 1) {
+        await marker1Lit(t, d, where);
+        await shot(`${variant}-lit-marker1`);
+      } else {
+        s = await d.snap();
+        // Every bench here had a dark test, so the pair is a recovery: +25, never +30.
+        t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], `${where}: both markers lit after dark tests is a recovery, +25`);
+        t.eq([s.doorway, s.teaser, s.rays, s.upnext], [true, true, 7, L("l3.s5.nextMystery")], `${where}: lit doorway, the loose-clip teaser and the breadboard line`);
+        t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: L("l3.runner.nextLockedAria") }, `${where}: the next lesson is locked, and says so`);
+        await shot(`${variant}-lit`);
+      }
     } else {
       await d.solve();
     }
     s = await d.snap();
-    if (!s.deal) break;
-    await d.act("deal");
-    await d.settle(80);
+    if (s.nextMarker) {
+      await d.act("next-marker");
+      await d.settle(80);
+      s = await d.snap();
+      t.eq([s.live, s.focus, s.marker], [`${MARKER(2)}. ${L("l3.s5.neutralInitial")}`, "owl-heading", { n: "2", text: MARKER(2) }], "Next marker: marker 2 of 2, announced, focus on the heading");
+    } else if (s.deal) {
+      await d.act("deal");
+      await d.settle(80);
+    } else break;
   }
-  t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts appeared");
+  t.eq([...seen].sort(), [...VARIANTS].sort(), "all six marker benches appeared");
+  // Benches arrive as whole pairs, in marker order.
+  const pairsSeen = [];
+  for (let i = 0; i + 1 < order.length; i += 2) pairsSeen.push(`${order[i]}+${order[i + 1]}`);
+  t.none(pairsSeen.filter((pair) => !PAIRS.some(([a, b]) => pair === `${a}+${b}`)), `every deal is one of Leo's three pairs, in order (${pairsSeen.join(", ")})`);
+  t.eq(pairsSeen[0], PAIRS[0].join("+"), "the first pair is rightReversed then bottomClip");
 });
 
 gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   await d.toS5();
   let s = await d.snap();
-  t.eq([s.text, s.hintBtn, s.focus], [L("l3.s5.text"), L("l3.s5.showHintBtn"), "owl-heading"], "first layout: the first-visit line, focus on the heading");
+  t.eq([s.text, s.hintBtn, s.focus, s.sw], [L("l3.s5.text"), L("l3.s5.showHintBtn"), "owl-heading", false], "first pair: the first-visit line, focus on the heading, switch off");
+  // Marker 1: turn the LED with the switch off, then test.
   await d.flip();
   s = await d.snap();
-  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn"), true], "no hint on an unseen layout: unaided, +30");
+  t.eq([s.lit, s.markerDone, s.observation], [false, null, L("l3.s5.neutralInitial")], "turning the LED with the switch off lights nothing and costs nothing");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.live, s.focus], [true, `${L("l3.s5.liveSwitchOnLit")} ${L("l3.s5.marker1DoneLive")}`, "owl-heading"], "the first power test lights marker 1; focus moves to the heading");
+  await marker1Lit(t, d, "unaided run");
+  await shot("s5-marker1-lit");
+  await d.act("next-marker");
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.open, s.way, s.observation, s.hintBtn], [false, false, ["minus"], "forward", L("l3.s5.neutralInitial"), L("l3.s5.showHintBtn")], "marker 2 starts off, with its own bench");
+  await d.clip("minus");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn"), true], "both markers lit by their first test, no hint, on an unseen pair: unaided, +30");
   t.eq(s.focus, "owl-heading", "the solve moves focus to the heading");
   // The solved bench locks.
   await d.flip();
@@ -1093,13 +1209,13 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   await shot("s5-unaided");
   await d.act("deal");
   s = await d.snap();
-  t.eq([s.text, s.solved], [L("l3.s5.replayTextPracticeMastered"), null], "after mastery every deal is practice");
-  await d.solve();
+  t.eq([s.text, s.solved, s.sw, s.marker?.n], [L("l3.s5.replayTextPracticeMastered"), null, false, "1"], "after mastery every deal is practice, and starts off on marker 1");
+  await d.solvePair();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredNoHint") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice without hints: no new XP, best kept");
   await d.act("deal");
   await d.act("hint");
-  await d.solve();
+  await d.solvePair();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredAssisted") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice with a hint: still practice, best not lowered");
   // Replay from start keeps the session's mastery: the next Screen 5 is practice.
@@ -1108,12 +1224,140 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1");
   await d.toS5();
   s = await d.snap();
-  t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the layout is practice");
-  await d.solve();
+  t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the pair is practice");
+  await d.solvePair();
   t.eq((await d.snap()).solved?.outcome, "practice", "a repeat after mastery never pays again");
 });
 
-gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
+gate("s5-mastery-negatives", { timeout: 540000 }, async ({ t, d, page, shot }) => {
+  const dealt = async () => VARIANT_OF((await rendered(page)).battery, (await d.snap()).open);
+  const next = async () => {
+    await d.act("next-marker");
+    await d.settle(80);
+  };
+  /** Switch on first, then press things until the LED lights. */
+  const blindLive = async (where) => {
+    await d.sw();
+    let s = await d.snap();
+    t.eq([s.lit, s.live], [false, DARK_TEST], `${where}: switching on the bench as dealt is a dark test, with the neutral line`);
+    for (const press of ["flip", "minus", "flip", "plus", "plus", "flip", "minus", "flip"]) {
+      if ((await d.snap()).lit) break;
+      if (press === "flip") await d.flip();
+      else await d.clip(press);
+    }
+    s = await d.snap();
+    t.eq(s.lit, true, `${where}: blind presses with the switch on do light it in the end`);
+  };
+  const recovered = async (where, exhausted = false) => {
+    const s = await d.snap();
+    t.eq([s.solved, s.results, s.deal], [{ outcome: "recovered", line: L(exhausted ? "l3.s5.solvedRecoveredExhausted" : "l3.s5.solvedRecovered") }, [L("l3.s5.xpRecovered")], L(exhausted ? "l3.s5.practiceAnotherBtn" : "l3.s5.tryFreshBtn")], `${where}: a recovery, +25, never +30`);
+    t.lacks(`${s.rail} ${s.live}`, [L("l3.s5.xpUnaided"), L("l3.s5.solvedUnaided")], `${where}: no unaided line anywhere`);
+  };
+
+  // Pair 1, a fix made with the switch still on (marker 1), then a clean marker 2.
+  await d.toS5();
+  t.eq(await dealt(), "rightReversed", "pair 1 marker 1 is rightReversed");
+  await blindLive("pair 1 marker 1");
+  await marker1Lit(t, d, "pair 1 after a live fix");
+  await next();
+  t.eq(await dealt(), "bottomClip", "pair 1 marker 2 is bottomClip");
+  await d.solve();
+  await recovered("pair 1: dark test on marker 1 only, marker 2 lit first try");
+  await shot("recovered");
+
+  // Pair 2 (fresh), a clean marker 1, then the habit "turn every LED and switch on" on marker 2... which is right
+  // there, so the habit is tried on marker 1 instead, where it is wrong.
+  await d.act("deal");
+  await d.settle(80);
+  let s = await d.snap();
+  t.eq([s.text, s.marker?.n, s.sw], [L("l3.s5.replayTextFresh"), "1", false], "a fresh pair after a recovery: the fresh line, marker 1, switch off");
+  const second = await dealt();
+  t.ok(["rightClip", "bottomReversed"].includes(second), "pair 2 is an unseen pair", second);
+  // The habit that fits a reversed LED, on both markers of this pair: it fails on the clip bench.
+  for (const n of [1, 2]) {
+    const v = await dealt();
+    await d.flip();
+    await d.sw();
+    s = await d.snap();
+    t.eq(s.lit, !v.endsWith("Clip"), `pair 2 marker ${n} (${v}): "turn the LED and switch on" ${v.endsWith("Clip") ? "stays dark" : "lights it"}`);
+    if (!s.lit) {
+      t.eq(s.live, DARK_TEST, `pair 2 marker ${n}: the dark test gets the neutral line`);
+      // Switch off, put it right with the switch off, test again: lit, and the dark test still counts.
+      await d.sw();
+      await d.solve();
+    }
+    if (n === 1) {
+      await marker1Lit(t, d, `pair 2 marker 1 (${v})`);
+      await next();
+    }
+  }
+  await recovered("pair 2: one fixed habit on both markers");
+
+  // Pair 3 (fresh), the habit "close every open clip and switch on": it fails on the reversed bench. The dark test is
+  // on whichever marker that is, and many more changes and tests afterwards never clear it.
+  await d.act("deal");
+  await d.settle(80);
+  for (const n of [1, 2]) {
+    const v = await dealt();
+    for (const id of (await d.snap()).open) await d.clip(id);
+    await d.sw();
+    s = await d.snap();
+    t.eq(s.lit, v.endsWith("Clip"), `pair 3 marker ${n} (${v}): "close every clip and switch on" ${v.endsWith("Clip") ? "lights it" : "stays dark"}`);
+    if (!s.lit) {
+      // Off, on, off, changes, on: still dark tests, then the right fix.
+      await d.sw();
+      await d.sw();
+      await d.sw();
+      await d.clip("plus");
+      await d.clip("plus");
+      await d.solve();
+    }
+    if (n === 1) {
+      await marker1Lit(t, d, `pair 3 marker 1 (${v})`);
+      await next();
+    }
+  }
+  await recovered("pair 3: a dark test followed by many changes", true);
+  await shot("recovered-exhausted");
+
+  // All three pairs have appeared: practice only, and the +25 (retry) best is kept.
+  await d.act("deal");
+  await d.settle(80);
+  s = await d.snap();
+  t.eq([s.text, s.sw], [L("l3.s5.replayTextPractice"), false], "after three pairs the next deal is practice");
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly"), L("l3.s5.bestRecovered")], L("l3.s5.practiceAnotherBtn")], "a clean practice pair pays nothing and keeps the +25 (retry) best");
+  await d.act("restart");
+  await d.toS5();
+  t.eq((await d.snap()).text, L("l3.s5.replayTextPractice"), "Replay from start cannot bring a seen pair back as a fresh one");
+  await d.solvePair();
+  t.eq((await d.snap()).solved?.outcome, "practice", "after replay a clean pair is still practice");
+
+  // A new session: a dark test on marker 2 only.
+  await d.reload();
+  await d.toS5();
+  await d.solve();
+  await next();
+  await blindLive("marker 2 after a clean marker 1");
+  await recovered("dark test on marker 2 only");
+
+  // A new session: the hint latch across Next marker.
+  await d.reload();
+  await d.toS5();
+  await d.act("hint");
+  await d.solve();
+  await marker1Lit(t, d, "hinted marker 1");
+  await next();
+  s = await d.snap();
+  t.eq([s.hint, s.rings, s.hintBtn], [null, [], L("l3.s5.showHintBtn")], "marker 2 starts with no hint line and no ring");
+  noCue(t, s, "marker 2 after a hinted marker 1");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l3.s5.solvedAssisted") }, [L("l3.s5.xpAssisted")], L("l3.s5.tryFreshBtn")], "a hint on marker 1 still counts when marker 2 is lit unhinted: assisted, +25");
+});
+
+gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, page, shot }) => {
   await d.toS5();
   await d.act("hint");
   let s = await d.snap();
@@ -1121,37 +1365,31 @@ gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
   await shot("s5-hint1");
   await d.act("hint");
   s = await d.snap();
-  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "2", text: L("l3.s5.hint2Reversed") }, ["hint:led"], null], "hint 2 names the reversed LED and frames it");
-  await shot("s5-hint2");
-  // Switch off: hint 2 follows the bench.
+  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "2", text: L("l3.s5.hint2Switch") }, ["hint:switch"], null], "hint 2 on a bench that is off asks for the switch");
   await d.sw();
   s = await d.snap();
-  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Switch"), ["hint:switch"]], "hint 2 with the switch off asks for the switch");
-  await d.sw();
+  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Reversed"), ["hint:led"]], "hint 2 with the switch on names the reversed LED and frames it");
+  await shot("s5-hint2");
   await d.clip("plus");
   s = await d.snap();
   t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Both"), ["hint:led", "hint:plusClip"]], "hint 2 with an open clip and a reversed LED");
   await d.clip("plus");
-  // The latch survives a skip and Replay from start.
+  // A skip uses the pair up: zero XP, and Replay from start deals an unseen pair, never this one again.
   await d.act("skip");
   s = await d.snap();
-  t.eq([s.text, s.results, s.deal], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null], "skip: the recap, 0 XP, no next layout");
+  t.eq([s.text, s.results, s.deal, s.marker, s.nextMarker], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null, null, null], "skip: the recap, 0 XP, no next pair");
   await d.act("restart");
   await d.toS5();
   s = await d.snap();
-  t.eq([s.way, s.open, s.sw], ["reversed", [], true], "the same layout comes back as dealt");
-  await d.solve();
+  const variant = VARIANT_OF((await rendered(page)).battery, s.open);
+  t.ok(["rightClip", "bottomReversed"].includes(variant), "after the skip and a replay a different, unseen pair is dealt", variant);
+  t.eq([s.text, s.hint, s.rings, s.sw, s.hintBtn], [L("l3.s5.replayTextFresh"), null, [], false, L("l3.s5.showHintBtn")], "the unseen pair starts off with no hint and no ring");
+  await d.solvePair();
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results, s.deal], ["assisted", [L("l3.s5.xpAssisted")], L("l3.s5.tryFreshBtn")], "the hint still counts after skip and replay: assisted, +25");
-  await d.act("deal");
-  s = await d.snap();
-  t.eq([s.text, s.hint, s.rings], [L("l3.s5.replayTextFresh"), null, []], "a fresh layout starts with no hint and no ring");
-  await d.solve();
-  s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the fresh layout without hints: unaided, +30");
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the unseen pair lit first try without hints: unaided, +30");
 });
 
-gate("s5-skipped", { query: "?review=1" }, async ({ t, d, shot }) => {
+gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, page, shot }) => {
   let s = await d.snap();
   t.eq(s.skip, true, "?review=1 offers Next page");
   for (const next of ["s2", "s3", "s4", "s5"]) {
@@ -1160,15 +1398,29 @@ gate("s5-skipped", { query: "?review=1" }, async ({ t, d, shot }) => {
   }
   s = await d.snap();
   noCue(t, s, "skipped run on entry");
-  await d.solve();
+  await d.solvePair();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal, s.restart, s.skip], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolved") }, [L("l3.s5.xpSkipped")], null, true, false], "a solve after skipped screens: 0 XP, replay only");
   await shot("s5-skipped-solved");
   await d.act("restart");
   await d.toS5();
-  await d.solve();
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run after the skipped one still earns unaided +30");
+  const second = VARIANT_OF((await rendered(page)).battery, s.open);
+  t.ok(["rightClip", "bottomReversed"].includes(second), "the pair shown in the skipped run is not dealt again", second);
+  // Skip from marker 2 of this pair: the recap, and this pair is used up too.
+  await d.solve();
+  await d.act("next-marker");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results, s.deal, s.restart], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null, true], "a skip on marker 2: the recap, 0 XP, although marker 1 was lit");
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  const third = VARIANT_OF((await rendered(page)).battery, s.open);
+  t.ok(["rightClip", "bottomReversed"].includes(third) && third !== second, "the third pair is the one not seen yet", `${second} then ${third}`);
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run on the last unseen pair still earns unaided +30");
 });
 
 gate("no-skip-without-review", {}, async ({ t, d }) => {
@@ -1188,10 +1440,27 @@ gate("tick-double", {}, async ({ t, d }) => {
   await d.primary();
   await d.waitScreen("s5");
   await d.settle(80);
-  await d.sameTick(['[data-action="hint"]', flipSel]);
+  // Switch on and the flip in one tick: the switch came first, so the dark test is counted before the LED lights.
+  const swSel = '[data-control="switch"]';
+  await d.sameTick([swSel, flipSel]);
+  await d.settle(120);
+  s = await d.snap();
+  t.eq([s.lit, s.markerDone, s.results], [true, L("l3.s5.marker1DoneLive"), []], "switch then flip in one tick: marker 1 lit, no XP yet");
+  await d.act("next-marker");
+  // A hint and the whole fix in one tick on marker 2.
+  await d.sameTick(['[data-action="hint"]', '.il-hit-clip[data-clip="minus"]', swSel]);
   await d.settle(120);
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "a hint and the fix in one tick: assisted, never unaided");
+  // A new session: the same switch-then-flip tick with no hint is a recovery, never +30.
+  await d.reload();
+  await d.toS5();
+  await d.sameTick([swSel, flipSel]);
+  await d.settle(120);
+  await d.act("next-marker");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], "switch then flip in one tick and a clean marker 2: a recovery, +25");
 });
 
 // ── Keyboard ──────────────────────────────────────────────────────────────────
@@ -1243,6 +1512,13 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   await press(PRIMARY);
   await d.waitScreen("s5");
   await press('[data-control="flip-led"]', "Space");
+  await press('[data-control="switch"]', "Space");
+  s = await d.snap();
+  t.eq([s.lit, s.markerDone, s.focus], [true, L("l3.s5.marker1DoneLive"), "owl-heading"], "marker 1 by keyboard: lit, focus on the heading");
+  await press('[data-action="next-marker"]');
+  t.eq((await d.snap()).focus, "owl-heading", "Next marker puts focus on the heading");
+  await press('.il-hit-clip[data-clip="minus"]', "Space");
+  await press('[data-control="switch"]');
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results, s.focus], ["unaided", [L("l3.s5.xpUnaided")], "owl-heading"], "the whole lesson by keyboard: unaided, +30, focus on the heading");
   const order = [];
@@ -1323,7 +1599,7 @@ for (const mode of MODES) {
     await d.primary();
     await d.waitScreen("s5");
     const seen = new Set();
-    for (let deals = 0; deals < 40 && seen.size < VARIANTS.length; deals += 1) {
+    for (let benches = 0; benches < 60 && seen.size < VARIANTS.length; benches += 1) {
       let s = await d.snap();
       const variant = VARIANT_OF((await rendered(page)).battery, s.open);
       if (!seen.has(variant)) {
@@ -1336,19 +1612,23 @@ for (const mode of MODES) {
         await look(`s5 ${variant} both clips open, flipped`);
         await d.flip();
         for (const id of CLIPS) if (!s.open.includes(id)) await d.clip(id);
+        await d.sw();
+        await look(`s5 ${variant} switched on, dark`);
         await d.act("hint");
         await look(`s5 ${variant} hint 1`);
         await d.act("hint");
         await look(`s5 ${variant} hint 2`);
         await d.solve();
-        await look(`s5 ${variant} lit`, { ended: true });
+        s = await d.snap();
+        await look(`s5 ${variant} lit`, { ended: s.ended });
         await shot(`s5-${variant}-lit`);
       } else await d.solve();
       s = await d.snap();
-      if (!s.deal) break;
-      await d.act("deal");
+      if (s.nextMarker) await d.act("next-marker");
+      else if (s.deal) await d.act("deal");
+      else break;
     }
-    t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts measured");
+    t.eq([...seen].sort(), [...VARIANTS].sort(), "all six marker benches measured");
     if (mode.forced) t.ok(fills.lit && fills.dark && fills.lit !== fills.dark, "forced colours: a lit dome and a dark dome are filled differently", JSON.stringify(fills));
     t.note("domeFills", fills);
   });
@@ -1434,28 +1714,39 @@ for (const play of PLAYS) {
     await stop("s5-hint1", 5);
     await d.act("hint");
     await stop("s5-hint2", 5);
+    await d.sw();
+    s = await stop("s5-hint2-switched-on", 5);
+    await d.solve();
+    s = await stop("s5-marker1-lit", 5);
+    t.eq([s.markerDone, s.results, s.nextMarker], [L("l3.s5.marker1DoneLive"), [], L("l3.s5.nextMarkerBtn")], "marker 1 lit: the way on, no XP");
+    await d.act("next-marker");
+    await d.settle(80);
+    s = await stop("s5-marker2", 5);
+    noCue(t, s, "s5-marker2");
     await d.solve();
     s = await stop("s5-solved-assisted", 5);
     t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "playthrough with hints: assisted, +25");
-    // Every later layout, until all four have been on screen.
-    const seen = new Set(["rightReversed"]);
-    for (let deals = 0; deals < 40 && seen.size < VARIANTS.length && s.deal; deals += 1) {
-      await d.act("deal");
+    // Every later bench, until all six have been on screen.
+    const seen = new Set(PAIRS[0]);
+    for (let benches = 0; benches < 60 && seen.size < VARIANTS.length; benches += 1) {
+      if (s.nextMarker) await d.act("next-marker");
+      else if (s.deal) await d.act("deal");
+      else break;
       await d.settle(80);
       s = await d.snap();
       const variant = VARIANT_OF((await rendered(page)).battery, s.open);
       if (!seen.has(variant)) {
         seen.add(variant);
         s = await stop(`s5-${variant}`, 5);
-        if (!s.hint) noCue(t, s, `s5-${variant}`);
+        noCue(t, s, `s5-${variant}`);
         await d.solve();
-        s = await stop(`s5-${variant}-solved`, 5);
+        s = await stop(`s5-${variant}-lit`, 5);
       } else {
         await d.solve();
         s = await d.snap();
       }
     }
-    t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts shown");
+    t.eq([...seen].sort(), [...VARIANTS].sort(), "all six marker benches shown");
     await d.act("restart");
     s = await stop("s1-after-replay", 1);
     t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1 with the tester off");

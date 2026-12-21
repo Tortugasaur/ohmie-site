@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy de7a6e55) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy 7732f0c8) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -9,9 +9,12 @@
 //                the LED so the tester lights, in either order
 //   S4 Guided    Professor Ohmie's two checks (closed loop, then the LED's clues against + and −), then the learner
 //                lights the doorway LED: switch on, both clips closed, LED forward
-//   S5 Check     one of four rotated layouts, no cues. Three have a reversed LED; one has a forward LED and an open
-//                minus-side clip, where flipping the LED only makes it worse. Two opt-in hint levels; assisted,
-//                practice and skipped runs never count as unaided mastery.
+//   S5 Check     a pair of rotated marker benches, no cues, each starting with its switch off. One marker has a
+//                reversed LED, the other a forward LED and an open minus-side clip (where flipping the LED only makes
+//                it worse), so no fixed habit lights both. Changes made with the switch off are free. Switching on is
+//                the test: a dark test is counted across the pair and never forgotten. Both markers lit on an unseen
+//                pair with no hint, no dark test and no skip is unaided mastery (+30); hints or a dark test cap the
+//                pair at +25; practice and skipped runs pay nothing.
 //
 // One protected series loop throughout: two AA cells + → built-in protection → LED → switch → −. Protection is never
 // opened, adjusted or explained with numbers. Every "must never earn credit" rule is enforced here, in `step`, and
@@ -33,17 +36,29 @@ export type ClueId = (typeof CLUE_IDS)[number];
 /** Where battery plus sits. The whole tester is rotated (never mirrored): left 0°, bottom 90°, right 180°, top 270°. */
 export type PlusSide = "left" | "right" | "top" | "bottom";
 export type Fault = "reversed" | "minusClip";
-export const VARIANT_IDS = ["rightReversed", "bottomReversed", "rightClip", "topReversed"] as const;
+export const VARIANT_IDS = ["rightReversed", "bottomClip", "rightClip", "topReversed", "bottomReversed", "topClip"] as const;
 export type VariantId = (typeof VARIANT_IDS)[number];
-/** Screen 5's pool. Screens 2-4 keep plus on the left, so no variant does. */
+/** Screen 5's marker benches. Screens 2-4 keep plus on the left, so no variant does. */
 export const VARIANTS: Record<VariantId, { plus: PlusSide; fault: Fault }> = {
   rightReversed: { plus: "right", fault: "reversed" },
-  bottomReversed: { plus: "bottom", fault: "reversed" },
+  bottomClip: { plus: "bottom", fault: "minusClip" },
   rightClip: { plus: "right", fault: "minusClip" },
   topReversed: { plus: "top", fault: "reversed" },
+  bottomReversed: { plus: "bottom", fault: "reversed" },
+  topClip: { plus: "top", fault: "minusClip" },
 };
-/** The session's first layout: plus on the right with a reversed LED (Darren: Variant 1 is the first deal). */
-export const FIRST_VARIANT: VariantId = "rightReversed";
+export const PAIR_IDS = ["rightBottom", "rightTop", "bottomTop"] as const;
+export type PairId = (typeof PAIR_IDS)[number];
+/** Leo's three marker pairs (e5892), in marker order. Every pair has one reversed LED and one open minus-side clip
+ * on two different turns of the bench, so flipping every LED, or never flipping one, leaves one marker dark. */
+export const PAIRS: Record<PairId, readonly [VariantId, VariantId]> = {
+  rightBottom: ["rightReversed", "bottomClip"],
+  rightTop: ["rightClip", "topReversed"],
+  bottomTop: ["bottomReversed", "topClip"],
+};
+export const MARKERS = 2;
+/** The session's first pair: plus on the right with a reversed LED opens it (Darren: Variant 1 is the first deal). */
+export const FIRST_PAIR: PairId = "rightBottom";
 
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
@@ -120,24 +135,36 @@ export interface S4 {
   done: boolean;
 }
 
-/** first: the session's first independent layout. fresh: a later layout not seen yet. practice: unaided mastery is
- * already earned, or every layout already appeared this session, so this one can never certify. */
+/** first: the session's first independent pair. fresh: a later pair not seen yet. practice: unaided mastery is
+ * already earned, or every pair already appeared this session, so this one can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
-export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
+/** recovered: both markers lit with no hint, but at least one power test came up dark. */
+export type Outcome = "unaided" | "recovered" | "assisted" | "practice" | "skipped";
 
+/** One attempt is one pair of markers, repaired one after the other. */
 export interface Attempt {
   id: number;
-  variant: VariantId;
+  pair: PairId;
   kind: AttemptKind;
-  /** Dealt in place from the solved screen (Try a fresh layout / Practice another layout). */
+  /** Dealt in place from the solved screen (Try a fresh marker pair / Practice another marker pair). */
   viaDeal: boolean;
-  /** Show hint was pressed at least once. Never cleared: not by a restart, a skip or anything else. */
+  /** The marker on the bench: 0, then 1. */
+  marker: 0 | 1;
+  /** The marker on the bench is lit: its bench is locked. On marker 0 only Next marker is open. */
+  markerLit: boolean;
+  /** Show hint was pressed at least once on either marker. Never cleared: not by Next marker or anything else. */
   assisted: boolean;
+  /** Hint level on the marker on the bench (asked for again on the next marker). */
   hintLevel: 0 | 1 | 2;
+  /** Power tests that came up dark, counted across both markers. Never lowered: not by a change made afterwards
+   * with the switch on or off, not by Next marker, not by anything else. */
+  darkTests: number;
+  /** The marker on the bench had a dark power test. */
   touched: boolean;
   /** Bench changes made, and how many of them were LED flips (for learning metrics; neither changes credit). */
   moves: number;
   flips: number;
+  /** Both markers are lit. */
   solved: boolean;
 }
 
@@ -160,13 +187,13 @@ export interface Lesson {
   result: RunResult | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Layouts dealt as a first or fresh fault this session (a solve in a skipped run gives its layout back). Kept
-   * across Replay from start. */
-  seen: VariantId[];
-  lastDealt: VariantId | null;
+  /** Pairs dealt as a first or fresh pair this session. A pair is used up the moment it is dealt: no solve, skip or
+   * Replay from start gives it back. Kept across Replay from start. */
+  seen: PairId[];
+  lastDealt: PairId | null;
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
-  best: "unaided" | "assisted" | null;
+  best: "unaided" | "assisted" | "recovered" | null;
   /** Polite live-region text for the latest change. */
   live: string;
 }
@@ -191,6 +218,8 @@ export type Action =
   | { type: "profTraceAuto" }
   | { type: "profTraceDone" }
   | { type: "hint" }
+  /** Screen 5: marker 1 is lit, move to marker 2. */
+  | { type: "nextMarker" }
   | { type: "deal" }
   | { type: "continue" }
   | { type: "skip" }
@@ -223,10 +252,12 @@ export function startLesson(): Lesson {
   };
 }
 
-/** The tester a variant opens with: switch on; a reversed LED with both clips closed, or a forward LED with the
+/** The tester a variant opens with: switch off; a reversed LED with both clips closed, or a forward LED with the
  * minus-side clip open. */
 export const variantTester = (id: VariantId): Tester =>
-  VARIANTS[id].fault === "reversed" ? { on: true, clips: CLOSED, led: "reversed" } : { on: true, clips: { plus: true, minus: false }, led: "forward" };
+  VARIANTS[id].fault === "reversed" ? { on: false, clips: CLOSED, led: "reversed" } : { on: false, clips: { plus: true, minus: false }, led: "forward" };
+/** The marker bench an attempt has in front of the learner. */
+export const attemptVariant = (a: Pick<Attempt, "pair" | "marker">): VariantId => PAIRS[a.pair][a.marker];
 
 // ── Circuit ───────────────────────────────────────────────────────────────────
 
@@ -243,7 +274,7 @@ export const isLit = (state: Lesson): boolean => (state.screen === "s3" ? state.
 export const ledWay = (state: Lesson): LedWay => (state.screen === "s3" ? state.s3.led : state.tester.led);
 
 /** Where battery plus sits on the current screen. */
-export const plusSide = (state: Lesson): PlusSide => (state.screen === "s5" && state.attempt ? VARIANTS[state.attempt.variant].plus : "left");
+export const plusSide = (state: Lesson): PlusSide => (state.screen === "s5" && state.attempt ? VARIANTS[attemptVariant(state.attempt)].plus : "left");
 
 export const OPPOSITE: Record<PlusSide, PlusSide> = { left: "right", right: "left", top: "bottom", bottom: "top" };
 export const POS_WORDS: Record<PlusSide, string> = { left: L3["l3.pos.left"], right: L3["l3.pos.right"], top: L3["l3.pos.top"], bottom: L3["l3.pos.bottom"] };
@@ -299,7 +330,7 @@ export function controlsLive(state: Lesson): boolean {
     case "s4":
       return state.s4.traceStep === 2 && state.s4.demoDone && !state.s4.done;
     case "s5":
-      return !!state.attempt && !state.attempt.solved && !state.result;
+      return !!state.attempt && !state.attempt.markerLit && !state.attempt.solved && !state.result;
   }
 }
 
@@ -329,13 +360,16 @@ export function canAdvance(state: Lesson): boolean {
   return step === "predict" ? predict !== null : step === "why" ? why !== null : step === "test" ? s2Observed(state.s2) : false;
 }
 
-export const unseenVariants = (seen: readonly VariantId[]): VariantId[] => VARIANT_IDS.filter((id) => !seen.includes(id));
+export const unseenPairs = (seen: readonly PairId[]): PairId[] => PAIR_IDS.filter((id) => !seen.includes(id));
 
-/** Unaided mastery: an unseen layout lit with the switch on, both clips closed and the LED forward, with no hint, no
- * practice repeat and no skipped screen. */
+/** Screen 5: marker 1 is lit and marker 2 is waiting. */
+export const canNextMarker = (state: Lesson): boolean => state.screen === "s5" && !!state.attempt && state.attempt.markerLit && state.attempt.marker === 0 && !state.attempt.solved && !state.result;
+
+/** Unaided mastery: both markers of an unseen pair lit by their first power test (switch on, both clips closed, LED
+ * forward), with no hint, no dark test, no practice repeat and no skipped screen. */
 export function earnsUnaidedMastery(state: Lesson): boolean {
   const a = state.attempt;
-  return !!a && a.solved && testerLit(state.tester) && !a.assisted && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
+  return !!a && a.solved && a.marker === 1 && testerLit(state.tester) && !a.assisted && a.darkTests === 0 && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
 }
 
 // ── Words ─────────────────────────────────────────────────────────────────────
@@ -413,6 +447,9 @@ export const s4Line = (state: Lesson): string | null => {
   return key ? L3[key] : null;
 };
 
+/** Screen 4: which way the doorway LED sits now, in words (it changes with every flip). */
+export const s4LedLabel = (tester: Tester): string => (tester.led === "forward" ? L3["l3.s4.ledAlignedAria"] : L3["l3.s4.ledReversedAria"]);
+
 /** Screen 4 action chip for the tester as it stands. */
 export function s4PromptKey(state: Lesson): L3Key {
   const { s4, tester } = state;
@@ -441,7 +478,7 @@ export function failingParts(tester: Tester): PartId[] {
  * hint 1 frames battery plus and the switch whatever is wrong; hint 2 frames what still needs a change. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: PartId[] } | null {
   const a = state.attempt;
-  if (!a || a.solved || a.hintLevel === 0) return null;
+  if (!a || a.solved || a.markerLit || a.hintLevel === 0) return null;
   if (a.hintLevel === 1) return { level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "switch"] };
   const { tester } = state;
   const parts = failingParts(tester);
@@ -459,19 +496,26 @@ export interface S5View {
   solved: boolean;
   thisRun: string | null;
   best: string | null;
-  /** Label of the next-layout button on the solved screen. */
+  /** Label of the next-pair button on the solved screen. */
   dealLabel: string | null;
+  /** "Marker 1 of 2" for the marker on the bench; null on the skipped recap. */
+  progress: string | null;
+  /** Marker 1 is lit and marker 2 is waiting: the Next marker button shows. */
+  nextMarker: boolean;
 }
 
-const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L3["l3.s5.bestUnaided"] : best === "assisted" ? L3["l3.s5.bestAssisted"] : null);
+const bestLine = (best: Lesson["best"]): string | null =>
+  best === "unaided" ? L3["l3.s5.bestUnaided"] : best === "assisted" ? L3["l3.s5.bestAssisted"] : best === "recovered" ? L3["l3.s5.bestRecovered"] : null;
 
-/** Screen 5 entry line for a dealt attempt. The first-visit line says battery plus is "on the opposite side", which
- * is true of the plus-right layouts only; the top and bottom layouts use the fresh-layout line. */
+/** "Marker 1 of 2" for the marker on the bench. */
+export const s5Progress = (a: Pick<Attempt, "marker">): string => fill(L3["l3.s5.markerProgress"], { current: a.marker + 1, total: MARKERS });
+
+/** Screen 5 entry line for a dealt attempt: the session's first pair, a later fresh pair, or practice. */
 export function s5EntryText(state: Lesson): string {
   const a = state.attempt;
   if (!a) return "";
   if (a.kind === "practice") return state.best === "unaided" ? L3["l3.s5.replayTextPracticeMastered"] : L3["l3.s5.replayTextPractice"];
-  return a.viaDeal || VARIANTS[a.variant].plus !== "right" ? L3["l3.s5.replayTextFresh"] : L3["l3.s5.text"];
+  return a.kind === "fresh" ? L3["l3.s5.replayTextFresh"] : L3["l3.s5.text"];
 }
 
 export function s5View(state: Lesson): S5View | null {
@@ -479,16 +523,20 @@ export function s5View(state: Lesson): S5View | null {
   if (state.screen !== "s5") return null;
   const outcome = state.result?.outcome ?? null;
   if (outcome === "skipped" && !a?.solved) {
-    return { text: L3["l3.s5.skippedRecap"], line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+    return { text: L3["l3.s5.skippedRecap"], line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null, progress: null, nextMarker: false };
   }
   if (!a) return null;
   const text = s5EntryText(state);
+  const progress = s5Progress(a);
   if (!a.solved || !outcome) {
-    return { text, line: a.touched ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"], solved: false, thisRun: null, best: null, dealLabel: null };
+    // Marker 1 lit: only the way on to marker 2. No XP, no result, no word on how the pair is going.
+    const line = a.markerLit ? L3["l3.s5.marker1DoneLive"] : a.touched ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"];
+    return { text, line, solved: false, thisRun: null, best: null, dealLabel: null, progress, nextMarker: canNextMarker(state) };
   }
+  const done = { text, solved: true, progress, nextMarker: false };
   // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
-  if (outcome === "skipped") return { text, line: L3["l3.s5.skippedPriorSolved"], solved: true, thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
-  const unseenLeft = unseenVariants(state.seen).length > 0;
+  if (outcome === "skipped") return { ...done, line: L3["l3.s5.skippedPriorSolved"], thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  const unseenLeft = unseenPairs(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
     const line = mastered
@@ -498,42 +546,39 @@ export function s5View(state: Lesson): S5View | null {
       : a.assisted
         ? L3["l3.s5.solvedPracticeAssisted"]
         : L3["l3.s5.solvedPracticeNoHint"];
-    return { text, line, solved: true, thisRun: mastered ? L3["l3.s5.xpPracticeMastered"] : L3["l3.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L3["l3.s5.practiceAnotherBtn"] };
+    return { ...done, line, thisRun: mastered ? L3["l3.s5.xpPracticeMastered"] : L3["l3.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L3["l3.s5.practiceAnotherBtn"] };
   }
-  if (outcome === "unaided") return { text, line: L3["l3.s5.solvedUnaided"], solved: true, thisRun: L3["l3.s5.xpUnaided"], best: null, dealLabel: L3["l3.s5.practiceAnotherBtn"] };
-  // Assisted: a fresh layout is promised only while an unseen one is left.
-  return {
-    text,
-    line: unseenLeft ? L3["l3.s5.solvedAssisted"] : L3["l3.s5.solvedAssistedExhausted"],
-    solved: true,
-    thisRun: L3["l3.s5.xpAssisted"],
-    best: null,
-    dealLabel: unseenLeft ? L3["l3.s5.tryFreshBtn"] : L3["l3.s5.practiceAnotherBtn"],
-  };
+  if (outcome === "unaided") return { ...done, line: L3["l3.s5.solvedUnaided"], thisRun: L3["l3.s5.xpUnaided"], best: null, dealLabel: L3["l3.s5.practiceAnotherBtn"] };
+  // Hints or a dark test: a fresh pair is promised only while an unseen one is left.
+  const dealLabel = unseenLeft ? L3["l3.s5.tryFreshBtn"] : L3["l3.s5.practiceAnotherBtn"];
+  if (outcome === "recovered") {
+    return { ...done, line: unseenLeft ? L3["l3.s5.solvedRecovered"] : L3["l3.s5.solvedRecoveredExhausted"], thisRun: L3["l3.s5.xpRecovered"], best: null, dealLabel };
+  }
+  return { ...done, line: unseenLeft ? L3["l3.s5.solvedAssisted"] : L3["l3.s5.solvedAssistedExhausted"], thisRun: L3["l3.s5.xpAssisted"], best: null, dealLabel };
 }
 
 // ── Step ──────────────────────────────────────────────────────────────────────
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 
-/** Deal Screen 5's layout. Once unaided mastery is earned, or once every layout has appeared, the fault is practice:
- * it can never pay XP again. Otherwise it is an unseen layout, and the session's very first is FIRST_VARIANT. No deal
- * repeats the layout dealt last while another choice exists. */
+/** Deal Screen 5's pair. Once unaided mastery is earned, or once every pair has appeared, the pair is practice: it
+ * can never pay XP again. Otherwise it is an unseen pair, used up as it is dealt, and the session's very first is
+ * FIRST_PAIR. No deal repeats the pair dealt last. Both markers start with the switch off. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
-  const unseen = unseenVariants(state.seen);
+  const unseen = unseenPairs(state.seen);
   const practice = state.best === "unaided" || unseen.length === 0;
-  const pool = practice ? VARIANT_IDS : unseen;
+  const pool = practice ? PAIR_IDS : unseen;
   const choices = pool.filter((id) => id !== state.lastDealt);
-  const variant = state.deals === 0 && !practice && unseen.includes(FIRST_VARIANT) ? FIRST_VARIANT : pick(choices.length > 0 ? choices : pool, random);
+  const pair = state.deals === 0 && !practice && unseen.includes(FIRST_PAIR) ? FIRST_PAIR : pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, touched: false, moves: 0, flips: 0, solved: false };
+  const attempt: Attempt = { id: state.deals + 1, pair, kind, viaDeal, marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, moves: 0, flips: 0, solved: false };
   return {
     ...state,
     attempt,
     result: null,
-    tester: variantTester(variant),
-    seen: practice || state.seen.includes(variant) ? state.seen : [...state.seen, variant],
-    lastDealt: variant,
+    tester: variantTester(attemptVariant(attempt)),
+    seen: practice || state.seen.includes(pair) ? state.seen : [...state.seen, pair],
+    lastDealt: pair,
     deals: state.deals + 1,
   };
 }
@@ -548,11 +593,9 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s4":
       return { ...state, screen, s4: FRESH_S4, tester: { on: true, clips: CLOSED, led: "reversed" }, live: L3["l3.s4.entryLive"] };
     case "s5": {
-      // An unsolved attempt (left by a skip) comes back as dealt, still assisted if it was.
-      const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
-      const next = pending ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, tester: variantTester(pending.variant) } : dealAttempt(state, false, random);
-      const entered = { ...next, screen };
-      return { ...entered, live: entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${L3["l3.s5.neutralInitial"]}` : L3["l3.s5.entryLive"] };
+      // Always a new deal: a pair ended by a skip is used up and never comes back as a fresh pair.
+      const entered = { ...dealAttempt(state, false, random), screen };
+      return { ...entered, live: entered.attempt?.kind === "first" ? L3["l3.s5.entryLive"] : `${s5EntryText(entered)} ${L3["l3.s5.neutralInitial"]}` };
     }
     default:
       return { ...state, screen };
@@ -609,18 +652,23 @@ function stepTesterChange(state: Lesson, tester: Tester, change: Change): Lesson
     const next = { ...state, tester, s4: { ...state.s4, detour: state.s4.detour || change.kind !== "flip", done: lit } };
     return { ...next, live: `${said} ${s4Line(next) ?? s4Prompt(next)}` };
   }
-  // Screen 5.
+  // Screen 5. Changes made with the switch off are free. Switching on is the test: lit completes the marker; dark
+  // is counted for the whole pair and gets the same neutral line whatever is wrong.
   const a = state.attempt;
   if (!a) return state;
-  const attempt: Attempt = { ...a, touched: true, moves: a.moves + 1, flips: a.flips + (change.kind === "flip" ? 1 : 0), solved: lit };
-  // Still dark: only what happened. No line here says what to change.
-  if (!lit) return { ...state, tester, attempt, live: said };
-  const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
-  const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
-  const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-  // A solve in a skipped run certifies nothing, so its layout is not used up: it can still be a fresh fault later.
-  const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
-  const next = { ...state, tester, attempt, result, best, seen };
+  const powerOn = change.kind === "switch" && tester.on;
+  // A bench that is on and dark was switched on dark, so a change that lights it there always follows a counted dark
+  // test. The floor of 1 keeps that true even if a powered dark bench were ever reached another way.
+  const darkTests = a.darkTests + (powerOn && !lit ? 1 : 0) + (lit && !powerOn && a.darkTests === 0 ? 1 : 0);
+  const moved: Attempt = { ...a, darkTests, touched: a.touched || (powerOn && !lit), moves: a.moves + 1, flips: a.flips + (change.kind === "flip" ? 1 : 0) };
+  if (!lit) return { ...state, tester, attempt: moved, live: powerOn ? `${said} ${L3["l3.s5.neutralStillDark"]}` : said };
+  // Marker 1 lit: Next marker opens and nothing else. No XP and no result until both markers are lit.
+  if (a.marker === 0) return { ...state, tester, attempt: { ...moved, markerLit: true }, live: `${said} ${L3["l3.s5.marker1DoneLive"]}` };
+  const attempt: Attempt = { ...moved, markerLit: true, solved: true };
+  const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : darkTests > 0 ? "recovered" : "unaided";
+  const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" || outcome === "recovered" ? ASSISTED_XP : 0, kind: a.kind };
+  const best: Lesson["best"] = outcome === "unaided" ? "unaided" : (outcome === "assisted" || outcome === "recovered") && state.best === null ? outcome : state.best;
+  const next = { ...state, tester, attempt, result, best };
   const view = s5View(next);
   return { ...next, live: [said, view?.line, L3["l3.s5.doorwayRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
 }
@@ -686,14 +734,16 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const nudge = s2Nudge(next);
         return { ...next, live: [L3["l3.s2.test.text"], L3["l3.s2.test.simNote"], nudge].filter(Boolean).join(" ") };
       }
+      // Before the pick: only the neutral comparison with the learner's own prediction and reason, then the question.
+      // What became of Student Ohmie's guess and Professor's explanation wait for the pick.
       const fb = L3[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)];
-      return { ...state, s2: { ...s2, step: "explain" }, live: `${L3["l3.s2.studentDidNotHold"]} ${fb} ${L3["l3.s2.reconcile.stem"]}` };
+      return { ...state, s2: { ...s2, step: "explain" }, live: `${fb} ${L3["l3.s2.reconcile.stem"]}` };
     }
     case "reconcile": {
       if (state.screen !== "s2" || state.s2.step !== "explain" || state.s2.reconcile !== null) return state;
       if (!Number.isInteger(action.index) || action.index < 0 || action.index >= RECONCILE_OPTIONS.length) return state;
       const badge = action.index === RECONCILE_KEY ? L3["l3.s2.badgeFits"] : L3["l3.s2.badgeCheck"];
-      return { ...state, s2: { ...state.s2, reconcile: action.index }, live: `${RECONCILE_OPTIONS[action.index]}: ${badge}. ${L3["l3.s2.reconcile.explain"]}` };
+      return { ...state, s2: { ...state.s2, reconcile: action.index }, live: `${RECONCILE_OPTIONS[action.index]}: ${badge}. ${L3["l3.s2.studentDidNotHold"]} ${L3["l3.s2.reconcile.explain"]}` };
     }
     case "inspect": {
       if (state.screen !== "s3" || !CLUE_IDS.includes(action.clue)) return state;
@@ -725,9 +775,16 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     }
     case "hint": {
       const a = state.attempt;
-      if (state.screen !== "s5" || !a || a.solved || state.result || a.hintLevel === 2) return state;
+      if (state.screen !== "s5" || !a || a.solved || a.markerLit || state.result || a.hintLevel === 2) return state;
       const next = { ...state, attempt: { ...a, assisted: true, hintLevel: (a.hintLevel + 1) as 1 | 2 } };
       return { ...next, live: s5Hint(next)?.text ?? "" };
+    }
+    case "nextMarker": {
+      const a = state.attempt;
+      if (!a || !canNextMarker(state)) return state;
+      // Marker 2 starts off and unhinted. What the pair has used so far (hints, dark tests) comes along.
+      const attempt: Attempt = { ...a, marker: 1, markerLit: false, hintLevel: 0, touched: false };
+      return { ...state, attempt, tester: variantTester(attemptVariant(attempt)), live: `${s5Progress(attempt)}. ${L3["l3.s5.neutralInitial"]}` };
     }
     case "deal": {
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;
@@ -747,11 +804,11 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }
     case "restart": {
-      // Replay from start: a new run. The session keeps what it has seen and earned, and an unsolved attempt stays
-      // exactly as assisted as it was.
+      // Replay from start: a new run. The session keeps what it has seen and earned. The pair that just ended, solved
+      // or skipped, is used up: the next visit deals an unseen pair, or practice.
       if (state.screen !== "s5" || !(state.attempt?.solved || state.result)) return state;
       const fresh = startLesson();
-      return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best, attempt: state.attempt && !state.attempt.solved ? state.attempt : null };
+      return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best };
     }
     default:
       return state;
