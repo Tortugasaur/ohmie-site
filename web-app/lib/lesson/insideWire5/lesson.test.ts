@@ -28,6 +28,8 @@ import {
   s3NudgeKey,
   s4LineKey,
   s4PromptKey,
+  probeLive,
+  probeReading,
   probeStatus,
   s5ClipState,
   s5HintKey,
@@ -63,7 +65,7 @@ const A = {
   adv: { type: "advance" } as Action,
   rec: (index: number): Action => ({ type: "reconcile", index }),
   inspect: (layer: Layer): Action => ({ type: "inspect", layer }),
-  /** Static steps (reduced motion): one press each, the repair opens at once. */
+  /** Static steps (reduced motion): one press each; the third press hands the bench over. */
   prof: { type: "profCheck", instant: true } as Action,
   /** Animated check: the press only starts it. */
   profAnim: { type: "profCheck" } as Action,
@@ -84,13 +86,13 @@ const S2_TO_TEST: Action[] = [A.predict(2), A.adv, A.why(1), A.adv];
 const ALL_SAMPLES: Action[] = SAMPLE_IDS.map((id) => A.sample(id));
 const S2_DONE: Action[] = [...S2_TO_TEST, ...ALL_SAMPLES, A.adv, A.rec(0), A.cont];
 const S3_DONE: Action[] = [A.inspect("copper"), A.inspect("jacket"), A.sw, A.sw, A.cont];
-const S4_DONE: Action[] = [A.prof, A.prof, A.clip("right", "tip"), A.cont];
+const S4_DONE: Action[] = [A.prof, A.prof, A.prof, A.probe, A.clip("right", "tip"), A.cont];
 const TO_S5: Action[] = [...S1_DONE, ...S2_DONE, ...S3_DONE, ...S4_DONE];
 const atS2 = () => run(startLesson(), S1_DONE);
 const atS2Test = () => run(atS2(), S2_TO_TEST);
 const atS3 = () => run(startLesson(), [...S1_DONE, ...S2_DONE]);
 const atS4 = () => run(startLesson(), [...S1_DONE, ...S2_DONE, ...S3_DONE]);
-const atS4Repair = () => run(atS4(), [A.prof, A.prof]);
+const atS4Repair = () => run(atS4(), [A.prof, A.prof, A.prof]);
 const atS5 = (random: () => number = seq(0)) => run(startLesson(), TO_S5, random);
 
 const slotOf = (state: Lesson, kind: CableKind | "unstripped"): number =>
@@ -200,8 +202,8 @@ describe("Screen 2: everyday samples", () => {
   it("lights on foil and steel, stays dark on wood and rubber", () => {
     const lit = (id: SampleId) => isLit(step(atS2Test(), A.sample(id)));
     expect(SAMPLE_IDS.map(lit)).toEqual([true, true, false, false]);
-    expect(step(atS2Test(), A.sample("foil")).live).toBe("Aluminum foil clipped across the gap. The lamp lit up, so current passed through Aluminum foil.");
-    expect(step(atS2Test(), A.sample("wood")).live).toBe("Dry wood stick clipped across the gap. The lamp stayed dark, so Dry wood stick blocked current.");
+    expect(step(atS2Test(), A.sample("foil")).live).toBe("Aluminum foil clipped across the gap. The lamp lit up, so current passed through it.");
+    expect(step(atS2Test(), A.sample("wood")).live).toBe("Dry wood stick clipped across the gap. The lamp stayed dark, so it blocked current.");
   });
 
   it("never logs a sample tested with the switch off", () => {
@@ -287,14 +289,14 @@ describe("Screen 3: inside copper and plastic", () => {
     expect(s3Done(s.s3)).toBe(false);
     expect(step(s, A.cont)).toBe(s);
     expect(depthUnlocked(s)).toBe(false);
-    expect(s3NudgeKey(s.s3)).toBe("l2.s3.nudgeSwitchBoth");
+    expect(s3NudgeKey(s)).toBe("l2.s3.nudgeSwitchBoth");
   });
 
   it("never completes on switch toggles alone", () => {
     const s = run(atS3(), [A.sw, A.sw, A.sw, A.sw]);
     expect(s3Done(s.s3)).toBe(false);
     expect(step(s, A.cont)).toBe(s);
-    expect(s3NudgeKey(s.s3)).toBe("l2.s3.nudgeLayers");
+    expect(s3NudgeKey(s)).toBe("l2.s3.nudgeLayers");
   });
 
   it("never completes on one layer plus both switch states, or both layers plus one switch state", () => {
@@ -302,8 +304,28 @@ describe("Screen 3: inside copper and plastic", () => {
     expect(s3Done(oneLayer.s3)).toBe(false);
     const oneSwitch = run(atS3(), [A.inspect("jacket"), A.inspect("copper"), A.sw]);
     expect(s3Done(oneSwitch.s3)).toBe(false);
-    expect(s3NudgeKey(oneSwitch.s3)).toBe("l2.s3.nudgeSwitchOn");
+    expect(s3NudgeKey(oneSwitch)).toBe("l2.s3.nudgeSwitchOn");
     expect(step(oneSwitch, A.cont)).toBe(oneSwitch);
+  });
+
+  it("picks the switch nudge by the switch as it stands, and never says which state the layers were seen in", () => {
+    // Opens with the switch on. Both layers inspected with it on, then one flip off: the next flip is on.
+    const layers = run(atS3(), [A.inspect("copper"), A.inspect("jacket")]);
+    expect(layers.bench.switchClosed).toBe(true);
+    expect(s3NudgeKey(layers)).toBe("l2.s3.nudgeSwitchBoth");
+    const off = step(layers, A.sw);
+    expect(off.bench.switchClosed).toBe(false);
+    expect(s3NudgeKey(off)).toBe("l2.s3.nudgeSwitchOn");
+    expect(off.live).toContain(L2["l2.s3.nudgeSwitchOn"]);
+    expect(s3NudgeKey(step(off, A.sw))).toBeNull();
+    // Opens with the switch off (left off on Screen 2): one flip on, and the next flip is off.
+    const openedOff = run(startLesson(), [...S1_DONE, ...S2_TO_TEST, ...ALL_SAMPLES, A.adv, A.rec(0), A.sw, A.cont, A.inspect("copper"), A.inspect("jacket")]);
+    expect(openedOff.screen).toBe("s3");
+    expect(openedOff.bench.switchClosed).toBe(false);
+    expect(s3NudgeKey(openedOff)).toBe("l2.s3.nudgeSwitchBoth");
+    const on = step(openedOff, A.sw);
+    expect(s3NudgeKey(on)).toBe("l2.s3.nudgeSwitchOff");
+    for (const key of ["l2.s3.nudgeSwitchOn", "l2.s3.nudgeSwitchOff", "l2.s3.nudgeSwitchBoth"] as const) expect(L2[key]).not.toMatch(/with the switch (on|off)/);
   });
 
   it("does not count the switch state the screen opened in", () => {
@@ -368,28 +390,95 @@ describe("Screen 4: inspect before you wire", () => {
     expect(step(handed, A.profDone)).toBe(handed);
   });
 
-  it("steps through static steps one press at a time under reduced motion", () => {
+  it("steps through static steps one press at a time under reduced motion: press 2 holds the cover probe result until press 3", () => {
     const one = step(atS4(), A.prof);
     expect(one.s4).toMatchObject({ demoStep: 1, instant: true, demoDone: false });
     expect(step(one, A.cont)).toBe(one);
     const two = step(one, A.prof);
-    expect(two.s4).toMatchObject({ demoStep: 2, demoDone: true });
-    expect(isLit(two)).toBe(false);
-    expect(step(two, A.cont)).toBe(two);
+    expect(two.s4).toMatchObject({ demoStep: 2, instant: true, demoDone: false });
+    // Step 2 is on show: Professor's wire still lit, the cover probe down and dark, its result announced.
+    expect(isLit(two)).toBe(true);
+    expect(probeReading(two)).toBe("dark");
+    expect(two.live).toBe(`${L2["l2.s4.step2Label"]}. ${L2["l2.s4.coverProbeResult"]}`);
+    expect(controlsLive(two)).toBe(false);
+    // Nothing but the learner's own third press ends it.
+    for (const a of [A.profAuto, A.profDone, A.cont, A.probe, A.clip("right", "tip"), A.sw]) expect(step(two, a)).toBe(two);
+    const three = step(two, A.prof);
+    expect(three.s4).toMatchObject({ demoStep: 2, demoDone: true, probed: false, done: false });
+    expect(three.bench).toEqual({ switchClosed: true, left: "tip", right: "jacket" });
+    expect(isLit(three)).toBe(false);
+    expect(probeReading(three)).toBeNull();
+    expect(three.live).toBe(L2["l2.s4.liveModelDone"]);
+    expect(step(three, A.prof)).toBe(three);
+    expect(step(three, A.cont)).toBe(three);
   });
 
-  it("is fixed by the right clip on bare copper, and locks", () => {
+  it("gives no credit for Professor's demo probe: the cover is untested again at hand over", () => {
+    for (const handed of [atS4Repair(), run(atS4(), [A.profAnim, A.profAuto, A.profDone])]) {
+      expect(handed.s4).toMatchObject({ demoDone: true, probed: false, done: false });
+      expect(probeReading(handed)).toBeNull();
+      expect(probeStatus(probeReading(handed))).toBe(L2["l2.canvas.coverUntested"]);
+      expect(probeLive(handed)).toBe(true);
+    }
+  });
+
+  it("stays locked on the lamp alone: both bare ends lit, cover unprobed", () => {
     const s = step(atS4Repair(), A.clip("right", "tip"));
-    expect(s.s4.done).toBe(true);
     expect(isLit(s)).toBe(true);
-    expect(s4LineKey(s)).toBe("l2.s4.success");
-    expect(s4PromptKey(s)).toBe("l2.s4.promptSolved");
-    expect(controlsLive(s)).toBe(false);
-    expect(step(s, A.sw)).toBe(s);
-    expect(step(s, A.cont).screen).toBe("s5");
+    expect(s.s4).toMatchObject({ done: false, probed: false });
+    expect(screenDone(s)).toBe(false);
+    expect(step(s, A.cont)).toBe(s);
+    expect(s4PromptKey(s)).toBe("l2.s4.promptProbeCover");
+    expect(s4LineKey(s)).toBe("l2.s4.nudgeProbeCover");
+    expect(s.live).toBe(`${L2["l2.status.lampLit"]}. ${L2["l2.s4.nudgeProbeCover"]}`);
+    expect(probeStatus(probeReading(s))).toBe(L2["l2.canvas.coverUntested"]);
+    expect(controlsLive(s)).toBe(true);
+    // However the lamp is relit, it stays locked without the probe.
+    expect(run(s, [A.sw, A.sw, A.clip("left", "jacket"), A.clip("left", "tip")]).s4.done).toBe(false);
   });
 
-  it("never credits while a clip touches plastic or the switch is off, and guides every state", () => {
+  it("stays locked on the cover probe alone, with the switch on or off", () => {
+    for (const before of [[], [A.sw]]) {
+      const s = run(atS4Repair(), [...before, A.probe]);
+      expect(s.s4).toMatchObject({ probed: true, done: false });
+      expect(isLit(s)).toBe(false);
+      expect(probeReading(s)).toBe("dark");
+      expect(probeStatus(probeReading(s))).toBe(L2["l2.canvas.coverSafe"]);
+      expect(s.live).toContain(L2["l2.s4.coverProbeResult"]);
+      expect(screenDone(s)).toBe(false);
+      expect(step(s, A.cont)).toBe(s);
+      // Pressing it again changes nothing that counts.
+      expect(step(s, A.probe).s4.done).toBe(false);
+    }
+    expect(s4PromptKey(step(atS4Repair(), A.probe))).toBe("l2.s4.prompt");
+  });
+
+  it("finishes with both tests in either order, and locks", () => {
+    const lampFirst = run(atS4Repair(), [A.clip("right", "tip"), A.probe]);
+    const probeFirst = run(atS4Repair(), [A.probe, A.clip("right", "tip")]);
+    for (const s of [lampFirst, probeFirst]) {
+      expect(s.s4).toMatchObject({ done: true, probed: true });
+      expect(isLit(s)).toBe(true);
+      expect(probeReading(s)).toBe("dark");
+      expect(s4LineKey(s)).toBe("l2.s4.success");
+      expect(s4PromptKey(s)).toBe("l2.s4.promptSolved");
+      expect(s.live).toContain(L2["l2.s4.success"]);
+      expect(controlsLive(s)).toBe(false);
+      expect(probeLive(s)).toBe(false);
+      for (const a of [A.sw, A.probe, A.clip("right", "jacket")]) expect(step(s, a)).toBe(s);
+      expect(step(s, A.cont).screen).toBe("s5");
+    }
+    expect(lampFirst.live).toBe(`${L2["l2.s4.coverProbeResult"]} ${L2["l2.s4.success"]}`);
+    // Probed with the switch off, then relit: the reading stands.
+    const offProbe = run(atS4Repair(), [A.sw, A.probe, A.clip("right", "tip"), A.sw]);
+    expect(offProbe.s4.done).toBe(true);
+    // A probe taken while the lamp is dark again after it was lit still needs the lamp.
+    const darkAgain = run(atS4Repair(), [A.clip("right", "tip"), A.sw, A.probe]);
+    expect(darkAgain.s4.done).toBe(false);
+    expect(step(darkAgain, A.sw).s4.done).toBe(true);
+  });
+
+  it("never credits while a clip touches plastic or the switch is off, probed or not, and guides every state", () => {
     const lines: Record<string, [string | null, string]> = {
       "on/tip/jacket": [null, "l2.s4.prompt"],
       "on/jacket/tip": ["l2.s4.wrongLeftOnJacket", "l2.s4.promptLeftClip"],
@@ -399,33 +488,27 @@ describe("Screen 4: inspect before you wire", () => {
       "off/jacket/tip": ["l2.s4.wrongSwitchAndJacket", "l2.s4.promptSwitchAndClips"],
       "off/jacket/jacket": ["l2.s4.wrongSwitchAndJacket", "l2.s4.promptSwitchAndClips"],
     };
-    for (const [name, [line, prompt]] of Object.entries(lines)) {
-      const [sw, left, right] = name.split("/") as ["on" | "off", ClipPos, ClipPos];
-      // Switch off first, so no path passes through the lit state.
-      const s = run(atS4Repair(), [A.sw, A.clip("left", left), A.clip("right", right), ...(sw === "on" ? [A.sw] : [])]);
-      expect(s.s4.done, name).toBe(false);
-      expect(isLit(s), name).toBe(false);
-      expect(s4LineKey(s), name).toBe(line);
-      expect(s4PromptKey(s), name).toBe(prompt);
-      expect(step(s, A.cont), name).toBe(s);
+    for (const probed of [false, true]) {
+      for (const [name, [line, prompt]] of Object.entries(lines)) {
+        const [sw, left, right] = name.split("/") as ["on" | "off", ClipPos, ClipPos];
+        // Switch off first, so no path passes through the lit state.
+        const s = run(atS4Repair(), [A.sw, ...(probed ? [A.probe] : []), A.clip("left", left), A.clip("right", right), ...(sw === "on" ? [A.sw] : [])]);
+        expect(s.s4.done, name).toBe(false);
+        expect(isLit(s), name).toBe(false);
+        expect(s4LineKey(s), name).toBe(line);
+        expect(s4PromptKey(s), name).toBe(prompt);
+        expect(step(s, A.cont), name).toBe(s);
+      }
     }
   });
 
   it("says restored when the learner took a detour first", () => {
-    const s = run(atS4Repair(), [A.sw, A.clip("right", "tip"), A.sw]);
+    const s = run(atS4Repair(), [A.probe, A.sw, A.clip("right", "tip"), A.sw]);
     expect(s.s4.done).toBe(true);
     expect(s4LineKey(s)).toBe("l2.s4.successRestored");
-    const viaLeft = run(atS4Repair(), [A.clip("left", "jacket"), A.clip("right", "tip"), A.clip("left", "tip")]);
+    const viaLeft = run(atS4Repair(), [A.clip("left", "jacket"), A.clip("right", "tip"), A.clip("left", "tip"), A.probe]);
     expect(viaLeft.s4.done).toBe(true);
     expect(s4LineKey(viaLeft)).toBe("l2.s4.successRestored");
-  });
-
-  it("offers the cover probe, which fixes nothing by itself", () => {
-    const s = step(atS4Repair(), A.probe);
-    expect(s.s4.probed).toBe(true);
-    expect(s.s4.done).toBe(false);
-    expect(s.live).toBe(L2["l2.s4.coverProbeResult"]);
-    expect(step(s, A.cont)).toBe(s);
   });
 });
 
@@ -509,6 +592,8 @@ describe("Screen 5: pick the fort extension", () => {
     expect(earnsUnaidedMastery(checked)).toBe(false);
     // However often Check is pressed.
     expect(run(checked, [A.check, A.probe, A.check]).attempt).toMatchObject({ solved: false, feedback: "bareUnsafe", rejects: 3 });
+    // The Check line goes when the probe is pressed again; the reading and the count stay.
+    expect(step(checked, A.probe).attempt).toMatchObject({ feedback: "none", probe: "lit", rejects: 1 });
   });
 
   it("answers a lit lamp with an untested cover the same way for the insulated wire and the bare wire, with no credit", () => {
@@ -530,9 +615,10 @@ describe("Screen 5: pick the fort extension", () => {
     expect({ ...valid, attempt: { ...valid.attempt!, selected: 0 } }).toEqual({ ...bare, attempt: { ...bare.attempt!, selected: 0 } });
     // After the probe the two part ways: exposed metal is rejected, the insulated wire passes.
     expect(run(bare, [A.probe, A.check]).attempt).toMatchObject({ solved: false, feedback: "bareUnsafe" });
+    // The early Check was a rejected Check: the pass is a +25 XP recovery, never unaided mastery.
     const passed = run(valid, [A.probe, A.check]);
     expect(passed.attempt!.solved).toBe(true);
-    expect(passed.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(passed.result).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
     expect(s5PromptKey(step(valid, A.probe))).toBe("l2.s5.prompt");
   });
 
@@ -632,9 +718,9 @@ describe("Screen 5: pick the fort extension", () => {
     expect(onJacket.attempt).toMatchObject({ solved: false, feedback: "dark" });
     const off = run(s, [A.wire(valid), A.clip("left", "tip"), A.clip("right", "tip"), A.probe, A.sw, A.check]);
     expect(off.attempt).toMatchObject({ solved: false, feedback: "dark" });
-    // Fixing it afterwards passes: a rejected Check is never a penalty.
+    // Fixing it afterwards passes, as a recovery.
     const fixed = run(off, [A.sw, A.check]);
-    expect(fixed.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(fixed.result).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
   });
 
   it("never carries a probe reading over to another wire", () => {
@@ -660,18 +746,101 @@ describe("Screen 5: pick the fort extension", () => {
     expect(run(again, [A.probe, A.check]).attempt!.solved).toBe(true);
   });
 
-  it("clears the last Check line when the wire changes", () => {
+  it("clears the last Check line as soon as the bench changes: wire, probe, switch or clip", () => {
     const s = atS5();
     const rejected = run(s, [A.wire(slotOf(s, "nonmetal")), A.check]);
     expect(rejected.attempt!.feedback).toBe("dark");
     expect(step(rejected, A.wire(slotOf(s, "valid"))).attempt!.feedback).toBe("none");
+    // Check before Probe, then the probe: the "not tested yet" line goes at once, for the insulated and the bare wire.
+    for (const kind of ["valid", "bare"] as const) {
+      const untested = run(s, [A.wire(slotOf(s, kind)), A.clip("left", "tip"), A.clip("right", "tip"), A.check]);
+      expect(untested.attempt!.feedback).toBe("coverUntested");
+      for (const change of [A.probe, A.sw, A.clip("left"), A.clip("right", "open")]) {
+        const after = step(untested, change);
+        expect(after.attempt).toMatchObject({ feedback: "none", rejects: 1 });
+        expect(s5View(after)!.line).toBe(L2["l2.s5.neutralInitial"]);
+        expect(s5PromptKey(after)).toBe("l2.s5.prompt");
+      }
+    }
+    // Bare wire probed, rejected as exposed: the line goes when the switch or a clip moves.
+    const unsafe = run(s, [A.wire(slotOf(s, "bare")), A.clip("left", "tip"), A.clip("right", "tip"), A.probe, A.check]);
+    expect(unsafe.attempt!.feedback).toBe("bareUnsafe");
+    expect(step(unsafe, A.sw).attempt).toMatchObject({ feedback: "none", probe: "lit" });
+    // A press that changes nothing leaves the line alone.
+    expect(step(unsafe, A.clip("left", "tip"))).toBe(unsafe);
   });
 
-  it("still pays unaided mastery after rejected Checks without hints", () => {
+  it("lets the learner explore for free: wires, clips, the switch and the probe never count before the first Check", () => {
     const s = atS5();
-    const tried = run(s, [A.wire(slotOf(s, "bare")), A.probe, A.check, A.wire(slotOf(s, "nonmetal")), A.check, A.check]);
-    expect(tried.attempt!.rejects).toBe(3);
-    expect(solve(tried).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    const explore: Action[] = [];
+    for (let slot = 0; slot < 4; slot++) explore.push(A.wire(slot), A.clip("left"), A.clip("right"), A.probe, A.sw, A.sw, A.clip("left"), A.clip("right"), A.probe);
+    const explored = run(s, explore);
+    expect(explored.attempt).toMatchObject({ rejects: 0, assisted: false, solved: false, feedback: "none" });
+    expect(explored.result).toBeNull();
+    const solved = solve(explored);
+    expect(solved.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(solved)).toBe(true);
+  });
+
+  it("caps a pass after any rejected Check at the +25 XP recovery, however the Check was rejected", () => {
+    const s = atS5();
+    const valid = slotOf(s, "valid");
+    const rejections: Record<string, Action[]> = {
+      dark: [A.wire(slotOf(s, "nonmetal")), A.check],
+      untested: [A.wire(valid), A.clip("left", "tip"), A.clip("right", "tip"), A.check],
+      bare: [A.wire(slotOf(s, "bare")), A.clip("left", "tip"), A.clip("right", "tip"), A.probe, A.check],
+      nine: [A.wire(slotOf(s, "bare")), ...Array.from({ length: 9 }, () => A.check)],
+    };
+    for (const [name, actions] of Object.entries(rejections)) {
+      const tried = run(s, actions);
+      expect(tried.attempt!.rejects, name).toBe(name === "nine" ? 9 : 1);
+      const solved = solve(tried);
+      expect(solved.result, name).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
+      expect(earnsUnaidedMastery(solved), name).toBe(false);
+      expect(solved.best, name).toBe("recovered");
+      expect(s5View(solved), name).toMatchObject({ line: L2["l2.s5.solvedRecovered"], thisRun: L2["l2.s5.xpRecovered"], dealLabel: L2["l2.s5.tryFreshBtn"], solved: true });
+      // A fresh unseen set, passed on its first Check, still earns mastery.
+      const fresh = step(solved, A.deal);
+      expect(fresh.attempt).toMatchObject({ kind: "fresh", rejects: 0, assisted: false });
+      expect(fresh.attempt!.variant).not.toBe(solved.attempt!.variant);
+      expect(solve(fresh).result, name).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    }
+  });
+
+  it("words a hinted pass as assisted even after a rejected Check, and keeps the first +25 XP best", () => {
+    const s = atS5();
+    const both = solve(run(s, [A.wire(slotOf(s, "nonmetal")), A.check, A.hint]));
+    expect(both.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+    expect(both.best).toBe("assisted");
+    // Recovered on the next set: the best stays as first earned, never lowered or relabelled.
+    const next = step(both, A.deal);
+    const recovered = solve(run(next, [A.wire(slotOf(next, "nonmetal")), A.check]));
+    expect(recovered.result!.outcome).toBe("recovered");
+    expect(recovered.best).toBe("assisted");
+  });
+
+  it("keeps rejected Checks counted across a skip, Replay from start and the whole lesson again", () => {
+    const s = atS5();
+    const skipped = run(s, [A.wire(slotOf(s, "nonmetal")), A.check, A.skip]);
+    const back = replayToS5(skipped);
+    expect(back.attempt).toMatchObject({ rejects: 1, assisted: false, variant: "set1", selected: null, feedback: "none" });
+    const solved = solve(back);
+    expect(solved.result).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+  });
+
+  it("says exhausted after a recovery on the last unseen set, and shows the recovered best in practice", () => {
+    let s = atS5();
+    for (let i = 0; i < 3; i++) {
+      if (i > 0) s = replayToS5(s);
+      s = solve(run(s, [A.wire(slotOf(s, "nonmetal")), A.check]));
+      expect(s.result!.outcome).toBe("recovered");
+    }
+    expect([...s.seen].sort()).toEqual([...VARIANT_IDS]);
+    expect(s5View(s)).toMatchObject({ line: L2["l2.s5.solvedRecoveredExhausted"], thisRun: L2["l2.s5.xpRecovered"], dealLabel: L2["l2.s5.practiceAnotherBtn"] });
+    const practice = solve(step(s, A.deal));
+    expect(practice.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(s5View(practice)).toMatchObject({ thisRun: L2["l2.s5.xpPracticeOnly"], best: L2["l2.s5.bestRecovered"] });
   });
 
   it("latches assisted on Show hint, for +25 XP", () => {
@@ -690,10 +859,27 @@ describe("Screen 5: pick the fort extension", () => {
     expect(s.attempt!.hintLevel).toBe(2);
     expect(step(s, A.hint)).toBe(s);
     expect(s5HintKey(s)).toBe("l2.s5.hint2Dark");
-    expect(s5HintKey(step(s, A.wire(slotOf(s, "bare"))))).toBe("l2.s5.hint2Bare");
-    expect(s5HintKey(run(s, [A.wire(slotOf(s, "bare")), A.sw]))).toBe("l2.s5.hint2Switch");
-    expect(s5HintKey(step(s, A.wire(slotOf(s, "valid"))))).toBe("l2.s5.hint2Dark");
-    // Lamp lit, cover untested: the same line for either wire. After the probe they differ.
+    // Hint 2 never names what a wire is before the learner has tested it: every unprobed cable reads the same.
+    for (let slot = 0; slot < 4; slot++) {
+      expect(s5HintKey(step(s, A.wire(slot))), `slot ${slot}`).toBe("l2.s5.hint2Dark");
+      expect(s5HintKey(run(s, [A.wire(slot), A.sw])), `slot ${slot}`).toBe("l2.s5.hint2Switch");
+      expect(s5HintKey(run(s, [A.wire(slot), A.clip("left", "tip")])), `slot ${slot}`).toBe("l2.s5.hint2Dark");
+    }
+    // The bare wire is named only once its own cover probe has lit, clipped or not.
+    expect(s5HintKey(run(s, [A.wire(slotOf(s, "bare")), A.probe]))).toBe("l2.s5.hint2Bare");
+    expect(s5HintKey(run(s, [A.wire(slotOf(s, "valid")), A.probe]))).toBe("l2.s5.hint2Dark");
+    // Lamp lit, cover untested: the same line for either wire, in every set, asked before or after. After the probe
+    // they differ.
+    for (const variant of VARIANT_IDS) {
+      const base = atS5(seq(VARIANT_IDS.indexOf(variant) / 3));
+      const texts = (["valid", "bare"] as const).map((kind) => {
+        const lit = run(base, [A.wire(slotOf(base, kind)), A.clip("left", "tip"), A.clip("right", "tip"), A.hint, A.hint]);
+        expect(isLit(lit)).toBe(true);
+        return [s5HintKey(step(run(base, [A.wire(slotOf(base, kind)), A.clip("left", "tip"), A.clip("right", "tip")]), A.hint)), s5HintKey(lit), lit.live];
+      });
+      expect(texts[0]).toEqual(texts[1]);
+      expect(texts[0]).toEqual(["l2.s5.hint1", "l2.s5.hint2UntestedCover", L2["l2.s5.hint2UntestedCover"]]);
+    }
     for (const kind of ["valid", "bare"] as const) {
       const lit = run(s, [A.wire(slotOf(s, kind)), A.clip("left", "tip"), A.clip("right", "tip")]);
       expect(s5HintKey(lit)).toBe("l2.s5.hint2UntestedCover");
@@ -713,19 +899,51 @@ describe("Screen 5: pick the fort extension", () => {
     expect(earnsUnaidedMastery(solved)).toBe(false);
   });
 
-  it("pays nothing after QA Next page on an earlier screen, and gives the cable set back", () => {
+  it("pays nothing after QA Next page on an earlier screen, and keeps the cable set seen", () => {
     const s = run(startLesson(), [A.skip, ...S2_DONE, ...S3_DONE, ...S4_DONE]);
     expect(s.screen).toBe("s5");
     expect(s.skipped).toBe(true);
     const solved = solve(s);
     expect(solved.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
     expect(solved.best).toBeNull();
-    expect(solved.seen).toEqual([]);
+    expect(solved.seen).toEqual(["set1"]);
     expect(earnsUnaidedMastery(solved)).toBe(false);
     expect(s5View(solved)).toMatchObject({ line: L2["l2.s5.skippedPriorSolved"], thisRun: L2["l2.s5.xpSkipped"], dealLabel: null });
     expect(step(solved, A.deal)).toBe(solved);
-    // A clean replay can still earn mastery.
-    expect(solve(replayToS5(solved)).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    // A clean replay can still earn mastery, on a set that has not been on the bench.
+    const replay = replayToS5(solved);
+    expect(replay.attempt).toMatchObject({ kind: "fresh" });
+    expect(replay.attempt!.variant).not.toBe("set1");
+    expect(solve(replay).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+  });
+
+  it("never deals a set solved in a skipped run as unseen again: hinted skip solve, hinted replay, then fresh", () => {
+    // Review mode: skip to Screen 5, solve with hints (0 XP).
+    let s = run(startLesson(), [A.skip, A.skip, A.skip, A.skip]);
+    const original = s.attempt!.variant;
+    s = solve(run(s, [A.hint, A.hint]));
+    expect(s.result!.outcome).toBe("skipped");
+    expect(s.seen).toEqual([original]);
+    // Replay in full, hinted again.
+    s = replayToS5(s);
+    expect(s.attempt!.variant).not.toBe(original);
+    const second = s.attempt!.variant;
+    s = solve(step(s, A.hint));
+    expect(s.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "fresh" });
+    // Fresh set: the third one, never the original again.
+    s = step(s, A.deal);
+    expect(s.attempt!.kind).toBe("fresh");
+    expect([original, second]).not.toContain(s.attempt!.variant);
+    s = solve(s);
+    expect(s.result!.outcome).toBe("unaided");
+    // Skipped solves on every set leave only practice: no +30 XP is left to repeat.
+    let all = run(startLesson(), [A.skip, A.skip, A.skip, A.skip]);
+    all = solve(all);
+    for (let i = 0; i < 2; i++) all = solve(run(all, [A.restart, A.skip, A.skip, A.skip, A.skip]));
+    expect([...all.seen].sort()).toEqual([...VARIANT_IDS]);
+    const clean = replayToS5(all);
+    expect(clean.attempt!.kind).toBe("practice");
+    expect(solve(clean).result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
   });
 
   it("skips every screen for 0 XP", () => {

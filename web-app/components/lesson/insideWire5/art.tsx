@@ -197,10 +197,11 @@ export function ProbeArt({ lowered, lit, surfaceY }: { lowered: boolean; lit: bo
         <g key={x}>
           <line x1={x} y1={h.y + h.h} x2={x} y2={tipY - 3} stroke="#5E646D" strokeWidth={2.6} />
           <path d={`M ${x - 2.6} ${tipY - 4} L ${x + 2.6} ${tipY - 4} L ${x} ${tipY} Z`} fill="#B8BEC6" stroke="#22262C" strokeWidth={0.9} />
-          <rect x={x - 4.5} y={h.y + h.h - 1} width={9} height={9} rx={2} fill={i === 0 ? COLORS.plusJacket : SLATE} stroke={i === 0 ? COLORS.plusEdge : SLATE_EDGE} strokeWidth={1} />
+          {/* Boots match the cell above them: slate under its minus end (left), amber under its + cap (right). */}
+          <rect x={x - 4.5} y={h.y + h.h - 1} width={9} height={9} rx={2} fill={i === 1 ? COLORS.plusJacket : SLATE} stroke={i === 1 ? COLORS.plusEdge : SLATE_EDGE} strokeWidth={1} data-boot={i === 1 ? "plus" : "minus"} />
         </g>
       ))}
-      <rect x={h.x} y={h.y} width={h.w} height={h.h} rx={9} fill="#FBF7EC" stroke="#8C8577" strokeWidth={1.6} />
+      <rect x={h.x} y={h.y} width={h.w} height={h.h} rx={9} fill="#FBF7EC" stroke="#8C8577" strokeWidth={1.6} data-probe-housing="true" />
       <Cell x={h.x + 12} y={h.y + 11} w={58} h={22} plusLeft={false} size={12.5} />
       <MiniLamp cx={lamp.cx} cy={lamp.cy} r={lamp.r} lit={lit} />
       {lit && lowered ? (
@@ -366,13 +367,13 @@ export function Cutaway({ view, on, reduced }: { view: Layer | null; on: boolean
 // ── Fort nook and the next-lesson teaser ──────────────────────────────────────
 
 /** The back reading nook of the blanket fort: dark while the extension does not work, lit once it does. */
-export function Nook({ box, lit }: { box: Box; lit: boolean }) {
+export function Nook({ box, lit, on = lit }: { box: Box; lit: boolean; on?: boolean }) {
   const w = box.right - box.left;
   const h = box.bottom - box.top;
   return (
     <g aria-hidden="true" className="iw5-nook" data-nook={lit ? "lit" : "dark"}>
       <svg x={box.left} y={box.top} width={w} height={h} viewBox="110 236 590 320" preserveAspectRatio="xMidYMid slice">
-        <FortArt lit={lit} />
+        <FortArt lit={lit} on={on} />
       </svg>
       <rect x={box.left} y={box.top} width={w} height={h} rx={4} fill="none" stroke="#1A2240" strokeWidth={3} />
     </g>
@@ -383,6 +384,8 @@ export function Nook({ box, lit }: { box: Box; lit: boolean }) {
  * Next lesson's mystery, as two calm stills: a tiny red LED inside a sleeved, protected tester module clipped between
  * the new copper ends. One way round it is lit; turned around it is dark. The LED is never drawn bare across the cells.
  */
+export const TEASER_RAYS = { dx: 11, deg: [-150, -120, -90, -60, -30], r1: 14, r2: 20 } as const;
+
 export function Teaser({ box }: { box: Box }) {
   const w = box.right - box.left;
   const mid = box.left + w / 2;
@@ -405,14 +408,15 @@ export function Teaser({ box }: { box: Box }) {
           <line x1={-16.5} y1={-5} x2={-16.5} y2={5} stroke="#7A6A45" strokeWidth={1.4} />
           <line x1={-12} y1={-5} x2={-12} y2={5} stroke="#7A6A45" strokeWidth={1.4} />
           <line x1={-6} y1={0} x2={4} y2={0} stroke="#5E646D" strokeWidth={1.6} />
-          <path d="M 4 -7 L 12 -7 A 7 7 0 0 1 12 7 L 4 7 Z" fill={lit ? "#FF5A4D" : "#B98F8B"} stroke="#7A1F18" strokeWidth={1.4} />
+          <path d="M 4 -7 L 12 -7 A 7 7 0 0 1 12 7 L 4 7 Z" fill={lit ? "#FF5A4D" : "#B98F8B"} stroke="#7A1F18" strokeWidth={1.4} className="iw5-led-dome" />
           {lit ? <circle cx={11} cy={0} r={3} fill="#FFE9E4" /> : null}
         </g>
+        {/* Five rays fanned over the top of the lit dome, centred on it. */}
         {lit
-          ? [-70, -35, 0, 35, 70].map((deg) => {
+          ? TEASER_RAYS.deg.map((deg) => {
               const a = (deg * Math.PI) / 180;
-              const ox = cx + 11;
-              return <line key={deg} x1={ox + Math.cos(a) * 20} y1={y - 16 - Math.abs(Math.sin(a)) * 2 + Math.sin(a) * 4} x2={ox + Math.cos(a) * 20 + Math.sin(a) * 5} y2={y - 23 + Math.sin(a) * 0} stroke="#B3261E" strokeWidth={2} strokeLinecap="round" className="iw5-led-ray" />;
+              const ox = cx + TEASER_RAYS.dx;
+              return <line key={deg} x1={ox + Math.cos(a) * TEASER_RAYS.r1} y1={y + Math.sin(a) * TEASER_RAYS.r1} x2={ox + Math.cos(a) * TEASER_RAYS.r2} y2={y + Math.sin(a) * TEASER_RAYS.r2} stroke="#B3261E" strokeWidth={2} strokeLinecap="round" className="iw5-led-ray" />;
             })
           : null}
       </g>

@@ -13,9 +13,9 @@ import {
   GAP,
   INSPECT,
   LENS,
+  MAT_S4,
   NOOK_S1,
   NOOK_S5,
-  PANEL,
   PROBE,
   RACK,
   SAMPLE_GAP,
@@ -42,6 +42,8 @@ import {
   controlsLive,
   coverExposed,
   isLit,
+  probeLive as probeTakesPress,
+  probeReading,
   probeStatus,
   s5ClipState,
   wireClipState,
@@ -63,14 +65,6 @@ const hit = (box: Box) => {
 /** Close-up x for a gap x (Screen 4's panel shows the whole wire at 1.6x). */
 const zoom = (x: number) => 440 + (x - 440) * 1.6;
 
-/** The cover probe reading on show: Screen 5's own reading for the wire in the gap; on Screen 4 the jacket reads
- * insulated while Professor shows step 2 and once the learner has probed it. */
-export function probeReading(state: Lesson): "dark" | "lit" | null {
-  if (state.screen === "s5") return state.attempt?.probe ?? null;
-  if (state.screen === "s4" && ((state.s4.demoStep === 2 && !state.s4.demoDone) || state.s4.probed)) return "dark";
-  return null;
-}
-
 export function Bench({ state, label, reduced, act }: { state: Lesson; label: string; reduced: boolean; act: (action: Action) => void }) {
   const { screen, bench, s2, s3, s4 } = state;
   const attempt = state.attempt;
@@ -88,8 +82,9 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
   const reading = probeReading(state);
   const bow = screen === "s5" ? GAP.bow : 0;
   const surfaceY = GAP.y - bowAt(PROBE.tips[0], GAP.x0, GAP.x1, bow) - (cable && coverExposed(cable) ? GAP.core : GAP.jacket) / 2 - 1;
-  const probeLive = live && (screen === "s4" || attempt?.selected !== null);
+  const probeLive = probeTakesPress(state);
 
+  // One switch, one name on every screen (the Screen 3 key carries the same words).
   const switchLabel = screen === "s3" ? L2["l2.s3.switchAria"] : L2["l2.s1.switchAria"];
   const clipLabel = (clip: ClipId) => (screen === "s5" ? (clip === "left" ? L2["l2.s5.leftClipAria"] : L2["l2.s5.rightClipAria"]) : clip === "left" ? L2["l2.s4.leftClipAria"] : L2["l2.s4.rightClipAria"]);
   const clipState = (clip: ClipId) => (screen === "s5" ? s5ClipState(clip, bench[clip]) : wireClipState(clip, bench[clip]));
@@ -140,7 +135,7 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
                 data-clip={clip}
                 data-pos={bench[clip]}
                 aria-label={clipLabel(clip)}
-                aria-description={clipState(clip)}
+                aria-describedby={`iw5-desc-clip-${clip}`}
                 aria-disabled={!on || undefined}
                 style={at(c.x, c.y, STAGE_W, STAGE_H, 44, 44)}
                 onClick={() => on && act({ type: "moveClip", clip })}
@@ -155,11 +150,25 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
           className="il-hit iw5-hit-probe"
           data-control="probe"
           aria-label={screen === "s4" ? L2["l2.s4.coverProbeAria"] : L2["l2.s5.testCoverBtn"]}
-          aria-description={probeStatus(reading)}
+          aria-describedby="iw5-desc-probe"
           aria-disabled={!probeLive || undefined}
           style={at(PROBE.hit.x, PROBE.hit.y, STAGE_W, STAGE_H, PROBE.hit.w, PROBE.hit.h)}
           onClick={() => probeLive && act({ type: "probe" })}
         />
+      ) : null}
+
+      {/* Clip place and cover reading as real description text (aria-describedby), kept out of sight. */}
+      {screen === "s4" || screen === "s5"
+        ? CLIP_IDS.map((clip) => (
+            <span key={clip} id={`iw5-desc-clip-${clip}`} data-desc={`clip-${clip}`} hidden>
+              {clipState(clip)}
+            </span>
+          ))
+        : null}
+      {hasProbe && !solved ? (
+        <span id="iw5-desc-probe" data-desc="probe" hidden>
+          {probeStatus(reading)}
+        </span>
       ) : null}
 
       {screen === "s2"
@@ -218,7 +227,7 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
             >
               <span className="iw5-cell-name">{WIRE_LABELS[slot]}</span>
               <svg viewBox="0 0 110 44" className="iw5-cell-art" aria-hidden="true">
-                <ExtWire kind={kind} x0={8} x1={102} y={22} tip={15} jacket={11} core={5.5} />
+                <ExtWire kind={kind} x0={6} x1={104} y={22} tip={20} jacket={12} core={6.5} />
               </svg>
             </button>
           ))
@@ -230,13 +239,13 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
     screen === "s1" ? (
       <>
         <SideView box={LENS} label="lens" x0={LENS.left - 40} x1={LENS.right - 34} tip={118} jacket={48} core={22} jaws={[{ x: bench.right === "tip" ? LENS.right - 96 : LENS.left + 110, onCopper: bench.right === "tip" }]} />
-        <Nook box={NOOK_S1} lit={lit} />
+        <Nook box={NOOK_S1} lit={lit} on={bench.switchClosed} />
       </>
     ) : screen === "s3" ? (
       <Cutaway view={s3.view} on={bench.switchClosed} reduced={reduced} />
     ) : screen === "s4" ? (
       <SideView
-        box={PANEL}
+        box={MAT_S4}
         label="mat"
         x0={zoom(GAP.x0)}
         x1={zoom(GAP.x1)}

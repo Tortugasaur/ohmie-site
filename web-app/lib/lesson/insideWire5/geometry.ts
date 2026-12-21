@@ -29,6 +29,8 @@ export const CHECK_SCALES = [0.7, 0.78, 0.94, 1.03, 1.2] as const;
 
 /** The interior panel footprint. Never two panels at once. */
 export const PANEL: Box = { left: 168, top: 196, right: 712, bottom: 364 };
+/** Screen 4's inspection close-up: the same panel, cut short so the cover probe below it stands clear. */
+export const MAT_S4: Box = { left: 168, top: 196, right: 712, bottom: 326 };
 
 export const BENCH = {
   /** Holder terminals (both on its right): + on the top row, minus on the bottom row. */
@@ -101,12 +103,14 @@ export const clipHitCenter = (screen: ScreenId, clip: ClipId, pos: ClipPos): Pt 
 /** Screen 2: the sample test gap (136 between the jaws). */
 export const SAMPLE_GAP = { x0: 372, x1: 508, y: GAP.y } as const;
 
-/** Cover check probe: its housing sits over the middle of the gap, with two tips 36 apart on the wire's surface. */
+/** Cover check probe: its housing sits over the middle of the gap, with two tips 36 apart on the wire's surface. Its
+ * control (120 x 46) wraps the whole 116 x 44 housing, cell end and lamp included, so a focus ring or a forced-colours
+ * border goes round the tester and never through it. */
 export const PROBE = {
-  housing: { x: 382, y: 360, w: 116, h: 44 },
+  housing: { x: 382, y: 352, w: 116, h: 44 },
   tips: [422, 458] as const,
-  lamp: { cx: 474, cy: 382, r: 8 },
-  hit: { x: 440, y: 382, w: 60, h: 44 },
+  lamp: { cx: 474, cy: 374, r: 8 },
+  hit: { x: 440, y: 374, w: 120, h: 46 },
 } as const;
 
 export function hitBox(center: Pt, scale: number, w = 44, h = w, minPx = HIT_MIN_PX): Box {
@@ -129,7 +133,7 @@ function row(count: number, top: number, bottom: number, gap: number, left = PAN
 /** Screen 2: four sample cards. */
 export const TRAY: Box[] = row(4, 204, 356, 16);
 /** Screen 5: four rack cells, kept clear of the probe below the panel. */
-export const RACK: Box[] = row(4, 204, 332, 16);
+export const RACK: Box[] = row(4, 204, 326, 16);
 /** Screen 3: the two inspect buttons in a column on the panel's left; the cutaway fills the rest. */
 export const INSPECT: Box[] = [
   { left: 168, top: 208, right: 318, bottom: 270 },
@@ -151,7 +155,7 @@ export const cellBox = (cell: Box, scale: number): Box => hitBox(boxCenter(cell)
 export const CALLOUTS = {
   holder: { x: 48, y: 184, w: 98 },
   switch: { x: 876, y: 318, w: 92, anchor: "end" as const },
-  probe: { x: 506, y: 368, w: 136, to: { x: 498, y: 382 } },
+  probe: { x: 514, y: 360, w: 136, to: { x: 500, y: 374 } },
   gap: { x: 372, y: 392, w: 136 },
   copper: { x: 598, y: 382, w: 124, to: { x: 580, y: 436 } },
   jacket: { x: 372, y: 392, w: 112, to: { x: 440, y: 432 } },

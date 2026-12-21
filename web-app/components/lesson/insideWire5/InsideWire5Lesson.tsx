@@ -27,6 +27,7 @@ import {
   controlsLive,
   depthUnlocked,
   isLit,
+  probeReading,
   probeStatus,
   s1PromptKey,
   s1TextKey,
@@ -56,7 +57,7 @@ import {
 } from "@/lib/lesson/insideWire5/lesson";
 import { isPreviewBuild } from "@/lib/readiness/webReadiness";
 import { useProgress } from "@/lib/sync/progressContext";
-import { Bench, probeReading } from "./Bench";
+import { Bench } from "./Bench";
 import "./insideWire5.css";
 
 const SOUNDS = {
@@ -451,7 +452,7 @@ export function InsideWire5Lesson() {
         {heading}
         <p className="il-text">{L2["l2.s3.text"]}</p>
         <Prompt text={L2["l2.s3.prompt"]} done={done} />
-        {nudgeLine(s3Nudge(state.s3))}
+        {nudgeLine(s3Nudge(state))}
         {s3Done(state.s3) ? <Professor text={L2["l2.s3.explain"]} /> : null}
         {depth(L2["l2.s3.eng"])}
       </>
@@ -479,13 +480,18 @@ export function InsideWire5Lesson() {
           })}
         </ol>
         {!s4.demoDone ? (
+          <span id="iw5-desc-prof-check" hidden>
+            {L2["l2.s4.traceBtnAria"]}
+          </span>
+        ) : null}
+        {!s4.demoDone ? (
           // An animated check runs by itself once started, so the button rests until it ends. Static steps (reduced
-          // motion) take one press each.
+          // motion) take one press each: step 1, step 2 with the cover probe result, then the hand over.
           <button
             type="button"
             className="sio-btn sio-btn-quiet il-btn-secondary"
             data-action="prof-check"
-            aria-description={L2["l2.s4.traceBtnAria"]}
+            aria-describedby="iw5-desc-prof-check"
             aria-disabled={(s4.demoStep > 0 && !s4.instant) || undefined}
             onClick={() => act({ type: "profCheck", instant: reduced })}
           >
@@ -511,7 +517,7 @@ export function InsideWire5Lesson() {
         {heading}
         {!view.solved ? <p className="il-text">{view.text}</p> : null}
         {view.solved ? (
-          <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
+          <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" || outcome === "recovered" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
             {view.line}
           </p>
         ) : outcome === "skipped" ? null : (
@@ -601,7 +607,8 @@ export function InsideWire5Lesson() {
         </div>
         <span className="sio-qa-tag">{L2["l2.runner.qaBadge"]}</span>
         {skipButton}
-        <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? L2["l2.runner.soundOnAria"] : L2["l2.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
+        {/* One fixed name with a pressed state; the tooltip says what a press does next. */}
+        <button type="button" className="sio-icon-btn" data-action="sound" aria-pressed={!sfxMuted} aria-label={L2["l2.runner.soundAria"]} title={sfxMuted ? L2["l2.runner.soundOnAria"] : L2["l2.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
         </button>
       </header>

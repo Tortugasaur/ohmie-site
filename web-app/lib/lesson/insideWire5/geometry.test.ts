@@ -10,6 +10,7 @@ import {
   HIT_MIN_PX,
   INSPECT,
   LENS,
+  MAT_S4,
   NOOK_S1,
   NOOK_S5,
   PANEL,
@@ -75,7 +76,7 @@ describe("stage layout", () => {
   });
 
   it("fits every panel view inside the footprint", () => {
-    for (const box of [...TRAY, ...RACK, ...INSPECT, CUTAWAY, LENS, NOOK_S1, NOOK_S5, TEASER]) {
+    for (const box of [...TRAY, ...RACK, ...INSPECT, CUTAWAY, LENS, MAT_S4, NOOK_S1, NOOK_S5, TEASER]) {
       expect(box.left >= PANEL.left && box.right <= PANEL.right && box.top >= PANEL.top && box.bottom <= PANEL.bottom).toBe(true);
     }
     expect(boxesOverlap(LENS, NOOK_S1)).toBe(false);
@@ -83,6 +84,35 @@ describe("stage layout", () => {
     expect([NOOK_S1.right - NOOK_S1.left, NOOK_S1.bottom - NOOK_S1.top]).toEqual([184, 108]);
     expect([NOOK_S5.right - NOOK_S5.left, NOOK_S5.bottom - NOOK_S5.top]).toEqual([240, 140]);
     expect([TEASER.right - TEASER.left, TEASER.bottom - TEASER.top]).toEqual([220, 116]);
+  });
+
+  it("wraps the whole tester housing in its 120 x 46 control, lamp and cell end included", () => {
+    const { housing: h, hit, lamp } = PROBE;
+    expect([hit.w, hit.h]).toEqual([120, 46]);
+    expect([h.w, h.h]).toEqual([116, 44]);
+    for (const scale of CHECK_SCALES) {
+      const box = probeBox(scale);
+      expect(box.left <= h.x - 2 && box.right >= h.x + h.w + 2 && box.top <= h.y - 1 && box.bottom >= h.y + h.h + 1, `scale ${scale}`).toBe(true);
+      // The lamp and its rays sit inside the control, never across its edge.
+      expect(lamp.cx + lamp.r + 6.5 < box.right && lamp.cx - lamp.r - 6.5 > box.left, `lamp at ${scale}`).toBe(true);
+    }
+    expect(lamp.cy).toBe(h.y + h.h / 2);
+    expect(hit.y).toBe(h.y + h.h / 2);
+  });
+
+  it("keeps the tester control clear of the panel above it and the clips below it at 1024 x 768", () => {
+    const scale = 0.7;
+    const probe = probeBox(scale);
+    // Screen 4's close-up and Screen 5's rack: at least 11.6 px above the control.
+    expect((probe.top - MAT_S4.bottom) * scale).toBeGreaterThanOrEqual(11.6 - 0.01);
+    for (const cell of RACK) expect((probe.top - cellBox(cell, scale).bottom) * scale).toBeGreaterThanOrEqual(11.6 - 0.01);
+    expect(PROBE.housing.y - MAT_S4.bottom).toBeGreaterThanOrEqual(22);
+    // Both clips, wherever they sit: at least 12 px below it.
+    for (const screen of ["s4", "s5"] as const) {
+      for (const clip of ["left", "right"] as const) {
+        for (const pos of POS[screen]) expect((clipBox(screen, clip, pos, scale).top - probe.bottom) * scale, `${screen} ${clip} ${pos}`).toBeGreaterThanOrEqual(12 - 0.01);
+      }
+    }
   });
 
   it("puts the gap on the slate return side with clips on the tips and the jacket", () => {

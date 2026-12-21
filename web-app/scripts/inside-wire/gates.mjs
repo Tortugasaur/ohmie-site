@@ -55,7 +55,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/insideWire5/contra
 const COPY = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l2\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(COPY).length;
-if (COPY_KEYS !== 229) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 229`);
+if (COPY_KEYS !== 236) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 236`);
 const L = (key) => {
   if (!(key in COPY)) throw new Error(`missing contract key ${key}`);
   return COPY[key];
@@ -197,6 +197,11 @@ function driver(page, { reduced = false } = {}) {
       const probeBtn = q('[data-control="probe"]');
       const probeChip = q('[data-chip="probe"]');
       const off = (el) => el.getAttribute("aria-disabled") === "true";
+      /** The control's description: the text of the element aria-describedby points at (never aria-description). */
+      const desc = (el) => {
+        const id = el.getAttribute("aria-describedby");
+        return id ? (document.getElementById(id)?.textContent.replace(/\s+/g, " ").trim() ?? null) : null;
+      };
       return {
         screen: q(".iw5-root").dataset.screen,
         ended: q(".iw5-root").dataset.ended === "true",
@@ -215,10 +220,12 @@ function driver(page, { reduced = false } = {}) {
         sw: q('[data-control="switch"]')?.getAttribute("aria-checked") === "true",
         swLocked: q('[data-control="switch"]') ? off(q('[data-control="switch"]')) : null,
         swLabel: q('[data-control="switch"]')?.getAttribute("aria-label") ?? null,
-        clips: Object.fromEntries(all('[data-control="clip"]').map((e) => [e.dataset.clip, { pos: e.dataset.pos, locked: off(e), label: e.getAttribute("aria-label"), desc: e.getAttribute("aria-description") }])),
+        clips: Object.fromEntries(all('[data-control="clip"]').map((e) => [e.dataset.clip, { pos: e.dataset.pos, locked: off(e), label: e.getAttribute("aria-label"), desc: desc(e) }])),
         drawnClips: Object.fromEntries(all("svg.il-art .iw5-clip").map((e) => [e.dataset.clip, e.dataset.pos])),
         targets: Object.fromEntries(all('[data-control="clip-target"]').map((e) => [e.dataset.to, e.getAttribute("aria-pressed") === "true"])),
-        probe: probeBtn ? { locked: off(probeBtn), label: probeBtn.getAttribute("aria-label"), desc: probeBtn.getAttribute("aria-description") } : null,
+        probe: probeBtn ? { locked: off(probeBtn), label: probeBtn.getAttribute("aria-label"), desc: desc(probeBtn) } : null,
+        ariaDescriptionAttrs: all("[aria-description]").length,
+        sound: q('[data-action="sound"]') ? { label: q('[data-action="sound"]').getAttribute("aria-label"), pressed: q('[data-action="sound"]').getAttribute("aria-pressed"), title: q('[data-action="sound"]').getAttribute("title") } : null,
         probeArt: q("svg.il-art .iw5-probe") ? { lowered: q(".iw5-probe").dataset.lowered === "true", lit: q(".iw5-probe").dataset.probeLit === "true", caution: !!q(".iw5-probe .iw5-caution") } : null,
         probeChip: probeChip ? { reading: probeChip.dataset.reading, text: probeChip.textContent.replace(/[⚠︎]/gu, "").trim() } : null,
         lockedChip: !!q(".il-chip-lock"),
@@ -363,14 +370,20 @@ function driver(page, { reduced = false } = {}) {
     await waitScreen("s4");
     await settle(80);
   };
+  /** Professor's worked check to hand over. Reduced motion: three presses (step 1, step 2, hand over). */
   const profCheck = async () => {
     await act("prof-check");
-    if (reduced) await act("prof-check");
+    if (reduced) {
+      await act("prof-check");
+      await act("prof-check");
+    }
     await page.waitForSelector(".iw5-target", { timeout: 8000 });
     await settle(80);
   };
+  /** Screen 4 needs both tests: the learner's own cover probe and the lamp lit through both bare ends. */
   const passS4 = async () => {
     await profCheck();
+    await probe();
     await setClip("right", "tip");
     await primary();
     await waitScreen("s5");
@@ -536,6 +549,82 @@ function geoProbe(page) {
   });
 }
 
+/**
+ * The cover probe control as rendered: it wraps the whole tester housing (cell end and lamp included), measures
+ * 120 x 46 stage units (never under 44 px), stays clear of the Screen 4 close-up and the Screen 5 rack above it
+ * (11.6 px) and of both clip controls (12 px), and no part of the tester art crosses its border.
+ */
+async function probeTargetChecks(t, page, where) {
+  const m = await page.evaluate(() => {
+    const box = (el) => {
+      const r = el?.getBoundingClientRect();
+      return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height } : null;
+    };
+    const q = (sel) => document.querySelector(sel);
+    const btn = box(q('[data-control="probe"]'));
+    if (!btn) return null;
+    const scale = q("svg.il-art").getBoundingClientRect().width / 880;
+    const gap = (a, b) => Math.max(Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+    const side = box(q(".iw5-sideview > rect"));
+    return {
+      btn,
+      scale,
+      housing: box(q('.iw5-probe [data-probe-housing="true"]')),
+      lamp: box(q(".iw5-probe .iw5-minilamp")),
+      cell: [...document.querySelectorAll(".iw5-probe text")].map(box),
+      boots: [...document.querySelectorAll(".iw5-probe [data-boot]")].map((e) => ({ boot: e.dataset.boot, x: e.getBoundingClientRect().left })),
+      plusCapX: q('.iw5-probe [data-cell-text="plus"]')?.getBoundingClientRect().left ?? null,
+      minusX: q('.iw5-probe [data-cell-text="minus"]')?.getBoundingClientRect().left ?? null,
+      side: side ? gap(btn, side) : null,
+      rack: [...document.querySelectorAll('[data-control="rack"]')].map((e) => gap(btn, box(e))),
+      clips: [...document.querySelectorAll('[data-control="clip"]')].map((e) => ({ clip: e.dataset.clip, pos: e.dataset.pos, gap: gap(btn, box(e)) })),
+      border: getComputedStyle(q('[data-control="probe"]')).borderTopStyle,
+    };
+  });
+  if (!m) return;
+  const inside = (o, pad = 0) => !!o && o.left >= m.btn.left - pad && o.right <= m.btn.right + pad && o.top >= m.btn.top - pad && o.bottom <= m.btn.bottom + pad;
+  t.ok(inside(m.housing, 0.5), `${where}: the probe control contains the whole tester housing`, JSON.stringify([m.btn, m.housing]));
+  t.ok(inside(m.lamp, 0.5) && m.cell.every((c) => inside(c, 0.5)), `${where}: the tester lamp (rays included) and its cell marks sit inside the control, never across its border`, JSON.stringify([m.btn, m.lamp]));
+  t.ok(Math.abs(m.btn.w / m.scale - 120) <= 1.5 && m.btn.h >= 43.9 && m.btn.h / m.scale >= 45.5, `${where}: the probe control is 120 x 46 stage units and at least 44 px tall`, `${(m.btn.w / m.scale).toFixed(1)} x ${(m.btn.h / m.scale).toFixed(1)} units, ${m.btn.w.toFixed(1)} x ${m.btn.h.toFixed(1)} px`);
+  if (m.side !== null) t.ok(m.side >= 11.5, `${where}: the probe control is at least 11.6 px below the close-up panel and never touches it`, `${m.side.toFixed(1)} px`);
+  if (m.rack.length) t.ok(Math.min(...m.rack) >= 11.5, `${where}: the probe control is at least 11.6 px below the rack`, `${Math.min(...m.rack).toFixed(1)} px`);
+  t.ok(m.clips.every((c) => c.gap >= 11.9), `${where}: the probe control is at least 12 px clear of both clip controls`, JSON.stringify(m.clips));
+  t.ok(m.border === "solid" || m.border === "dashed", `${where}: the probe control shows button chrome`, m.border);
+  const plusBoot = m.boots.find((b) => b.boot === "plus");
+  const minusBoot = m.boots.find((b) => b.boot === "minus");
+  t.ok(!!plusBoot && !!minusBoot && m.plusCapX !== null && plusBoot.x > minusBoot.x === m.plusCapX > m.minusX, `${where}: the amber boot is on the side of the cell's + cap, the slate boot on its minus side`, JSON.stringify([m.boots, m.plusCapX, m.minusX]));
+}
+
+/** The next-lesson teaser's rays: five, each on a line through the centre of the lit dome, fanned over its top. */
+async function teaserRayChecks(t, page, where) {
+  const m = await page.evaluate(() => {
+    const lit = document.querySelector('.iw5-teaser [data-teaser="lit"]');
+    const dome = lit?.querySelector(".iw5-led-dome")?.getBoundingClientRect();
+    const sleeve = lit?.querySelector(".iw5-sleeve-module")?.getBoundingClientRect();
+    if (!dome || !sleeve) return null;
+    // The dome's own centre: its flat back is 8 units behind the arc's centre, in a 15-unit-wide path.
+    const cx = dome.left + (dome.width * 8) / 15;
+    const cy = dome.top + dome.height / 2;
+    const rays = [...lit.querySelectorAll(".iw5-led-ray")].map((el) => {
+      const r = el.getBoundingClientRect();
+      const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((k) => el[k].baseVal.value);
+      const ctm = el.getScreenCTM();
+      const pt = (x, y) => ({ x: ctm.a * x + ctm.c * y + ctm.e, y: ctm.b * x + ctm.d * y + ctm.f });
+      const a = pt(x1, y1);
+      const b = pt(x2, y2);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      // Distance from the dome centre to the ray's line, and the ray's angle seen from the centre.
+      const off = Math.abs((b.x - a.x) * (a.y - cy) - (a.x - cx) * (b.y - a.y)) / len;
+      return { off, deg: Math.round((Math.atan2((a.y + b.y) / 2 - cy, (a.x + b.x) / 2 - cx) * 180) / Math.PI), outward: Math.hypot(b.x - cx, b.y - cy) > Math.hypot(a.x - cx, a.y - cy), bottom: r.bottom };
+    });
+    return { rays, scale: dome.width / 15, darkRays: document.querySelectorAll('.iw5-teaser [data-teaser="dark"] .iw5-led-ray').length };
+  });
+  if (!t.ok(!!m, `${where}: the teaser's lit dome is drawn`)) return;
+  t.eq([m.rays.length, m.darkRays], [5, 0], `${where}: five rays on the lit still, none on the dark one`);
+  t.ok(m.rays.every((r) => r.off <= 1.2 * m.scale && r.outward), `${where}: every ray points straight out from the centre of the dome`, JSON.stringify(m.rays));
+  t.eq(m.rays.map((r) => r.deg).sort((a, b) => a - b), [-150, -120, -90, -60, -30], `${where}: the rays fan evenly over the top of the dome`);
+}
+
 function geoChecks(t, g, where, { forced = false } = {}) {
   t.none(g.misses, `${where}: every control's centre, edges and corners hit itself (${g.controls} controls)`);
   t.none(g.overlaps, `${where}: no two controls overlap`);
@@ -656,7 +745,7 @@ function cueProbe(page) {
     const root = document.querySelector(".iw5-root");
     const cells = [...document.querySelectorAll('[data-control="rack"]')];
     const clips = [...document.querySelectorAll('[data-control="clip"]')];
-    const skip = new Set(["data-slot", "data-shape", "aria-label", "style", "data-clip", "aria-description"]);
+    const skip = new Set(["data-slot", "data-shape", "aria-label", "style", "data-clip", "aria-describedby"]);
     const sig = (el) => [...el.attributes].filter((a) => !skip.has(a.name)).map((a) => `${a.name}=${a.value}`).sort().join("|");
     const css = (el) => {
       const s = getComputedStyle(el);
@@ -974,36 +1063,51 @@ gate("s4-no-credit", {}, async ({ t, page, d, shot }) => {
   t.eq([s.profSteps, s.profBtn, s.lockedChip, s.clips.left, s.clips.right, s.sw, s.lit, s.target], [["done", "done"], null, false, { pos: "tip", locked: false, label: L("l2.s4.leftClipAria"), desc: fill(L("l2.s5.clipStateCopper"), { side: SIDES.left }) }, { pos: "jacket", locked: false, label: L("l2.s4.rightClipAria"), desc: fill(L("l2.s5.clipStateJacket"), { side: SIDES.right }) }, true, false, true], "the repair opens on Student Ohmie's wire: left clip on copper, right clip on plastic, lamp dark, target ring on the right tip");
   t.eq([s.prof, s.prompt, s.s4line, s.primary.ready, s.lock, s.live, s.probeChip.reading], [L("l2.s4.textRepair"), L("l2.s4.prompt"), null, false, L("l2.s4.lockFixClip"), L("l2.s4.liveModelDone"), "none"], "repair text, prompt and lock line; the probe reading is cleared for the learner's wire");
   await shot("s4-repair");
-  // Every wrong state has its own guidance and none earns credit.
-  await d.probe();
-  s = await d.snap();
-  t.eq([s.probeChip, s.probe.desc, s.live, s.primary.ready], [{ reading: "dark", text: PROBE_TEXT.dark }, PROBE_TEXT.dark, L("l2.s4.coverProbeResult"), false], "the optional cover probe reads insulated and earns nothing");
-  await d.clip("left");
-  s = await d.snap();
-  t.eq([s.clips.left.pos, s.lit, s.s4line, s.prompt, s.primary.ready], ["jacket", false, L("l2.s4.wrongBothOnJacket"), L("l2.s4.promptBothClips"), false], "both clips on plastic: guidance, no credit");
-  await shot("s4-both-jacket");
-  await d.sw();
-  s = await d.snap();
-  t.eq([s.s4line, s.prompt, s.primary.ready], [L("l2.s4.wrongSwitchAndJacket"), L("l2.s4.promptSwitchAndClips"), false], "switch off and plastic: guidance, no credit");
-  await d.clip("left");
+  // Test 1 alone: the lamp lit through both bare ends, cover unprobed. Still locked; Professor's demo probe earns nothing.
   await d.clip("right");
   s = await d.snap();
-  t.eq([s.clips.left.pos, s.clips.right.pos, s.lit, s.s4line, s.prompt, s.primary.ready, s.target], ["tip", "tip", false, L("l2.s4.wrongSwitchOff"), L("l2.s4.promptSwitchOn"), false, false], "both clips on copper with the switch off: dark, no credit");
+  t.eq([s.lit, s.bulbLit, s.clips.right.pos, s.probeChip, s.probe.desc, s.probe.locked], [true, true, "tip", { reading: "none", text: PROBE_TEXT.none }, PROBE_TEXT.none, false], "lamp lit through both bare ends, cover still untested, probe ready");
+  t.eq([s.primary.ready, s.lock, s.prompt, s.promptDone, s.s4line, s.clips.right.locked, s.swLocked], [false, L("l2.s4.lockFixClip"), L("l2.s4.promptProbeCover"), "false", L("l2.s4.nudgeProbeCover"), false, false], "the lamp alone stays locked: the chip and the line ask for the cover probe");
+  t.has(s.live, L("l2.s4.nudgeProbeCover"), "the cover probe nudge is announced");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s4", "locked Continue does nothing with the lamp lit and the cover unprobed");
+  await shot("s4-lamp-only-locked");
+  // Every dark state has its own guidance and none earns credit, before the probe and after it.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.s4line, s.prompt, s.primary.ready], [false, L("l2.s4.wrongSwitchOff"), L("l2.s4.promptSwitchOn"), false], "both clips on copper with the switch off: dark, no credit");
+  // The simulated probe works with the fort lamp switch off.
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.sw, s.probeChip, s.probe.desc, s.probeArt.lowered, s.probeArt.lit, s.primary.ready, s.probe.locked], [false, { reading: "dark", text: PROBE_TEXT.dark }, PROBE_TEXT.dark, true, false, false, false], "switch off: the learner's cover probe reads insulated, and alone it earns nothing");
+  t.has(s.live, L("l2.s4.coverProbeResult"), "the cover probe result is announced");
+  t.eq(s.probeNote, L("l2.s4.coverProbeNote"), "the cover probe note stays on show through the repair");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s4", "locked Continue does nothing with the cover probed and the lamp dark");
+  await shot("s4-probe-only-locked");
+  await d.clip("left");
+  s = await d.snap();
+  t.eq([s.clips.left.pos, s.s4line, s.prompt, s.primary.ready], ["jacket", L("l2.s4.wrongSwitchAndJacket"), L("l2.s4.promptSwitchAndClips"), false], "switch off and plastic: guidance, no credit");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.s4line, s.prompt, s.primary.ready], [true, false, L("l2.s4.wrongLeftOnJacket"), L("l2.s4.promptLeftClip"), false], "switch on with the left clip on plastic: dark, no credit");
+  await d.clip("right");
+  s = await d.snap();
+  t.eq([s.clips.right.pos, s.lit, s.s4line, s.prompt, s.primary.ready], ["jacket", false, L("l2.s4.wrongBothOnJacket"), L("l2.s4.promptBothClips"), false], "both clips on plastic: guidance, no credit");
+  await shot("s4-both-jacket");
+  await copyChecks(t, page, "s4 repair");
+  await d.clip("right");
   await d.primary();
   t.eq((await d.snap()).screen, "s4", "locked Continue does nothing");
   await d.clip("left");
-  await d.sw();
   s = await d.snap();
-  t.eq([s.sw, s.clips.left.pos, s.lit, s.s4line, s.prompt, s.primary.ready], [true, "jacket", false, L("l2.s4.wrongLeftOnJacket"), L("l2.s4.promptLeftClip"), false], "switch on with the left clip on plastic: dark, no credit");
-  await copyChecks(t, page, "s4 repair");
-  await d.clip("left");
-  s = await d.snap();
-  t.eq([s.lit, s.bulbLit, s.s4line, s.prompt, s.promptDone, s.primary.ready, s.clips.left.locked, s.clips.right.locked, s.swLocked], [true, true, L("l2.s4.successRestored"), L("l2.s4.promptSolved"), "true", true, true, true, true], "both clips on copper with the switch on: fixed after a detour, bench locked");
+  t.eq([s.lit, s.bulbLit, s.s4line, s.prompt, s.promptDone, s.primary.ready, s.clips.left.locked, s.clips.right.locked, s.swLocked, s.probe.locked, s.probeChip.reading], [true, true, L("l2.s4.successRestored"), L("l2.s4.promptSolved"), "true", true, true, true, true, true, "dark"], "probe first, lamp second: fixed after a detour, bench and probe locked, cover reads insulated");
   await shot("s4-fixed-detour");
   await d.clip("right");
   await d.sw();
+  await d.probe();
   s = await d.snap();
-  t.eq([s.lit, s.clips.right.pos], [true, "tip"], "the solved bench takes no more input");
+  t.eq([s.lit, s.clips.right.pos, s.probeChip.reading], [true, "tip", "dark"], "the solved bench takes no more input");
 });
 
 gate("s4-clean-reduced", { reduced: true }, async ({ t, page, d, shot }) => {
@@ -1016,16 +1120,101 @@ gate("s4-clean-reduced", { reduced: true }, async ({ t, page, d, shot }) => {
   await shot("s4-reduced-step1");
   await d.clip("right");
   t.eq((await d.snap()).clips.right.pos, "tip", "controls stay locked on the still step");
+  // Press 2: a still of step 2. The cover probe rests on the jacket with its result, and nothing hands over.
   await d.act("prof-check");
   s = await d.snap();
-  t.eq([s.profSteps, s.profBtn, s.target, s.clips.right.pos, s.lit], [["done", "done"], null, true, "jacket", false], "the second press shows step 2 and opens the repair");
-  t.has(s.live, L("l2.s4.liveModelDone"), "the hand-over is announced");
+  const still2 = [["done", "current"], { waiting: false }, false, true, "tip", "tip", true, { reading: "dark", text: PROBE_TEXT.dark }, true, false, true, L("l2.s4.coverProbeNote")];
+  const seen2 = (x) => [x.profSteps, x.profBtn, x.target, x.lockedChip, x.clips.left.pos, x.clips.right.pos, x.lit, x.probeChip, x.probeArt.lowered, x.probeArt.lit, x.probe.locked, x.probeNote];
+  t.eq(seen2(s), still2, "press 2: step 2 is on show: Professor's wire lit, the cover probe down on the jacket and dark, its result in the chip, controls locked");
+  t.eq(s.live, `${L("l2.s4.step2Label")}. ${L("l2.s4.coverProbeResult")}`, "press 2 announces step 2 and the cover probe result");
+  t.eq(s.probe.desc, PROBE_TEXT.dark, "press 2: the probe control is described as insulated");
+  const sideTips = await page.evaluate(() => document.querySelectorAll('.iw5-sideview[data-view="mat"] .iw5-side-tip').length);
+  t.eq(sideTips, 2, "press 2: the close-up shows both probe tips on the jacket");
+  await shot("s4-reduced-step2-held");
+  await d.settle(2600);
+  t.eq(seen2(await d.snap()), still2, "step 2 holds: nothing hands over by itself, however long it rests");
+  t.eq((await railState(page)).running, 0, "reduced motion: no animation running on the held step 2");
+  await d.clip("right");
+  await d.probe();
+  await d.sw();
+  await d.primary();
+  s = await d.snap();
+  t.eq([seen2(s), s.screen], [still2, "s4"], "clips, probe, switch and Continue stay locked on the held step 2");
+  // Press 3 hands the bench over.
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profSteps, s.profBtn, s.target, s.clips.right.pos, s.lit, s.probeChip, s.probeArt.lowered, s.primary.ready, s.lock], [["done", "done"], null, true, "jacket", false, { reading: "none", text: PROBE_TEXT.none }, false, false, L("l2.s4.lockFixClip")], "press 3 opens the repair on Student Ohmie's wire: cover untested again, no credit from the demo probe");
+  t.eq(s.live, L("l2.s4.liveModelDone"), "the hand-over is announced");
+  // Test 2 alone: the learner's cover probe, lamp dark. Still locked.
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.probeChip, s.lit, s.primary.ready, s.prompt, s.s4line, s.lock], [{ reading: "dark", text: PROBE_TEXT.dark }, false, false, L("l2.s4.prompt"), null, L("l2.s4.lockFixClip")], "the cover probe alone stays locked: the chip still asks for the right clip");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s4", "locked Continue does nothing after the probe alone");
   await d.clip("right");
   s = await d.snap();
-  t.eq([s.lit, s.s4line, s.primary.ready], [true, L("l2.s4.success"), true], "the right clip alone onto bare copper: the plain success line");
+  t.eq([s.lit, s.s4line, s.primary.ready, s.probeChip.reading, s.probe.locked], [true, L("l2.s4.success"), true, "dark", true], "probe first, then the right clip alone onto bare copper: the plain success line");
   await shot("s4-fixed");
   await d.primary();
   await d.waitScreen("s5");
+});
+
+gate("s4-lamp-then-probe", {}, async ({ t, d, shot }) => {
+  await d.toS4();
+  await d.profCheck();
+  await d.clip("right");
+  let s = await d.snap();
+  t.eq([s.lit, s.primary.ready, s.prompt, s.s4line, s.probeChip.reading], [true, false, L("l2.s4.promptProbeCover"), L("l2.s4.nudgeProbeCover"), "none"], "lamp first: lit, locked, asked for the cover probe");
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.lit, s.primary.ready, s.prompt, s.promptDone, s.s4line, s.probeChip, s.probe.locked, s.swLocked], [true, true, L("l2.s4.promptSolved"), "true", L("l2.s4.success"), { reading: "dark", text: PROBE_TEXT.dark }, true, true], "lamp first, probe second: fixed with the plain success line, bench locked");
+  t.eq(s.live, `${L("l2.s4.coverProbeResult")} ${L("l2.s4.success")}`, "the probe result and the fix are announced together");
+  await shot("s4-fixed-lamp-then-probe");
+  await d.primary();
+  await d.waitScreen("s5");
+});
+
+gate("s3-nudge-by-state", {}, async ({ t, d }) => {
+  // Opens with the switch on.
+  await d.toS3();
+  await d.inspect("copper");
+  await d.inspect("jacket");
+  let s = await d.snap();
+  t.eq([s.sw, s.swLabel, s.nudge], [true, L("l2.s1.switchAria"), L("l2.s3.nudgeSwitchBoth")], "both layers inspected, no flip yet: asked to toggle off and on");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.nudge, s.primary.ready], [false, L("l2.s3.nudgeSwitchOn"), false], "switch now off: the nudge asks to flip it on, and says nothing about when the layers were inspected");
+  t.has(s.live, L("l2.s3.nudgeSwitchOn"), "the nudge is announced");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.nudge, s.primary.ready], [null, true], "flipped on: done");
+  // Opens with the switch off (left off on Screen 2).
+  await d.reload();
+  await d.passS1();
+  await d.passS2({ leaveOff: true });
+  await d.inspect("copper");
+  await d.inspect("jacket");
+  s = await d.snap();
+  t.eq([s.sw, s.nudge], [false, L("l2.s3.nudgeSwitchBoth")], "opened off, both layers inspected: asked to toggle off and on");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.nudge, s.primary.ready], [true, L("l2.s3.nudgeSwitchOff"), false], "switch now on: the nudge asks to flip it off");
+  await d.sw();
+  t.eq((await d.snap()).primary.ready, true, "flipped off: done");
+});
+
+gate("sound-toggle", {}, async ({ t, page, d }) => {
+  let s = await d.snap();
+  const before = s.sound;
+  t.eq([before.label, ["true", "false"].includes(before.pressed), [L("l2.runner.soundOnAria"), L("l2.runner.soundOffAria")].includes(before.title)], [L("l2.runner.soundAria"), true, true], "the sound button has one fixed name, a pressed state and a tooltip for its next action");
+  t.eq(before.title, before.pressed === "true" ? L("l2.runner.soundOffAria") : L("l2.runner.soundOnAria"), "the tooltip matches the pressed state");
+  await d.act("sound");
+  s = await d.snap();
+  t.eq([s.sound.label, s.sound.pressed, s.sound.title], [L("l2.runner.soundAria"), before.pressed === "true" ? "false" : "true", before.pressed === "true" ? L("l2.runner.soundOnAria") : L("l2.runner.soundOffAria")], "a press flips the pressed state and keeps the name");
+  await d.act("sound");
+  s = await d.snap();
+  t.eq(s.sound, before, "a second press puts it back");
+  t.eq(await page.evaluate(() => document.querySelectorAll("[aria-description]").length), 0, "no aria-description attribute anywhere");
 });
 
 // ── Gates: Screen 5 ───────────────────────────────────────────────────────────
@@ -1246,15 +1435,18 @@ async function negativesMasked(t, page, d, shot, where) {
 gate("s5-unaided-then-practice", {}, async ({ t, page, d, shot }) => {
   await d.toS5();
   const first = await d.shapes();
-  // Rejected Checks are never a penalty.
-  await d.connect(first.indexOf("strand"));
-  await d.check();
-  await d.probe();
-  await d.check();
-  await d.connect(first.findIndex((x) => x === "pale-tips"));
-  await d.check();
+  // Free exploration is never a penalty: every cable laid in the gap, clipped, probed and switched, with no Check.
+  for (let slot = 0; slot < 4; slot += 1) {
+    await d.connect(slot);
+    await d.probe();
+    await d.sw();
+    await d.sw();
+    if (first[slot] !== "strand") await d.setClip("left", "jacket");
+    await d.setClip("right", "open");
+  }
   let s = await d.snap();
-  t.eq([s.observation.check, s.solved], ["dark", null], "three rejected Checks first");
+  t.eq([s.observation.check, s.observation.text, s.solved, s.hint], ["none", L("l2.s5.neutralInitial"), null, null], "every cable explored with clips, switch and probe, and no Check pressed");
+  await shot("s5-explored-no-check");
   await d.solve();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon], [{ outcome: "unaided", line: L("l2.s5.solvedUnaided") }, [L("l2.s5.xpUnaided")], L("l2.s5.practiceAnotherBtn"), true, "true"], "safe wire, both tips, switch on, dark probe, Check: unaided mastery, +30");
@@ -1434,6 +1626,174 @@ gate("s5-three-sets-then-practice", { reduced: true, timeout: 360000 }, async ({
 const CHECK = '[data-action="check"]';
 const HINT = '[data-action="hint"]';
 
+gate("s5-recovered-after-rejects", { timeout: 360000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const first = await d.shapes();
+  // Check before Probe on the bare wire: the neutral untested line; the probe then clears it at once.
+  await d.connect(first.indexOf("strand"));
+  await d.check();
+  let s = await d.snap();
+  t.eq([s.observation, s.prompt, s.probeChip.reading], [{ check: "coverUntested", text: L("l2.s5.rejectCoverUntested") }, L("l2.s5.promptProbeCover"), "none"], "Check before Probe: the neutral untested line and the probe prompt");
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.observation, s.prompt, s.probeChip.reading], [{ check: "none", text: L("l2.s5.neutralInitial") }, L("l2.s5.prompt"), "lit"], "probing clears the stale untested line at once; the chip shows the new reading");
+  t.lacks(s.rail, [L("l2.s5.rejectCoverUntested")], "no 'not tested yet' line is left in the rail beside an exposed-metal chip");
+  await shot("s5-stale-line-cleared");
+  await d.check();
+  s = await d.snap();
+  t.eq(s.observation, { check: "bareUnsafe", text: L("l2.s5.rejectBareUnsafe") }, "second Check: exposed metal rejected");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.observation.check, s.probeChip.reading], ["none", "lit"], "flipping the switch clears the Check line and keeps the probe reading");
+  await d.sw();
+  await d.check();
+  await d.setClip("left", "open");
+  s = await d.snap();
+  t.eq(s.observation.check, "none", "moving a clip clears the Check line");
+  // Nine rejected Checks in all, then the clean pass: a recovery, never unaided mastery.
+  await d.wire(first.indexOf("pale-tips"));
+  for (let i = 0; i < 6; i += 1) await d.check();
+  s = await d.snap();
+  t.eq([s.observation.check, s.solved, s.hint], ["dark", null, null], "nine rejected Checks, no hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "recovered", line: L("l2.s5.solvedRecovered") }, [L("l2.s5.xpRecovered")], L("l2.s5.tryFreshBtn")], "pass after rejected Checks: +25 XP recovery, never +30, and a fresh set is offered");
+  t.lacks(s.rail, ["+30"], "no +30 anywhere after a recovery");
+  await copyChecks(t, page, "s5 recovered");
+  await railFits(t, page, "s5 recovered");
+  await shot("s5-solved-recovered");
+  // A fresh unseen set passed on its first Check earns mastery.
+  await d.act("deal");
+  await checkNoCue(t, page, d, "fresh entry");
+  s = await d.snap();
+  t.eq([s.text, s.rack.map((r) => r.shape).join(",") !== first.join(",")], [L("l2.s5.replayTextFresh"), true], "Try a fresh cable set: a different set");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "unaided", line: L("l2.s5.solvedUnaided") }, [L("l2.s5.xpUnaided")]], "fresh unseen set, first Check, lit, probed safe, no hint: +30 unaided mastery");
+  await d.act("deal");
+  t.eq((await d.snap()).text, L("l2.s5.replayTextPracticeMastered"), "after mastery every set is practice");
+});
+
+gate("s5-recovered-exhausted", { reduced: true, timeout: 360000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const seen = [];
+  for (let round = 0; round < 3; round += 1) {
+    const shapes = await d.shapes();
+    seen.push(shapes.join(","));
+    await d.wire(shapes.indexOf("pale-tips"));
+    await d.check();
+    await d.solve();
+    const s = await d.snap();
+    t.eq([s.solved?.outcome, s.results], ["recovered", [L("l2.s5.xpRecovered")]], `set ${round + 1}: one rejected Check, then the pass: +25 recovery`);
+    if (round < 2) {
+      t.eq([s.solved.line, s.deal], [L("l2.s5.solvedRecovered"), L("l2.s5.tryFreshBtn")], `set ${round + 1}: a fresh set is still offered`);
+      await d.act("deal");
+    } else {
+      t.eq([s.solved.line, s.deal], [L("l2.s5.solvedRecoveredExhausted"), L("l2.s5.practiceAnotherBtn")], "third set: every set has appeared, so only practice is offered");
+      await copyChecks(t, page, "s5 recovered exhausted");
+      await railFits(t, page, "s5 recovered exhausted");
+      await shot("s5-recovered-exhausted");
+    }
+  }
+  t.eq(new Set(seen).size, 3, "three different cable sets");
+  await d.act("deal");
+  await d.solve();
+  const s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("l2.s5.xpPracticeOnly"), L("l2.s5.bestRecovered")]], "a clean pass on a repeated set is practice: no +30, session best +25 (retry) kept");
+});
+
+gate("s5-hint2-observable", { reduced: true, timeout: 360000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  for (let set = 1; set <= 3; set += 1) {
+    const shapes = await d.shapes();
+    await d.act("hint");
+    await d.act("hint");
+    let s = await d.snap();
+    t.eq([s.hint, s.hintBtn], [{ level: "2", text: L("l2.s5.hint2Dark") }, null], `set ${set}: Hint 2 with nothing in the gap`);
+    // Every cable, unprobed: the same line, in the gap and with one clip on. Nothing names the bare wire.
+    const unprobed = [];
+    for (let slot = 0; slot < 4; slot += 1) {
+      await d.wire(slot);
+      unprobed.push((await d.snap()).hint.text);
+      await d.setClip("left", "tip");
+      unprobed.push((await d.snap()).hint.text);
+    }
+    t.eq([...new Set(unprobed)], [L("l2.s5.hint2Dark")], `set ${set}: Hint 2 is the same for every unprobed cable`);
+    // Both lit, both unprobed: identical hint, identical Check answer.
+    const lit = {};
+    for (const shape of ["tips", "strand"]) {
+      await d.connect(shapes.indexOf(shape));
+      s = await d.snap();
+      lit[shape] = { lit: s.bulbLit, hint: s.hint, chip: s.probeChip, prompt: s.prompt, observation: s.observation };
+      if (shape === "strand" && set === 1) await shot("s5-hint2-bare-lit-unprobed");
+    }
+    t.eq(lit.strand, lit.tips, `set ${set}: the lit, unprobed bare wire and the lit, unprobed insulated wire read exactly the same`);
+    t.eq([lit.tips.lit, lit.tips.hint], [true, { level: "2", text: L("l2.s5.hint2UntestedCover") }], `set ${set}: both get the untested cover hint`);
+    t.lacks((await d.snap()).rail, [L("l2.s5.hint2Bare")], `set ${set}: the bare wire is not named before its probe`);
+    // Only the learner's own probe reading tells them apart.
+    await d.probe();
+    s = await d.snap();
+    t.eq([s.probeChip.reading, s.hint.text], ["lit", L("l2.s5.hint2Bare")], `set ${set}: after the probe lights, Hint 2 names the exposed middle`);
+    await d.sw();
+    t.eq((await d.snap()).hint.text, L("l2.s5.hint2Switch"), `set ${set}: switch off: Hint 2 asks for the switch`);
+    await d.sw();
+    await d.connect(shapes.indexOf("tips"));
+    await d.probe();
+    s = await d.snap();
+    t.eq([s.probeChip.reading, s.hint.text], ["dark", L("l2.s5.hint2Dark")], `set ${set}: safe wire probed dark`);
+    await d.check();
+    s = await d.snap();
+    t.eq(s.solved?.outcome, set === 3 ? "assisted" : "assisted", `set ${set}: a hinted pass is assisted`);
+    if (set < 3) await d.act("deal");
+  }
+  await copyChecks(t, page, "s5 hint2");
+});
+
+gate("s5-skip-solve-keeps-seen", { query: "?review=1", reduced: true, timeout: 360000 }, async ({ t, d, shot }) => {
+  // Review mode: skip to Screen 5 and solve with hints. 0 XP, and the set stays seen.
+  for (let i = 0; i < 4; i += 1) await d.act("skip");
+  await d.waitScreen("s5");
+  await d.settle(120);
+  const original = (await d.shapes()).join(",");
+  await d.act("hint");
+  await d.act("hint");
+  await d.solve();
+  let s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.deal], ["skipped", [L("l2.s5.xpSkipped")], null], "skipped run solved with hints: 0 XP, no deal");
+  // Replay in full, hinted again: a different set, +25.
+  await d.act("restart");
+  await d.toS5();
+  const second = (await d.shapes()).join(",");
+  t.ok(second !== original, "Replay from start deals a set that has not been on the bench", second);
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.deal], ["assisted", [L("l2.s5.xpAssisted")], L("l2.s5.tryFreshBtn")], "full replay with a hint: +25, one fresh set left");
+  // Fresh: the third set, never the original again.
+  await d.act("deal");
+  const third = (await d.shapes()).join(",");
+  t.ok(third !== original && third !== second, "the fresh set is the third one: the set solved in the skipped run never comes back as unseen", third);
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "the unseen third set, clean: +30");
+  await shot("s5-third-set-unaided");
+  // A rejected Check stays counted across a skip and Replay.
+  await d.reload();
+  for (let i = 0; i < 4; i += 1) await d.act("skip");
+  await d.waitScreen("s5");
+  await d.settle(120);
+  const shapes = await d.shapes();
+  await d.wire(shapes.indexOf("pale-tips"));
+  await d.check();
+  await d.act("skip");
+  await d.act("restart");
+  await d.toS5();
+  t.eq((await d.shapes()).join(","), shapes.join(","), "the unsolved attempt comes back with its set");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l2.s5.xpRecovered")]], "the rejected Check from before the skip still caps the pass at +25");
+});
+
 gate("tick-check-then-hint", { reduced: true }, async ({ t, d }) => {
   await d.toS5();
   const slot = (await d.shapes()).indexOf("tips");
@@ -1470,11 +1830,11 @@ gate("tick-wire-change-then-check", { reduced: true }, async ({ t, d }) => {
   await d.sameTick(['[data-control="probe"]', CHECK, CHECK, CHECK]);
   await d.settle(120);
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "probe and three Checks in one tick: one solve, one result");
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l2.s5.xpRecovered")]], "probe and three Checks in one tick: one solve, one result (a recovery, after the rejected Check above)");
   await d.sameTick(['[data-action="deal"]', '[data-action="deal"]']);
   await d.settle(120);
   s = await d.snap();
-  t.eq([s.rack.length, s.solved, s.text], [4, null, L("l2.s5.replayTextPracticeMastered")], "two presses on Practice another cable set deal one set");
+  t.eq([s.rack.length, s.solved, s.text], [4, null, L("l2.s5.replayTextFresh")], "two presses on Try a fresh cable set deal one set");
 });
 
 gate("tick-s2", { reduced: true }, async ({ t, d }) => {
@@ -1625,6 +1985,8 @@ for (const mode of MODES) {
       const s = await d.snap();
       const r = await railFits(t, page, name);
       if (geo) geoChecks(t, await geoProbe(page), name, { forced });
+      if (s.probe) await probeTargetChecks(t, page, name);
+      t.eq([s.swLabel, s.probe ? s.probe.label : L("l2.s5.testCoverBtn"), s.ariaDescriptionAttrs, s.sound?.label], [L("l2.s1.switchAria"), L("l2.s5.testCoverBtn"), 0, L("l2.runner.soundAria")], `${name}: one switch name, one probe name, one sound name, no aria-description`);
       t.none(await railTargets(page), `${name}: rail and top bar targets at least 44 px`);
       await copyChecks(t, page, name);
       t.eq([s.heading, s.progress, s.h1], [SCREEN_OF(screenNo), SCREEN_OF(screenNo), [L("l2.meta.title")]], `${name}: progress says Screen ${screenNo} of 5`);
@@ -1664,10 +2026,19 @@ for (const mode of MODES) {
     await stop("s2-explain", 2);
     await d.poke('[data-reconcile="0"]');
     await stop("s2-explained", 2);
+    // The recap cards (Student Ohmie's guess, your prediction and reason) stay after the pick on a full-width window
+    // taller than 700 px; narrow or short windows drop them.
+    const recap = await page.evaluate(() => [".il5-step > .il-guess", ".il5-step > .il5-echo"].map((sel) => {
+      const el = document.querySelector(sel);
+      return !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+    }));
+    const keepRecap = mode.width > 1100 && mode.height > 700;
+    t.eq(recap, [keepRecap, keepRecap], `s2-explained: recap cards ${keepRecap ? "visible" : "stepped back"} at ${mode.width} x ${mode.height}`);
     await d.poke(".il-depth-toggle");
     await d.settle(120);
     const rs = await railState(page);
     t.ok(rs.buttonsInView && !rs.pageScroll[1], "s2 depth open: Continue stays in view", JSON.stringify(rs));
+    t.ok(rs.overflow <= 1, "s2 depth open: zero rail overflow with Engineering depth expanded", `${rs.overflow} px`);
     await shot("s2-depth-open");
     await d.primary();
     await d.waitScreen("s3");
@@ -1687,7 +2058,8 @@ for (const mode of MODES) {
     t.eq(s.primary.ready, true, "s3 done");
     await d.poke(".il-depth-toggle");
     await d.settle(120);
-    t.ok((await railState(page)).buttonsInView, "s3 depth open: Continue stays in view");
+    const rs3 = await railState(page);
+    t.ok(rs3.buttonsInView && rs3.overflow <= 1, "s3 depth open: Continue stays in view, zero rail overflow", JSON.stringify(rs3));
     await shot("s3-depth-open");
     await d.primary();
     await d.waitScreen("s4");
@@ -1695,25 +2067,40 @@ for (const mode of MODES) {
     await stop("s4-entry", 4);
     await d.act("prof-check");
     await stop("s4-step1", 4);
-    if (opts.reduced) await d.act("prof-check");
-    else {
+    if (opts.reduced) {
+      // Static steps: press 2 holds the cover probe and its result on show; press 3 hands over.
+      await d.act("prof-check");
+      s = await stop("s4-step2-held", 4);
+      t.eq([s.profSteps, s.probeChip.reading, s.probeArt.lowered, s.probeArt.lit, s.target, s.lit, s.lockedChip], [["done", "current"], "dark", true, false, false, true, true], "s4 reduced motion: press 2 shows the cover probe on the jacket with its result, and waits");
+      t.has(s.live, L("l2.s4.coverProbeResult"), "s4 reduced motion: press 2 announces the cover probe result");
+      await d.act("prof-check");
+    } else {
       await page.waitForFunction(() => document.querySelectorAll(".il5-prof-steps li")[1]?.dataset.state === "current", null, { timeout: 6000 });
       await d.settle(150);
       await railFits(t, page, "s4-step2");
       geoChecks(t, await geoProbe(page), "s4-step2", { forced });
+      await probeTargetChecks(t, page, "s4-step2");
       await copyChecks(t, page, "s4-step2");
       await page.screenshot({ path: join(OUT, "shots", `tour-${mode.name}`, "s4-step2.png") });
     }
     await page.waitForSelector(".iw5-target", { timeout: 8000 });
     await stop("s4-repair", 4);
-    await d.probe();
+    await d.clip("right");
+    s = await stop("s4-lit-probe-nudge", 4);
+    t.eq([s.lit, s.primary.ready, s.s4line], [true, false, L("l2.s4.nudgeProbeCover")], "tour: the lamp alone stays locked and asks for the cover probe");
     await d.clip("left");
-    await stop("s4-both-jacket-probed", 4);
+    await stop("s4-left-jacket", 4);
     await d.sw();
     await stop("s4-switch-off", 4);
     await d.sw();
     await d.clip("right");
-    await stop("s4-left-jacket", 4);
+    await stop("s4-both-jacket", 4);
+    // The whole tester is the target: a click on its cell end (far left) takes the reading.
+    const housing = await page.locator('.iw5-probe [data-probe-housing="true"]').boundingBox();
+    await page.mouse.click(housing.x + 3, housing.y + housing.height / 2);
+    s = await stop("s4-both-jacket-probed", 4);
+    t.eq([s.probeChip.reading, s.primary.ready], ["dark", false], "tour: a click on the cell end of the tester takes the cover reading; the probe alone stays locked");
+    await d.clip("right");
     await d.clip("left");
     await stop("s4-fixed", 4);
     await d.primary();
@@ -1733,8 +2120,11 @@ for (const mode of MODES) {
         await d.check();
         s = await stop("s5-tips-lit-cover-untested", 5);
         t.eq([s.observation.check, s.prompt, s.solved], ["coverUntested", L("l2.s5.promptProbeCover"), null], "tour: the safe wire, lit and unprobed, is not a pass yet");
-        await d.probe();
-        await stop("s5-tips-probed-dark", 5);
+        // A click on the tester's lamp (far right of the housing) takes the reading, and the stale Check line goes.
+        const tester = await page.locator('.iw5-probe [data-probe-housing="true"]').boundingBox();
+        await page.mouse.click(tester.x + tester.width - 3, tester.y + tester.height / 2);
+        s = await stop("s5-tips-probed-dark", 5);
+        t.eq([s.probeChip.reading, s.observation.check, s.observation.text, s.prompt], ["dark", "none", L("l2.s5.neutralInitial"), L("l2.s5.prompt")], "tour: a click on the tester's lamp takes the reading, and the 'not tested yet' line is gone at once");
         await d.check();
         break;
       }
@@ -1760,6 +2150,7 @@ for (const mode of MODES) {
     s = await stop("s5-solved", 5, { geo: true });
     t.eq([s.solved?.outcome, s.results], ["assisted", [L("l2.s5.xpAssisted")]], "tour ends solved with hints: +25");
     t.eq([s.nook, s.teaser, s.teaserSleeves, s.comingSoon], ["lit", ["lit", "dark"], 2, "true"], "solved: restored nook, protected LED teaser (lit one way, dark the other, both inside a sleeve), next lesson locked");
+    await teaserRayChecks(t, page, "s5-solved");
     const insets = await page.evaluate(() => {
       const box = (sel) => {
         const r = document.querySelector(sel)?.getBoundingClientRect();

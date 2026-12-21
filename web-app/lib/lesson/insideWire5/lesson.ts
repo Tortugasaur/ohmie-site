@@ -7,17 +7,20 @@
 //                commit buttons), Test (each sample seen with the switch on), Explain (one reconcile pick)
 //   S3 Model     the same wire magnified: inspect the copper core and the plastic jacket, and flip the switch off and on
 //   S4 Guided    Professor Ohmie's two-step wire check (end-to-end metal path, then the outer jacket probe), then the
-//                learner puts both clips on bare copper with the switch on
+//                learner does both tests on Student Ohmie's wire, in either order: the lamp lit through both bare
+//                ends, and the learner's own cover probe on the jacket. Professor's demo probe earns nothing.
 //   S5 Check     four cables (Wire A-D), no cues: test them, connect the safe insulated wire by both bare ends with
-//                the switch on, probe its cover, and confirm with Check fort extension. Two opt-in hint levels;
-//                assisted, practice and skipped runs never count as unaided mastery.
+//                the switch on, probe its cover, and confirm with Check fort extension. Exploring is free; only a
+//                rejected Check fort extension counts against the attempt. +30 XP needs an unseen set passed on its
+//                first Check with no hint and no skip; a pass after a rejected Check is a +25 XP recovery. Two opt-in
+//                hint levels; assisted, recovered, practice and skipped runs never count as unaided mastery.
 //
 // One series loop throughout: two AA cells, plus-side wire, bulb, switch, and a gap on the minus side bridged by a
 // wire or a sample between two clips. The cover check probe is a separate small tester with its own AA cell, its own
 // indicator lamp and two tips pressed on the middle surface of the wire: its lamp lights only when both tips touch
 // exposed metal, whatever the fort lamp switch and the end clips are doing. This is a simplified simulation: the
-// tester and the lamp loop are treated as fully separate even when both touch the same bare copper (flagged for
-// independent electronics review). No voltage teaching, no calculations, no meters, no schematic symbols.
+// tester reads only the short surface patch between its tips, with the fort lamp switch on or off (both electronics
+// reviewers accepted the shared-copper behaviour; the copy notes that real continuity checks are done powered off). No voltage teaching, no calculations, no meters, no schematic symbols.
 //
 // Every rule Leo listed as "must never earn credit" is enforced here, in `step`, and pinned by lesson.test.ts. `step`
 // is pure: the same state, action and random source always give the same next state, so two actions in one tick apply
@@ -137,7 +140,7 @@ export interface S3 {
   /** The layer in the magnifier. */
   view: Layer | null;
   inspected: Layer[];
-  /** The learner's own toggle turned the switch off / on. */
+  /** The learner's own toggle turned the switch off / on (the state the screen opened in does not count). */
   sawOff: boolean;
   sawOn: boolean;
 }
@@ -145,11 +148,12 @@ export interface S3 {
 export interface S4 {
   /** Professor's worked check: 0 not started, 1 end-to-end metal path, 2 outer jacket probe. */
   demoStep: 0 | 1 | 2;
-  /** Started with static steps (reduced motion): the learner presses for step 2 and nothing waits. */
+  /** Started with static steps (reduced motion): press 2 shows step 2 (the cover probe and its result) and holds it;
+   * press 3 hands the bench over. Nothing waits on a timer. */
   instant: boolean;
   /** The worked check has finished. The repair opens only now, however fast the learner presses. */
   demoDone: boolean;
-  /** The learner pressed the optional cover probe during the repair. */
+  /** The learner's own cover probe on Student Ohmie's wire during the repair (Professor's demo probe never sets it). */
   probed: boolean;
   /** The learner changed something other than moving the right clip onto bare copper. */
   detour: boolean;
@@ -159,7 +163,10 @@ export interface S4 {
 /** first: the session's first independent cable set. fresh: a later set not seen yet. practice: unaided mastery is
  * already earned, or every set already appeared this session, so this set can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
-export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
+/** unaided: an unseen set passed on its first Check fort extension, no hint, no skip. recovered: no hint, but at least
+ * one Check was rejected first. assisted: a hint was shown. */
+export type Outcome = "unaided" | "recovered" | "assisted" | "practice" | "skipped";
+export type Best = "unaided" | "assisted" | "recovered" | null;
 export type ProbeResult = "dark" | "lit";
 /** What the last Check fort extension press found. coverUntested: the lamp is lit but this wire's cover is unprobed
  * (the same answer for the insulated wire and the bare wire, so an early Check never says which one is safe). */
@@ -179,7 +186,8 @@ export interface Attempt {
   /** Cover probe reading for the cable in the gap, taken since it was put there. Changing the wire clears it. */
   probe: ProbeResult | null;
   feedback: CheckFeedback;
-  /** Check fort extension presses that did not pass. Never a penalty. */
+  /** Check fort extension presses that did not pass. Any one of them caps this attempt at the +25 XP recovery. Never
+   * cleared: not by a wire change, a restart, a skip or anything else. */
   rejects: number;
   solved: boolean;
 }
@@ -202,13 +210,13 @@ export interface Lesson {
   result: RunResult | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Cable sets dealt as a first or fresh attempt this session (a solve in a skipped run gives its set back). Kept
-   * across Replay from start. */
+  /** Cable sets dealt as a first or fresh attempt this session, skipped runs included: a set that has been on the
+   * bench is never dealt as unseen again. Kept across Replay from start. */
   seen: VariantId[];
   lastDealt: VariantId | null;
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
-  best: "unaided" | "assisted" | null;
+  best: Best;
   /** Polite live-region text for the latest change. */
   live: string;
 }
@@ -318,6 +326,22 @@ export function clipLive(state: Lesson, clip: ClipId): boolean {
   return state.screen === "s5" && state.attempt?.selected !== null;
 }
 
+/** The cover probe takes a press now. Screen 4: through the repair, with the switch on or off. Screen 5: once a cable
+ * lies in the gap. */
+export function probeLive(state: Lesson): boolean {
+  if (!controlsLive(state)) return false;
+  return state.screen === "s4" || (state.screen === "s5" && state.attempt?.selected != null);
+}
+
+/** The cover probe reading on show. Screen 5: the reading taken on the wire in the gap. Screen 4: the jacket reads
+ * insulated while Professor shows step 2, and once the learner has probed Student Ohmie's wire; between the two it is
+ * untested again, because Professor's reading is not the learner's. */
+export function probeReading(state: Lesson): ProbeResult | null {
+  if (state.screen === "s5") return state.attempt?.probe ?? null;
+  if (state.screen === "s4" && ((state.s4.demoStep === 2 && !state.s4.demoDone) || state.s4.probed)) return "dark";
+  return null;
+}
+
 /** The screen's own work is finished (Continue opens; Screen 5 has no Continue). */
 export function screenDone(state: Lesson): boolean {
   switch (state.screen) {
@@ -355,10 +379,11 @@ export function extensionPasses(state: Lesson): boolean {
   return isSafeExtension(kind) && state.bench.left === "tip" && state.bench.right === "tip" && isLit(state) && a.probe === "dark";
 }
 
-/** Unaided mastery: a fresh, unseen, unhinted, unskipped cable set, confirmed with the safe wire. */
+/** Unaided mastery: an unseen cable set passed on its first Check fort extension, lamp lit and cover probed safe, with
+ * no hint and no skip anywhere in the run. */
 export function earnsUnaidedMastery(state: Lesson): boolean {
   const a = state.attempt;
-  return !!a && a.solved && !a.assisted && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
+  return !!a && a.solved && !a.assisted && a.rejects === 0 && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
 }
 
 // ── Words ─────────────────────────────────────────────────────────────────────
@@ -415,17 +440,18 @@ export function s3CaptionKey(state: Lesson): L2Key | null {
 }
 
 /** Screen 3: the line that says what is still missing once one of the two jobs is done. */
-export function s3NudgeKey(s3: S3): L2Key | null {
+export function s3NudgeKey(state: Lesson): L2Key | null {
+  const { s3 } = state;
   if (s3Done(s3)) return null;
   if (s3SwitchDone(s3)) return "l2.s3.nudgeLayers";
   if (!s3LayersDone(s3)) return null;
-  // Both layers inspected: say which switch state is still unseen.
-  if (s3.sawOff) return "l2.s3.nudgeSwitchOn";
-  if (s3.sawOn) return "l2.s3.nudgeSwitchOff";
-  return "l2.s3.nudgeSwitchBoth";
+  // Both layers inspected. No toggle yet: ask for both. After one toggle the next flip is the other way from where the
+  // switch stands now, so the line is chosen by the switch as it is.
+  if (!s3.sawOff && !s3.sawOn) return "l2.s3.nudgeSwitchBoth";
+  return state.bench.switchClosed ? "l2.s3.nudgeSwitchOff" : "l2.s3.nudgeSwitchOn";
 }
-export const s3Nudge = (s3: S3): string | null => {
-  const key = s3NudgeKey(s3);
+export const s3Nudge = (state: Lesson): string | null => {
+  const key = s3NudgeKey(state);
   return key ? L2[key] : null;
 };
 
@@ -434,19 +460,22 @@ export function s4PromptKey(state: Lesson): L2Key {
   const { left, right, switchClosed } = state.bench;
   const bothOn = left === "tip" && right === "tip";
   if (state.s4.done) return "l2.s4.promptSolved";
+  if (isLit(state)) return "l2.s4.promptProbeCover";
   if (!switchClosed) return bothOn ? "l2.s4.promptSwitchOn" : "l2.s4.promptSwitchAndClips";
   if (left === "jacket" && right === "jacket") return "l2.s4.promptBothClips";
   return left === "jacket" ? "l2.s4.promptLeftClip" : "l2.s4.prompt";
 }
 
-/** Screen 4 repair line: guidance for the bench as it stands while the lamp is dark, the success line once fixed. The
- * one state with no line is the fault as dealt (switch on, right clip on plastic): the rail text already names it. */
+/** Screen 4 repair line: guidance for the bench as it stands while the lamp is dark, the cover probe nudge while the
+ * lamp is lit and the cover is unprobed, the success line once both tests are done. The one state with no line is the
+ * fault as dealt (switch on, right clip on plastic): the rail text already names it. */
 export function s4LineKey(state: Lesson): L2Key | null {
   const { s4, bench } = state;
   if (s4.done) return s4.detour ? "l2.s4.successRestored" : "l2.s4.success";
   if (!s4.demoDone) return null;
   const { left, right, switchClosed } = bench;
   const bothOn = left === "tip" && right === "tip";
+  if (isLit(state)) return "l2.s4.nudgeProbeCover";
   if (!switchClosed) return bothOn ? "l2.s4.wrongSwitchOff" : "l2.s4.wrongSwitchAndJacket";
   if (left === "jacket") return right === "jacket" ? "l2.s4.wrongBothOnJacket" : "l2.s4.wrongLeftOnJacket";
   return null;
@@ -462,9 +491,11 @@ export function s5HintKey(state: Lesson): L2Key | null {
   const a = state.attempt;
   if (state.screen !== "s5" || !a || a.solved || a.hintLevel === 0) return null;
   if (a.hintLevel === 1) return "l2.s5.hint1";
+  // Hint 2 reads only what the learner can see on the bench: the switch, the lamp and the probe reading taken on this
+  // wire. It never looks at what the cable is, so two lit, unprobed wires get the same line whichever they are.
   if (!state.bench.switchClosed) return "l2.s5.hint2Switch";
+  if (a.probe === "lit") return "l2.s5.hint2Bare";
   if (isLit(state) && a.probe === null) return "l2.s5.hint2UntestedCover";
-  if (a.selected !== null && coverExposed(VARIANTS[a.variant][a.selected])) return "l2.s5.hint2Bare";
   return "l2.s5.hint2Dark";
 }
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string } | null {
@@ -512,7 +543,7 @@ export interface S5View {
   dealLabel: string | null;
 }
 
-const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L2["l2.s5.bestUnaided"] : best === "assisted" ? L2["l2.s5.bestAssisted"] : null);
+const bestLine = (best: Best): string | null => (best === "unaided" ? L2["l2.s5.bestUnaided"] : best === "assisted" ? L2["l2.s5.bestAssisted"] : best === "recovered" ? L2["l2.s5.bestRecovered"] : null);
 
 /** Screen 5 entry line for a dealt attempt. */
 export function s5EntryText(state: Lesson): string {
@@ -547,12 +578,13 @@ export function s5View(state: Lesson): S5View | null {
     return { text, line, solved: true, thisRun: mastered ? L2["l2.s5.xpPracticeMastered"] : L2["l2.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L2["l2.s5.practiceAnotherBtn"] };
   }
   if (outcome === "unaided") return { text, line: L2["l2.s5.solvedUnaided"], solved: true, thisRun: L2["l2.s5.xpUnaided"], best: null, dealLabel: L2["l2.s5.practiceAnotherBtn"] };
-  // Assisted: a fresh set is promised only while an unseen one is left.
+  // Assisted or recovered: a fresh set is promised only while an unseen one is left.
+  const recovered = outcome === "recovered";
   return {
     text,
-    line: unseenLeft ? L2["l2.s5.solvedAssisted"] : L2["l2.s5.solvedAssistedExhausted"],
+    line: recovered ? (unseenLeft ? L2["l2.s5.solvedRecovered"] : L2["l2.s5.solvedRecoveredExhausted"]) : unseenLeft ? L2["l2.s5.solvedAssisted"] : L2["l2.s5.solvedAssistedExhausted"],
     solved: true,
-    thisRun: L2["l2.s5.xpAssisted"],
+    thisRun: recovered ? L2["l2.s5.xpRecovered"] : L2["l2.s5.xpAssisted"],
     best: null,
     dealLabel: unseenLeft ? L2["l2.s5.tryFreshBtn"] : L2["l2.s5.practiceAnotherBtn"],
   };
@@ -636,11 +668,11 @@ function stepS1(state: Lesson, bench: Bench, moved: "clip" | "switch"): Lesson {
   return { ...next, s1, live };
 }
 
-/** Screen 4 repair after the switch or a clip changed. */
+/** Screen 4 repair after the switch or a clip changed. Finished only with both tests in hand: the lamp lit through
+ * both bare ends now, and the learner's own cover probe taken at any point of the repair. */
 function stepS4(state: Lesson, bench: Bench, soleFix: boolean): Lesson {
   const moved = { ...state, bench };
-  const lit = isLit(moved);
-  const next = { ...moved, s4: { ...state.s4, detour: state.s4.detour || !soleFix, done: lit } };
+  const next = { ...moved, s4: { ...state.s4, detour: state.s4.detour || !soleFix, done: isLit(moved) && state.s4.probed } };
   return { ...next, live: [`${statusPill(next)}.`, s4Line(next)].filter(Boolean).join(" ") };
 }
 
@@ -659,12 +691,12 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const s3 = { ...state.s3, sawOff: state.s3.sawOff || !bench.switchClosed, sawOn: state.s3.sawOn || bench.switchClosed };
         const next = { ...state, bench, s3 };
         const caption = s3CaptionKey(next);
-        const tail = s3Done(s3) ? (s3Done(state.s3) ? null : L2["l2.s3.explain"]) : s3Nudge(s3);
+        const tail = s3Done(s3) ? (s3Done(state.s3) ? null : L2["l2.s3.explain"]) : s3Nudge(next);
         return { ...next, live: [`${statusPill(next)}.`, caption ? L2[caption] : null, tail].filter(Boolean).join(" ") };
       }
       if (state.screen === "s4") return stepS4(state, bench, false);
-      // Screen 5: nothing is judged until Check fort extension.
-      const next = { ...state, bench };
+      // Screen 5: nothing is judged until Check fort extension, and the last Check line no longer describes the bench.
+      const next = { ...state, bench, attempt: clearFeedback(state.attempt) };
       return { ...next, live: `${statusPill(next)}.` };
     }
     case "moveClip": {
@@ -682,7 +714,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       const jacket = cableHasJacket(VARIANTS[a.variant][a.selected!]);
       const to: ClipPos = action.to ?? (from === "open" ? "tip" : from === "tip" && jacket ? "jacket" : "open");
       if (to === from || (to === "jacket" && !jacket)) return state;
-      const next = { ...state, bench: { ...state.bench, [action.clip]: to } };
+      const next = { ...state, bench: { ...state.bench, [action.clip]: to }, attempt: clearFeedback(a) };
       const moved = fill(L2[to === "tip" ? "l2.s5.liveClipOnTip" : to === "jacket" ? "l2.s5.liveClipOnJacket" : "l2.s5.liveClipOpen"], { side: SIDE[action.clip], wire: WIRE_LABELS[a.selected!] });
       return { ...next, live: `${moved} ${statusPill(next)}.` };
     }
@@ -716,12 +748,14 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (state.screen !== "s3" || !LAYERS.includes(action.layer) || state.s3.view === action.layer) return state;
       const s3 = { ...state.s3, view: action.layer, inspected: state.s3.inspected.includes(action.layer) ? state.s3.inspected : [...state.s3.inspected, action.layer] };
       const next = { ...state, s3 };
-      const tail = s3Done(s3) ? (s3Done(state.s3) ? null : L2["l2.s3.explain"]) : s3LayersDone(s3) && !s3LayersDone(state.s3) ? s3Nudge(s3) : null;
+      const tail = s3Done(s3) ? (s3Done(state.s3) ? null : L2["l2.s3.explain"]) : s3LayersDone(s3) && !s3LayersDone(state.s3) ? s3Nudge(next) : null;
       return { ...next, live: [L2[s3CaptionKey(next)!], tail].filter(Boolean).join(" ") };
     }
     case "profCheck":
     case "profCheckAuto": {
-      if (state.screen !== "s4" || state.s4.demoStep === 2) return state;
+      if (state.screen !== "s4" || state.s4.demoDone) return state;
+      // Static steps (reduced motion): step 2 stays on show until the learner's third press hands the bench over.
+      if (state.s4.demoStep === 2) return action.type === "profCheck" && state.s4.instant ? handOver(state, "") : state;
       if (action.type === "profCheckAuto" && state.s4.demoStep !== 1) return state;
       const starting = state.s4.demoStep === 0;
       const instant = starting ? action.type === "profCheck" && !!action.instant : state.s4.instant;
@@ -729,22 +763,26 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (action.type === "profCheck" && !starting && !instant) return state;
       // Step 1: Professor clips both bare ends of a wire and the lamp lights.
       if (starting) return { ...state, bench: { switchClosed: true, left: "tip", right: "tip" }, s4: { ...state.s4, demoStep: 1, instant }, live: `${L2["l2.s4.step1Label"]}.` };
-      // Step 2: the cover probe on the outer jacket stays dark. Static steps hand over at once; the animated one
-      // waits for profCheckDone.
-      const shown: Lesson = { ...state, s4: { ...state.s4, demoStep: 2 } };
-      return instant ? handOver(shown, `${L2["l2.s4.step2Label"]}. `) : { ...shown, live: `${L2["l2.s4.step2Label"]}. ${L2["l2.s4.coverProbeResult"]}` };
+      // Step 2: the cover probe on the outer jacket stays dark, and its result is announced. The animated check then
+      // waits for profCheckDone; static steps wait for the learner's next press.
+      return { ...state, s4: { ...state.s4, demoStep: 2 }, live: `${L2["l2.s4.step2Label"]}. ${L2["l2.s4.coverProbeResult"]}` };
     }
     case "profCheckDone": {
-      if (state.screen !== "s4" || state.s4.demoStep !== 2 || state.s4.demoDone) return state;
+      // The animated check only: static steps end on the learner's own press.
+      if (state.screen !== "s4" || state.s4.demoStep !== 2 || state.s4.demoDone || state.s4.instant) return state;
       return handOver(state, "");
     }
     case "probe": {
-      if (!controlsLive(state)) return state;
-      if (state.screen === "s4") return { ...state, s4: { ...state.s4, probed: true }, live: L2["l2.s4.coverProbeResult"] };
-      const a = state.attempt;
-      if (state.screen !== "s5" || !a || a.selected === null) return state;
-      const probe: ProbeResult = coverExposed(VARIANTS[a.variant][a.selected]) ? "lit" : "dark";
-      return { ...state, attempt: { ...a, probe }, live: fill(probe === "lit" ? L2["l2.s5.probeLitLive"] : L2["l2.s5.probeDarkLive"], { wire: WIRE_LABELS[a.selected] }) };
+      if (!probeLive(state)) return state;
+      if (state.screen === "s4") {
+        // The learner's own cover test, with the switch on or off. It finishes the repair if the lamp is already lit.
+        const next = { ...state, s4: { ...state.s4, probed: true, done: isLit(state) } };
+        return { ...next, live: [L2["l2.s4.coverProbeResult"], s4Line(next)].filter(Boolean).join(" ") };
+      }
+      const a = state.attempt!;
+      const probe: ProbeResult = coverExposed(VARIANTS[a.variant][a.selected!]) ? "lit" : "dark";
+      // A new reading replaces whatever the last Check said about the cover.
+      return { ...state, attempt: { ...a, probe, feedback: "none" }, live: fill(probe === "lit" ? L2["l2.s5.probeLitLive"] : L2["l2.s5.probeDarkLive"], { wire: WIRE_LABELS[a.selected!] }) };
     }
     case "selectWire": {
       const a = state.attempt;
@@ -764,12 +802,14 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         return { ...state, attempt: { ...a, feedback, rejects: a.rejects + 1 }, live: L2[s5LineKey(feedback)] };
       }
       const attempt: Attempt = { ...a, feedback: "none", solved: true };
-      const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
-      const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
-      const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-      // A solve in a skipped run certifies nothing, so its set is not used up: it can still be a fresh set later.
-      const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
-      const next = { ...state, attempt, result, best, seen };
+      // +30 XP only for a pass on the attempt's first Check with no hint. A hint outranks a rejected Check in the words;
+      // both pay +25 XP. Exploring before Check (wires, clips, switch, probe) never counts either way.
+      const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : a.rejects > 0 ? "recovered" : "unaided";
+      const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" || outcome === "recovered" ? ASSISTED_XP : 0, kind: a.kind };
+      const best: Best = outcome === "unaided" ? "unaided" : (outcome === "assisted" || outcome === "recovered") && state.best === null ? outcome : state.best;
+      // A solve in a skipped run certifies nothing, but its set has been on the bench: it stays seen, so it can never
+      // come back as an unseen set for +30 XP.
+      const next = { ...state, attempt, result, best };
       const view = s5View(next);
       return { ...next, live: [view?.line, L2["l2.s5.nookRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
     }
@@ -798,7 +838,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     }
     case "restart": {
       // Replay from start: a new run. The session keeps what it has seen and earned, and an unsolved attempt stays
-      // exactly as assisted as it was.
+      // exactly as assisted as it was, with every rejected Check still counted.
       if (state.screen !== "s5" || !(state.attempt?.solved || state.result)) return state;
       const fresh = startLesson();
       return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best, attempt: state.attempt && !state.attempt.solved ? state.attempt : null };
@@ -807,6 +847,9 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       return state;
   }
 }
+
+/** Screen 5: the line from the last Check fort extension goes once the bench changes. The count of rejects stays. */
+const clearFeedback = (a: Attempt | null): Attempt | null => (a && a.feedback !== "none" ? { ...a, feedback: "none" } : a);
 
 /** Screen 4: the worked check is over. Student Ohmie's wire is on the bench: switch on, left clip on bare copper, right
  * clip on the plastic jacket, lamp dark. */

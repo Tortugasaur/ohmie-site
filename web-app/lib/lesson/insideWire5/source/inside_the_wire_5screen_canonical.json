@@ -61,8 +61,8 @@
         },
         {
           "id": "l2.runner.nextLockedAria",
-          "role": "option",
-          "new": "The One-Way Light is locked"
+          "role": "bench_prompt",
+          "new": "Continue: The One-Way Light · Coming soon (locked)"
         },
         {
           "id": "l2.runner.replayStart",
@@ -93,6 +93,11 @@
           "id": "l2.runner.soundOffAria",
           "role": "option",
           "new": "Turn sound off"
+        },
+        {
+          "id": "l2.runner.soundAria",
+          "role": "option",
+          "new": "Sound"
         },
         {
           "id": "l2.runner.progressAria",
@@ -492,12 +497,12 @@
         {
           "id": "l2.s2.liveSampleLit",
           "role": "bench_explanation",
-          "new": "{sample} clipped across the gap. The lamp lit up, so current passed through {sample}."
+          "new": "{sample} clipped across the gap. The lamp lit up, so current passed through it."
         },
         {
           "id": "l2.s2.liveSampleDark",
           "role": "bench_explanation",
-          "new": "{sample} clipped across the gap. The lamp stayed dark, so {sample} blocked current."
+          "new": "{sample} clipped across the gap. The lamp stayed dark, so it blocked current."
         },
         {
           "id": "l2.s2.liveSampleSwitchOff",
@@ -537,7 +542,7 @@
         {
           "id": "l2.s2.fb.neitherMatched",
           "role": "bench_explanation",
-          "new": "Dry wood left the lamp completely dark, surprising both your guess and Student Ohmie."
+          "new": "Dry wood left the lamp completely dark, surprising both you and Student Ohmie."
         },
         {
           "id": "l2.s2.reconcile.stem",
@@ -577,7 +582,7 @@
         {
           "id": "l2.s2.eng",
           "role": "bench_explanation",
-          "new": "Conductors let electric charge move freely through the material. Insulators hold charges tightly so a circuit stays isolated."
+          "new": "Conductors let charge drift freely and light the lamp. Insulators keep any leakage far below what lights the filament."
         },
         {
           "id": "l2.s3.paneAria",
@@ -612,7 +617,7 @@
         {
           "id": "l2.s3.switchAria",
           "role": "option",
-          "new": "Wire model switch"
+          "new": "Fort lamp switch"
         },
         {
           "id": "l2.s3.chipLayersNeeded",
@@ -637,7 +642,7 @@
         {
           "id": "l2.s3.copperCaptionOff",
           "role": "bench_explanation",
-          "new": "Copper core: loose outer charges sit ready inside the metal. With the switch off, they stay in place."
+          "new": "Copper core: loose outer charges jiggle in place with no steady drift while the switch is off."
         },
         {
           "id": "l2.s3.copperCaptionOn",
@@ -662,12 +667,12 @@
         {
           "id": "l2.s3.nudgeSwitchOff",
           "role": "bench_explanation",
-          "new": "Both wire layers inspected with the switch on. Flip the switch off to see charges stop."
+          "new": "Both wire layers inspected. Flip the switch off to see the steady drift stop."
         },
         {
           "id": "l2.s3.nudgeSwitchOn",
           "role": "bench_explanation",
-          "new": "Both wire layers inspected with the switch off. Flip the switch on to see copper charges shift."
+          "new": "Both wire layers inspected. Flip the switch on to see copper charges drift together."
         },
         {
           "id": "l2.s3.nudgeLayers",
@@ -677,7 +682,7 @@
         {
           "id": "l2.s3.lockContinue",
           "role": "bench_prompt",
-          "new": "Inspect both layers and toggle switch."
+          "new": "Inspect both layers and toggle the switch."
         },
         {
           "id": "l2.s3.explain",
@@ -747,7 +752,7 @@
         {
           "id": "l2.s4.coverProbeAria",
           "role": "option",
-          "new": "Test outer jacket cover"
+          "new": "Probe outer cover"
         },
         {
           "id": "l2.s4.prompt",
@@ -780,6 +785,16 @@
           "new": "Both bare ends connected and lamp lit."
         },
         {
+          "id": "l2.s4.promptProbeCover",
+          "role": "bench_prompt",
+          "new": "Probe the outer cover to finish check."
+        },
+        {
+          "id": "l2.s4.nudgeProbeCover",
+          "role": "bench_explanation",
+          "new": "Both bare ends lit the lamp. Probe the outer cover to confirm the jacket insulates the middle."
+        },
+        {
           "id": "l2.s4.wrongLeftOnJacket",
           "role": "bench_explanation",
           "new": "The left clip is on the plastic jacket. Both clips need bare copper contact to complete the path."
@@ -807,7 +822,7 @@
         {
           "id": "l2.s4.coverProbeNote",
           "role": "bench_explanation",
-          "new": "The cover probe uses its own AA cell, so it tests the outer cover even with the fort lamp off."
+          "new": "The cover probe uses its own AA cell to test the surface patch, and real continuity checks are done powered off."
         },
         {
           "id": "l2.s4.lockContinue",
@@ -817,7 +832,7 @@
         {
           "id": "l2.s4.lockFixClip",
           "role": "bench_prompt",
-          "new": "Connect both bare ends to continue."
+          "new": "Light the lamp and probe the cover."
         },
         {
           "id": "l2.s4.success",
@@ -1040,6 +1055,16 @@
           "new": "Fort nook lit unaided. You chose the insulated copper wire and connected both bare ends without hints."
         },
         {
+          "id": "l2.s5.solvedRecovered",
+          "role": "bench_explanation",
+          "new": "Fort nook lit after a retry. Try a fresh cable set to prove first-try unaided mastery."
+        },
+        {
+          "id": "l2.s5.solvedRecoveredExhausted",
+          "role": "bench_explanation",
+          "new": "Fort nook lit after a retry. Every cable set appeared this session, so further rounds stay practice and keep your +25 XP score."
+        },
+        {
           "id": "l2.s5.solvedAssisted",
           "role": "bench_explanation",
           "new": "Fort nook lit with hints. Try a fresh set of cables without hints to prove unaided mastery."
@@ -1057,7 +1082,7 @@
         {
           "id": "l2.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice extension passed with hints. Your earlier session score stays kept, and you can practice another set anytime."
+          "new": "Practice extension passed with hints. Your earlier session score stays saved, and you can practice another set anytime."
         },
         {
           "id": "l2.s5.solvedPracticeMasteredNoHint",
@@ -1078,6 +1103,11 @@
           "id": "l2.s5.xpAssisted",
           "role": "bench_prompt",
           "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l2.s5.xpRecovered",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved after retry"
         },
         {
           "id": "l2.s5.xpPracticeOnly",
@@ -1103,6 +1133,11 @@
           "id": "l2.s5.bestAssisted",
           "role": "option",
           "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l2.s5.bestRecovered",
+          "role": "option",
+          "new": "Session best: +25 XP (retry)"
         },
         {
           "id": "l2.s5.skippedRecap",
@@ -1142,7 +1177,7 @@
         {
           "id": "l2.s5.nextMystery",
           "role": "teaching_page",
-          "new": "A tiny red LED clipped onto the new copper ends lights one way, yet turning it around leaves it dark."
+          "new": "A tiny red LED clipped onto the new copper ends lights one way, but turning it around leaves it dark."
         },
         {
           "id": "l2.s5.nookRestoredLive",
