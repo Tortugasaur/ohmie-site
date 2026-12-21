@@ -32,7 +32,8 @@
 //   fix-*                    the review fixes as rendered: leg difference, rim step and flat edge at 1024x768, the
 //                            Screen 4 doorway and its marker, top-bar focus rings that are not clipped, the recap
 //                            cards at 1280x800, the teaser border, no opacity dip on a part that was not turned, the
-//                            sound button, the live alignment label on Screen 4
+//                            sound button (a named action with no pressed state), the flat rim edge in forced
+//                            colours; the same art checks at 1280x640, 1280x800 and 1440x900
 //   tick-*                   two actions in one tick
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
 //   geo-*                    1280x640 in normal, reduced, forced and forced+reduced: hit sizes (48 px switches and
@@ -467,7 +468,7 @@ async function runGate(browser, g) {
     await Promise.race([work, limit]).finally(() => clearTimeout(timer));
     t.ok(errors.length === 0, "no console or page errors", errors.join(" | ").slice(0, 400));
     // The QA route saves nothing and sends nothing: storage as it was after load, no write requests.
-    t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
+    if (!g.opts.togglesSound) t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
     t.none(session.writes, "no write requests to the app");
     if (session.blocked.length) t.note("blockedHosts", [...new Set(session.blocked)]);
   } catch (error) {
@@ -1528,6 +1529,431 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   }
   t.ok(order.includes("deal") && order.includes("restart"), "the solved screen's buttons are in the Tab order", order.join(","));
   t.note("solvedTabOrder", order);
+});
+
+// ── Review fixes as rendered (e5908 and the post-review design fixes, section 2) ──────────────────────────────
+
+/** The bench LED as drawn, in CSS px: leg lengths, the rim's step past the dome, and where the flat edge's stroke ends
+ * against the dome's own outline. Works for an upright LED (Screens 1 to 4). */
+function ledMeasure(page) {
+  return page.evaluate(() => {
+    const led = document.querySelector(".owl-loop .owl-led");
+    const q = (s) => led.querySelector(s);
+    const box = (el) => el.getBoundingClientRect();
+    const dome = q("path.owl-dome");
+    const m = dome.getScreenCTM();
+    const scale = Math.hypot(m.a, m.b);
+    const stroke = (el) => parseFloat(getComputedStyle(el).strokeWidth) * scale;
+    const long = box(q('[data-leg="long"]'));
+    const short = box(q('[data-leg="short"]'));
+    const d = box(dome);
+    const rim = box(q(".owl-rim"));
+    const flatEl = q("[data-flat]");
+    const flat = box(flatEl);
+    const flatX = flat.left + flat.width / 2;
+    const axis = (d.left + d.right) / 2;
+    // +1 when the flat edge is on the right of the LED's centre line.
+    const side = flatX > axis ? 1 : -1;
+    const domeEdge = side > 0 ? d.right : d.left;
+    const rimFlat = side > 0 ? rim.right : rim.left;
+    const rimStep = side > 0 ? d.left - rim.left : rim.right - d.right;
+    return {
+      way: led.dataset.way,
+      upright: long.width < long.height,
+      scale: +scale.toFixed(4),
+      legDelta: +(long.height - short.height).toFixed(2),
+      longSide: long.left < short.left ? "left" : "right",
+      flatSide: side > 0 ? "right" : "left",
+      rimStep: +rimStep.toFixed(2),
+      rimFlush: +Math.abs(rimFlat - domeEdge).toFixed(2),
+      // How far the flat edge's stroke reaches past the dome's own outline (negative: inside it).
+      flatPast: +((flatX - domeEdge) * side + stroke(flatEl) / 2 - stroke(dome) / 2).toFixed(2),
+      flatStroke: getComputedStyle(flatEl).stroke,
+      domeStroke: getComputedStyle(dome).stroke,
+    };
+  });
+}
+
+function ledChecks(t, m, where, { minDelta = null } = {}) {
+  t.ok(m.upright, `${where}: the LED stands upright`);
+  if (minDelta !== null) t.ok(m.legDelta >= minDelta, `${where}: the longer leg is at least ${minDelta} CSS px longer`, `${m.legDelta} px at scale ${m.scale}`);
+  t.ok(m.rimStep >= 2, `${where}: the rim steps at least 2 px past the dome on the longer leg's side`, `${m.rimStep} px`);
+  t.ok(m.rimFlush <= 0.3, `${where}: the rim is flush with the dome on the flat side`, `${m.rimFlush} px`);
+  t.ok(m.flatPast <= 0.05, `${where}: the flat edge's line stays inside the dome's outline`, `${m.flatPast} px past`);
+  t.ok(m.longSide !== m.flatSide, `${where}: the flat edge is on the shorter leg's side`, `long ${m.longSide}, flat ${m.flatSide}`);
+}
+
+/** Every LED on screen: was it turned by the learner, and is anything on it animating. */
+function turnState(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".owl-led [data-turned], .owl-bulb-station [data-turned]")].map((el) => ({
+      where: el.closest(".owl-teaser") ? "teaser" : el.closest(".owl-loupe") ? "loupe" : el.closest(".owl-bulb-station") && !el.closest(".owl-led") ? "bulb" : "bench",
+      turned: el.dataset.turned,
+      seat: el.classList.contains("owl-seat") || el.classList.contains("owl-reseat"),
+      name: getComputedStyle(el).animationName,
+      running: el.getAnimations().filter((a) => a.playState === "running").length,
+      opacity: getComputedStyle(el).opacity,
+    })),
+  );
+}
+
+function shownOnly(t, list, where) {
+  t.ok(list.length >= 1, `${where}: an LED is drawn`);
+  t.none(
+    list.filter((e) => e.turned !== "false" || e.seat || e.running || e.name !== "none" || e.opacity !== "1").map((e) => `${e.where} turned=${e.turned} anim=${e.name} running=${e.running} opacity=${e.opacity}`),
+    `${where}: no part plays the seat animation or dips in opacity before it is turned`,
+  );
+}
+
+function turnedOnly(t, list, where, reduced) {
+  const bench = list.filter((e) => e.where === "bench");
+  t.ok(bench.length === 1 && bench[0].turned === "true" && bench[0].seat, `${where}: the flipped LED is marked as turned`, JSON.stringify(bench));
+  if (reduced) t.ok(bench.every((e) => e.name === "none" && e.running === 0), `${where}: reduced motion plays no seat animation`, JSON.stringify(bench));
+  else t.ok(bench.every((e) => e.name === "owl-seat"), `${where}: the flipped LED plays owl-seat`, JSON.stringify(bench));
+  t.none(
+    list.filter((e) => e.where !== "bench" && e.where !== "bulb" && (e.turned !== "false" || e.name !== "none")).map((e) => `${e.where} turned=${e.turned} anim=${e.name}`),
+    `${where}: nothing else is animated by the flip`,
+  );
+}
+
+// The art at 1024x768, where the loop is drawn smallest: leg difference, rim, flat edge, the Screen 4 doorway.
+gate("fix-art-1024x768", { width: 1024, height: 768 }, async ({ t, d, page, shot }) => {
+  const record = {};
+  let m = await ledMeasure(page);
+  record.s1 = m;
+  ledChecks(t, m, "s1", { minDelta: 12.5 });
+  await d.passS1();
+  await d.toS2Test();
+  m = await ledMeasure(page);
+  record.s2Forward = m;
+  ledChecks(t, m, "s2 forward");
+  await d.flip();
+  await d.settle(450);
+  m = await ledMeasure(page);
+  record.s2Reversed = m;
+  ledChecks(t, m, "s2 reversed");
+  t.eq([m.way, m.longSide, m.flatSide], ["reversed", "right", "left"], "s2 reversed: the longer leg and the rim's step change sides together");
+  await d.flip();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  await d.settle(450);
+  m = await ledMeasure(page);
+  record.s3 = m;
+  ledChecks(t, m, "s3 bench", { minDelta: 12.5 });
+  await shot("s3-1024x768");
+  await d.passS3();
+  await d.settle(450);
+  const door = () =>
+    page.evaluate(() => {
+      const r = (el) => {
+        const b = el.getBoundingClientRect();
+        return { x: +b.left.toFixed(1), y: +b.top.toFixed(1), w: +b.width.toFixed(2), h: +b.height.toFixed(2) };
+      };
+      const g = document.querySelector(".owl-doorway");
+      const stage = document.querySelector(".il-stage");
+      return {
+        lit: g.dataset.lit,
+        frame: r(g.querySelector(":scope > rect")),
+        marker: r(g.querySelector('[data-marker="true"]')),
+        rays: g.querySelectorAll(".owl-ray").length,
+        core: !!g.querySelector(".owl-core"),
+        scale: Number(stage.dataset.scale),
+        stage: r(stage),
+      };
+    });
+  let w = await door();
+  record.s4Dark = w;
+  t.ok(w.marker.w >= 9.5 && w.marker.h >= 9.5, "s4: the doorway marker is at least 9.5 CSS px across (was 5)", JSON.stringify(w.marker));
+  t.ok(w.frame.w >= 140 && w.frame.h >= 92, "s4: the doorway is at least 140 x 92 CSS px (was 87 x 57)", JSON.stringify(w.frame));
+  t.ok(w.frame.x >= w.stage.x && w.frame.y >= w.stage.y && w.frame.x + w.frame.w <= w.stage.x + w.stage.w + 0.5, "s4: the doorway is inside the stage", JSON.stringify([w.frame, w.stage]));
+  t.eq([w.lit, w.rays, w.core], ["false", 0, false], "s4: a dark marker has no rays and no core");
+  geoChecks(t, await geoProbe(page), "s4 start");
+  m = await ledMeasure(page);
+  record.s4 = m;
+  ledChecks(t, m, "s4 reversed");
+  await shot("s4-doorway-dark");
+  await d.profCheck();
+  await d.flip();
+  await d.settle(450);
+  w = await door();
+  record.s4Lit = w;
+  t.eq([w.lit, w.rays, w.core], ["true", 7, true], "s4: the lit marker has seven rays and a core");
+  t.ok(w.marker.w >= 9.5, "s4 lit: marker size kept", JSON.stringify(w.marker));
+  geoChecks(t, await geoProbe(page), "s4 lit");
+  await shot("s4-doorway-lit");
+  t.note("art", record);
+});
+
+// The Screen 4 doorway and its marker at the other three windows: sizes on record, nothing overlapped.
+for (const size of [{ id: "1280x640", width: 1280, height: 640 }, { id: "1280x800", width: 1280, height: 800 }, { id: "1440x900", width: 1440, height: 900 }]) {
+  gate(`fix-art-${size.id}`, { width: size.width, height: size.height }, async ({ t, d, page }) => {
+    const record = {};
+    for (const [where, go] of [["s1", null], ["s3", async () => { await d.passS1(); await d.passS2(); }], ["s4", () => d.passS3()]]) {
+      if (go) await go();
+      await d.settle(450);
+      const m = await ledMeasure(page);
+      record[where] = m;
+      ledChecks(t, m, where, { minDelta: 12.5 });
+    }
+    const marker = await page.evaluate(() => {
+      const b = document.querySelector('.owl-doorway [data-marker="true"]').getBoundingClientRect();
+      return +b.width.toFixed(2);
+    });
+    t.ok(marker >= 9.5, "s4: the doorway marker is at least 9.5 CSS px across", `${marker} px`);
+    geoChecks(t, await geoProbe(page), "s4 start");
+    record.marker = marker;
+    t.note("art", record);
+  });
+}
+
+/** The focus ring of the focused element against the top bar that clips it. */
+function focusRing(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const bar = document.querySelector(".sio-chrome").getBoundingClientRect();
+    const reach = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+    const ring = { left: r.left - reach, top: r.top - reach, right: r.right + reach, bottom: r.bottom + reach };
+    return {
+      visible: el.matches(":focus-visible"),
+      style: cs.outlineStyle,
+      width: parseFloat(cs.outlineWidth),
+      offset: parseFloat(cs.outlineOffset),
+      color: cs.outlineColor,
+      size: [Math.round(r.width), Math.round(r.height)],
+      // Least clear space between the ring's outer edge and the bar's edges (negative: clipped).
+      clear: +Math.min(ring.left - bar.left, ring.top - bar.top, bar.right - ring.right, bar.bottom - ring.bottom).toFixed(2),
+      barClips: getComputedStyle(document.querySelector(".sio-chrome")).overflow,
+    };
+  });
+}
+
+for (const mode of [{ id: "normal", forced: false, width: 1024, height: 768 }, { id: "forced", forced: true, width: 1280, height: 640 }]) {
+  // The sound button is a setting: it may write the sound preference, and nothing else.
+  gate(`fix-topbar-${mode.id}`, { width: mode.width, height: mode.height, forced: mode.forced, togglesSound: true }, async ({ t, d, page, shot }) => {
+    const rings = {};
+    for (const [name, selector] of [["Exit", ".sio-exit"], ["sound", '[data-action="sound"]']]) {
+      t.ok(await d.tabTo(selector, 30), `Tab reaches ${name}`);
+      const f = await focusRing(page);
+      rings[name] = f;
+      t.ok(f.visible && f.style !== "none" && f.width >= 2, `${name}: a focus ring of at least 2 px is drawn`, JSON.stringify(f));
+      t.ok(f.clear >= 0, `${name}: the focus ring stays inside the top bar`, `clear ${f.clear} px, width ${f.width}, offset ${f.offset}`);
+      t.ok(f.offset + f.width <= 0, `${name}: the ring sits inside the control`, `width ${f.width}, offset ${f.offset}`);
+      t.eq(f.size, [44, 44], `${name}: a 44 px target`);
+      if (name === "Exit") await shot(`focus-exit-${mode.id}`);
+    }
+    await shot(`focus-sound-${mode.id}`);
+    t.note("rings", rings);
+
+    // The sound button: a named action, never a pressed state.
+    const names = [L("l3.runner.soundOnAria"), L("l3.runner.soundOffAria")];
+    const before = await storageSnapshot(page);
+    let s = await d.snap();
+    const first = s.sound.label;
+    t.eq(s.sound.pressed, null, "sound button has no aria-pressed");
+    t.ok(names.includes(first), "sound button's name is one of the two contract strings", first);
+    await page.keyboard.press("Space");
+    await d.settle(120);
+    s = await d.snap();
+    t.eq([s.sound.pressed, s.sound.label, s.focus], [null, names.find((n) => n !== first), "sound"], "after a press: no aria-pressed, the other name, focus kept");
+    await page.keyboard.press("Enter");
+    await d.settle(120);
+    s = await d.snap();
+    t.eq([s.sound.pressed, s.sound.label], [null, first], "after a second press: the first name again");
+    t.eq([s.screen, s.live ?? ""], ["s1", ""], "the sound button changes nothing in the lesson");
+    const after = await storageSnapshot(page);
+    const changed = await page.evaluate(
+      ([a, b]) => {
+        const keys = (snap) => new Map(JSON.parse(snap).slice(0, 2).flat());
+        const [x, y] = [keys(a), keys(b)];
+        return [...new Set([...x.keys(), ...y.keys()])].filter((k) => x.get(k) !== y.get(k));
+      },
+      [before, after],
+    );
+    t.none(changed.filter((k) => !/sound|sfx|mute/i.test(k)), "two presses change nothing in storage but the sound setting");
+    t.note("soundStorageKeys", changed);
+  });
+}
+
+// Screen 2 at 1280x800: the recap cards stay after the pick, and the rail still fits, with the depth open too.
+gate("fix-recap-1280x800", { width: 1280, height: 800, timeout: 420000 }, async ({ t, d, page, shot }) => {
+  const cards = () =>
+    page.evaluate(() => {
+      const body = document.querySelector(".il-card-body").getBoundingClientRect();
+      return Object.fromEntries(
+        [".il-guess", ".il5-echo"].map((s) => {
+          const el = document.querySelector(`.il5-step ${s}`);
+          if (!el) return [s, null];
+          const r = el.getBoundingClientRect();
+          return [s, { display: getComputedStyle(el).display, h: Math.round(r.height), inBody: r.height > 0 && r.top >= body.top - 0.5 && r.bottom <= body.bottom + 0.5, opacity: getComputedStyle(el).opacity }];
+        }),
+      );
+    });
+  const seen = (c) => [".il-guess", ".il5-echo"].every((s) => c[s] && c[s].display !== "none" && c[s].h >= 20 && c[s].inBody && c[s].opacity === "1");
+  await d.passS1();
+  let worst = 0;
+  for (let predict = 0; predict < 4; predict += 1)
+    for (let why = 0; why < 4; why += 1) {
+      const where = `predict ${predict}, why ${why}`;
+      if (predict || why) {
+        await d.reload();
+        await d.passS1();
+      }
+      await d.toS2Test({ predict, why });
+      if (!(await d.snap()).sw) await d.sw();
+      await d.flip();
+      await d.flip();
+      await d.primary();
+      const reconcile = (predict + why) % 2;
+      await d.poke(`[data-reconcile="${reconcile}"]`);
+      await d.settle(450);
+      let c = await cards();
+      let r = await railState(page);
+      worst = Math.max(worst, r.overflow);
+      t.ok(seen(c), `${where}: Student Ohmie's guess and the recap are on screen after the pick`, JSON.stringify(c));
+      railChecks(t, r, `${where} explained`);
+      if (predict === 0 && why === 0) await shot("s2-explained-recap");
+      await d.poke(".il-depth-toggle");
+      await d.settle(250);
+      c = await cards();
+      r = await railState(page);
+      worst = Math.max(worst, r.overflow);
+      t.ok(seen(c), `${where}: both still on screen with the Engineering depth open`, JSON.stringify(c));
+      railChecks(t, r, `${where} depth open`);
+      if (predict === 0 && why === 0) await shot("s2-depth-recap");
+    }
+  t.note("worstOverflow", worst);
+});
+
+// Nothing dips or re-seats on arrival; a part the learner turned does (not under reduced motion). And the teaser's
+// border is the last thing drawn on its card.
+for (const reduced of [false, true]) {
+  gate(`fix-motion${reduced ? "-reduced" : ""}`, { reduced, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const arrive = async (where) => {
+      // Straight away, and again once any entry animation would be over.
+      shownOnly(t, await turnState(page), `${where} (on arrival)`);
+      await d.settle(reduced ? 80 : 500);
+      shownOnly(t, await turnState(page), `${where} (settled)`);
+    };
+    const flipped = async (where) => {
+      await d.flip();
+      turnedOnly(t, await turnState(page), where, reduced);
+      await d.settle(reduced ? 80 : 500);
+    };
+    await arrive("s1");
+    await d.flipBulb();
+    const bulb = (await turnState(page)).filter((e) => e.where === "bulb");
+    t.ok(bulb.length === 0 || bulb.every((e) => e.turned === "true"), "s1: the flipped bulb is the part marked as turned", JSON.stringify(bulb));
+    await d.sw();
+    await d.primary();
+    await d.waitScreen("s2");
+    await arrive("s2 predict");
+    await d.toS2Test();
+    await arrive("s2 test");
+    await flipped("s2 flip");
+    await flipped("s2 flip back");
+    await d.primary();
+    await d.poke('[data-reconcile="0"]');
+    await d.primary();
+    await d.waitScreen("s3");
+    await arrive("s3");
+    await flipped("s3 flip");
+    for (const id of ["long", "short", "flat"]) await d.clue(id);
+    if ((await d.snap()).way !== "forward") await d.flip();
+    await d.primary();
+    await d.waitScreen("s4");
+    await arrive("s4");
+    await d.profCheck();
+    await flipped("s4 repair flip");
+    await d.primary();
+    await d.waitScreen("s5");
+    await arrive("s5 marker 1");
+    await flipped("s5 marker 1 flip");
+    await d.flip();
+    await d.settle(reduced ? 80 : 500);
+    await d.solve();
+    await d.settle(reduced ? 80 : 500);
+    await d.act("next-marker");
+    await arrive("s5 marker 2");
+    await d.solve();
+    await d.settle(reduced ? 80 : 500);
+    let s = await d.snap();
+    t.eq([s.ended, s.teaser], [true, true], "the pair is solved and the teaser is up");
+    const teaser = await page.evaluate(() => {
+      const svg = document.querySelector(".owl-teaser > svg");
+      const last = svg.lastElementChild;
+      const b = last.getBoundingClientRect();
+      const cs = getComputedStyle(last);
+      // The border's own stroke at the middle of each side: the topmost thing drawn there belongs to the teaser.
+      const pts = [[b.left + b.width / 2, b.top], [b.left + b.width / 2, b.bottom], [b.left, b.top + b.height / 2], [b.right, b.top + b.height / 2]];
+      return {
+        last: last.getAttribute("class"),
+        borders: svg.querySelectorAll(".owl-teaser-border").length,
+        fill: cs.fill,
+        stroke: cs.stroke,
+        strokeWidth: parseFloat(cs.strokeWidth),
+        clipped: !!svg.querySelector("g[clip-path]"),
+        afterClip: !!(svg.querySelector("g[clip-path]").compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING),
+        outside: [...svg.querySelectorAll("g[clip-path] *")].length,
+        sides: pts.length,
+      };
+    });
+    t.eq([teaser.last, teaser.borders, teaser.fill, teaser.clipped, teaser.afterClip], ["owl-teaser-border", 1, "none", true, true], "the teaser's border is its last element, unfilled, after the clipped art");
+    t.ok(teaser.stroke !== "none" && teaser.strokeWidth > 0, "the teaser's border is stroked", JSON.stringify(teaser));
+    shownOnly(t, (await turnState(page)).filter((e) => e.where === "teaser"), "teaser LED");
+    await shot("s5-teaser");
+    await d.act("deal");
+    await arrive("s5 next pair");
+    s = await d.snap();
+    t.eq(s.marker?.n, "1", "a new pair starts on marker 1");
+  });
+}
+
+// Forced colours: the flat rim edge takes the text colour on every screen, lit and dark.
+gate("fix-forced-flat", { forced: true, reduced: true }, async ({ t, d, page, shot }) => {
+  const textColor = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "CanvasText";
+    document.body.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  const flats = () => page.evaluate(() => [...document.querySelectorAll(".owl-flat")].map((el) => ({ stroke: getComputedStyle(el).stroke, in: el.closest(".owl-underside") ? "inset" : el.closest(".owl-loupe") ? "loupe" : el.closest(".owl-teaser") ? "teaser" : "bench" })));
+  const look = async (where, min = 1) => {
+    await d.settle(120);
+    const list = await flats();
+    t.ok(list.length >= min, `${where}: ${min} flat edge${min > 1 ? "s" : ""} drawn`, JSON.stringify(list));
+    t.none(list.filter((f) => f.stroke !== textColor).map((f) => `${f.in} ${f.stroke}`), `${where}: every flat edge is CanvasText (${textColor})`);
+  };
+  await look("s1 dark");
+  await d.flipBulb();
+  await d.sw();
+  await look("s1 lit");
+  await d.primary();
+  await d.waitScreen("s2");
+  await d.toS2Test();
+  await d.flip();
+  await look("s2 reversed");
+  await d.flip();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  await look("s3 loupe, inset and bench", 3);
+  await d.clue("flat");
+  await look("s3 flat clue inspected", 3);
+  await shot("s3-forced-flat");
+  await d.passS3();
+  await look("s4");
+  await d.passS4();
+  await look("s5");
+  await d.solvePair();
+  await look("s5 solved with teaser", 2);
+  await shot("s5-forced-flat");
 });
 
 // ── Geometry at 1280x640 in four modes ────────────────────────────────────────

@@ -60,9 +60,9 @@
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
 }
 
-/* Top bar: Exit and the sound button are 44 px in a 48 px bar that clips, so their focus ring sits inside them. */
+/* Top bar: Exit and the sound button are 44 px in a 48 px bar that clips, so their 3 px focus ring is drawn inside them. */
 .owl-root.il5-root .sio-exit:focus-visible,
-.owl-root.il5-root .sio-icon-btn:focus-visible { outline-offset: -2px; }
+.owl-root.il5-root .sio-icon-btn:focus-visible { outline-offset: -3px; }
 
 /* Screen 2 Explain: after the pick the recap cards (Student Ohmie's guess, your prediction and reason) stay on at
    1280 x 800. They step back only on a narrow rail or a window 700 px tall or less. */

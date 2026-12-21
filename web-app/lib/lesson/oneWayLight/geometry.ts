@@ -298,7 +298,7 @@ export const S2 = {
 /** Screens 4 and 5: the tester on the left, the doorway on the right. */
 export const S4 = {
   loop: { cx: 330, cy: 280, plus: "left", k: 1 } as Placement,
-  doorway: { x: 722, y: 16, w: 144, h: 94 },
+  doorway: { x: 646, y: 16, w: 220, h: 144 },
 } as const;
 export const S5 = {
   loop: (plus: PlusSide): Placement => ({ cx: 330, cy: 280, plus, k: 1 }),
