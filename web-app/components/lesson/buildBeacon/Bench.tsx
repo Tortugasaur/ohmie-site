@@ -6,7 +6,7 @@
 // come from lib/lesson/buildBeacon/geometry.ts, which Lesson 5 shares. Engineering scaffold art, pending Darren's
 // review; every word comes from the copy contract.
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { COLORS, Label, Stage } from "@/components/lesson/instantLoop5/art";
 import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, hole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
 import { L4 } from "@/lib/lesson/buildBeacon/contract";
@@ -18,6 +18,7 @@ import {
   PITCH,
   TOP_BAND,
   TRENCH,
+  actionSlot,
   colX,
   coverBox,
   crossedTrench,
@@ -25,30 +26,41 @@ import {
   holePoint,
   isGridKey,
   jumperD,
+  leadFerrule,
   leadPath,
+  partNear,
   polylineD,
+  railPairLabel,
   rowY,
   span,
   stageCell,
   stripBox,
   type Box,
   type Layout,
+  type Pt,
 } from "@/lib/lesson/buildBeacon/geometry";
 import {
   DEMO_STEPS,
   PROBE_NAMES,
   S2_TRENCH,
   controlsLive,
+  extensionNote,
   fill,
   holeAria,
   holeLabel,
   legLabel,
+  needsExtension,
   partLabel,
   placePrompt,
+  powerLabel,
   probeReading,
   reading,
   s3Caption,
+  s4Cues,
+  s5Hint,
   screenParts,
+  seatedChip,
+  seatedLine,
   trayParts,
   type Action,
   type Lesson,
@@ -56,7 +68,7 @@ import {
 } from "@/lib/lesson/buildBeacon/lesson";
 
 const INK = COLORS.ink;
-const BOARD_COLORS = { body: "#FBFAF6", edge: "#D9D4C8", base: "#E4DED0", hole: "#57524B", pin: "#B9BEC6", pinEdge: "#5E646D", led: "#D8362B", ledEdge: "#8E1F18", resistor: "#E3D3B4", resistorEdge: "#8A7A5C", night: "#1E2742" } as const;
+const BOARD_COLORS = { body: "#FBFAF6", edge: "#D9D4C8", base: "#E4DED0", hole: "#57524B", pin: "#B9BEC6", pinEdge: "#5E646D", led: "#D8362B", ledEdge: "#8E1F18", resistor: "#E3D3B4", resistorEdge: "#8A7A5C", night: "#1E2742", idleRail: "#A8A294", lead: "#6F7F9E" } as const;
 const JUMPER_COLOR: Record<string, string> = { jumper1: COLORS.plusJacket, jumper2: COLORS.minusJacket, jumper3: "#5F8F78" };
 const RAIL_COL = { LP: "w", LM: "x", RP: "y", RM: "z" } as const;
 /** Each rail's stripe runs along its outer or inner edge, clear of the holes. */
@@ -83,7 +95,11 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const building = (screen === "s4" || screen === "s5") && !!bench.power;
   const solved = screen === "s5" && !!state.attempt?.solved;
   const menuPart = menu && live && !bench.hand && bench.placed[menu] ? menu : null;
-  const dock = !building ? (screen === "s3" ? "none" : "tester") : solved ? "vignette" : !live ? "idle" : bench.hand ? "placing" : menuPart ? "menu" : "tray";
+  // The dock: the tester (Screens 1-2), the fort entrance once Screen 5 is solved, otherwise the parts tray. The tray
+  // never leaves: a seated part keeps its slot, and its actions and the placing line open in the row under the board.
+  const dock = !building ? (screen === "s3" ? "none" : "tester") : solved ? "vignette" : "tray";
+  const hint = s5Hint(state);
+  const powerSide = bench.power ? (bench.power.plus === "LP" ? "left" : "right") : null;
   const r = reading(bench);
   const lit = r?.state === "lit";
   const cutoff = r?.state === "cutoff";
@@ -105,17 +121,37 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
     act(action);
   };
 
-  const pressHole = (id: HoleId) => {
+  /** Open a seated part's actions (or close them when they are already open). */
+  const toggleMenu = (part: PartId | null) => {
+    if (part && menuPart !== part) {
+      wantFocus.current = "menu";
+      setMenu(part);
+    } else setMenu(null);
+  };
+
+  /** Where a pointer press landed on the board (board units); null for a key press. */
+  const boardPoint = (event: MouseEvent<HTMLElement>): Pt | null => {
+    if (event.detail === 0) return null;
+    const box = event.currentTarget.closest(".il-stage")?.getBoundingClientRect();
+    if (!box || box.width <= 0 || box.height <= 0) return null;
+    return { x: ((event.clientX - box.left) / box.width) * layout.w - layout.board.x, y: ((event.clientY - box.top) / box.height) * layout.h - layout.board.y };
+  };
+
+  const pressHole = (id: HoleId, at: Pt | null) => {
     setCursor(id);
     const now = peek();
     if (!controlsLive(now)) return;
     if (now.screen === "s1" || now.screen === "s2") return act({ type: "tapHole", hole: id });
     if (now.bench.hand) return act({ type: "tapHole", hole: id });
-    const seated = legAt(id, now.bench.placed);
-    if (seated && menuPart !== seated.part) {
-      wantFocus.current = "menu";
-      setMenu(seated.part);
-    } else setMenu(null);
+    // Nothing in hand: a press on a seated leg, or anywhere on a seated part's body, opens that part's actions.
+    toggleMenu(legAt(id, now.bench.placed)?.part ?? partNear(now.bench.placed, at ?? holePoint(id)));
+  };
+  /** A press on the trench, where there is no hole: only a part's body can be there. */
+  const pressTrench = (event: MouseEvent<HTMLElement>) => {
+    const now = peek();
+    const at = boardPoint(event);
+    if (!at || !controlsLive(now) || now.bench.hand || (now.screen !== "s4" && now.screen !== "s5")) return;
+    toggleMenu(partNear(now.bench.placed, at));
   };
 
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -136,13 +172,15 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   // ── Art ────────────────────────────────────────────────────────────────────────
   const cover = coverBox(bench.blocked);
   const flash: StripId[] = demoStep >= 1 && demoStep <= 3 ? [stripOf(DEMO_STEPS[demoStep - 1].seat.a), stripOf(DEMO_STEPS[demoStep - 1].seat.b)] : [];
-  // Screen 4 guided cues: the whole strip the next leg belongs in, never one hole. Screen 5 never draws any.
-  const cues: StripId[] = [];
-  if (screen === "s4" && live && bench.hand) {
-    const { hand, placed } = bench;
-    if (hand.part === "led" && hand.next === "a" && placed.resistor) cues.push(stripOf(placed.resistor.b));
-    if (hand.part === "jumper1" && placed.led) cues.push(hand.a === null && hand.b === null ? stripOf(placed.led.b) : bench.power!.minus);
-  }
+  // Screen 4 guided cues: the whole strip the next leg belongs in, read from the board's connectivity, never one
+  // hole. Screen 5 never draws any.
+  const cues = s4Cues(state);
+  // More help (Screen 5, hint 2) points at what its line is about and prescribes nothing: the switch, the powered
+  // rails, or the part the line names.
+  const about = hint?.level === 2 ? hint.about : null;
+  const hintPart: PartId | null = about === "unprotected" ? "resistor" : about === "ledBypassed" || about === "polarity" ? "led" : null;
+  const hintRails: RailId[] = about === "short" && bench.power ? [bench.power.plus, bench.power.minus] : [];
+  const note = building && !bench.hand && !menuPart ? extensionNote(bench) : null;
   const zone = screen === "s3" ? state.s3.zone : null;
   const parts = Object.entries(bench.placed) as Array<[PartId, Seated]>;
 
@@ -151,9 +189,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
       {dock === "tester" ? <Tester box={layout.tester} probes={bench.probes} connected={probe?.connected ?? null} /> : null}
       {building ? (
         <g aria-hidden="true">
-          <path d={polylineD(leadPath(layout, bench.power!.plus, "plus"))} fill="none" stroke={COLORS.plusJacket} strokeWidth={2.6} strokeLinejoin="round" />
-          <path d={polylineD(leadPath(layout, bench.power!.minus, "minus"))} fill="none" stroke={COLORS.minusJacket} strokeWidth={2.6} strokeLinejoin="round" />
-          <Holder layout={layout} />
+          <Holder layout={layout} side={powerSide ?? "left"} />
           {cutoff ? (
             <g className="l4-cutoff" data-cutoff="true" transform={`translate(${layout.switch.x + layout.switch.w + 4} ${layout.switch.y + 6})`}>
               <path d="M 10 0 L 20 18 L 0 18 Z" fill="#FFF4D6" stroke="#9A5A00" strokeWidth={2} strokeLinejoin="round" />
@@ -186,22 +222,43 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           {RAILS.map((rail) => {
             const x = colX(RAIL_COL[rail]);
             const plus = railMark(rail) === "plus";
+            // With a battery wired, only its own rail pair carries power: that pair's stripes are solid and heavy,
+            // the other pair's are grey and dashed.
+            const powered = !bench.power ? null : rail === bench.power.plus || rail === bench.power.minus;
             return (
-              <g key={rail} data-rail={rail}>
-                <path className="l4-rail-stripe" d={`M ${x + RAIL_STRIPE_DX[rail]} ${TOP_BAND + 4} V ${TOP_BAND + ROWS.length * PITCH - 4}`} stroke={plus ? COLORS.plusJacket : COLORS.minusJacket} strokeWidth={3} strokeLinecap="round" />
-                <Label x={x} y={18} size={14} textAnchor="middle" fontWeight={800} fill={plus ? COLORS.plusEdge : COLORS.minusEdge}>
+              <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"}>
+                <path
+                  className="l4-rail-stripe"
+                  d={`M ${x + RAIL_STRIPE_DX[rail]} ${TOP_BAND + 4} V ${TOP_BAND + ROWS.length * PITCH - 4}`}
+                  stroke={powered === false ? BOARD_COLORS.idleRail : plus ? COLORS.plusJacket : COLORS.minusJacket}
+                  strokeWidth={powered ? 4.5 : 3}
+                  strokeDasharray={powered === false ? "3 6" : undefined}
+                  strokeLinecap="round"
+                />
+                <Label x={x} y={18} size={14} textAnchor="middle" fontWeight={800} fill={powered === false ? COLORS.inkSoft : plus ? COLORS.plusEdge : COLORS.minusEdge}>
                   {plus ? L4["l4.canvas.symbolPlus"] : L4["l4.canvas.symbolMinus"]}
                 </Label>
               </g>
             );
           })}
+          {powerSide
+            ? (["left", "right"] as const).map((side) => {
+                const at = railPairLabel(side);
+                const powered = side === powerSide;
+                return (
+                  <Label key={side} className="l4-rail-name" data-rail-name={side} data-powered={powered ? "true" : "false"} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} transform={`rotate(-90 ${at.x} ${at.y})`}>
+                    {powered ? powerLabel(bench) : L4["l4.canvas.railUnpowered"]}
+                  </Label>
+                );
+              })
+            : null}
           {COLS.slice(2, 12).map((col) => (
             <Label key={col} x={colX(col)} y={17} size={11} textAnchor="middle" fontWeight={700} fill={COLORS.inkSoft}>
               {col}
             </Label>
           ))}
           {ROWS.map((row) => (
-            <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={COLORS.inkSoft} className="l4-rownum">
+            <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={cutaway ? INK : COLORS.inkSoft} className="l4-rownum" stroke={cutaway ? "#FBFAF6" : undefined} strokeWidth={cutaway ? 4 : undefined} paintOrder="stroke">
               {row}
             </Label>
           ))}
@@ -229,17 +286,25 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           const b = stripBox(strip);
           return <rect key={strip} className="l4-cue" data-cue={strip} x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="rgba(46, 168, 230, 0.12)" stroke={COLORS.target} strokeWidth={2.5} />;
         })}
+        {hintRails.map((rail) => {
+          const b = stripBox(rail);
+          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="none" stroke={COLORS.target} strokeWidth={2.5} strokeDasharray="6 5" />;
+        })}
         {cover ? (
           <g className="l4-clip" data-clip="true" aria-hidden="true">
             <rect x={cover.x + 2} y={cover.y} width={cover.w - 4} height={cover.h} rx={10} fill="#7C8794" stroke="#4A4F57" strokeWidth={2} />
             <rect x={cover.x + 2} y={cover.y} width={cover.w - 4} height={cover.h} rx={10} fill="url(#l4-hatch)" opacity={0.35} />
             <rect x={cover.x + 40} y={cover.y + cover.h - 16} width={70} height={22} rx={6} fill="#4A4F57" />
             <rect x={cover.x + cover.w - 110} y={cover.y + cover.h - 16} width={70} height={22} rx={6} fill="#4A4F57" />
+            <rect className="l4-clip-plate" x={cover.x + cover.w / 2 - 112} y={cover.y + cover.h / 2 - 17} width={224} height={34} rx={9} fill="#FFFFFF" stroke="#2F3440" strokeWidth={1.5} />
+            <Label className="l4-clip-label" x={cover.x + cover.w / 2} y={cover.y + cover.h / 2 + 5.5} size={15} textAnchor="middle" fontWeight={800} fill={INK}>
+              {L4["l4.canvas.mountClipLabel"]}
+            </Label>
           </g>
         ) : null}
         <g aria-hidden="true" data-parts="true">
           {parts.map(([part, seat]) => (
-            <PartArt key={part} part={part} seat={seat} lit={lit} selected={menuPart === part} />
+            <PartArt key={part} part={part} seat={seat} lit={lit} selected={menuPart === part} hinted={hintPart === part} />
           ))}
           {bench.hand
             ? ([bench.hand.a, bench.hand.b].filter(Boolean) as HoleId[]).map((id) => {
@@ -268,6 +333,27 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           })}
         </g>
       </g>
+      {building && bench.power ? (
+        // The battery leads are painted over the board: each runs in the band below row 10 and ends in a metal ferrule
+        // seated under its own rail's last hole, so the powered pair is plain to see in both layouts.
+        <g className="l4-leads" data-leads={powerSide ?? undefined} aria-hidden="true">
+          {(["plus", "minus"] as const).map((side) => {
+            const rail = bench.power![side];
+            const d = polylineD(leadPath(layout, rail, side));
+            const f = leadFerrule(rail);
+            const fx = layout.board.x + f.x;
+            const fy = layout.board.y + f.y;
+            return (
+              <g key={side} data-lead={side} data-lead-rail={rail}>
+                <path d={d} fill="none" stroke="#FBFAF6" strokeWidth={4.6} strokeLinejoin="round" />
+                <path className="l4-lead-wire" d={d} fill="none" stroke={side === "plus" ? COLORS.plusJacket : COLORS.minusJacket} strokeWidth={2.6} strokeLinejoin="round" />
+                <rect className="l4-ferrule" data-ferrule={rail} x={fx} y={fy} width={f.w} height={f.h} rx={2} fill={BOARD_COLORS.pin} stroke={BOARD_COLORS.pinEdge} strokeWidth={1.2} />
+                <rect x={fx - 1.5} y={fy + f.h - 5} width={f.w + 3} height={5} rx={1.5} fill={side === "plus" ? COLORS.plusJacket : COLORS.minusJacket} stroke={side === "plus" ? COLORS.plusEdge : COLORS.minusEdge} strokeWidth={1} />
+              </g>
+            );
+          })}
+        </g>
+      ) : null}
       <defs>
         <pattern id="l4-hatch" width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width={8} height={8} fill="#F1EDE3" />
@@ -282,52 +368,82 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const tray = trayParts(state);
   const slotOf = (i: number) => layout.slots[(["tray0", "tray1", "tray2", "tray3", "tray4"] as const)[i]];
   let dockControls: ReactNode = null;
+  let actionRow: ReactNode = null;
   if (dock === "tray") {
+    // Every part of the kit keeps its slot. On the tray it is picked up; in hand it is put back; seated it shows
+    // where it sits and opens its actions. While the bench is locked the slots rest.
     dockControls = (
-      <>
-        {kit.map((part, i) =>
-          tray.includes(part) ? (
-            <button key={part} type="button" className="l4-ctl l4-tray" data-part={part} style={place(layout, slotOf(i))} onClick={() => dockAct({ type: "pickPart", part })}>
+      <div role="group" aria-label={L4["l4.canvas.partsTrayAria"]} className="l4-traygroup" data-tray="true">
+        {kit.map((part, i) => {
+          const seat = bench.placed[part];
+          const inHand = bench.hand?.part === part;
+          const onTray = tray.includes(part);
+          const resting = !live || undefined;
+          const cued = live && hintPart === part && !seat ? "true" : undefined;
+          if (seat) {
+            return (
+              <button key={part} type="button" className="l4-ctl l4-slot l4-seated-slot" data-part={part} data-slot="seated" aria-label={seatedLine(part, seat)} aria-expanded={live ? menuPart === part : undefined} aria-disabled={resting} style={place(layout, slotOf(i))} onClick={() => live && toggleMenu(part)}>
+                <span aria-hidden="true" className="l4-slot-mark">
+                  ✓
+                </span>
+                <span>{seatedChip(part, seat)}</span>
+              </button>
+            );
+          }
+          return (
+            <button
+              key={part}
+              type="button"
+              className={onTray ? "l4-ctl l4-slot l4-tray" : "l4-ctl l4-slot"}
+              data-part={part}
+              data-slot={inHand ? "hand" : live ? "tray" : "idle"}
+              data-hint-cue={cued}
+              aria-pressed={inHand || undefined}
+              aria-disabled={resting}
+              style={place(layout, slotOf(i))}
+              onClick={() => live && dockAct(inHand && !onTray ? { type: "dropHand" } : { type: "pickPart", part })}>
               <PartGlyph part={part} />
               <span>{partLabel(part)}</span>
             </button>
-          ) : null,
-        )}
+          );
+        })}
         {screen === "s5" ? (
-          <button type="button" className="l4-ctl l4-reset" data-action="reset-board" style={place(layout, layout.slots.reset)} aria-disabled={parts.length === 0 || undefined} onClick={() => act({ type: "clearBoard" })}>
+          <button type="button" className="l4-ctl l4-reset" data-action="reset-board" style={place(layout, layout.slots.reset)} aria-disabled={!live || parts.length === 0 || undefined} onClick={() => act({ type: "clearBoard" })}>
             {L4["l4.s5.clearBoardBtn"]}
           </button>
         ) : null}
-      </>
-    );
-  } else if (dock === "placing" && bench.hand) {
-    dockControls = (
-      <>
-        <p className="l4-placing" data-placing={bench.hand.part} style={place(layout, union(slotOf(0), slotOf(1)))}>
-          {placePrompt(bench.hand.part, bench.hand.next)}
-        </p>
-        <button type="button" className="l4-ctl l4-cancel" data-action="cancel-place" style={place(layout, slotOf(2))} onClick={() => dockAct({ type: "dropHand" })}>
-          {L4["l4.action.cancelPlace"]}
-        </button>
-      </>
-    );
-  } else if (dock === "menu" && menuPart) {
-    const part = menuPart;
-    const items: Array<{ id: string; text: string; about?: string; action: Action }> = [
-      { id: "move-a", text: L4["l4.action.moveEnd1"], about: legLabel(part, "a"), action: { type: "moveEnd", part, end: "a" } },
-      { id: "move-b", text: L4["l4.action.moveEnd2"], about: legLabel(part, "b"), action: { type: "moveEnd", part, end: "b" } },
-      ...(part === "led" ? [{ id: "flip", text: L4["l4.action.flipLed"], action: { type: "flipLed" } as Action }] : []),
-      { id: "remove", text: L4["l4.action.removePart"], action: { type: "removePart", part } },
-    ];
-    dockControls = (
-      <div role="group" aria-label={partLabel(part)} data-menu={part} ref={menuRef} className="l4-menu" onKeyDown={(event) => event.key === "Escape" && dockAct({ type: "dropHand" })}>
-        {items.map((item, i) => (
-          <button key={item.id} type="button" className="l4-ctl l4-menu-item" data-action={item.id} aria-description={item.about} style={place(layout, slotOf(i))} onClick={() => dockAct(item.action)}>
-            {item.text}
-          </button>
-        ))}
       </div>
     );
+    if (live && bench.hand) {
+      actionRow = (
+        <>
+          <button type="button" className="l4-ctl l4-cancel l4-action" data-action="cancel-place" style={place(layout, actionSlot(layout, 0, 4))} onClick={() => dockAct({ type: "dropHand" })}>
+            {L4["l4.action.cancelPlace"]}
+          </button>
+          <p className="l4-placing" data-placing={bench.hand.part} style={place(layout, actionSlot(layout, 1, 4, 3))}>
+            {placePrompt(bench.hand.part, bench.hand.next)}
+          </p>
+        </>
+      );
+    } else if (menuPart) {
+      const part = menuPart;
+      const led = part === "led";
+      const items: Array<{ id: string; text: string; about?: string; action: Action }> = [
+        { id: "move-a", text: led ? L4["l4.action.moveLedLong"] : L4["l4.action.moveEnd1"], about: led ? undefined : legLabel(part, "a"), action: { type: "moveEnd", part, end: "a" } },
+        { id: "move-b", text: led ? L4["l4.action.moveLedShort"] : L4["l4.action.moveEnd2"], about: led ? undefined : legLabel(part, "b"), action: { type: "moveEnd", part, end: "b" } },
+        ...(led ? [{ id: "flip", text: L4["l4.action.flipLed"], action: { type: "flipLed" } as Action }] : []),
+        { id: "remove", text: L4["l4.action.removePart"], action: { type: "removePart", part } },
+      ];
+      actionRow = (
+        <div role="group" aria-label={seatedLine(part, bench.placed[part]!)} data-menu={part} ref={menuRef} className="l4-menu" onKeyDown={(event) => event.key === "Escape" && dockAct({ type: "dropHand" })}>
+          {items.map((item, i) => (
+            <button key={item.id} type="button" className="l4-ctl l4-menu-item l4-action" data-action={item.id} aria-description={item.about} style={place(layout, actionSlot(layout, i, items.length))} onClick={() => dockAct(item.action)}>
+              {item.text}
+            </button>
+          ))}
+        </div>
+      );
+    }
   }
 
   const stripButton =
@@ -367,19 +483,21 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
                     else cells.current.delete(id);
                   }}
                   onFocus={() => setCursor(id)}
-                  onClick={() => pressHole(id)}
+                  onClick={(event) => pressHole(id, boardPoint(event))}
                 />
               );
             })}
           </div>
         ))}
       </div>
+      {building && live && parts.length > 0 ? <div className="l4-trench-hit" data-trench-hit="true" style={place(layout, { x: layout.board.x + TRENCH.x, y: layout.board.y + TRENCH.y, w: TRENCH.w, h: TRENCH.h })} onClick={pressTrench} /> : null}
       {building ? (
         <button
           type="button"
           role="switch"
           className="l4-ctl l4-switch"
           data-action="switch"
+          data-hint-cue={live && about === "switch" ? "true" : undefined}
           data-on={bench.switchOn ? "true" : "false"}
           aria-checked={bench.switchOn}
           aria-label={L4["l4.canvas.switchAria"]}
@@ -391,6 +509,12 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
         </button>
       ) : null}
       {dockControls}
+      {actionRow}
+      {note ? (
+        <p className="l4-caption l4-note" data-extension-note="true" style={place(layout, layout.caption)}>
+          {note}
+        </p>
+      ) : null}
       {dock === "vignette" ? <div role="img" className="l4-vignette-label" data-vignette={state.bump ? "bumped" : "lit"} aria-label={state.bump ? L4["l4.s5.vignetteBumpedAria"] : L4["l4.s5.vignetteLitAria"]} style={place(layout, layout.vignette)} /> : null}
       {stripButton}
       {caption ? (
@@ -432,13 +556,38 @@ function Pin({ at }: { at: HoleId }) {
   return <circle cx={p.x} cy={p.y} r={4.5} fill={BOARD_COLORS.pin} stroke={BOARD_COLORS.pinEdge} strokeWidth={1.2} />;
 }
 
-function PartArt({ part, seat, lit, selected }: { part: PartId; seat: Seated; lit: boolean; selected: boolean }) {
+/** A resistor or LED leg. Across more than four pitches the leg is an insulated extension lead: a jacketed run with
+ * bare metal at the hole and at the body, so the body keeps its real size on any electrically valid layout. */
+function Leg({ from, to, jacket, extended }: { from: Pt; to: Pt; jacket: string; extended: boolean }) {
+  const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
+  if (!extended) return <path d={d} stroke={BOARD_COLORS.pinEdge} strokeWidth={2.6} strokeLinecap="round" />;
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const along = (t: number): Pt => ({ x: from.x + ((to.x - from.x) * t) / length, y: from.y + ((to.y - from.y) * t) / length });
+  const j0 = along(12);
+  const j1 = along(length - 7);
+  const jd = `M ${j0.x} ${j0.y} L ${j1.x} ${j1.y}`;
+  return (
+    <g className="l4-ext-lead" data-ext-lead="true">
+      <path d={d} stroke={BOARD_COLORS.pinEdge} strokeWidth={2.6} strokeLinecap="round" />
+      <path d={jd} stroke="#FBFAF6" strokeWidth={8} strokeLinecap="round" />
+      <path d={jd} stroke={jacket} strokeWidth={5} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean }) {
   const a = holePoint(seat.a);
   const b = holePoint(seat.b);
   const { mid, length, angle } = span(seat.a, seat.b);
   const ux = (b.x - a.x) / (length || 1);
   const uy = (b.y - a.y) / (length || 1);
-  const halo = selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null;
+  const extended = needsExtension(part, seat);
+  const halo = (
+    <>
+      {selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null}
+      {hinted ? <circle className="l4-hintcue" data-hint-cue="part" cx={mid.x} cy={mid.y} r={24} fill="none" stroke={COLORS.target} strokeWidth={2.5} strokeDasharray="6 5" /> : null}
+    </>
+  );
   if ((JUMPER_IDS as readonly string[]).includes(part)) {
     const d = jumperD(seat.a, seat.b);
     return (
@@ -453,23 +602,28 @@ function PartArt({ part, seat, lit, selected }: { part: PartId; seat: Seated; li
   }
   if (part === "resistor") {
     const body = Math.max(18, Math.min(46, length - 20));
+    const end = (sign: number): Pt => ({ x: mid.x + (sign * ux * body) / 2, y: mid.y + (sign * uy * body) / 2 });
     return (
-      <g className="l4-part" data-seated={part}>
+      <g className="l4-part" data-seated={part} data-extended={extended ? "true" : undefined}>
         {halo}
-        <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={BOARD_COLORS.pinEdge} strokeWidth={2.6} strokeLinecap="round" />
-        <rect x={mid.x - body / 2} y={mid.y - 8} width={body} height={16} rx={7} fill={BOARD_COLORS.resistor} stroke={BOARD_COLORS.resistorEdge} strokeWidth={1.6} transform={`rotate(${angle} ${mid.x} ${mid.y})`} />
+        <Leg from={a} to={end(-1)} jacket={BOARD_COLORS.lead} extended={extended} />
+        <Leg from={b} to={end(1)} jacket={BOARD_COLORS.lead} extended={extended} />
+        <rect className="l4-body" x={mid.x - body / 2} y={mid.y - 8} width={body} height={16} rx={7} fill={BOARD_COLORS.resistor} stroke={BOARD_COLORS.resistorEdge} strokeWidth={1.6} transform={`rotate(${angle} ${mid.x} ${mid.y})`} />
         <Pin at={seat.a} />
         <Pin at={seat.b} />
       </g>
     );
   }
-  // The red LED: leg a is the longer leg (plus side); the flat rim edge faces leg b.
+  // The red LED: leg a is the longer leg (plus side); the flat rim edge faces leg b. Extension leads carry the same
+  // two colours as the battery leads: the longer leg's is the plus colour.
   const flat = { x: mid.x + ux * 13.5, y: mid.y + uy * 13.5 };
   const side = { x: -uy, y: ux };
+  const rim = (sign: number): Pt => ({ x: mid.x + sign * ux * 15, y: mid.y + sign * uy * 15 });
   return (
-    <g className="l4-part l4-led" data-seated="led" data-lit={lit ? "true" : "false"}>
+    <g className="l4-part l4-led" data-seated="led" data-lit={lit ? "true" : "false"} data-extended={extended ? "true" : undefined}>
       {halo}
-      <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={BOARD_COLORS.pinEdge} strokeWidth={2.6} strokeLinecap="round" />
+      <Leg from={a} to={rim(-1)} jacket={COLORS.plusJacket} extended={extended} />
+      <Leg from={b} to={rim(1)} jacket={COLORS.minusJacket} extended={extended} />
       {lit ? (
         <g className="l4-rays">
           <circle cx={mid.x} cy={mid.y} r={25} fill={BOARD_COLORS.led} opacity={0.22} />
@@ -479,7 +633,7 @@ function PartArt({ part, seat, lit, selected }: { part: PartId; seat: Seated; li
           })}
         </g>
       ) : null}
-      <circle cx={mid.x} cy={mid.y} r={15} fill={lit ? "#FF5A4D" : BOARD_COLORS.led} stroke={BOARD_COLORS.ledEdge} strokeWidth={1.8} />
+      <circle className="l4-body" cx={mid.x} cy={mid.y} r={15} fill={lit ? "#FF5A4D" : BOARD_COLORS.led} stroke={BOARD_COLORS.ledEdge} strokeWidth={1.8} />
       {lit ? <circle className="l4-led-core" cx={mid.x} cy={mid.y} r={6} fill="#FFE9E3" /> : null}
       <path d={`M ${flat.x - side.x * 8} ${flat.y - side.y * 8} L ${flat.x + side.x * 8} ${flat.y + side.y * 8}`} stroke={BOARD_COLORS.ledEdge} strokeWidth={3.4} strokeLinecap="round" />
       <Pin at={seat.a} />
@@ -517,9 +671,10 @@ function PartGlyph({ part }: { part: PartId }) {
 }
 
 /** The two AA cells: AA, plus and minus only. */
-function Holder({ layout }: { layout: Layout }) {
+function Holder({ layout, side: powerSide }: { layout: Layout; side: "left" | "right" }) {
   const box = layout.holder;
-  const top = layout.leadFrom.plus.y <= box.y;
+  const exits = layout.leadFrom[powerSide];
+  const top = exits.plus.y <= box.y;
   const cellW = (box.w - 28) / 2;
   const cellY = box.y + (top ? 24 : 10);
   return (
@@ -537,7 +692,7 @@ function Holder({ layout }: { layout: Layout }) {
         {L4["l4.canvas.batteryPack"]}
       </Label>
       {(["plus", "minus"] as const).map((side) => {
-        const from = layout.leadFrom[side];
+        const from = exits[side];
         return (
           <Label key={side} x={from.x} y={top ? box.y + 16 : box.y + box.h - 6} size={14} textAnchor="middle" fontWeight={800} fill={side === "plus" ? "#FFC58A" : "#DCE1E8"}>
             {side === "plus" ? L4["l4.canvas.symbolPlus"] : L4["l4.canvas.symbolMinus"]}
@@ -581,24 +736,29 @@ function Tester({ box, probes, connected }: { box: Box; probes: Lesson["bench"][
   );
 }
 
-/** The fort entrance with the learner's beacon above the doorway: lit, or dark after the wall bump. */
+/** The fort entrance with the learner's beacon mounted on the top of the doorway arch: lit, or dark after the wall
+ * bump. The fort stands on a strip of ground in the lower part of the box, so a tall box is not left as empty sky. */
 function Vignette({ box, bumped }: { box: Box; bumped: boolean }) {
   const cx = box.x + box.w / 2;
-  const u = Math.min(box.w / 198, box.h / 110);
-  const base = box.y + box.h;
-  const lampY = box.y + 26 * u;
+  const u = Math.min(box.w / 198, box.h / 118);
+  const ground = Math.max(4, (box.h - 112 * u) * 0.42);
+  const base = box.y + box.h - ground;
+  const apex = base - 84 * u;
+  // The beacon's mounting plate rests on the arch's apex: its lamp sits 12 units above the plate's foot.
+  const lampY = apex - 10 * u;
   return (
     <g className="l4-vignette" data-bumped={bumped ? "true" : "false"} aria-hidden="true">
       <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={12} fill={BOARD_COLORS.night} stroke="#2C3860" strokeWidth={1.5} />
-      <path d={`M ${cx - 78 * u} ${base - 4} Q ${cx - 70 * u} ${base - 78 * u} ${cx} ${base - 84 * u} Q ${cx + 70 * u} ${base - 78 * u} ${cx + 78 * u} ${base - 4} Z`} fill="#6E7FB0" stroke="#3B4A7A" strokeWidth={2} />
-      <path d={`M ${cx - 22 * u} ${base - 4} Q ${cx - 22 * u} ${base - 48 * u} ${cx} ${base - 50 * u} Q ${cx + 22 * u} ${base - 48 * u} ${cx + 22 * u} ${base - 4} Z`} fill="#141A2E" />
+      {[[-70, 30], [-34, 12], [22, 22], [66, 10], [80, 44], [-82, 58]].map(([dx, dy]) => (dy * u < apex - box.y - 30 * u ? <circle key={`${dx}-${dy}`} cx={cx + dx * u} cy={box.y + dy * u + 6} r={1.4} fill="#C9D3F2" /> : null))}
+      <path d={`M ${box.x + 1} ${base - 2} H ${box.x + box.w - 1} V ${box.y + box.h - 12} Q ${box.x + box.w - 1} ${box.y + box.h - 1} ${box.x + box.w - 12} ${box.y + box.h - 1} H ${box.x + 12} Q ${box.x + 1} ${box.y + box.h - 1} ${box.x + 1} ${box.y + box.h - 12} Z`} fill="#2A3558" />
+      <path className="l4-vignette-arch" d={`M ${cx - 78 * u} ${base} Q ${cx - 70 * u} ${base - 78 * u} ${cx} ${apex} Q ${cx + 70 * u} ${base - 78 * u} ${cx + 78 * u} ${base} Z`} fill="#6E7FB0" stroke="#3B4A7A" strokeWidth={2} />
+      <path d={`M ${cx - 22 * u} ${base} Q ${cx - 22 * u} ${base - 48 * u} ${cx} ${base - 50 * u} Q ${cx + 22 * u} ${base - 48 * u} ${cx + 22 * u} ${base} Z`} fill="#141A2E" />
       <g className="l4-vignette-lamp" transform={bumped ? `rotate(24 ${cx} ${lampY + 10 * u})` : undefined}>
-        {bumped ? null : <circle cx={cx} cy={lampY} r={15 * u} fill={BOARD_COLORS.led} opacity={0.3} />}
-        <rect x={cx - 9 * u} y={lampY + 5 * u} width={18 * u} height={7 * u} rx={2} fill="#FBFAF6" stroke="#8A9099" strokeWidth={1} />
+        {bumped ? null : <circle className="l4-vignette-glow" cx={cx} cy={lampY} r={15 * u} fill={BOARD_COLORS.led} opacity={0.3} />}
+        <rect className="l4-vignette-mount" x={cx - 9 * u} y={lampY + 5 * u} width={18 * u} height={7 * u} rx={2} fill="#FBFAF6" stroke="#8A9099" strokeWidth={1} />
         <circle cx={cx} cy={lampY} r={7 * u} fill={bumped ? "#5B6170" : "#FF5A4D"} stroke={bumped ? "#C9CED8" : BOARD_COLORS.ledEdge} strokeWidth={1.6} />
         {bumped ? <path d={`M ${cx + 6 * u} ${lampY + 9 * u} q ${7 * u} ${4 * u} ${4 * u} ${12 * u}`} fill="none" stroke="#C9CED8" strokeWidth={1.8} strokeLinecap="round" /> : null}
       </g>
     </g>
   );
 }
-

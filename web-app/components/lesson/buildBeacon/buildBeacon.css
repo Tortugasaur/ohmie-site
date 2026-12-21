@@ -44,8 +44,23 @@
 .l4-ctl:hover:not([aria-disabled="true"]) { background: #F2F8FB; border-color: #12658C; }
 .l4-ctl[aria-disabled="true"] { cursor: default; color: #57534E; background: #E9E5DC; box-shadow: none; }
 .l4-root .l4-ctl:focus-visible { outline: 2.5px solid #12658C; outline-offset: 2px; }
-.l4-tray { justify-content: flex-start; }
+.l4-traygroup { display: contents; }
+.l4-slot { justify-content: flex-start; }
 .l4-glyph { flex: none; }
+/* A seated part keeps its slot: a tick, the part and its two holes; pressing it opens the part's actions. */
+.l4-seated-slot { gap: 5px; padding: 0 7px; font-size: 12px; background: #F1F7EE; border-color: #7FA672; }
+.l4-seated-slot[aria-expanded="true"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; }
+.l4-slot-mark { flex: none; font-weight: 800; color: #2F6B22; }
+.l4-slot[data-slot="hand"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; box-shadow: inset 0 0 0 1.5px #12658C; }
+/* The action row under the board: a seated part's actions, or Cancel and the placing line. */
+.l4-action { justify-content: center; text-align: center; padding: 0 6px; }
+.l4-root[data-layout="stacked"] .l4-action { font-size: 12px; padding: 0 4px; }
+.l4-trench-hit { position: absolute; z-index: 1; cursor: pointer; }
+.l4-ctl[data-hint-cue="true"] { outline: 2.5px dashed #2EA8E6; outline-offset: 3px; }
+.l4-power-chip { background: #FFF4E3; border-color: #E8902E; color: #5C3A00; font-weight: 700; white-space: nowrap; }
+.l4-power-chip[data-power-side="right"] { background: #EAF3FF; border-color: #4A6FA5; color: #1F3558; }
+.l4-note { background: #F6F3EA; border-color: #CFC8B8; font-weight: 600; }
+.l4-root[data-layout="stacked"] .l4-note { font-size: 12px; line-height: 1.2; padding: 2px 8px; }
 .l4-strip-btn[aria-pressed="true"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; }
 .l4-switch { justify-content: flex-start; padding-left: 10px; gap: 10px; border-radius: 14px; background: #2F3440; border-color: #1B1F27; color: #FFFFFF; box-shadow: 0 2px 0 #1B1F27; }
 .l4-switch:hover:not([aria-disabled="true"]) { background: #3A4050; border-color: #1B1F27; }
@@ -110,6 +125,10 @@
   .l4-root .il-depth-toggle { padding: 2px; font-size: 13.5px; }
   .l4-root .il-depth-locked { font-size: 12.5px; }
   .l4-root .il5-step { gap: 6px; }
+  /* Explain: a tighter step so the opened Engineering depth still fits the rail at 1280x640. */
+  .l4-root .il5-step[data-step="explain"] { gap: 4px; }
+  .l4-root .il5-step[data-step="explain"] .il-evidence { padding: 3px 8px; }
+  .l4-root .il5-step[data-step="explain"] .il-note { padding: 4px 10px; }
   .l4-root .il5-prof-steps li { padding: 5px 9px; font-size: 13.5px; }
   .l4-root .sio-upnext { padding: 7px 10px; }
   .l4-root .sio-upnext-text { font-size: 13px; line-height: 1.3; }
@@ -151,7 +170,15 @@
   .l4-copper rect:first-child { fill: CanvasText; stroke: CanvasText; }
   .l4-copper .l4-jaw { fill: Canvas; stroke: Canvas; }
   .l4-trench-wall { stroke: CanvasText; }
-  .l4-zone, .l4-cue, .l4-selected { stroke: Highlight; }
+  .l4-zone, .l4-cue, .l4-selected, .l4-hintcue { stroke: Highlight; }
+  .l4-seated-slot, .l4-slot[data-slot="hand"] { border: 3px solid Highlight; box-shadow: none; }
+  .l4-ctl[data-hint-cue="true"] { outline: 3px dashed Highlight; }
+  .l4-power-chip { border: 2px solid CanvasText; }
+  .l4-note { border: 1.5px solid CanvasText; }
+  /* Powered rails and their leads: system ink, so the powered pair reads against any forced palette. */
+  [data-rail][data-powered="true"] .l4-rail-stripe, .l4-lead-wire { stroke: CanvasText; }
+  [data-rail][data-powered="false"] .l4-rail-stripe { stroke: GrayText; }
+  .l4-ferrule { fill: Canvas; stroke: CanvasText; }
   .l4-led[data-lit="true"] .l4-led-core, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
   .l4-tester-ray, .l4-rays path { stroke: CanvasText; }
   .l4-cutoff path { stroke: CanvasText; fill: Canvas; }

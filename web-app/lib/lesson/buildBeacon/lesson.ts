@@ -1,16 +1,17 @@
 // Build a Beacon, five screens (Section 1 lesson 4, item 643): the pure lesson model behind /qa/section1-l4, built to
-// Leo's teaching contract and canonical copy 39a3f995.
+// Leo's teaching contract and canonical copy ca778f07.
 //
 //   S1 Explore   a bare breadboard and two continuity probes: find one connected pair and one unconnected pair
 //   S2 Discover  across the trench? Predict, Why? (both unscored, explicit commits), Test (one reading inside a
-//                half-row, one across the trench on one row, one between two rows of one column), Explain (one
+//                half-row, one across the trench on one row, one between two rows on one side), Explain (one
 //                reconcile pick opens Professor Ohmie's summary and Engineering depth)
 //   S3 Model     the same board with an aligned cutaway: toggle it and inspect the row strip, the trench and the rails
 //   S4 Guided    Professor Ohmie's worked build (resistor from the plus rail to row 3, LED from row 3 to row 5, jumper
 //                from row 5 to the minus rail, then the switch on), then the learner places the LED and the return
 //                jumper beside the seated resistor and switches on. The board is handed over with the switch off.
 //   S5 Check     an open board, nothing marked: any electrically valid protected layout lights the beacon. Three board
-//                setups; two opt-in hint levels. Assisted, practice and skipped runs never count as unaided mastery.
+//                setups; two opt-in hint levels. Assisted, practice and skipped runs never count as unaided mastery,
+//                and neither does a setup on which the safety cutoff tripped under power (+25, never +30).
 //
 // One series loop throughout: two AA cells and a switch → supplied protective series resistor and red LED (either
 // order, LED longer leg toward plus) → back to minus. board.ts judges it from connectivity alone: no values, no
@@ -30,6 +31,7 @@ import {
   isPart,
   isRailHole,
   legAt,
+  nets,
   pairKind,
   rowOf,
   sameStrip,
@@ -42,6 +44,8 @@ import {
   type RailId,
   type Reading,
   type Seated,
+  type StripId,
+  STRIPS,
 } from "./board";
 
 export const SCREENS = ["s1", "s2", "s3", "s4", "s5"] as const;
@@ -49,6 +53,8 @@ export type ScreenId = (typeof SCREENS)[number];
 
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
+/** A solve with no hint on a setup whose safety cutoff tripped under power. */
+export const RECOVERED_XP = 25;
 
 /** Screen 2: the pair the prediction is about (tagged on the board). Any pair across the trench on one row counts. */
 export const S2_TRENCH: readonly [HoleId, HoleId] = ["e4", "f4"];
@@ -103,6 +109,8 @@ const railHoleName = (id: HoleId): string => fill(L4[RAIL_HOLE_KEY[stripOf(id) a
 export const holeLabel = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : `${colOf(id)}${rowOf(id)}`);
 /** A hole's own accessible name: where it is, never what it connects to. */
 export const holeName = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : fill(L4["l4.canvas.holeGridAria"], { row: rowOf(id), col: colOf(id) }));
+/** A hole as the board prints it: e4 in the main grid, the rail's mark and row on a rail (+3, −3). */
+export const holeShort = (id: HoleId): string => (isRailHole(id) ? `${L4[(stripOf(id) as RailId)[1] === "P" ? "l4.canvas.symbolPlus" : "l4.canvas.symbolMinus"]}${rowOf(id)}` : `${colOf(id)}${rowOf(id)}`);
 export const PROBE_NAMES = { a: L4["l4.canvas.probeA"], b: L4["l4.canvas.probeB"] } as const;
 export type Leg = "a" | "b";
 /** A part leg's name. The LED's leg a is its longer leg. */
@@ -195,7 +203,8 @@ export interface S4 {
 /** first: the session's first independent board. fresh: a later board setup not seen yet. practice: unaided mastery
  * is already earned, or every setup already appeared this session, so this board can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
-export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
+/** recovered: lit with no hint after the safety cutoff tripped on this setup. */
+export type Outcome = "unaided" | "assisted" | "recovered" | "practice" | "skipped";
 
 export interface Attempt {
   id: number;
@@ -206,6 +215,9 @@ export interface Attempt {
   /** Show hint was pressed at least once. Never cleared: not by a restart, a skip, a reset board or anything else. */
   assisted: boolean;
   hintLevel: 0 | 1 | 2;
+  /** The safety cutoff tripped on this setup with the switch on. Never cleared: not by Reset board, an edit, the
+   * switch, a skip or Replay from start. A fault built with the switch off trips nothing and costs nothing. */
+  cutoff: boolean;
   touched: boolean;
   solved: boolean;
 }
@@ -234,7 +246,7 @@ export interface Lesson {
   lastDealt: VariantId | null;
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
-  best: "unaided" | "assisted" | null;
+  best: "unaided" | "assisted" | "recovered" | null;
   /** Screen 5, solved: the optional fort-bump preview is showing. It never touches the solved board. */
   bump: boolean;
   /** Polite live-region text for the latest change. */
@@ -384,10 +396,11 @@ export function canAdvance(state: Lesson): boolean {
 
 export const unseenVariants = (seen: readonly VariantId[]): VariantId[] => VARIANT_IDS.filter((id) => !seen.includes(id));
 
-/** Unaided mastery: a first or fresh board setup, lit with no hint, in a run that skipped nothing. */
+/** Unaided mastery: a first or fresh board setup, lit with no hint and no safety cutoff, in a run that skipped
+ * nothing. */
 export function earnsUnaidedMastery(state: Lesson): boolean {
   const a = state.attempt;
-  return !!a && a.solved && !a.assisted && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
+  return !!a && a.solved && !a.assisted && !a.cutoff && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
 }
 
 /** The parts this screen hands the learner (seated or not). */
@@ -450,6 +463,81 @@ export function s3Nudge(s3: S3): string | null {
 /** Nothing of this screen's kit is left on the tray or in hand. */
 const allSeated = (state: Lesson): boolean => trayParts(state).length === 0 && !state.bench.hand;
 
+/** The guided build as the board's connectivity has it right now (Screen 4, after the handover). Every field is read
+ * from the nets the seated parts and jumpers form, never from which hole a part sits in. */
+export interface GuidedWiring {
+  /** Step 1: the resistor bridges the powered plus rail to another strip that is not the minus rail. */
+  resistor: boolean;
+  /** The net the resistor feeds (its end away from plus), or null. */
+  feed: StripId | null;
+  /** Step 2: the LED's longer leg is on the resistor's strip and its flat-edge leg on a different one. */
+  led: boolean;
+  /** The LED's flat-edge leg sits on the resistor's strip: seated across the right strips, the wrong way round. */
+  ledReversed: boolean;
+  /** The net of the LED's flat-edge leg once step 2 holds, or null. */
+  ledMinus: StripId | null;
+  /** Step 3: the LED's flat-edge strip reaches the powered minus rail (by a jumper, or by sitting in it). */
+  returned: boolean;
+  plus: StripId;
+  minus: StripId;
+  net: (strip: StripId) => StripId;
+}
+export function guidedWiring(bench: Bench): GuidedWiring | null {
+  if (!bench.power) return null;
+  const net = nets(bench.placed);
+  const plus = net(bench.power.plus);
+  const minus = net(bench.power.minus);
+  const res = bench.placed.resistor;
+  const led = bench.placed.led;
+  let feed: StripId | null = null;
+  if (res && plus !== minus) {
+    const r1 = net(stripOf(res.a));
+    const r2 = net(stripOf(res.b));
+    if (r1 === plus && r2 !== plus && r2 !== minus) feed = r2;
+    else if (r2 === plus && r1 !== plus && r1 !== minus) feed = r1;
+  }
+  const a = led ? net(stripOf(led.a)) : null;
+  const c = led ? net(stripOf(led.b)) : null;
+  const ledOk = feed !== null && a === feed && c !== null && c !== feed && c !== plus;
+  const ledReversed = feed !== null && c === feed && a !== null && a !== feed && a !== plus;
+  return { resistor: feed !== null, feed, led: ledOk, ledReversed, ledMinus: ledOk ? c : null, returned: ledOk && c === minus, plus, minus, net };
+}
+
+export type StepState = "done" | "current" | "todo";
+/** Screen 4's three steps. During the worked build they follow Professor Ohmie's demonstration; after the handover
+ * they follow the learner's own board, so a step is ticked only while its connection really holds. */
+export function s4Steps(state: Lesson): { phase: "demo" | "build"; steps: [StepState, StepState, StepState] } {
+  const { s4 } = state;
+  if (!s4.demoDone) {
+    const at = (n: number): StepState => (s4.demoStep > n ? "done" : s4.demoStep === n ? "current" : "todo");
+    return { phase: "demo", steps: [at(1), at(2), at(3)] };
+  }
+  if (s4.done) return { phase: "build", steps: ["done", "done", "done"] };
+  const g = guidedWiring(state.bench);
+  const held = [!!g?.resistor, !!g?.led, !!g?.returned];
+  const first = held.indexOf(false);
+  return { phase: "build", steps: held.map((ok, i) => (ok ? "done" : i === first ? "current" : "todo")) as [StepState, StepState, StepState] };
+}
+
+/** Screen 4: the strips to mark for the part in hand, from connectivity: the whole net the next leg belongs in,
+ * never one hole. Screen 5 never marks any. */
+export function s4Cues(state: Lesson): StripId[] {
+  const { bench } = state;
+  const hand = bench.hand;
+  if (state.screen !== "s4" || !controlsLive(state) || !hand) return [];
+  const g = guidedWiring(bench);
+  if (!g) return [];
+  const stripsOf = (target: StripId | null): StripId[] => (target === null ? [] : STRIPS.filter((strip) => g.net(strip) === target));
+  // The LED's longer leg belongs on the strip the resistor feeds, wherever the resistor's ends were put.
+  if (hand.part === "led") return hand.next === "a" ? stripsOf(g.feed) : [];
+  if (hand.part !== "jumper1" || !g.led) return [];
+  // The return jumper joins the LED's flat-edge strip to the powered minus rail, either end first.
+  const down = hand.a ?? hand.b;
+  if (down === null) return stripsOf(g.ledMinus);
+  const at = g.net(stripOf(down));
+  return at === g.ledMinus ? stripsOf(g.minus) : at === g.minus ? stripsOf(g.ledMinus) : stripsOf(g.ledMinus);
+}
+
 /** Screen 4 build line: the success line once lit, otherwise the one targeted line for the board as it stands. With
  * the switch off the bench shows nothing, so the only line is the finished loop waiting for its switch. */
 export function s4LineKey(state: Lesson): L4Key | null {
@@ -464,29 +552,39 @@ export function s4LineKey(state: Lesson): L4Key | null {
   if (w.kind === "unprotected") return "l4.s4.wrongUnprotected";
   if (w.kind !== "dark") return null;
   const res = bench.placed.resistor;
+  const g = guidedWiring(bench);
+  const resistorInHand = bench.hand?.part === "resistor";
   if (res && sameStrip(res.a, res.b)) return "l4.s4.wrongSameRowResistor";
-  if (w.reason === "ledOneStrip") return "l4.s4.wrongSameRowLed";
-  if (w.reason === "reversed") return "l4.s4.wrongReversedLed";
-  // A gap or a jumper across a part: named only once every part is down, and only while the resistor still sits
-  // where Professor Ohmie put it (the line names row 3).
-  const guidedSeat = !!res && res.a === GUIDED_RESISTOR.a && res.b === GUIDED_RESISTOR.b;
-  return allSeated(state) && guidedSeat ? "l4.s4.wrongRowMismatch" : null;
+  // The resistor is off the board, or seated where it bridges nothing from the plus rail (a lifted end says nothing
+  // yet: the learner is still moving it).
+  if (!g?.resistor && !resistorInHand) return "l4.s4.wrongResistorUnseated";
+  if (w.reason === "ledOneStrip" || w.reason === "ledBypassed") return "l4.s4.wrongSameRowLed";
+  if (w.reason === "reversed" || g?.ledReversed) return "l4.s4.wrongReversedLed";
+  // A gap: named only once every part is down, and only while the resistor still feeds row 3 (the line names it).
+  return allSeated(state) && g?.feed === g?.net("L3") ? "l4.s4.wrongRowMismatch" : null;
 }
 export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
   return key ? L4[key] : null;
 };
 
-/** Screen 4 action chip for the learner's build. */
+/** Screen 4 action chip for the learner's build: the next connection the board still lacks. */
 export function s4Prompt(state: Lesson): string {
   if (state.s4.done) return L4["l4.s4.promptSolved"];
-  const r = reading(state.bench);
+  const { bench } = state;
+  const r = reading(bench);
   if (r?.state === "cutoff") return r.wiring.kind === "short" ? L4["l4.s4.promptRemoveShort"] : L4["l4.s4.promptKeepResistor"];
+  if (r?.wiring.kind === "lit" && !bench.switchOn) return L4["l4.s4.promptSwitchOn"];
+  const g = guidedWiring(bench);
   const tray = trayParts(state);
-  if (allSeated(state) && !state.bench.switchOn) return L4["l4.s4.promptSwitchOn"];
-  const led = tray.includes("led");
-  const jumper = tray.includes("jumper1");
-  return led && !jumper ? L4["l4.s4.promptLed"] : jumper && !led ? L4["l4.s4.promptJumper"] : L4["l4.s4.prompt"];
+  const ledOut = tray.includes("led");
+  if (ledOut) return tray.includes("jumper1") ? L4["l4.s4.prompt"] : L4["l4.s4.promptLed"];
+  const led = bench.placed.led;
+  // In hand, or seated with both legs on one net: it still has to go across two strips.
+  if (!led || !g || g.net(stripOf(led.a)) === g.net(stripOf(led.b))) return L4["l4.s4.promptLed"];
+  if (g?.resistor && !g.led) return L4["l4.s4.promptConnectResistorStrip"];
+  if (g?.led && !g.returned) return L4["l4.s4.promptJumper"];
+  return allSeated(state) && !bench.switchOn ? L4["l4.s4.promptSwitchOn"] : L4["l4.s4.prompt"];
 }
 
 /** The line under a locked Screen 4 Continue. */
@@ -502,19 +600,64 @@ function s5NeutralKey(state: Lesson): L4Key {
   return "l4.s5.neutralDark";
 }
 
+/** What More help speaks to, most urgent first: the switch, a true rail short, a missing protection path (the LED
+ * straight across the rails either way round, or a resistor with both ends joined), an LED with both legs joined, a
+ * protected loop with the LED reversed, and last an open path. Protection always comes before polarity. */
+export type S5Diagnosis = "switch" | "short" | "unprotected" | "ledBypassed" | "polarity" | "open";
+export function s5Diagnosis(bench: Bench): S5Diagnosis {
+  if (!bench.switchOn || !bench.power) return "switch";
+  const net = nets(bench.placed);
+  const plus = net(bench.power.plus);
+  const minus = net(bench.power.minus);
+  if (plus === minus) return "short";
+  const { led, resistor } = bench.placed;
+  const a = led ? net(stripOf(led.a)) : null;
+  const c = led ? net(stripOf(led.b)) : null;
+  const ledAcrossRails = (a === plus && c === minus) || (a === minus && c === plus);
+  const resistorJoined = !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b));
+  if (ledAcrossRails || resistorJoined) return "unprotected";
+  if (led && a === c) return "ledBypassed";
+  const w = evaluate(bench.placed, bench.power, true).wiring;
+  return w.kind === "dark" && w.reason === "reversed" ? "polarity" : "open";
+}
+const HINT2_KEY: Record<S5Diagnosis, L4Key> = {
+  switch: "l4.s5.hint2Switch",
+  short: "l4.s5.hint2Short",
+  unprotected: "l4.s5.hint2Unprotected",
+  ledBypassed: "l4.s5.hint2LedBypassed",
+  polarity: "l4.s5.hint2Polarity",
+  open: "l4.s5.hint2Open",
+};
+
 /** Screen 5 hint for the board as it stands (only after the learner asked). Never names a hole or a row. */
-export function s5Hint(state: Lesson): { level: 1 | 2; text: string } | null {
+export function s5Hint(state: Lesson): { level: 1 | 2; text: string; about: S5Diagnosis | null } | null {
   const a = state.attempt;
   if (state.screen !== "s5" || !a || a.solved || a.hintLevel === 0) return null;
-  if (a.hintLevel === 1) return { level: 1, text: L4["l4.s5.hint1"] };
-  const r = reading(state.bench);
-  if (!state.bench.switchOn || !r) return { level: 2, text: L4["l4.s5.hint2Switch"] };
-  const w = r.wiring;
-  if (w.kind === "short" || w.kind === "unprotected") return { level: 2, text: L4["l4.s5.hint2Cutoff"] };
-  if (w.kind === "dark" && w.reason === "reversed") return { level: 2, text: L4["l4.s5.hint2Polarity"] };
-  // A part with both legs joined is skipped: the resistor belongs in line with the LED, across separate strips.
-  if (w.kind === "dark" && (w.reason === "ledOneStrip" || w.reason === "ledBypassed" || w.reason === "resistorBypassed")) return { level: 2, text: L4["l4.s5.hint2Cutoff"] };
-  return { level: 2, text: L4["l4.s5.hint2Open"] };
+  if (a.hintLevel === 1) return { level: 1, text: L4["l4.s5.hint1"], about: null };
+  const about = s5Diagnosis(state.bench);
+  return { level: 2, text: L4[HINT2_KEY[about]], about };
+}
+
+/** A resistor or LED seated across more than four hole pitches is drawn with insulated extension leads. */
+export const LONG_SPAN_PITCHES = 4;
+export function spanPitches(seat: Seated): number {
+  const COLUMNS = "wxabcdefghijyz";
+  return Math.hypot(COLUMNS.indexOf(colOf(seat.a)) - COLUMNS.indexOf(colOf(seat.b)), rowOf(seat.a) - rowOf(seat.b));
+}
+export const needsExtension = (part: PartId, seat: Seated): boolean => (part === "led" || part === "resistor") && spanPitches(seat) > LONG_SPAN_PITCHES;
+/** The note under the board while a long resistor or LED is seated: every electrically valid layout stays valid. */
+export function extensionNote(bench: Bench): string | null {
+  const { led, resistor } = bench.placed;
+  return (led && needsExtension("led", led)) || (resistor && needsExtension("resistor", resistor)) ? L4["l4.canvas.extensionLeadsNote"] : null;
+}
+
+/** The powered rail pair, named (Screens 4-5). */
+export const powerLabel = (bench: Bench): string | null => (!bench.power ? null : bench.power.plus === "LP" ? L4["l4.canvas.leftRailsPowered"] : L4["l4.canvas.rightRailsPowered"]);
+/** The board setup for a screen reader: where the two AA cells are wired, and the fort clip if it is on. */
+export function setupAria(bench: Bench): string | null {
+  if (!bench.power) return null;
+  if (bench.power.plus === "RP") return L4["l4.s5.setupRightRailsAria"];
+  return bench.blocked.length > 0 ? L4["l4.s5.setupClipRailsAria"] : L4["l4.s5.setupLeftRailsAria"];
 }
 
 export interface S5View {
@@ -529,14 +672,18 @@ export interface S5View {
   dealLabel: string | null;
 }
 
-const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L4["l4.s5.bestUnaided"] : best === "assisted" ? L4["l4.s5.bestAssisted"] : null);
+const bestLine = (best: Lesson["best"]): string | null =>
+  best === "unaided" ? L4["l4.s5.bestUnaided"] : best === "assisted" ? L4["l4.s5.bestAssisted"] : best === "recovered" ? L4["l4.s5.bestRecovered"] : null;
+
+/** The first board's line names its setup: the fort clip, or power on the right rails. */
+const SETUP_TEXT: Record<VariantId, L4Key> = { standard: "l4.s5.text", covered: "l4.s5.textCovered", rightPower: "l4.s5.textRightPower" };
 
 /** Screen 5 entry line for a dealt attempt. */
 export function s5EntryText(state: Lesson): string {
   const a = state.attempt;
   if (!a) return "";
   if (a.kind === "practice") return state.best === "unaided" ? L4["l4.s5.replayTextPracticeMastered"] : L4["l4.s5.replayTextPractice"];
-  return a.viaDeal ? L4["l4.s5.replayTextFresh"] : L4["l4.s5.text"];
+  return a.viaDeal ? L4["l4.s5.replayTextFresh"] : L4[SETUP_TEXT[a.variant]];
 }
 
 export function s5View(state: Lesson): S5View | null {
@@ -564,12 +711,13 @@ export function s5View(state: Lesson): S5View | null {
     return { text, line, solved: true, thisRun: mastered ? L4["l4.s5.xpPracticeMastered"] : L4["l4.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L4["l4.s5.practiceAnotherBtn"] };
   }
   if (outcome === "unaided") return { text, line: L4["l4.s5.solvedUnaided"], solved: true, thisRun: L4["l4.s5.xpUnaided"], best: null, dealLabel: L4["l4.s5.practiceAnotherBtn"] };
-  // Assisted: a fresh board setup is promised only while an unseen one is left.
+  // Assisted, or recovered after a safety cutoff: a fresh board setup is promised only while an unseen one is left.
+  const recovered = outcome === "recovered";
   return {
     text,
-    line: unseenLeft ? L4["l4.s5.solvedAssisted"] : L4["l4.s5.solvedAssistedExhausted"],
+    line: recovered ? (unseenLeft ? L4["l4.s5.solvedRecovered"] : L4["l4.s5.solvedRecoveredExhausted"]) : unseenLeft ? L4["l4.s5.solvedAssisted"] : L4["l4.s5.solvedAssistedExhausted"],
     solved: true,
-    thisRun: L4["l4.s5.xpAssisted"],
+    thisRun: recovered ? L4["l4.s5.xpRecovered"] : L4["l4.s5.xpAssisted"],
     best: null,
     dealLabel: unseenLeft ? L4["l4.s5.tryFreshBtn"] : L4["l4.s5.practiceAnotherBtn"],
   };
@@ -581,7 +729,7 @@ const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.mi
 
 /** Deal Screen 5's board. Once unaided mastery is earned, or once every setup has appeared, the board is practice: it
  * can never pay XP again. Otherwise it is an unseen setup. No deal repeats the setup dealt last while another choice
- * exists. Every deal starts empty with the switch on: nothing seated, nothing in hand. */
+ * exists. Every deal starts empty with the switch off: nothing seated, nothing in hand, no cutoff on record. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
   const unseen = unseenVariants(state.seen);
   const practice = state.best === "unaided" || unseen.length === 0;
@@ -589,7 +737,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
   const choices = pool.filter((id) => id !== state.lastDealt);
   const variant = pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, touched: false, solved: false };
+  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, cutoff: false, touched: false, solved: false };
   return {
     ...state,
     attempt,
@@ -612,13 +760,14 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
       return { ...state, screen, s3: FRESH_S3, bench: BARE_BENCH, live: L4["l4.s3.entryLive"] };
     case "s4":
       // Battery on the left rails, switch off, empty board: Professor Ohmie builds first.
-      return { ...state, screen, s4: FRESH_S4, bench: { ...BARE_BENCH, power: LEFT_POWER }, live: L4["l4.s4.entryLive"] };
+      return { ...state, screen, s4: FRESH_S4, bench: { ...BARE_BENCH, power: LEFT_POWER }, live: `${L4["l4.s4.entryLive"]} ${L4["l4.s5.setupLeftRailsAria"]}` };
     case "s5": {
       // An unsolved attempt (left by a skip) comes back as dealt and empty, still assisted if it was.
       const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
       const next = pending ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, bump: false, bench: variantBench(pending.variant) } : dealAttempt(state, false, random);
       const entered = { ...next, screen };
-      return { ...entered, live: entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${L4["l4.s5.neutralInitial"]}` : L4["l4.s5.entryLive"] };
+      const setup = setupAria(entered.bench);
+      return { ...entered, live: [entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${L4["l4.s5.neutralInitial"]}` : L4["l4.s5.entryLive"], setup].filter(Boolean).join(" ") };
     }
     default:
       return { ...state, screen };
@@ -633,7 +782,7 @@ function stepProbe(state: Lesson, id: HoleId): Lesson {
   if (probes.a === id || probes.b === id) {
     const which: ProbeId = probes.a === id ? "a" : "b";
     next = { ...probes, [which]: null, next: which };
-    base = `${PROBE_NAMES[which]}.`;
+    base = fill(L4["l4.canvas.probeLiftedLive"], { probe: PROBE_NAMES[which], hole: holeLabel(id) });
   } else {
     // An empty slot fills first; with both probes in, they take turns.
     const which: ProbeId = probes.a === null ? "a" : probes.b === null ? "b" : probes.next;
@@ -663,14 +812,17 @@ function stepBench(state: Lesson, bench: Bench, live: string): Lesson {
   }
   const a = state.attempt;
   if (!a) return state;
-  const attempt: Attempt = { ...a, touched: true, solved: lit };
+  // The safety cutoff tripping under power goes on this setup's record for good. With the switch off nothing trips.
+  const attempt: Attempt = { ...a, touched: true, solved: lit, cutoff: a.cutoff || reading(bench)?.state === "cutoff" };
   if (!lit) {
     const next = { ...state, bench, attempt };
     return { ...next, live: [live, statusPill(next) + ".", L4[s5NeutralKey(next)]].filter(Boolean).join(" ") };
   }
-  const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
-  const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
-  const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
+  // +30 only for a first or fresh setup lit with no hint and no cutoff. A hint, or a cutoff recovered from without
+  // one, earns +25. Practice and skipped runs earn nothing.
+  const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : attempt.cutoff ? "recovered" : "unaided";
+  const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : outcome === "recovered" ? RECOVERED_XP : 0, kind: a.kind };
+  const best: Lesson["best"] = outcome === "unaided" ? "unaided" : (outcome === "assisted" || outcome === "recovered") && state.best === null ? outcome : state.best;
   // A solve in a skipped run certifies nothing, so its setup is not used up: it can still be a fresh board later.
   const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
   const next = { ...state, bench: { ...bench, hand: null }, attempt, result, best, seen };
@@ -678,6 +830,8 @@ function stepBench(state: Lesson, bench: Bench, live: string): Lesson {
   return { ...next, live: [live, view?.line, L4["l4.s5.beaconRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
 }
 
+/** A seated part's short line for its dock slot, with holes as the board prints them. */
+export const seatedChip = (part: PartId, seat: Seated): string => fill(L4["l4.part.dockSeatedChip"], { part: partLabel(part), hole1: holeShort(seat.a), hole2: holeShort(seat.b) });
 export const seatedLine = (part: PartId, seat: Seated): string =>
   fill(L4["l4.part.seatedSummary"], { part: partLabel(part), leg1: legLabel(part, "a"), hole1: holeLabel(seat.a), leg2: legLabel(part, "b"), hole2: holeLabel(seat.b) });
 /** The line that asks for the next hole of the part in hand. */
@@ -697,7 +851,8 @@ function stepBuildHole(state: Lesson, id: HoleId): Lesson {
     return { ...state, bench: { ...bench, hand: { ...hand, ...legs, next } }, live: `${legLabel(hand.part, hand.next)}: ${holeLabel(id)}. ${placePrompt(hand.part, next)}` };
   }
   const seat: Seated = { a: legs.a, b: legs.b };
-  return stepBench(state, { ...bench, placed: { ...bench.placed, [hand.part]: seat }, hand: null }, seatedLine(hand.part, seat));
+  const said = needsExtension(hand.part, seat) ? `${seatedLine(hand.part, seat)} ${L4["l4.canvas.extensionLeadsNote"]}` : seatedLine(hand.part, seat);
+  return stepBench(state, { ...bench, placed: { ...bench.placed, [hand.part]: seat }, hand: null }, said);
 }
 
 /** The bench with nothing in hand: a lifted end goes back where it was, a tray part back to the tray. */

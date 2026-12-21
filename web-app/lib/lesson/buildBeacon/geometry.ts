@@ -11,7 +11,7 @@
 //   stacked   (narrower)                 654 board on top, a 176 dock band below                       654 x 648
 // The status row above the stage is HTML (36 px landscape, 40 px stacked), giving 552 and 688 in all.
 
-import { COLS, HOLES, ROWS, colOf, holesOf, rowOf, type Col, type HoleId, type RailId, type StripId } from "./board";
+import { COLS, HOLES, JUMPER_IDS, PART_IDS, ROWS, colOf, holesOf, rowOf, type Col, type HoleId, type PartId, type Placement, type RailId, type StripId } from "./board";
 
 export interface Pt {
   x: number;
@@ -85,6 +85,15 @@ const RAIL_COL: Record<RailId, Col> = { LP: "w", LM: "x", RP: "y", RM: "z" };
 export const railTerminal = (rail: RailId): Pt => ({ x: COL_X[RAIL_COL[rail]], y: TOP_BAND + ROWS.length * PITCH + 1 });
 /** The two lead lanes in the band below row 10 (board-local y). */
 export const LEAD_LANE = { plus: BOARD_H - 5.5, minus: BOARD_H - 2 } as const;
+/** A lead's metal ferrule: it rises from the rail's terminal to just under the rail's row 10 hole, so the lead is seen
+ * to plug into that rail and no other (board-local). Drawn above the board face. */
+export function leadFerrule(rail: RailId): Box {
+  const end = railTerminal(rail);
+  const top = rowY(ROWS.length) + HOLE_RECESS / 2 + 3;
+  return { x: end.x - 3.5, y: top, w: 7, h: end.y - top };
+}
+/** Where a rail pair's name is printed: upright between its two columns, mid-board (board-local). */
+export const railPairLabel = (side: "left" | "right"): Pt => ({ x: side === "left" ? (COL_X.w + COL_X.x) / 2 : (COL_X.y + COL_X.z) / 2, y: TOP_BAND + (ROWS.length * PITCH) / 2 });
 
 // ── Stage layouts ─────────────────────────────────────────────────────────────
 
@@ -110,8 +119,10 @@ export interface Layout {
   caption: Box;
   /** The fort entrance vignette shown once Screen 5 is solved (over the tray). */
   vignette: Box;
-  /** Where the battery leads leave the holder. */
-  leadFrom: { plus: Pt; minus: Pt };
+  /** The action row beside the strip button: a seated part's actions, or Cancel and the placing line. */
+  actions: Box;
+  /** Where the battery leads leave the holder, for power on the left rail pair and on the right. */
+  leadFrom: Record<"left" | "right", { plus: Pt; minus: Pt }>;
 }
 
 const DOCK_W = 214;
@@ -133,7 +144,8 @@ const LANDSCAPE: Layout = {
   stripButton: { x: 8, y: BOARD_H, w: 198, h: STRIP_H },
   caption: { x: DOCK_W + DOCK_GAP, y: BOARD_H + 4, w: BOARD_W, h: STRIP_H - 8 },
   vignette: { x: 8, y: 8, w: 198, h: 252 },
-  leadFrom: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } },
+  actions: { x: DOCK_W + DOCK_GAP, y: BOARD_H, w: BOARD_W, h: STRIP_H },
+  leadFrom: { left: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } }, right: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } } },
 };
 
 const STACK_Y = BOARD_H;
@@ -151,7 +163,10 @@ const STACKED: Layout = {
   stripButton: { x: 186, y: STACK_Y + 120, w: 148, h: 44 },
   caption: { x: 342, y: STACK_Y + 120, w: 304, h: 44 },
   vignette: { x: 186, y: STACK_Y + 8, w: 304, h: 100 },
-  leadFrom: { plus: { x: COL_X.w, y: STACK_Y + 12 }, minus: { x: COL_X.x, y: STACK_Y + 12 } },
+  actions: { x: 186, y: STACK_Y + 120, w: 460, h: 44 },
+  // Left power rises straight into the left rails. Right power leaves the holder clear of the left rail columns, so
+  // the leads are never seen to point at the unpowered pair.
+  leadFrom: { left: { plus: { x: COL_X.w, y: STACK_Y + 12 }, minus: { x: COL_X.x, y: STACK_Y + 12 } }, right: { plus: { x: 122, y: STACK_Y + 12 }, minus: { x: 146, y: STACK_Y + 12 } } },
 };
 
 export const LAYOUTS: Record<LayoutId, Layout> = { landscape: LANDSCAPE, stacked: STACKED };
@@ -169,9 +184,16 @@ export const stagePoint = (layout: Layout, id: HoleId): Pt => {
 export function leadPath(layout: Layout, rail: RailId, side: "plus" | "minus"): Pt[] {
   const end = railTerminal(rail);
   const lane = layout.board.y + LEAD_LANE[side];
-  const from = layout.leadFrom[side];
+  const from = layout.leadFrom[rail[0] === "L" ? "left" : "right"][side];
   const x = layout.board.x + end.x;
   return [from, { x: from.x, y: lane }, { x, y: lane }, { x, y: layout.board.y + end.y }];
+}
+
+/** One of `count` equal buttons across the action row, 8 px apart; `spanTo` stretches it over later places. */
+export function actionSlot(layout: Layout, index: number, count: number, spanTo = index): Box {
+  const { x, y, w, h } = layout.actions;
+  const each = (w - (count - 1) * CLEARANCE_PX) / count;
+  return { x: x + index * (each + CLEARANCE_PX), y, w: each * (spanTo - index + 1) + CLEARANCE_PX * (spanTo - index), h };
 }
 
 export const polylineD = (points: readonly Pt[]): string => points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
@@ -192,6 +214,38 @@ export function jumperD(a: HoleId, b: HoleId): string {
   const nx = -(q.y - p.y) / length;
   const ny = (q.x - p.x) / length;
   return `M ${p.x} ${p.y} Q ${(p.x + q.x) / 2 + nx * bulge} ${(p.y + q.y) / 2 + ny * bulge} ${q.x} ${q.y}`;
+}
+
+const distToSegment = (p: Pt, a: Pt, b: Pt): number => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+/** How near a press must land to a part's drawn body to pick it up (board units). */
+export const BODY_REACH = 13;
+/** The seated part whose drawn body a board-local point lands on: the nearest one within reach, or null. A jumper's
+ * arc is followed in short straight pieces. */
+export function partNear(placed: Placement, p: Pt): PartId | null {
+  let best: { part: PartId; dist: number } | null = null;
+  for (const part of PART_IDS) {
+    const seat = placed[part];
+    if (!seat) continue;
+    const a = holePoint(seat.a);
+    const b = holePoint(seat.b);
+    let dist: number;
+    if ((JUMPER_IDS as readonly string[]).includes(part)) {
+      const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const bulge = Math.min(26, length * 0.22);
+      const c = { x: (a.x + b.x) / 2 - ((b.y - a.y) / length) * bulge, y: (a.y + b.y) / 2 + ((b.x - a.x) / length) * bulge };
+      const at = (t: number): Pt => ({ x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * c.x + t * t * b.x, y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * c.y + t * t * b.y });
+      dist = Infinity;
+      for (let i = 0; i < 12; i += 1) dist = Math.min(dist, distToSegment(p, at(i / 12), at((i + 1) / 12)));
+    } else dist = distToSegment(p, a, b);
+    if (dist <= BODY_REACH && (!best || dist < best.dist)) best = { part, dist };
+  }
+  return best?.part ?? null;
 }
 
 export const GRID_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"] as const;

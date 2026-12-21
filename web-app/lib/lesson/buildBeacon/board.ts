@@ -54,13 +54,14 @@ export const STRIPS: readonly StripId[] = [...RAILS, ...ROWS.map((r) => `L${r}` 
 export const holesOf = (strip: StripId): HoleId[] => HOLES.filter((id) => stripOf(id) === strip);
 
 /** How two different holes on the bare board relate (the continuity probes).
- *  strip: one half-row. trench: one row, opposite sides. rows: one column of the main grid, two rows.
+ *  strip: one half-row. trench: one row, opposite sides. rows: two different rows on one side of the trench (any
+ *  columns: a4 and b5 count, a5 and f4 do not, because that pair also crosses the trench).
  *  rail: one rail. other: everything else (all unconnected). */
 export type PairKind = "strip" | "trench" | "rows" | "rail" | "other";
 export function pairKind(a: HoleId, b: HoleId): PairKind {
   if (isRailHole(a) || isRailHole(b)) return stripOf(a) === stripOf(b) ? "rail" : "other";
   if (rowOf(a) === rowOf(b)) return sideOf(a) === sideOf(b) ? "strip" : "trench";
-  return colOf(a) === colOf(b) ? "rows" : "other";
+  return sideOf(a) === sideOf(b) ? "rows" : "other";
 }
 /** Do two holes share metal on the bare board (no parts)? */
 export const sameStrip = (a: HoleId, b: HoleId): boolean => stripOf(a) === stripOf(b);

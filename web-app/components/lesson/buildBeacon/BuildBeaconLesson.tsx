@@ -30,6 +30,7 @@ import {
   depthUnlocked,
   fill,
   isLit,
+  powerLabel,
   reading,
   s1Done,
   s2FeedbackKey,
@@ -41,9 +42,11 @@ import {
   s4Line,
   s4LockLine,
   s4Prompt,
+  s4Steps,
   s5Hint,
   s5View,
   screenDone,
+  setupAria,
   startLesson,
   statusPill,
   step,
@@ -231,6 +234,15 @@ export function BuildBeaconLesson() {
     );
   }
   if (screen === "s1") chips.push(chip("connected", state.s1.connected, L4["l4.s1.chipConnNeeded"], L4["l4.s1.chipConnDone"]), chip("gap", state.s1.open, L4["l4.s1.chipGapNeeded"], L4["l4.s1.chipGapDone"]));
+  // Screens 4-5: the powered rail pair is named beside the status, in words, on every setup.
+  const power = screen === "s4" || screen === "s5" ? powerLabel(state.bench) : null;
+  if (power) {
+    chips.push(
+      <span key="power" className="il-chip l4-power-chip" data-chip="power" data-power-side={state.bench.power?.plus === "LP" ? "left" : "right"}>
+        {power}
+      </span>,
+    );
+  }
   if (screen === "s3") chips.push(chip("cutaway", state.s3.sawCutaway, L4["l4.s3.chipCutawayNeeded"], L4["l4.s3.chipCutawayDone"]), chip("zones", s3ZonesDone(state.s3), L4["l4.s3.chipZonesNeeded"], L4["l4.s3.chipZonesDone"]));
 
   const benchPane = (
@@ -242,7 +254,7 @@ export function BuildBeaconLesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} peek={() => latest.current} layout={layout} label={`${PANE_ARIA[screen]}. ${pill}.`} act={act} announce={setNote} />
+      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={setNote} />
     </div>
   );
 
@@ -422,7 +434,7 @@ export function BuildBeaconLesson() {
         {heading}
         <p className="il-text">{L4["l4.s3.text"]}</p>
         <Prompt text={L4["l4.s3.prompt"]} done={s3Done(state.s3)} />
-        <div className="l4-zones" role="group" aria-label={L4["l4.s3.chipZonesNeeded"]}>
+        <div className="l4-zones" role="group" aria-label={L4["l4.s3.zonesGroupAria"]}>
           {ZONES.map((zone) => (
             <button key={zone} type="button" className="sio-btn sio-btn-quiet l4-zone-btn" data-zone-btn={zone} data-seen={state.s3.zones.includes(zone) ? "true" : "false"} aria-pressed={state.s3.zone === zone} onClick={() => act({ type: "inspect", zone })}>
               <span aria-hidden="true" className="l4-zone-mark">
@@ -445,14 +457,16 @@ export function BuildBeaconLesson() {
   } else if (screen === "s4") {
     const { s4 } = state;
     const line = s4Line(state);
+    // The three steps follow Professor Ohmie's demonstration, then the learner's own board: after the handover a step
+    // is ticked only while its connection holds.
+    const steps = s4Steps(state);
     rail = (
       <>
         {heading}
         <Professor text={s4.demoDone ? L4["l4.s4.textBuild"] : L4["l4.s4.textModel"]} />
-        <ol className="il5-prof-steps">
+        <ol className="il5-prof-steps" data-phase={steps.phase}>
           {S4_STEP_LABELS.map((label, i) => {
-            const n = i + 1;
-            const stepState = s4.demoDone || s4.demoStep > n ? "done" : s4.demoStep === n ? "current" : "todo";
+            const stepState = steps.steps[i];
             return (
               <li key={label} data-state={stepState} aria-current={stepState === "current" ? "step" : undefined}>
                 <span aria-hidden="true" className="il5-prof-mark">
@@ -488,7 +502,7 @@ export function BuildBeaconLesson() {
         {heading}
         {!view.solved ? <p className="il-text">{view.text}</p> : null}
         {view.solved ? (
-          <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
+          <p className="il-feedback" data-tone={attempt?.assisted || outcome === "skipped" || outcome === "recovered" ? "hint" : "ok"} data-solved={outcome ?? undefined}>
             {view.line}
           </p>
         ) : outcome === "skipped" ? null : (
@@ -498,7 +512,7 @@ export function BuildBeaconLesson() {
               {view.line}
             </p>
             {hint ? (
-              <p className="il-feedback" data-tone="hint" data-hint={hint.level}>
+              <p className="il-feedback" data-tone="hint" data-hint={hint.level} data-hint-about={hint.about ?? undefined}>
                 {hint.text}
               </p>
             ) : null}

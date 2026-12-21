@@ -61,8 +61,8 @@
         },
         {
           "id": "l4.runner.nextLockedAria",
-          "role": "option",
-          "new": "Opening Night is locked"
+          "role": "bench_prompt",
+          "new": "Continue: Opening Night · Coming soon (locked)"
         },
         {
           "id": "l4.runner.replayStart",
@@ -215,6 +215,21 @@
           "new": "Minus side rail"
         },
         {
+          "id": "l4.canvas.leftRailsPowered",
+          "role": "option",
+          "new": "Left rails powered (+ / −)"
+        },
+        {
+          "id": "l4.canvas.rightRailsPowered",
+          "role": "option",
+          "new": "Right rails powered (+ / −)"
+        },
+        {
+          "id": "l4.canvas.railUnpowered",
+          "role": "option",
+          "new": "Unpowered side rail"
+        },
+        {
           "id": "l4.canvas.seriesResistor",
           "role": "option",
           "new": "Protective series resistor"
@@ -238,6 +253,26 @@
           "id": "l4.canvas.probeB",
           "role": "option",
           "new": "Continuity probe B"
+        },
+        {
+          "id": "l4.canvas.probeLiftedLive",
+          "role": "bench_explanation",
+          "new": "{probe} lifted from {hole}."
+        },
+        {
+          "id": "l4.canvas.partsTrayAria",
+          "role": "option",
+          "new": "Beacon parts tray"
+        },
+        {
+          "id": "l4.canvas.mountClipLabel",
+          "role": "option",
+          "new": "Fort clip: rows 1 to 4"
+        },
+        {
+          "id": "l4.canvas.extensionLeadsNote",
+          "role": "bench_explanation",
+          "new": "Long component spans use insulated extension leads automatically in this simulation."
         },
         {
           "id": "l4.canvas.gridAria",
@@ -320,6 +355,11 @@
           "new": "{part}: {leg1} in {hole1}, {leg2} in {hole2}."
         },
         {
+          "id": "l4.part.dockSeatedChip",
+          "role": "option",
+          "new": "{part}: {hole1} to {hole2}"
+        },
+        {
           "id": "l4.action.moveEnd1",
           "role": "option",
           "new": "Move end 1"
@@ -328,6 +368,16 @@
           "id": "l4.action.moveEnd2",
           "role": "option",
           "new": "Move end 2"
+        },
+        {
+          "id": "l4.action.moveLedLong",
+          "role": "option",
+          "new": "Move longer leg (+)"
+        },
+        {
+          "id": "l4.action.moveLedShort",
+          "role": "option",
+          "new": "Move flat-edge leg (−)"
         },
         {
           "id": "l4.action.flipLed",
@@ -417,7 +467,7 @@
         {
           "id": "l4.s1.lockContinue",
           "role": "bench_prompt",
-          "new": "Find one linked pair and one gap."
+          "new": "Test one connected pair and one gap."
         },
         {
           "id": "l4.s2.paneAria",
@@ -447,7 +497,7 @@
         {
           "id": "l4.s2.studentBet",
           "role": "bench_explanation",
-          "new": "Student Ohmie thinks all ten holes across row 4 share one single metal bar."
+          "new": "Student Ohmie thinks all ten holes across row 4 share one metal bar."
         },
         {
           "id": "l4.s2.studentDidNotHold",
@@ -552,7 +602,7 @@
         {
           "id": "l4.s2.test.text",
           "role": "teaching_page",
-          "new": "Test three probe pairs: within one half-row, across the center trench, and between two different rows."
+          "new": "Test three pairs: two holes in one half-row, across the center trench on one row, and two different rows on the same side."
         },
         {
           "id": "l4.s2.test.prompt",
@@ -597,17 +647,17 @@
         {
           "id": "l4.s2.fb.bothMatched",
           "role": "bench_explanation",
-          "new": "Your prediction and reason matched the probes. The center trench separates the left and right five-hole strips."
+          "new": "Your prediction and reason matched the probes. The tester stayed dark across the trench."
         },
         {
           "id": "l4.s2.fb.outcomeOnly",
           "role": "bench_explanation",
-          "new": "Your prediction matched the dark tester, though the trench splits every row into two separate five-hole halves."
+          "new": "Your prediction matched the dark tester across the trench, though the underlying layout works differently."
         },
         {
           "id": "l4.s2.fb.outcomeUncertainWhy",
           "role": "bench_explanation",
-          "new": "Your prediction matched the probes, and testing all three pairs revealed the split-row layout."
+          "new": "Your prediction matched the probes, and testing all three pairs showed where the tester lit and stayed dark."
         },
         {
           "id": "l4.s2.fb.reasonOnly",
@@ -617,12 +667,12 @@
         {
           "id": "l4.s2.fb.uncertainWithReason",
           "role": "bench_explanation",
-          "new": "Probing settled your open guess, and your reason matched how the trench splits each row."
+          "new": "Probing settled your open guess, and your reason matched what the tester showed across the trench."
         },
         {
           "id": "l4.s2.fb.uncertainExplored",
           "role": "bench_explanation",
-          "new": "Probing all three pairs settled the guess. Five-hole half-rows conduct together, while the trench and other rows stay separate."
+          "new": "Probing all three pairs settled your guess. Now match that test evidence to the layout below."
         },
         {
           "id": "l4.s2.fb.neitherMatched",
@@ -637,12 +687,12 @@
         {
           "id": "l4.s2.reconcile.opt0",
           "role": "option",
-          "new": "Two five-hole strips split by trench"
+          "new": "Two five-hole halves in each row"
         },
         {
           "id": "l4.s2.reconcile.opt1",
           "role": "option",
-          "new": "One ten-hole bar across the trench"
+          "new": "One ten-hole bar across each row"
         },
         {
           "id": "l4.s2.badgeFits",
@@ -693,6 +743,11 @@
           "id": "l4.s3.cutawayToggleBtn",
           "role": "option",
           "new": "Toggle cutaway view"
+        },
+        {
+          "id": "l4.s3.zonesGroupAria",
+          "role": "option",
+          "new": "Breadboard cutaway strip zones"
         },
         {
           "id": "l4.s3.zoneRowBtn",
@@ -757,7 +812,7 @@
         {
           "id": "l4.s3.lockContinue",
           "role": "bench_prompt",
-          "new": "Toggle cutaway and inspect three zones."
+          "new": "Open cutaway and inspect all three zones."
         },
         {
           "id": "l4.s3.explain",
@@ -832,12 +887,12 @@
         {
           "id": "l4.s4.promptJumper",
           "role": "bench_prompt",
-          "new": "Connect the LED minus strip to − rail."
+          "new": "Connect the minus strip to the − rail."
         },
         {
           "id": "l4.s4.promptSwitchOn",
           "role": "bench_prompt",
-          "new": "Flip the switch on to light beacon."
+          "new": "Flip the switch on to light the beacon."
         },
         {
           "id": "l4.s4.promptRemoveShort",
@@ -848,6 +903,11 @@
           "id": "l4.s4.promptKeepResistor",
           "role": "bench_prompt",
           "new": "Route the LED through the series resistor."
+        },
+        {
+          "id": "l4.s4.promptConnectResistorStrip",
+          "role": "bench_prompt",
+          "new": "Connect LED longer leg to resistor strip."
         },
         {
           "id": "l4.s4.promptSolved",
@@ -885,6 +945,11 @@
           "new": "Both resistor legs sit in one five-hole strip, bypassing protection. Place the resistor across two separate strips."
         },
         {
+          "id": "l4.s4.wrongResistorUnseated",
+          "role": "bench_explanation",
+          "new": "Keep the supplied series resistor bridged from the powered plus rail to an open five-hole strip."
+        },
+        {
           "id": "l4.s4.wrongSwitchOff",
           "role": "bench_explanation",
           "new": "Your protected beacon loop is complete, but the switch is off. Flip the switch on to light the LED."
@@ -892,7 +957,7 @@
         {
           "id": "l4.s4.lockContinue",
           "role": "bench_prompt",
-          "new": "Watch the build, then wire beacon."
+          "new": "Watch the build, then wire the beacon."
         },
         {
           "id": "l4.s4.lockBuild",
@@ -902,7 +967,7 @@
         {
           "id": "l4.s4.success",
           "role": "bench_explanation",
-          "new": "Beacon lit. The series resistor, forward LED, and return jumper form one protected closed loop on the breadboard."
+          "new": "Beacon lit. The series resistor and forward LED form one protected closed loop between the power rails."
         },
         {
           "id": "l4.s5.paneAria",
@@ -917,7 +982,17 @@
         {
           "id": "l4.s5.text",
           "role": "teaching_page",
-          "new": "Build a protected red LED entrance beacon on this open breadboard. Any valid series layout using the supplied resistor works."
+          "new": "Build a protected red LED entrance beacon on this breadboard. Any valid series layout using the supplied resistor works."
+        },
+        {
+          "id": "l4.s5.textCovered",
+          "role": "teaching_page",
+          "new": "A fort mounting clip covers rows 1 to 4. Build any valid protected red LED beacon in the open rows."
+        },
+        {
+          "id": "l4.s5.textRightPower",
+          "role": "teaching_page",
+          "new": "Battery power connects to the right rails here. Build any valid protected red LED beacon using the supplied resistor."
         },
         {
           "id": "l4.s5.prompt",
@@ -928,6 +1003,21 @@
           "id": "l4.s5.clearBoardBtn",
           "role": "option",
           "new": "Reset board"
+        },
+        {
+          "id": "l4.s5.setupLeftRailsAria",
+          "role": "bench_explanation",
+          "new": "Two AA cells wired to the left plus and minus rails."
+        },
+        {
+          "id": "l4.s5.setupClipRailsAria",
+          "role": "bench_explanation",
+          "new": "Fort clip covers rows 1 through 4. Two AA cells wire to the left plus and minus rails."
+        },
+        {
+          "id": "l4.s5.setupRightRailsAria",
+          "role": "bench_explanation",
+          "new": "Two AA cells wired to the right plus and minus rails."
         },
         {
           "id": "l4.s5.neutralInitial",
@@ -975,6 +1065,21 @@
           "new": "Hint 2: Remove any direct rail short and place the series resistor in line with the LED across separate rows."
         },
         {
+          "id": "l4.s5.hint2Short",
+          "role": "bench_explanation",
+          "new": "Hint 2: Remove the direct wire path connecting the plus and minus power rails together."
+        },
+        {
+          "id": "l4.s5.hint2Unprotected",
+          "role": "bench_explanation",
+          "new": "Hint 2: Place the supplied protective series resistor in line with the red LED before matching polarity."
+        },
+        {
+          "id": "l4.s5.hint2LedBypassed",
+          "role": "bench_explanation",
+          "new": "Hint 2: Both LED legs share one connected strip, bypassing the LED. Place its legs in two separate strips."
+        },
+        {
           "id": "l4.s5.hint2Polarity",
           "role": "bench_explanation",
           "new": "Hint 2: Your parts connect in series, but the LED is reversed. Flip it so the longer leg faces the plus side."
@@ -987,7 +1092,17 @@
         {
           "id": "l4.s5.solvedUnaided",
           "role": "bench_explanation",
-          "new": "Entrance beacon lit unaided. Your layout wired a protected series loop cleanly without hints."
+          "new": "Entrance beacon lit unaided. Your layout formed a protected series loop without hints or safety cutoffs."
+        },
+        {
+          "id": "l4.s5.solvedRecovered",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit after a safety cutoff. Try a fresh board setup to prove cutoff-free unaided mastery."
+        },
+        {
+          "id": "l4.s5.solvedRecoveredExhausted",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit after a safety cutoff. Every board setup appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "l4.s5.solvedAssisted",
@@ -1007,7 +1122,7 @@
         {
           "id": "l4.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice beacon lit with hints. Your earlier session score stays kept, and you can practice another layout anytime."
+          "new": "Practice beacon lit with hints. Your earlier session score stays saved, and you can practice another layout anytime."
         },
         {
           "id": "l4.s5.solvedPracticeMasteredNoHint",
@@ -1028,6 +1143,11 @@
           "id": "l4.s5.xpAssisted",
           "role": "bench_prompt",
           "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l4.s5.xpRecovered",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved after cutoff"
         },
         {
           "id": "l4.s5.xpPracticeOnly",
@@ -1053,6 +1173,11 @@
           "id": "l4.s5.bestAssisted",
           "role": "option",
           "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l4.s5.bestRecovered",
+          "role": "option",
+          "new": "Session best: +25 XP (after cutoff)"
         },
         {
           "id": "l4.s5.skippedRecap",
@@ -1155,8 +1280,8 @@
           "kind": "multipleChoice",
           "stem": "How are the main grid holes linked under the plastic?",
           "options": [
-            "Two five-hole strips split by trench",
-            "One ten-hole bar across the trench"
+            "Two five-hole halves in each row",
+            "One ten-hole bar across each row"
           ],
           "correctIndex": 0
         }
