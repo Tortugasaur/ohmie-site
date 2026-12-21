@@ -1,0 +1,471 @@
+// Instant Loop v4 card flow (item 564, Luigi approval Dec 21; Sheets A v4.2, B v4.4, C v4.3; Leo's v4.1 contract).
+// Card 1 Explore, Cards 2-5 discovery as PEOE (2, 4, 5) or POE (3), Cards 6-7 Diagnose / Check, Card 8 recap with
+// replay. Answers stay veiled until the learner commits; evidence shows only after the bench check; a reconcile pick
+// (either one) reveals Professor Ohmie, the evidence badges and collapsed depth, and enables Continue. No penalty.
+// Pure, pinned by lesson.test.ts.
+
+import { IL } from "./contract";
+import {
+  CLIP_IDS,
+  HIGH_PCT,
+  isLit,
+  isLoopClosed,
+  isPlusSide,
+  isRestored,
+  openClips,
+  supplyLineHolds,
+  type Bench,
+  type BenchAction,
+  type ClipId,
+  type FaultSetup,
+} from "./bench";
+
+/**
+ * Strings the v4.1 contract does not carry, kept from Leo's and Neon High's earlier approved passes (no battery words,
+ * so v4.1 did not reissue them). Listed in the hand-off for Leo to confirm.
+ */
+export const CARRIED = {
+  /** l1.c6.prompt (Leo's Card 6 spec, item 558). */
+  c6Prompt: "Find and fix the fault.",
+  /** Student guess chips (supplement group 1), as drawn on Sheets A and C. */
+  betUntested: "Untested",
+  betDidNotHold: "Didn't hold",
+  /** Leo's Card 7 revision labels. */
+  showHint: "Show hint",
+  replayUnaided: "Replay fresh fault (unaided)",
+  /** l1.c8.replayLabel (Leo). */
+  replayLabel: "Troubleshoot another fault",
+  /** l1.replay.* practice lines (supplement group 2). */
+  gapUnaided: "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
+  practiceAssisted: "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+  /** l1.c8.thisRun* / best* (supplement group 7). */
+  thisRunUnaided: "This run: +30 XP · Unaided fault check passed",
+  thisRunAssisted: "This run: +25 XP · Fault check passed with help",
+  bestUnaided: "Best: +30 XP · Unaided",
+  bestAssisted: "Best: +25 XP · With help",
+} as const;
+
+export const CHARACTER = { student: "Student Ohmie", professor: "Professor Ohmie" } as const;
+
+// ── Cards ─────────────────────────────────────────────────────────────────────
+
+export interface Question {
+  stem: string;
+  options: readonly string[];
+  correct: number;
+}
+
+export type DiscoveryId = "c2" | "c3" | "c4" | "c5";
+
+export interface DiscoveryCard {
+  kind: "discovery";
+  id: DiscoveryId;
+  flow: "PEOE" | "POE";
+  predict: Question;
+  why: Question | null;
+  reconcile: Question;
+  explain: string;
+  eng: string;
+}
+
+export type LessonCard =
+  | { kind: "explore"; id: "c1" }
+  | DiscoveryCard
+  | { kind: "diagnose"; id: "c6" }
+  | { kind: "check"; id: "c7" }
+  | { kind: "recap"; id: "c8" };
+
+const reconcileQ = (opt0: string, opt1: string, correct: number): Question => ({
+  stem: IL["l1.peoe.reconcilePrompt"],
+  options: [opt0, opt1],
+  correct,
+});
+
+export const CARDS: readonly LessonCard[] = [
+  { kind: "explore", id: "c1" },
+  {
+    kind: "discovery",
+    id: "c2",
+    flow: "PEOE",
+    predict: {
+      stem: IL["l1.c2.predict.stem"],
+      options: [IL["l1.c2.predict.opt0"], IL["l1.c2.predict.opt1"], IL["l1.c2.predict.opt2"], IL["l1.c2.predict.opt3"]],
+      correct: 1,
+    },
+    why: {
+      stem: IL["l1.peoe.whyPrompt"],
+      options: [IL["l1.c2.why.opt0"], IL["l1.c2.why.opt1"], IL["l1.c2.why.opt2"], IL["l1.c2.why.opt3"]],
+      correct: 2,
+    },
+    reconcile: reconcileQ(IL["l1.c2.reconcile.opt0"], IL["l1.c2.reconcile.opt1"], 0),
+    explain: IL["l1.c2.reconcile.explain"],
+    eng: IL["l1.c2.eng"],
+  },
+  {
+    kind: "discovery",
+    id: "c3",
+    flow: "POE",
+    predict: {
+      stem: IL["l1.c3.predict.stem"],
+      options: [IL["l1.c3.predict.opt0"], IL["l1.c3.predict.opt1"], IL["l1.c3.predict.opt2"], IL["l1.c3.predict.opt3"]],
+      correct: 1,
+    },
+    why: null,
+    reconcile: reconcileQ(IL["l1.c3.reconcile.opt0"], IL["l1.c3.reconcile.opt1"], 1),
+    explain: IL["l1.c3.reconcile.explain"],
+    eng: IL["l1.c3.eng"],
+  },
+  {
+    kind: "discovery",
+    id: "c4",
+    flow: "PEOE",
+    predict: {
+      stem: IL["l1.c4.predict.stem"],
+      options: [IL["l1.c4.predict.opt0"], IL["l1.c4.predict.opt1"], IL["l1.c4.predict.opt2"], IL["l1.c4.predict.opt3"]],
+      correct: 1,
+    },
+    why: {
+      stem: IL["l1.peoe.whyPrompt"],
+      options: [IL["l1.c4.why.opt0"], IL["l1.c4.why.opt1"], IL["l1.c4.why.opt2"], IL["l1.c4.why.opt3"]],
+      correct: 3,
+    },
+    reconcile: reconcileQ(IL["l1.c4.reconcile.opt0"], IL["l1.c4.reconcile.opt1"], 0),
+    explain: IL["l1.c4.reconcile.explain"],
+    eng: IL["l1.c4.eng"],
+  },
+  {
+    kind: "discovery",
+    id: "c5",
+    flow: "PEOE",
+    predict: {
+      stem: IL["l1.c5.predict.stem"],
+      options: [IL["l1.c5.predict.opt0"], IL["l1.c5.predict.opt1"], IL["l1.c5.predict.opt2"], IL["l1.c5.predict.opt3"]],
+      correct: 3,
+    },
+    why: {
+      stem: IL["l1.peoe.whyPrompt"],
+      options: [IL["l1.c5.why.opt0"], IL["l1.c5.why.opt1"], IL["l1.c5.why.opt2"], IL["l1.c5.why.opt3"]],
+      correct: 1,
+    },
+    reconcile: reconcileQ(IL["l1.c5.reconcile.opt0"], IL["l1.c5.reconcile.opt1"], 1),
+    explain: IL["l1.c5.reconcile.explain"],
+    eng: IL["l1.c5.eng"],
+  },
+  { kind: "diagnose", id: "c6" },
+  { kind: "check", id: "c7" },
+  { kind: "recap", id: "c8" },
+];
+
+// ── PEOE state ────────────────────────────────────────────────────────────────
+
+export type Phase = "predict" | "observe" | "reconcile" | "done";
+
+export interface Discovery {
+  predict: number | null;
+  why: number | null;
+  committed: boolean;
+  observed: boolean;
+  reconcile: number | null;
+}
+
+export const FRESH_DISCOVERY: Discovery = { predict: null, why: null, committed: false, observed: false, reconcile: null };
+
+export function phaseOf(state: Discovery): Phase {
+  if (!state.committed) return "predict";
+  if (!state.observed) return "observe";
+  if (state.reconcile === null) return "reconcile";
+  return "done";
+}
+
+/** "Lock guess and test" is available once the prediction (and the reason, on PEOE) is picked. */
+export function canCommit(card: DiscoveryCard, state: Discovery): boolean {
+  if (state.committed) return false;
+  return state.predict !== null && (card.why === null || state.why !== null);
+}
+
+export function pickPredict(state: Discovery, index: number): Discovery {
+  return state.committed ? state : { ...state, predict: index };
+}
+
+export function pickWhy(state: Discovery, index: number): Discovery {
+  return state.committed ? state : { ...state, why: index };
+}
+
+export function commit(card: DiscoveryCard, state: Discovery): Discovery {
+  return canCommit(card, state) ? { ...state, committed: true } : state;
+}
+
+export function markObserved(state: Discovery): Discovery {
+  return state.committed && !state.observed ? { ...state, observed: true } : state;
+}
+
+/** Either reconcile answer is accepted: it reveals the explanation; a wrong pick is marked Check evidence. */
+export function pickReconcile(state: Discovery, index: number): Discovery {
+  if (!state.committed || !state.observed || state.reconcile !== null) return state;
+  return { ...state, reconcile: index };
+}
+
+export type Verdict = "bothHeld" | "outcomeOnly" | "reasonOnly" | "neitherHeld" | "held" | "notHeld";
+
+/** Shown only after observing (evidence before verdict). */
+export function verdict(card: DiscoveryCard, state: Discovery): Verdict | null {
+  if (!state.observed || state.predict === null) return null;
+  const outcome = state.predict === card.predict.correct;
+  if (!card.why) return outcome ? "held" : "notHeld";
+  const reason = state.why === card.why.correct;
+  if (outcome && reason) return "bothHeld";
+  if (outcome) return "outcomeOnly";
+  if (reason) return "reasonOnly";
+  return "neitherHeld";
+}
+
+export const VERDICT_TEXT: Record<Verdict, string> = {
+  bothHeld: IL["l1.peoe.quad.bothHeld"],
+  outcomeOnly: IL["l1.peoe.quad.outcomeOnly"],
+  reasonOnly: IL["l1.peoe.quad.reasonOnly"],
+  neitherHeld: IL["l1.peoe.quad.neitherHeld"],
+  held: IL["l1.poe.outcome.held"],
+  notHeld: IL["l1.poe.outcome.notHeld"],
+};
+
+/** The reconcile options shown after the pick: the one that fits, and the learner's pick if it did not. */
+export function reconcileRows(card: DiscoveryCard, state: Discovery): Array<{ index: number; fits: boolean }> {
+  if (state.reconcile === null) return card.reconcile.options.map((_, index) => ({ index, fits: false }));
+  return card.reconcile.options
+    .map((_, index) => ({ index, fits: index === card.reconcile.correct }))
+    .filter((row) => row.fits || row.index === state.reconcile);
+}
+
+/** The line under a locked primary button, by phase (l1.peoe.lock*). */
+export function lockLine(card: DiscoveryCard, phase: Phase): string | null {
+  if (phase === "predict") return card.why ? IL["l1.peoe.lockBeforeObserve"] : IL["l1.peoe.lockPredictOnly"];
+  if (phase === "observe") return IL["l1.peoe.lockDuringObserve"];
+  if (phase === "reconcile") return IL["l1.peoe.lockBeforeReconcile"];
+  return null;
+}
+
+// ── Observe goals ─────────────────────────────────────────────────────────────
+
+export interface Observe {
+  /** c2: the off cutaway was seen after the veil lifted. */
+  sawOff: boolean;
+  /** c3: thresholds reached with the switch on, and supply moves made on this card. */
+  sawHigh: boolean;
+  sawZero: boolean;
+  pctMoves: number;
+  /** c5: clips opened on a lit lamp (one at a time), and those reclosed to relight it. */
+  opened: ClipId[];
+  reclosed: ClipId[];
+  done: boolean;
+}
+
+export function startObserve(id: DiscoveryId, bench: Bench): Observe {
+  return {
+    // Card 2 entered (or committed) switched off: the open cutaway already shows the off copper.
+    sawOff: id === "c2" && !bench.switchClosed,
+    sawHigh: false,
+    sawZero: false,
+    pctMoves: 0,
+    opened: [],
+    reclosed: [],
+    done: false,
+  };
+}
+
+const uniq = <T,>(items: T[], item: T): T[] => (items.includes(item) ? items : [...items, item]);
+
+export function sideCycles(progress: Pick<Observe, "reclosed">): { plus: boolean; minus: boolean } {
+  return { plus: progress.reclosed.some(isPlusSide), minus: progress.reclosed.some((id) => !isPlusSide(id)) };
+}
+
+/**
+ * Track one bench change during Observe. Card 4 completes from its timeline (glow reached), not here.
+ * - c2: off seen, then switched back on with the lamp lit.
+ * - c3: with the switch on, a supply setting of 90% or more and one of 0% (a setting made on this card counts the
+ *   moment the switch closes on it).
+ * - c5: one powered cycle per side of the bulb, one clip at a time: lit, open (lamp dark), reclose (lit again).
+ */
+export function trackObserve(id: DiscoveryId, progress: Observe, before: Bench, after: Bench, action: BenchAction): Observe {
+  if (progress.done) return progress;
+  const next: Observe = { ...progress };
+  if (id === "c2") {
+    if (!after.switchClosed) next.sawOff = true;
+    next.done = next.sawOff && isLit(after);
+    return next;
+  }
+  if (id === "c3") {
+    if (action.type === "setPct" && after.pct !== before.pct) next.pctMoves += 1;
+    const justClosed = isLoopClosed(after) && !isLoopClosed(before) && next.pctMoves > 0;
+    if ((action.type === "setPct" && isLoopClosed(after)) || justClosed) {
+      if (after.pct >= HIGH_PCT) next.sawHigh = true;
+      if (after.pct === 0) next.sawZero = true;
+    }
+    next.done = next.sawHigh && next.sawZero;
+    return next;
+  }
+  if (id === "c5" && action.type === "toggleClip") {
+    const clip = action.id;
+    if (!after.clips[clip] && before.clips[clip]) {
+      // A second opening voids the cycle of any clip still open; only an opening on a lit lamp starts a cycle.
+      if (openClips(before).length > 0) next.opened = next.opened.filter((item) => before.clips[item]);
+      if (isLit(before)) next.opened = uniq(next.opened, clip);
+    }
+    if (after.clips[clip] && !before.clips[clip] && next.opened.includes(clip)) {
+      if (isLit(after)) next.reclosed = uniq(next.reclosed, clip);
+      else next.opened = next.opened.filter((item) => item !== clip);
+    }
+  }
+  if (id === "c5") {
+    const { plus, minus } = sideCycles(next);
+    next.done = plus && minus && isLit(after);
+  }
+  return next;
+}
+
+/** Card 2 Observe text and prompt follow the lamp as it is now (l1.c2.observe.textFromOff when off). */
+export function c2ObserveCopy(bench: Bench): { text: string; prompt: string } {
+  return bench.switchClosed
+    ? { text: IL["l1.c2.observe.text"], prompt: IL["l1.c2.observe.prompt"] }
+    : { text: IL["l1.c2.observe.textFromOff"], prompt: IL["l1.c2.observe.promptFromOff"] };
+}
+
+export type C3Nudge = "closedFirst" | "needHigh" | "needZero" | "bothThresholds";
+
+/** Card 3 threshold nudge, only while its condition holds. */
+export function c3Nudge(progress: Observe, bench: Bench): C3Nudge | null {
+  if (progress.done) return null;
+  if (!isLoopClosed(bench)) return "closedFirst";
+  if (progress.sawZero && !progress.sawHigh) return "needHigh";
+  if (progress.sawHigh && !progress.sawZero) return "needZero";
+  if (progress.pctMoves >= 3) return "bothThresholds";
+  return null;
+}
+
+export const C3_NUDGE_TEXT: Record<C3Nudge, string> = {
+  closedFirst: IL["l1.c3.pushNudge.closedFirst"],
+  needHigh: IL["l1.c3.pushNudge.needHigh"],
+  needZero: IL["l1.c3.pushNudge.needZero"],
+  bothThresholds: IL["l1.c3.pushNudge.bothThresholds"],
+};
+
+/** The one live line for the action that completes Card 3. */
+export function c3DoneLive(before: Bench, after: Bench, action: BenchAction): string {
+  if (after.pct === 0) return action.type === "toggleSwitch" ? IL["l1.c3.liveDoneZeroClosed"] : IL["l1.c3.liveDoneZero"];
+  return IL["l1.c3.liveDoneHigh"];
+}
+
+export type C5Nudge =
+  | "recloseMany"
+  | "recloseManyKeepPlus"
+  | "recloseManyKeepMinus"
+  | "closeToRestore"
+  | "recloseOne"
+  | "recloseOneKeepPlus"
+  | "recloseOneKeepMinus"
+  | "litFirst"
+  | "litBeforeMinus"
+  | "litBeforePlus"
+  | "countedPlus"
+  | "countedMinus";
+
+/**
+ * Card 5 recovery nudge (Leo P2), from the bench as it is now. A counted side is always kept, and the next side is
+ * never suggested while a clip is open or the lamp is dark.
+ */
+export function c5Nudge(progress: Observe, bench: Bench): C5Nudge | null {
+  if (progress.done) return null;
+  const { plus, minus } = sideCycles(progress);
+  const keep = plus && !minus ? "KeepPlus" : minus && !plus ? "KeepMinus" : "";
+  const open = openClips(bench);
+  if (open.length >= 2) return `recloseMany${keep}` as C5Nudge;
+  if (open.length === 1) {
+    const clip = open[0];
+    const sideCounted = isPlusSide(clip) ? plus : minus;
+    const powered = bench.switchClosed && bench.pct > 0;
+    if (progress.opened.includes(clip) && powered && !sideCounted) return "closeToRestore";
+    return `recloseOne${keep}` as C5Nudge;
+  }
+  if (!isLit(bench)) return plus && !minus ? "litBeforeMinus" : minus && !plus ? "litBeforePlus" : "litFirst";
+  if (plus && !minus) return "countedPlus";
+  if (minus && !plus) return "countedMinus";
+  return null;
+}
+
+export const C5_NUDGE_TEXT: Record<C5Nudge, string> = {
+  recloseMany: IL["l1.c5.nudge.recloseMany"],
+  recloseManyKeepPlus: IL["l1.c5.nudge.recloseManyKeepPlus"],
+  recloseManyKeepMinus: IL["l1.c5.nudge.recloseManyKeepMinus"],
+  closeToRestore: IL["l1.c5.nudge.closeToRestore"],
+  recloseOne: IL["l1.c5.nudge.recloseOne"],
+  recloseOneKeepPlus: IL["l1.c5.nudge.recloseOneKeepPlus"],
+  recloseOneKeepMinus: IL["l1.c5.nudge.recloseOneKeepMinus"],
+  litFirst: IL["l1.c5.nudge.litFirst"],
+  litBeforeMinus: IL["l1.c5.nudge.litBeforeMinus"],
+  litBeforePlus: IL["l1.c5.nudge.litBeforePlus"],
+  countedPlus: IL["l1.c5.nudge.countedPlus"],
+  countedMinus: IL["l1.c5.nudge.countedMinus"],
+};
+
+// ── Card 6 guided fault ───────────────────────────────────────────────────────
+
+export interface Guided {
+  /** l1.c6.wrongBattery shows while its premise holds after the learner checked or moved the supply. */
+  supplyChecked: boolean;
+  done: boolean;
+}
+
+export const FRESH_GUIDED: Guided = { supplyChecked: false, done: false };
+
+export function trackGuided(progress: Guided, after: Bench, action: BenchAction): Guided {
+  if (progress.done) return progress;
+  if (isRestored(after)) return { ...progress, done: true };
+  if (action.type === "checkSupply" || action.type === "setPct") return { ...progress, supplyChecked: true };
+  return progress;
+}
+
+export function guidedLine(progress: Guided, bench: Bench): string | null {
+  if (progress.done) return IL["l1.c6.success"];
+  if (progress.supplyChecked && supplyLineHolds(bench)) return IL["l1.c6.wrongBattery"];
+  return null;
+}
+
+// ── Cards 7-8 unaided checks ──────────────────────────────────────────────────
+
+/** The hint whose condition holds right now, or null once restored. */
+export function hintFor(bench: Bench): string | null {
+  if (isRestored(bench)) return null;
+  if (isLoopClosed(bench) && bench.pct === 0) return IL["l1.c7.hintLoopClosedNoPush"];
+  if (bench.pct > 0 && openClips(bench).length > 0) return IL["l1.c7.hintPushOnGapOpen"];
+  return IL["l1.c7.hintBothOpen"];
+}
+
+/** The solved line names what was fixed: both rules only on a compound fault. */
+export function solvedText(setup: FaultSetup, assisted: boolean): string {
+  if (setup.variant === "compound") return assisted ? IL["l1.c7.solvedAssisted"] : IL["l1.c7.solvedUnaided"];
+  if (assisted) return CARRIED.practiceAssisted;
+  return setup.variant === "zeroSupply" ? IL["l1.replay.pushUnaided"] : CARRIED.gapUnaided;
+}
+
+export interface RunResult {
+  xp: number;
+  unaided: boolean;
+}
+
+export const UNAIDED_XP = 30;
+export const ASSISTED_XP = 25;
+
+export function resultLines(thisRun: RunResult | null, best: RunResult | null): { thisRun: string | null; best: string | null } {
+  if (!thisRun) return { thisRun: null, best: null };
+  return {
+    thisRun: thisRun.unaided ? CARRIED.thisRunUnaided : CARRIED.thisRunAssisted,
+    best: best && best.xp > thisRun.xp ? (best.unaided ? CARRIED.bestUnaided : CARRIED.bestAssisted) : null,
+  };
+}
+
+export function bestOf(a: RunResult | null, b: RunResult | null): RunResult | null {
+  if (!a) return b;
+  if (!b) return a;
+  return { xp: Math.max(a.xp, b.xp), unaided: a.unaided || b.unaided };
+}
+
+export const ALL_CLIPS = CLIP_IDS;

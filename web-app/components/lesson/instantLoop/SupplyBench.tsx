@@ -1,0 +1,361 @@
+"use client";
+
+// Cards 3-8 (Sheets B v4.4 and C v4.3): the same series loop on the bench, + to bulb to switch to −, with the AA cells
+// swapped for an adjustable 0 to 3 V supply (Card 4: fixed 3.00 V and a marked 3 m switch-to-bulb wire). Six clips
+// from Card 5 on, each a real HTML switch over its spot on the wire. An open clip leaves one clean gap in the copper
+// with no electrons inside it.
+
+import { IL } from "@/lib/lesson/instantLoop/contract";
+import {
+  CLIP_IDS,
+  CLIP_NAMES,
+  isPlusSide,
+  readoutAria,
+  readoutVisual,
+  type Bench,
+  type BenchAction,
+  type ClipId,
+} from "@/lib/lesson/instantLoop/bench";
+import { arcOf, type Pt } from "@/lib/lesson/instantLoop/path";
+import {
+  Bulb,
+  COLORS,
+  Callout,
+  Copper,
+  DriftChevron,
+  EBadge,
+  Electrons,
+  GlowDefs,
+  Stage,
+  at,
+  useCircuit,
+} from "./parts";
+
+export const BENCH_W = 640;
+export const BENCH_H = 450;
+
+const PIVOT: Pt = { x: 540, y: 262 };
+const BLADE = 84;
+const SWITCH_CENTER: Pt = { x: 540, y: 220 };
+
+const T1: Pt[] = [
+  { x: 196, y: 318 },
+  { x: 250, y: 318 },
+  { x: 250, y: 400 },
+  { x: 540, y: 400 },
+  { x: 540, y: 262 },
+];
+const T2: Pt[] = [
+  { x: 540, y: 178 },
+  { x: 540, y: 120 },
+  { x: 340, y: 120 },
+  { x: 340, y: 106 },
+];
+const T3: Pt[] = [
+  { x: 300, y: 106 },
+  { x: 300, y: 120 },
+  { x: 250, y: 120 },
+  { x: 250, y: 252 },
+  { x: 196, y: 252 },
+];
+
+export const CLIP_POINTS: Record<ClipId, Pt & { vertical: boolean }> = {
+  supplyPlus: { x: 222, y: 252, vertical: false },
+  lampIn: { x: 274, y: 120, vertical: false },
+  lampOut: { x: 368, y: 120, vertical: false },
+  switchBulb: { x: 540, y: 150, vertical: true },
+  switchSupply: { x: 540, y: 330, vertical: true },
+  supplyMinus: { x: 222, y: 318, vertical: false },
+};
+
+const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "end" }> = {
+  supplyPlus: { x: 20, y: 176, anchor: "start" },
+  lampIn: { x: 20, y: 56, anchor: "start" },
+  lampOut: { x: 620, y: 56, anchor: "end" },
+  switchBulb: { x: 492, y: 146, anchor: "end" },
+  switchSupply: { x: 492, y: 300, anchor: "end" },
+  supplyMinus: { x: 20, y: 362, anchor: "start" },
+};
+
+const GAP = 11;
+
+/** "Plus-side clip at bulb supply end" → title "Plus-side clip", place "Bulb supply end" (verified names, split). */
+function clipParts(id: ClipId): { title: string; place: string } {
+  const [title, place = ""] = CLIP_NAMES[id].split(" at ");
+  return { title, place: place.charAt(0).toUpperCase() + place.slice(1) };
+}
+
+function Clip({ point, open, dim }: { point: Pt & { vertical: boolean }; open: boolean; dim: boolean }) {
+  const angle = point.vertical ? 90 : 0;
+  return (
+    <g transform={`translate(${point.x} ${point.y}) rotate(${angle})`} opacity={dim ? 0.6 : 1} aria-hidden="true">
+      {open ? (
+        <>
+          <rect x={-GAP} y={-14} width={GAP * 2} height={28} fill="#F3EFE6" />
+          <line x1={-GAP} y1={-9} x2={-GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
+          <line x1={GAP} y1={-9} x2={GAP} y2={9} stroke={COLORS.copperEdge} strokeWidth={3} />
+          <circle r={19} fill="none" stroke={COLORS.red} strokeWidth={2} strokeDasharray="4 3" />
+          <g transform="translate(-4 -24) rotate(-28)">
+            <path d="M -16 -5 L 8 -5 L 16 -11 M 8 5 L 16 11 M -16 5 L 8 5" fill="none" stroke={COLORS.red} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+            <rect x={-26} y={-6} width={14} height={12} rx={3} fill="#E8902E" stroke={COLORS.red} strokeWidth={1.6} />
+          </g>
+        </>
+      ) : (
+        <>
+          <rect x={-16} y={-8} width={26} height={16} rx={4} fill="#4A4F57" stroke="#22262C" strokeWidth={1.4} />
+          <path d="M 10 -8 L 16 -3 L 10 -1 M 10 8 L 16 3 L 10 1" fill="#B8BEC6" stroke="#22262C" strokeWidth={1} />
+          <rect x={-24} y={-5} width={9} height={10} rx={2} fill="#E8902E" stroke="#8A4B1F" strokeWidth={1} />
+        </>
+      )}
+    </g>
+  );
+}
+
+export interface SupplyBenchProps {
+  bench: Bench;
+  kind: "adjustable" | "fixed";
+  /** 0..1 lamp brightness as drawn. */
+  glow: number;
+  /** Card 4 step 3: the filament is heating before visible glow. */
+  heating?: boolean;
+  /** 0..1 drift as drawn (Card 4 starts drift before glow). */
+  drift: number;
+  clips: boolean;
+  /** Switch and clips ignore input (predict, or a solved check). */
+  locked: boolean;
+  /** The supply readout is a pressable check (Cards 5-8). */
+  readoutButton: boolean;
+  paused: boolean;
+  reduced: boolean;
+  label: string;
+  switchLabel: string;
+  onAction: (action: BenchAction) => void;
+  /** Card 3 predict: the AA cells shown removed, and the socket callout. */
+  swapGhost?: boolean;
+  socketCallout?: boolean;
+  /** Card 4: the marked A-to-B wire, its marker and callouts. */
+  card4?: { drifting: boolean; markerKey: string } | null;
+  /** Card 5: clip callouts (teaching only; never during fault finding). */
+  clipCallouts?: boolean;
+}
+
+export function SupplyBench(props: SupplyBenchProps) {
+  const { bench, kind, glow, heating = false, drift, clips, locked, readoutButton, paused, reduced, label, switchLabel, onAction } = props;
+  const circuit = useCircuit([T1, T2, T3]);
+  const angle = bench.switchClosed ? 0 : -24;
+  const tip = {
+    x: PIVOT.x + Math.sin((angle * Math.PI) / 180) * BLADE,
+    y: PIVOT.y - Math.cos((angle * Math.PI) / 180) * BLADE,
+  };
+  const gaps: Array<[number, number]> = clips
+    ? CLIP_IDS.filter((id) => !bench.clips[id]).map((id) => {
+        const s = arcOf(circuit, CLIP_POINTS[id]);
+        return [s - GAP, s + GAP];
+      })
+    : [];
+  const knob = (-135 + (bench.pct / 100) * 270) * (Math.PI / 180);
+  const open = CLIP_IDS.filter((id) => !bench.clips[id]);
+  const card4 = props.card4 ?? null;
+  const markerS = card4 ? arcOf(circuit, { x: 540, y: 168 }) : arcOf(circuit, { x: 395, y: 400 });
+
+  const overlay = (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={bench.switchClosed}
+        aria-label={switchLabel}
+        aria-disabled={locked || undefined}
+        className="il-hit il-hit-switch"
+        style={at(SWITCH_CENTER.x, SWITCH_CENTER.y, BENCH_W, BENCH_H, 76, 112)}
+        onClick={() => {
+          if (!locked) onAction({ type: "toggleSwitch" });
+        }}
+      />
+      {clips
+        ? CLIP_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="switch"
+              aria-checked={bench.clips[id]}
+              aria-label={CLIP_NAMES[id]}
+              aria-disabled={locked || undefined}
+              className="il-hit il-hit-clip"
+              data-open={!bench.clips[id] || undefined}
+              style={at(CLIP_POINTS[id].x, CLIP_POINTS[id].y, BENCH_W, BENCH_H, 44, 44)}
+              onClick={() => {
+                if (!locked) onAction({ type: "toggleClip", id });
+              }}
+            />
+          ))
+        : null}
+      {readoutButton && kind === "adjustable" ? (
+        <button
+          type="button"
+          className="il-hit il-hit-readout"
+          aria-label={readoutAria(bench)}
+          aria-disabled={locked || undefined}
+          style={at(116, 264, BENCH_W, BENCH_H, 128, 38)}
+          onClick={() => {
+            if (!locked) onAction({ type: "checkSupply" });
+          }}
+        />
+      ) : null}
+    </>
+  );
+
+  return (
+    <Stage width={BENCH_W} height={BENCH_H} label={label} overlay={overlay} className="il-bench-stage">
+      <GlowDefs />
+
+      {/* Supply plate */}
+      <rect x={36} y={212} width={160} height={136} rx={14} fill="#222C44" stroke="#111827" strokeWidth={2} />
+      {kind === "adjustable" ? (
+        <>
+          <text x={116} y={234} textAnchor="middle" fontSize={11.5} fontWeight={700} fill="#E6ECF5">
+            {IL["l1.bench.supplyPlateTitle"]}
+          </text>
+          <rect x={54} y={246} width={124} height={36} rx={8} fill="#16203A" stroke="#3BA3E0" strokeWidth={2} />
+          <text x={116} y={270} textAnchor="middle" fontSize={15} fontWeight={800} fill="#A8DCFF" className="sio-num">
+            {readoutVisual(bench)}
+          </text>
+          <circle cx={80} cy={316} r={17} fill="#2E3A58" stroke="#8FA3C4" strokeWidth={2} />
+          <line x1={80} y1={316} x2={80 + Math.sin(knob) * 13} y2={316 - Math.cos(knob) * 13} stroke="#E6ECF5" strokeWidth={3} strokeLinecap="round" />
+        </>
+      ) : (
+        <text x={116} y={286} textAnchor="middle" fontSize={13} fontWeight={800} fill="#E6ECF5">
+          {IL["l1.c4.fixedSupplyPlate"]}
+        </text>
+      )}
+      <text x={204} y={240} fontSize={15} fontWeight={800} fill="#B4561B">
+        {IL["l1.canvas.symbolPlus"]}
+      </text>
+      <text x={204} y={340} fontSize={15} fontWeight={800} fill="#2F3440">
+        {IL["l1.canvas.symbolMinus"]}
+      </text>
+
+      {props.swapGhost ? (
+        <g aria-hidden="true">
+          <rect x={22} y={110} width={182} height={62} rx={8} fill="#EFEBE2" stroke="#8C8577" strokeWidth={1.4} strokeDasharray="5 4" />
+          <rect x={70} y={122} width={70} height={11} rx={3} fill="#9AA0AA" />
+          <rect x={140} y={122} width={16} height={11} rx={2} fill="#E8B27A" />
+          <rect x={70} y={138} width={70} height={11} rx={3} fill="#9AA0AA" />
+          <rect x={140} y={138} width={16} height={11} rx={2} fill="#E8B27A" />
+          <text x={113} y={164} textAnchor="middle" fontSize={11} fontWeight={600} fill={COLORS.inkSoft}>
+            {IL["l1.bench.aaOutLabel"]}
+          </text>
+          <path d="M 113 176 L 113 204 M 106 197 L 113 205 L 120 197" fill="none" stroke="#1677A8" strokeWidth={2} />
+        </g>
+      ) : null}
+
+      {/* Switch housing, contacts and blade */}
+      <rect x={498} y={164} width={84} height={112} rx={12} fill="#ECE8DE" stroke="#9B958A" strokeWidth={1.6} />
+      {[T1, T2, T3].map((points, i) => (
+        <Copper key={i} points={points} />
+      ))}
+      <circle cx={540} cy={178} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />
+      <line x1={PIVOT.x} y1={PIVOT.y} x2={tip.x} y2={tip.y} stroke="#2F3440" strokeWidth={7} strokeLinecap="round" className="il-blade" />
+      <circle cx={PIVOT.x} cy={PIVOT.y} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />
+
+      <Bulb cx={320} cy={52} r={28} glow={glow} heating={heating} socket={{ left: 292.5, right: 347.5, top: 78, bottom: 106 }} />
+
+      {clips ? CLIP_IDS.map((id) => <Clip key={id} point={CLIP_POINTS[id]} open={!bench.clips[id]} dim={locked} />) : null}
+
+      <Electrons
+        circuit={circuit}
+        spacing={17}
+        drift={drift}
+        speed={card4 ? 9 : 30}
+        paused={paused}
+        reduced={reduced}
+        gaps={gaps}
+        ticks={paused || reduced}
+        marker={{ s: markerS, ghost: Boolean(card4?.drifting), resetKey: card4?.markerKey ?? "bench" }}
+      />
+
+      {drift > 0 ? (
+        <g aria-hidden="true">
+          <DriftChevron x={272} y={96} angle={180} length={26} />
+          <EBadge x={281} y={146} />
+          <DriftChevron x={404} y={98} angle={180} length={30} />
+          <EBadge x={440} y={98} />
+          <DriftChevron x={566} y={146} angle={-90} length={28} />
+          <DriftChevron x={226} y={190} angle={90} length={30} />
+          <DriftChevron x={440} y={428} angle={0} length={60} tag />
+        </g>
+      ) : null}
+
+      <Callout
+        x={488}
+        y={232}
+        w={92}
+        anchor="end"
+        title={bench.switchClosed ? IL["l1.bench.switchOn"] : IL["l1.bench.switchOff"]}
+      />
+
+      {props.socketCallout ? (
+        <Callout x={372} y={22} w={176} title={IL["l1.canvas.socketTitle"]} sub={IL["l1.canvas.socketSub"]} to={{ x: 348, y: 92 }} />
+      ) : null}
+
+      {card4 ? (
+        <g aria-hidden="true">
+          <circle cx={566} cy={178} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
+          <text x={566} y={182.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+            A
+          </text>
+          <circle cx={362} cy={96} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
+          <text x={362} y={100.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+            B
+          </text>
+          <rect x={386} y={134} width={118} height={24} rx={6} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.4} />
+          <text x={445} y={150.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+            {IL["l1.c4.segmentBadge"]}
+          </text>
+          <Callout
+            x={20}
+            y={16}
+            w={190}
+            tone="info"
+            title={IL["l1.c4.bulbCalloutTitle"]}
+            sub={card4.drifting ? IL["l1.c4.bulbCalloutDrift"] : IL["l1.c4.bulbCalloutOff"]}
+            to={{ x: 300, y: 100 }}
+          />
+          <Callout
+            x={620}
+            y={16}
+            w={170}
+            anchor="end"
+            title={IL["l1.c4.markerCalloutTitle"]}
+            sub={card4.drifting ? IL["l1.c4.markerCalloutDrift"] : IL["l1.c4.markerCalloutOff"]}
+            to={{ x: 548, y: 168 }}
+          />
+        </g>
+      ) : null}
+
+      {props.clipCallouts && clips
+        ? (open.length === 1 ? [open[0], open[0] === "lampIn" ? "lampOut" : open[0] === "lampOut" ? "lampIn" : isPlusSide(open[0]) ? "lampOut" : "lampIn"] : open.length === 0 ? ["lampIn", "lampOut"] : [])
+            .map((id) => id as ClipId)
+            .map((id) => {
+              const isOpen = !bench.clips[id];
+              const place = CLIP_CALLOUT[id];
+              const parts = clipParts(id);
+              const point = CLIP_POINTS[id];
+              return (
+                <Callout
+                  key={id}
+                  x={place.x}
+                  y={place.y}
+                  w={164}
+                  anchor={place.anchor}
+                  tone={isOpen ? "danger" : "plain"}
+                  title={isOpen ? (isPlusSide(id) ? IL["l1.c5.clipOpenPlus"] : IL["l1.c5.clipOpenMinus"]) : parts.title}
+                  sub={isOpen ? IL["l1.c5.clipOpenSub"] : open.length === 1 ? IL["l1.c5.clipClosedZero"] : parts.place}
+                  to={{ x: point.x, y: point.y - (point.vertical ? 0 : 12) }}
+                />
+              );
+            })
+        : null}
+    </Stage>
+  );
+}

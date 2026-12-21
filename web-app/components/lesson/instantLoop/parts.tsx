@@ -1,0 +1,382 @@
+"use client";
+
+// Shared Instant Loop v4 layers: the stage (SVG art with HTML controls laid over it in the same coordinate box), the
+// animated electron cutaway, drift chevrons and callout boxes.
+
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  DOT_R,
+  PERP_MAX,
+  electronPoint,
+  makeCircuit,
+  type Circuit,
+  type Pt,
+} from "@/lib/lesson/instantLoop/path";
+import { IL } from "@/lib/lesson/instantLoop/contract";
+
+export const COLORS = {
+  copper: "#E08A45",
+  copperEdge: "#8A4B1F",
+  electronFill: "#EAF6FD",
+  electronEdge: "#17527D",
+  chevron: "#1677A8",
+  ink: "#2F3440",
+  inkSoft: "#5E646D",
+  label: "#FFFFFF",
+  labelEdge: "#D9D4C8",
+  red: "#C62F25",
+} as const;
+
+/** The art box: SVG and its HTML control layer share one aspect-locked box, so overlays stay on their parts. */
+export function Stage({
+  width,
+  height,
+  label,
+  children,
+  overlay,
+  className,
+  style,
+}: {
+  width: number;
+  height: number;
+  label: string;
+  children: ReactNode;
+  overlay?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className="il-stage-wrap">
+      <div className={`il-stage ${className ?? ""}`} style={{ ["--il-ar" as string]: `${width} / ${height}`, ...style }}>
+        <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
+          {children}
+        </svg>
+        {overlay}
+      </div>
+    </div>
+  );
+}
+
+/** Position an HTML control over art coordinates (center point), as a share of the stage box. */
+export function at(x: number, y: number, width: number, height: number, w: number, h: number): CSSProperties {
+  return {
+    left: `${(x / width) * 100}%`,
+    top: `${(y / height) * 100}%`,
+    width: `${(w / width) * 100}%`,
+    height: `${(h / height) * 100}%`,
+  };
+}
+
+export function useCircuit(polylines: Pt[][]): Circuit {
+  const key = JSON.stringify(polylines);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => makeCircuit(polylines), [key]);
+}
+
+interface ElectronsProps {
+  circuit: Circuit;
+  spacing: number;
+  /** 0..1 share of full current; 0 means random motion only. */
+  drift: number;
+  /** Arc length per second at full drift. */
+  speed: number;
+  paused: boolean;
+  reduced: boolean;
+  /** Global arc-length intervals where copper is missing (an open clip): no electron is drawn there. */
+  gaps?: Array<[number, number]>;
+  /** A ringed carrier whose start position is kept as a dashed ghost (Card 4 marker, Sheet C C8). */
+  marker?: { s: number; ghost: boolean; resetKey: string } | null;
+  /** Static random-motion ticks while paused or with reduced motion and no drift. */
+  ticks?: boolean;
+}
+
+/**
+ * The packed conduction electrons. Positions update in requestAnimationFrame through refs (no React render per
+ * frame). Random motion always; drift adds a shared slow motion from − to + while current flows. Paused or reduced
+ * motion freezes them; reduced motion also skips the loop entirely.
+ */
+export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gaps = [], marker = null, ticks = false }: ElectronsProps) {
+  const count = Math.max(1, Math.floor(circuit.total / spacing));
+  const step = circuit.total / count;
+  const refs = useRef<Array<SVGGElement | null>>([]);
+  const markerRef = useRef<SVGGElement | null>(null);
+  const state = useRef({ offset: 0, time: 0, drift, gaps, markerOffset: 0 });
+  state.current.drift = drift;
+  state.current.gaps = gaps;
+
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        a: 1.7 + ((i * 7919) % 13) / 10,
+        b: 2.3 + ((i * 104729) % 17) / 10,
+        pa: (i * 2.399) % (Math.PI * 2),
+        pb: (i * 1.618) % (Math.PI * 2),
+      })),
+    [count],
+  );
+
+  const markerIndex = useMemo(() => {
+    if (!marker) return -1;
+    return Math.round((((marker.s % circuit.total) + circuit.total) % circuit.total) / step) % count;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marker?.s, circuit.total, step, count]);
+
+  // A fresh marker run (Card 4 switch on) restarts the ghost at the marker's position.
+  useEffect(() => {
+    state.current.markerOffset = state.current.offset;
+  }, [marker?.resetKey]);
+
+  useEffect(() => {
+    const place = () => {
+      const { offset, time, gaps: gapList } = state.current;
+      const moving = !reduced;
+      for (let i = 0; i < count; i += 1) {
+        const node = refs.current[i];
+        if (!node) continue;
+        const seed = seeds[i];
+        const s = i * step + offset;
+        const along = moving ? Math.sin(time * seed.a + seed.pa) * 3.2 : 0;
+        const perp = moving ? Math.sin(time * seed.b + seed.pb) * PERP_MAX : 0;
+        const pt = electronPoint(circuit, s, along, perp);
+        const wrapped = ((s % circuit.total) + circuit.total) % circuit.total;
+        const hidden = gapList.some(([a, b]) => wrapped >= a - DOT_R && wrapped <= b + DOT_R);
+        node.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
+        node.setAttribute("opacity", hidden ? "0" : "1");
+      }
+      if (markerRef.current && markerIndex >= 0) {
+        const s = markerIndex * step + state.current.markerOffset;
+        const pt = electronPoint(circuit, s, 0, 0);
+        markerRef.current.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
+      }
+    };
+    place();
+    if (reduced || paused) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      state.current.time += dt;
+      state.current.offset += state.current.drift * speed * dt;
+      place();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [circuit, count, markerIndex, paused, reduced, seeds, speed, step]);
+
+  // Re-place once when gaps or drift change while frozen, so a frozen frame never shows a dot in a gap.
+  useEffect(() => {
+    if (!(reduced || paused)) return;
+    const { offset, gaps: gapList } = state.current;
+    for (let i = 0; i < count; i += 1) {
+      const node = refs.current[i];
+      if (!node) continue;
+      const s = i * step + offset;
+      const wrapped = ((s % circuit.total) + circuit.total) % circuit.total;
+      const hidden = gapList.some(([a, b]) => wrapped >= a - DOT_R && wrapped <= b + DOT_R);
+      node.setAttribute("opacity", hidden ? "0" : "1");
+    }
+  }, [gaps, reduced, paused, count, step, circuit]);
+
+  return (
+    <g className="il-electrons" aria-hidden="true">
+      {marker && marker.ghost && markerIndex >= 0 ? <MarkerGhost circuit={circuit} s={markerIndex * step} /> : null}
+      {seeds.map((_, i) => (
+        <g key={i} ref={(node) => { refs.current[i] = node; }}>
+          <circle r={DOT_R} fill={COLORS.electronFill} stroke={COLORS.electronEdge} strokeWidth={1.7} />
+          <line x1={-2.6} x2={2.6} y1={0} y2={0} stroke={COLORS.electronEdge} strokeWidth={1.7} strokeLinecap="round" />
+          {ticks && drift === 0 && i % 5 === 2 ? (
+            <path d="M -7 -11 L 7 -11 M -7 -11 l 3 -2.5 M -7 -11 l 3 2.5 M 7 -11 l -3 -2.5 M 7 -11 l -3 2.5" stroke={COLORS.ink} strokeWidth={1.3} fill="none" />
+          ) : null}
+        </g>
+      ))}
+      {marker && markerIndex >= 0 ? (
+        <g ref={markerRef}>
+          <circle r={DOT_R + 3.6} fill="none" stroke={COLORS.ink} strokeWidth={2} />
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function MarkerGhost({ circuit, s }: { circuit: Circuit; s: number }) {
+  const pt = electronPoint(circuit, s, 0, 0);
+  return <circle cx={pt.x} cy={pt.y} r={DOT_R + 3.6} fill="none" stroke={COLORS.inkSoft} strokeWidth={1.6} strokeDasharray="3 2.5" />;
+}
+
+/** Copper wire: dark edge, copper core, round joins (the containment rule needs round joins). */
+export function Copper({ points, width = 18 }: { points: Pt[]; width?: number }) {
+  const d = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+  return (
+    <g className="il-copper">
+      <path d={d} fill="none" stroke={COLORS.copperEdge} strokeWidth={width + 4} strokeLinejoin="round" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={COLORS.copper} strokeWidth={width} strokeLinejoin="round" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/** External electron drift chevrons (− to +), shown only while current flows. */
+export function DriftChevron({ x, y, angle, tag = false, length = 34 }: { x: number; y: number; angle: number; tag?: boolean; length?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${angle})`} className="il-chevron" aria-hidden="true">
+      <line x1={-length / 2} y1={0} x2={length / 2} y2={0} stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" />
+      <path d={`M ${length / 2 - 7} -5 L ${length / 2} 0 L ${length / 2 - 7} 5 M ${length / 2 - 13} -5 L ${length / 2 - 6} 0 L ${length / 2 - 13} 5`} fill="none" stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      {tag ? (
+        <g transform={`rotate(${-angle}) translate(${-length / 2 - 34} 0)`}>
+          <rect x={-22} y={-9} width={44} height={18} rx={9} fill="#FFFFFF" stroke={COLORS.chevron} strokeWidth={1.4} />
+          <text x={0} y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill={COLORS.chevron}>
+            {IL["l1.canvas.driftTag"]}
+          </text>
+        </g>
+      ) : (
+        <g transform={`rotate(${-angle})`}>
+          <circle cx={0} cy={-14} r={0} />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Small "e⁻" bubble beside a chevron (Sheet A Row 3). */
+export function EBadge({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} aria-hidden="true">
+      <rect x={-11} y={-8} width={22} height={16} rx={8} fill="#FFFFFF" stroke={COLORS.chevron} strokeWidth={1.3} />
+      <text x={0} y={4} textAnchor="middle" fontSize={10.5} fontWeight={700} fill={COLORS.chevron}>
+        e⁻
+      </text>
+    </g>
+  );
+}
+
+/** A white callout box with a title, optional subline and a dotted leader to the part it names. */
+export function Callout({
+  x,
+  y,
+  w,
+  title,
+  sub,
+  to,
+  tone = "plain",
+  anchor = "start",
+}: {
+  x: number;
+  y: number;
+  w: number;
+  title: string;
+  sub?: string;
+  to?: Pt;
+  tone?: "plain" | "warn" | "danger" | "info";
+  anchor?: "start" | "end";
+}) {
+  const h = sub ? 40 : 24;
+  const stroke = tone === "danger" ? COLORS.red : tone === "warn" ? "#D99A1E" : tone === "info" ? "#1677A8" : COLORS.labelEdge;
+  const titleFill = tone === "danger" ? COLORS.red : tone === "info" ? "#105A80" : COLORS.ink;
+  const left = anchor === "end" ? x - w : x;
+  const lx = to ? (to.x < left ? left : to.x > left + w ? left + w : to.x) : 0;
+  const ly = to ? (to.y < y ? y : y + h) : 0;
+  return (
+    <g className="il-callout" aria-hidden="true">
+      {to ? <path d={`M ${lx} ${ly} L ${to.x} ${to.y}`} stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
+      <rect x={left} y={y} width={w} height={h} rx={7} fill="#FFFFFF" stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
+      <text x={left + 9} y={y + 16} fontSize={12.5} fontWeight={700} fill={titleFill}>
+        {title}
+      </text>
+      {sub ? (
+        <text x={left + 9} y={y + 32} fontSize={11} fontWeight={500} fill={COLORS.inkSoft}>
+          {sub}
+        </text>
+      ) : null}
+    </g>
+  );
+}
+
+/** Glass bulb with a two-pin socket (left contact to supply +, right contact to the switch side) and filament. */
+export function Bulb({
+  cx,
+  cy,
+  r,
+  glow,
+  heating = false,
+  socket,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  /** 0..1 */
+  glow: number;
+  heating?: boolean;
+  socket: { top: number; bottom: number; left: number; right: number };
+}) {
+  const lit = glow > 0;
+  const filament = lit ? "#E86A10" : heating ? "#E0803A" : "#6B6B6B";
+  const glass = lit ? "#FFE48A" : "#EEF2F5";
+  return (
+    <g className="il-bulb" aria-hidden="true">
+      <circle cx={cx} cy={cy} r={r * (2.2 + glow * 1.4)} fill="url(#il-glow)" opacity={lit ? 0.35 + glow * 0.65 : 0} className="il-fade" />
+      <circle cx={cx} cy={cy} r={r} fill={glass} stroke={lit ? "#D99A1E" : "#8E959C"} strokeWidth={2} className="il-fade-fill" />
+      {lit ? <circle cx={cx} cy={cy} r={r * 0.82} fill="url(#il-core)" opacity={0.5 + glow * 0.5} /> : null}
+      <path
+        d={`M ${cx - r * 0.42} ${cy + r * 0.5} L ${cx - r * 0.42} ${cy - r * 0.05} L ${cx - r * 0.2} ${cy + r * 0.22} L ${cx} ${cy - r * 0.22} L ${cx + r * 0.2} ${cy + r * 0.22} L ${cx + r * 0.42} ${cy - r * 0.05} L ${cx + r * 0.42} ${cy + r * 0.5}`}
+        fill="none"
+        stroke={filament}
+        strokeWidth={2.6}
+        strokeLinejoin="round"
+      />
+      <rect x={socket.left} y={socket.top} width={socket.right - socket.left} height={socket.bottom - socket.top} rx={5} fill="#DCE7E1" stroke="#5F7A6C" strokeWidth={1.6} />
+      <rect x={cx - 3} y={socket.top + 2} width={6} height={socket.bottom - socket.top - 4} fill="#F7F5EF" stroke="#A9B4AE" strokeWidth={0.8} />
+      <rect x={socket.left + 4} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 4} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
+      <rect x={socket.right - 11} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 4} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
+      {[socket.top + 7, socket.bottom - 7].flatMap((y) => [
+        <circle key={`l${y}`} cx={socket.left + 7.5} cy={y} r={2.2} fill="#5A3A1A" />,
+        <circle key={`r${y}`} cx={socket.right - 7.5} cy={y} r={2.2} fill="#5A3A1A" />,
+      ])}
+    </g>
+  );
+}
+
+/** Shared gradients for glow. Rendered once per SVG. */
+export function GlowDefs() {
+  return (
+    <defs>
+      <radialGradient id="il-glow">
+        <stop offset="0%" stopColor="#FFE07A" stopOpacity="0.95" />
+        <stop offset="45%" stopColor="#FFD54A" stopOpacity="0.45" />
+        <stop offset="100%" stopColor="#FFD54A" stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id="il-core">
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="60%" stopColor="#FFE07A" />
+        <stop offset="100%" stopColor="#F6B532" />
+      </radialGradient>
+      <pattern id="il-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="8" height="8" fill="#7D8899" />
+        <line x1="0" y1="0" x2="0" y2="8" stroke="#A9B3C2" strokeWidth="3" />
+      </pattern>
+      <pattern id="il-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#E4DDCD" strokeWidth="1" />
+      </pattern>
+    </defs>
+  );
+}
+
+/** Rocker on the lamp base (Sheet A spec 2): the pressed half is recessed (dark face, light glyph 8.25:1). */
+export function Rocker({ x, y, scale, on, dim = false }: { x: number; y: number; scale: number; on: boolean; dim?: boolean }) {
+  const w = 54;
+  const h = 28;
+  const raised = { fill: "#F3F1EC", glyph: "#2A2724" };
+  const recessed = { fill: "#504B45", glyph: "#F8FAFC" };
+  const left = on ? raised : recessed;
+  const right = on ? recessed : raised;
+  return (
+    <g transform={`translate(${x - (w * scale) / 2} ${y - (h * scale) / 2}) scale(${scale})`} opacity={dim ? 0.55 : 1} aria-hidden="true">
+      <rect x={-3} y={-3} width={w + 6} height={h + 6} rx={7} fill="#1F1D1B" />
+      <rect x={0} y={0} width={w / 2} height={h} rx={4} fill={left.fill} />
+      <rect x={w / 2} y={0} width={w / 2} height={h} rx={4} fill={right.fill} />
+      <rect x={on ? 2 : w / 2 + 2} y={1.5} width={w / 2 - 4} height={2.5} rx={1.2} fill="#FFFFFF" opacity={0.7} />
+      <circle cx={w / 4} cy={h / 2} r={5.6} fill="none" stroke={left.glyph} strokeWidth={2.2} />
+      <line x1={(3 * w) / 4} y1={h / 2 - 6.5} x2={(3 * w) / 4} y2={h / 2 + 6.5} stroke={right.glyph} strokeWidth={2.6} strokeLinecap="round" />
+    </g>
+  );
+}
