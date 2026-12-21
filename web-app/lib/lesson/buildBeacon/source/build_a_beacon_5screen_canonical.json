@@ -852,7 +852,7 @@
         {
           "id": "l4.s4.step3Label",
           "role": "option",
-          "new": "Step 3: Jumper to − rail"
+          "new": "Step 3: Return to − rail"
         },
         {
           "id": "l4.s4.traceBtn",
@@ -1077,7 +1077,17 @@
         {
           "id": "l4.s5.hint2LedBypassed",
           "role": "bench_explanation",
-          "new": "Hint 2: Both LED legs share one connected strip, bypassing the LED. Place its legs in two separate strips."
+          "new": "Hint 2: Both LED legs sit in the same five-hole strip, bypassing the LED. Place its legs in two separate strips."
+        },
+        {
+          "id": "l4.s5.hint2LedJumperBypassUnique",
+          "role": "bench_explanation",
+          "new": "Hint 2: The jumper from {hole1} to {hole2} bridges both LED legs, bypassing the LED. Remove or move that jumper."
+        },
+        {
+          "id": "l4.s5.hint2LedJumperBypass",
+          "role": "bench_explanation",
+          "new": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its rows."
         },
         {
           "id": "l4.s5.hint2Polarity",
@@ -1117,12 +1127,12 @@
         {
           "id": "l4.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice beacon lit without hints. Because every board setup already appeared this session, this repeat stays practice and keeps your prior score."
+          "new": "Practice beacon lit without hints. Every board setup already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l4.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice beacon lit with hints. Your earlier session score stays saved, and you can practice another layout anytime."
+          "new": "Practice beacon lit with hints. Every board setup already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l4.s5.solvedPracticeMasteredNoHint",
@@ -1152,7 +1162,7 @@
         {
           "id": "l4.s5.xpPracticeOnly",
           "role": "bench_prompt",
-          "new": "This run: Practice repeat · Prior score kept"
+          "new": "This run: Practice repeat · 0 XP"
         },
         {
           "id": "l4.s5.xpPracticeMastered",
@@ -1185,9 +1195,19 @@
           "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: bumping the fort knocks the beacon out."
         },
         {
+          "id": "l4.s5.skippedRecapExhausted",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
           "id": "l4.s5.skippedPriorSolved",
           "role": "bench_explanation",
           "new": "Protected beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l4.s5.skippedPriorSolvedExhausted",
+          "role": "bench_explanation",
+          "new": "Protected beacon lit after a preview skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l4.s5.tryFreshBtn",
@@ -1207,7 +1227,7 @@
         {
           "id": "l4.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every board setup already appeared this session. Build a protected beacon while keeping your earlier score."
+          "new": "Practice round: every board setup already appeared this session. Build a protected beacon for practice without changing your session score."
         },
         {
           "id": "l4.s5.replayTextPracticeMastered",

@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 ca778f07b34bd074e0632fd7965aed4cb090a9f6ad3547f41d019ee23a84f73b. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -171,7 +171,7 @@ export const L4 = {
   "l4.s4.textModel": "Moving off the tester means adding the supplied protective series resistor yourself. Watch Professor Ohmie model the beacon path first.",
   "l4.s4.step1Label": "Step 1: Resistor from + rail",
   "l4.s4.step2Label": "Step 2: LED across two strips",
-  "l4.s4.step3Label": "Step 3: Jumper to − rail",
+  "l4.s4.step3Label": "Step 3: Return to − rail",
   "l4.s4.traceBtn": "Watch Professor build",
   "l4.s4.traceBtnAria": "Step through Professor Ohmie's protected beacon build",
   "l4.s4.liveModelDone": "Professor Ohmie showed the series resistor feeding row 3, the LED bridging row 3 to row 5, and a jumper returning to minus.",
@@ -216,7 +216,9 @@ export const L4 = {
   "l4.s5.hint2Cutoff": "Hint 2: Remove any direct rail short and place the series resistor in line with the LED across separate rows.",
   "l4.s5.hint2Short": "Hint 2: Remove the direct wire path connecting the plus and minus power rails together.",
   "l4.s5.hint2Unprotected": "Hint 2: Place the supplied protective series resistor in line with the red LED before matching polarity.",
-  "l4.s5.hint2LedBypassed": "Hint 2: Both LED legs share one connected strip, bypassing the LED. Place its legs in two separate strips.",
+  "l4.s5.hint2LedBypassed": "Hint 2: Both LED legs sit in the same five-hole strip, bypassing the LED. Place its legs in two separate strips.",
+  "l4.s5.hint2LedJumperBypassUnique": "Hint 2: The jumper from {hole1} to {hole2} bridges both LED legs, bypassing the LED. Remove or move that jumper.",
+  "l4.s5.hint2LedJumperBypass": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its rows.",
   "l4.s5.hint2Polarity": "Hint 2: Your parts connect in series, but the LED is reversed. Flip it so the longer leg faces the plus side.",
   "l4.s5.hint2Open": "Hint 2: Check that each connecting lead shares a five-hole strip on the same side of the trench, and both rails join the loop.",
   "l4.s5.solvedUnaided": "Entrance beacon lit unaided. Your layout formed a protected series loop without hints or safety cutoffs.",
@@ -224,25 +226,27 @@ export const L4 = {
   "l4.s5.solvedRecoveredExhausted": "Entrance beacon lit after a safety cutoff. Every board setup appeared this session, so further rounds stay practice and keep your +25 XP score.",
   "l4.s5.solvedAssisted": "Entrance beacon lit with hints. Try a fresh breadboard setup without hints to prove unaided mastery.",
   "l4.s5.solvedAssistedExhausted": "Entrance beacon lit with hints. Every board setup appeared this session, so further rounds stay practice and keep your +25 XP score.",
-  "l4.s5.solvedPracticeNoHint": "Practice beacon lit without hints. Because every board setup already appeared this session, this repeat stays practice and keeps your prior score.",
-  "l4.s5.solvedPracticeAssisted": "Practice beacon lit with hints. Your earlier session score stays saved, and you can practice another layout anytime.",
+  "l4.s5.solvedPracticeNoHint": "Practice beacon lit without hints. Every board setup already appeared this session, so this round stays practice with 0 new XP.",
+  "l4.s5.solvedPracticeAssisted": "Practice beacon lit with hints. Every board setup already appeared this session, so this round stays practice with 0 new XP.",
   "l4.s5.solvedPracticeMasteredNoHint": "Practice beacon lit without hints. Your +30 XP unaided mastery score stays saved.",
   "l4.s5.solvedPracticeMasteredAssisted": "Practice beacon lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "l4.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
   "l4.s5.xpAssisted": "This run: +25 XP · Solved with hints",
   "l4.s5.xpRecovered": "This run: +25 XP · Solved after cutoff",
-  "l4.s5.xpPracticeOnly": "This run: Practice repeat · Prior score kept",
+  "l4.s5.xpPracticeOnly": "This run: Practice repeat · 0 XP",
   "l4.s5.xpPracticeMastered": "This run: Extra practice · Prior score kept",
   "l4.s5.xpSkipped": "This run: Preview skip · 0 XP",
   "l4.s5.bestUnaided": "Session best: +30 XP (unaided)",
   "l4.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "l4.s5.bestRecovered": "Session best: +25 XP (after cutoff)",
   "l4.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: bumping the fort knocks the beacon out.",
+  "l4.s5.skippedRecapExhausted": "Preview reached via skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP.",
   "l4.s5.skippedPriorSolved": "Protected beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
+  "l4.s5.skippedPriorSolvedExhausted": "Protected beacon lit after a preview skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP.",
   "l4.s5.tryFreshBtn": "Try a fresh board setup",
   "l4.s5.practiceAnotherBtn": "Practice another layout",
   "l4.s5.replayTextFresh": "A fresh breadboard setup waits on the bench. Assemble any valid protected red LED beacon without hints.",
-  "l4.s5.replayTextPractice": "Practice round: every board setup already appeared this session. Build a protected beacon while keeping your earlier score.",
+  "l4.s5.replayTextPractice": "Practice round: every board setup already appeared this session. Build a protected beacon for practice without changing your session score.",
   "l4.s5.replayTextPracticeMastered": "Extra practice: assemble any valid protected beacon while keeping your unaided mastery score.",
   "l4.s5.nextMystery": "Shifting the fort wall bumped the board and knocked parts out of place. The entrance beacon went dark right before friends arrive.",
   "l4.s5.beaconRestoredLive": "Your protected red LED breadboard beacon lit up above Student Ohmie's blanket fort entrance.",
@@ -255,7 +259,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "ca778f07b34bd074e0632fd7965aed4cb090a9f6ad3547f41d019ee23a84f73b";
+export const L4_CANONICAL_SHA256 = "74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

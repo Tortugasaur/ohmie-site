@@ -166,20 +166,51 @@
   .l4-root .il-pill[data-cutoff="true"] { border: 2px dashed CanvasText; }
   /* Forced colours draw a border on every card: the Explain step closes its gaps to keep the rail on one page. */
   .l4-root .il5-step[data-step="explain"] { gap: 4px; }
-  /* Art keeps its drawn colours (the stage opts out of forced colours), with the state marks in system colours. */
+  /* Art: the stage opts out of forced colours (shared .il-art rule), so this file paints every surface and every
+     mark on it in system colours together: surfaces Canvas, ink CanvasText, state marks Highlight. Nothing drawn in
+     a system colour is left on a fixed-colour surface, so the board reads in light and dark palettes alike. The fort
+     entrance picture keeps its own fixed colours (surface and marks both). */
+  .l4-stage .il-art text { fill: CanvasText; stroke: none; }
+  .l4-stage .il-art .l4-fc-surface { fill: Canvas; stroke: CanvasText; }
+  .l4-stage .il-art .l4-fc-ink { fill: CanvasText; stroke: CanvasText; }
+  .l4-stage .il-art .l4-fc-fill { fill: CanvasText; }
+  .l4-stage .il-art .l4-fc-line { stroke: CanvasText; }
+  .l4-stage .il-art .l4-fc-halo { stroke: Canvas; }
+  .l4-stage .il-art .l4-fc-mark { stroke: Highlight; }
+  .l4-stage .il-art .l4-fc-hide { display: none; }
+  .l4-recess { fill: CanvasText; }
+  [data-cutaway="true"] .l4-recess { fill: Canvas; }
+  .l4-tag { stroke: CanvasText; }
+  .l4-face[data-open="true"] { opacity: 0.3; }
   .l4-copper rect:first-child { fill: CanvasText; stroke: CanvasText; }
   .l4-copper .l4-jaw { fill: Canvas; stroke: Canvas; }
-  .l4-trench-wall { stroke: CanvasText; }
-  .l4-zone, .l4-cue, .l4-selected, .l4-hintcue { stroke: Highlight; }
+  /* The worked build's strip flash: an outline, so the holes on it stay visible. */
+  .l4-copper.l4-flash { opacity: 1; }
+  .l4-copper.l4-flash rect:first-child { fill: none; stroke: Highlight; stroke-width: 3px; }
+  .l4-copper.l4-flash .l4-jaw { display: none; }
+  .l4-stage .il-art .l4-trench-wall { fill: Canvas; stroke: CanvasText; }
+  .l4-stage .il-art .l4-rownum { stroke: Canvas; stroke-width: 4px; paint-order: stroke; }
+  .l4-stage .il-art .l4-rail-name { stroke: Canvas; stroke-width: 4px; paint-order: stroke; }
+  .l4-stage .il-art .l4-rail-name[data-powered="false"] { fill: GrayText; }
+  .l4-zone, .l4-cue, .l4-hintcue { stroke: Highlight; }
+  .l4-cue { fill: none; }
+  .l4-selected { stroke: Highlight; opacity: 1; }
+  .l4-probe[data-connected="true"] .l4-fc-surface { stroke: Highlight; }
   .l4-seated-slot, .l4-slot[data-slot="hand"] { border: 3px solid Highlight; box-shadow: none; }
   .l4-ctl[data-hint-cue="true"] { outline: 3px dashed Highlight; }
   .l4-power-chip { border: 2px solid CanvasText; }
   .l4-note { border: 1.5px solid CanvasText; }
-  /* Powered rails and their leads: system ink, so the powered pair reads against any forced palette. */
-  [data-rail][data-powered="true"] .l4-rail-stripe, .l4-lead-wire { stroke: CanvasText; }
+  /* Powered rails and their leads: system ink on the system surface; the unpowered pair is grey and dashed. */
+  [data-rail][data-powered="true"] .l4-rail-stripe, [data-rail]:not([data-powered]) .l4-rail-stripe, .l4-lead-wire { stroke: CanvasText; }
   [data-rail][data-powered="false"] .l4-rail-stripe { stroke: GrayText; }
   .l4-ferrule { fill: Canvas; stroke: CanvasText; }
-  .l4-led[data-lit="true"] .l4-led-core, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
+  .l4-tester-lamp { fill: Canvas; stroke: CanvasText; }
+  .l4-led[data-lit="true"] .l4-body, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
+  .l4-led[data-lit="true"] .l4-led-core { fill: Canvas; }
   .l4-tester-ray, .l4-rays path { stroke: CanvasText; }
   .l4-cutoff path { stroke: CanvasText; fill: Canvas; }
+  /* A tray button's small picture sits on the button's own face. */
+  .l4-glyph .l4-fc-surface { fill: ButtonFace; stroke: ButtonText; }
+  .l4-glyph .l4-fc-line { stroke: ButtonText; }
+  .l4-ctl[aria-disabled="true"] .l4-glyph .l4-fc-surface, .l4-ctl[aria-disabled="true"] .l4-glyph .l4-fc-line { stroke: GrayText; }
 }

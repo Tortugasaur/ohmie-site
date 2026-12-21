@@ -17,6 +17,8 @@ import {
   s4Cues,
   s4Steps,
   s5Diagnosis,
+  ledBypassJumper,
+  fill,
   seatedChip,
   setupAria,
   spanPitches,
@@ -773,16 +775,16 @@ describe("Screen 5: what never earns credit", () => {
 });
 
 describe("Screen 5: hints never confer unaided mastery", () => {
-  it("gives two levels, in order, fitted to the board, and never names a hole", () => {
+  it("gives two levels, in order, fitted to the board, and names holes only for a one-jumper bypass", () => {
     let s = atS5();
     s = step(s, { type: "hint" });
     expect(s.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
-    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null });
+    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null, part: null });
     s = step(s, { type: "hint" });
-    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch" });
+    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null });
     expect(s.live).toBe(L4["l4.s5.hint2Switch"]);
     expect(step(s, { type: "hint" })).toBe(s);
-    for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const)
+    for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2LedJumperBypass", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const)
       expect(L4[key]).not.toMatch(/\b[a-j](10|[1-9])\b|\brow \d/i);
   });
 
@@ -803,7 +805,8 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     ["a jumper across the resistor", [...RES, ...seat("jumper1", "w1", "e6"), ...seat("led", "b6", "b8"), ...seat("jumper2", "c8", "x8")], "unprotected", "l4.s5.hint2Unprotected"],
     ["a bypassed resistor beside a bypassed LED", [...seat("resistor", "a6", "b6"), ...seat("led", "c7", "d7")], "unprotected", "l4.s5.hint2Unprotected"],
     ["both LED legs in one strip", [...RES, ...seat("led", "b6", "c6")], "ledBypassed", "l4.s5.hint2LedBypassed"],
-    ["a jumper across the LED", [...RES, ...seat("led", "b6", "b8"), ...seat("jumper1", "c6", "c8"), ...seat("jumper2", "e8", "x8")], "ledBypassed", "l4.s5.hint2LedBypassed"],
+    ["two jumpers in a chain across the LED", [...RES, ...seat("led", "b6", "b8"), ...seat("jumper1", "c6", "c10"), ...seat("jumper2", "d10", "d8"), ...seat("jumper3", "e8", "x8")], "ledJumperBypass", "l4.s5.hint2LedJumperBypass"],
+    ["two jumpers side by side across the LED", [...RES, ...seat("led", "b6", "b8"), ...seat("jumper1", "c6", "c8"), ...seat("jumper2", "d6", "d8")], "ledJumperBypass", "l4.s5.hint2LedJumperBypass"],
     ["a reversed LED in a bypassed position", [...RES, ...seat("led", "c6", "b6"), ...seat("jumper1", "e6", "x6")], "ledBypassed", "l4.s5.hint2LedBypassed"],
     ["a protected loop with the LED reversed", [...RES, ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")], "polarity", "l4.s5.hint2Polarity"],
     ["a reversed LED before the resistor", [...seat("led", "b2", "w2"), ...seat("resistor", "d2", "x7")], "polarity", "l4.s5.hint2Polarity"],
@@ -812,13 +815,36 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }]);
     // With the switch off, the switch comes first whatever is on the board.
     const off = run(hinted, actions);
-    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch" });
+    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null });
     const on = step(off, SWITCH);
     expect(s5Diagnosis(on.bench)).toBe(about);
-    expect(s5Hint(on)).toEqual({ level: 2, text: L4[key as keyof typeof L4], about });
+    expect(s5Hint(on)).toMatchObject({ level: 2, text: L4[key as keyof typeof L4], about, part: about === "unprotected" ? "resistor" : about === "short" || about === "open" ? null : "led" });
     expect(on.attempt?.solved).toBe(false);
     // Built with the switch already on, the hint follows the board the same way.
     expect(s5Hint(run(step(hinted, SWITCH), actions))?.text).toBe(L4[key as keyof typeof L4]);
+  });
+
+  // Astra's hold: a bypassed LED is told apart by what joins its legs. One physical strip, one jumper (named by its
+  // two holes and marked), or a longer jumper path.
+  it("names the one jumper that bridges the LED, by both holes, and marks it", () => {
+    const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }]);
+    // Resistor +3 to a3, LED b3 to b5, jumpers c3 to c5 and d5 to −5.
+    const s = run(hinted, [...seat("resistor", "w3", "a3"), ...seat("led", "b3", "b5"), ...seat("jumper1", "c3", "c5"), ...seat("jumper2", "d5", "x5"), SWITCH]);
+    expect(s5Diagnosis(s.bench)).toBe("ledJumperBypassUnique");
+    expect(ledBypassJumper(s.bench.placed)).toBe("jumper1");
+    expect(s5Hint(s)).toEqual({ level: 2, text: fill(L4["l4.s5.hint2LedJumperBypassUnique"], { hole1: "c3", hole2: "c5" }), about: "ledJumperBypassUnique", part: "jumper1" });
+    expect(s5Hint(s)?.text).not.toMatch(/\{/);
+    // Lifting that jumper alone lights the beacon (still assisted).
+    const fixed = step(s, { type: "removePart", part: "jumper1" });
+    expect(isLit(fixed)).toBe(true);
+    expect(fixed.result?.outcome).toBe("assisted");
+    // A rail end is named as the board names it.
+    const railBypass = run(hinted, [...seat("resistor", "w3", "a3"), ...seat("led", "x4", "b3"), ...seat("jumper1", "x9", "e3"), SWITCH]);
+    expect(s5Hint(railBypass)).toMatchObject({ about: "ledJumperBypassUnique", part: "jumper1", text: fill(L4["l4.s5.hint2LedJumperBypassUnique"], { hole1: holeLabel("x9"), hole2: "e3" }) });
+    // Both legs in one physical strip is the strip line, even with a jumper beside it.
+    const strip = run(hinted, [...seat("resistor", "w3", "a3"), ...seat("led", "b3", "c3"), ...seat("jumper1", "d3", "d5"), SWITCH]);
+    expect(s5Hint(strip)).toMatchObject({ about: "ledBypassed", part: "led", text: L4["l4.s5.hint2LedBypassed"] });
+    expect(ledBypassJumper(strip.bench.placed)).toBeNull();
   });
 
   it.each([1, 2])("pays the assisted score after %i hint(s)", (hints) => {
@@ -1082,7 +1108,7 @@ describe("Screen 5: practice and seen setups", () => {
 });
 
 describe("QA skip", () => {
-  it("pays nothing for a run that skipped any screen, and gives the setup back", () => {
+  it("pays nothing for a run that skipped any screen, and keeps its setup seen", () => {
     const skippedEarly = run(startLesson(), [{ type: "skip" }, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]);
     expect(skippedEarly).toMatchObject({ screen: "s5", skipped: true });
     const s = solve(skippedEarly);
@@ -1090,7 +1116,7 @@ describe("QA skip", () => {
     expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
     expect(s.best).toBeNull();
     expect(earnsUnaidedMastery(s)).toBe(false);
-    expect(s.seen).toEqual([]);
+    expect(s.seen).toEqual([s.attempt!.variant]);
     expect(s5View(s)).toMatchObject({ solved: true, line: L4["l4.s5.skippedPriorSolved"], thisRun: L4["l4.s5.xpSkipped"], dealLabel: null });
     expect(step(s, { type: "deal" })).toBe(s);
   });
@@ -1105,6 +1131,105 @@ describe("QA skip", () => {
     // A clean replay after the skip earns the full score on the same setup.
     const clean = solve(run(s, [{ type: "restart" }, ...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]));
     expect(clean.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+  });
+});
+
+// Leo's hold at 339dbe1: a solve in a skipped run used to hand its setup back, so a setup already seen (and its hint
+// and cutoff record) could be dealt again as a fresh board and pay +30.
+describe("mastery never comes back through a skipped run", () => {
+  const FULL: Action[] = [...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT];
+  const SKIP4: Action[] = Array.from({ length: 4 }, () => ({ type: "skip" }) as Action);
+  const RESTART: Action = { type: "restart" };
+
+  it("Test A: three hinted setups, a practice solve in a skipped run, then a clean replay stays practice", () => {
+    let s = atS5();
+    for (let round = 0; round < 3; round += 1) {
+      s = solve(step(s, { type: "hint" }));
+      expect(s.result).toMatchObject({ outcome: "assisted", xp: ASSISTED_XP });
+      if (round < 2) s = step(s, { type: "deal" });
+    }
+    expect([...s.seen].sort()).toEqual([...VARIANT_IDS].sort());
+    expect(s5View(s)).toMatchObject({ line: L4["l4.s5.solvedAssistedExhausted"], dealLabel: L4["l4.s5.practiceAnotherBtn"] });
+    const skippedRun = run(s, [RESTART, ...SKIP4]);
+    expect(skippedRun.attempt).toMatchObject({ kind: "practice" });
+    const skippedSolve = solve(skippedRun);
+    expect(skippedSolve.result).toEqual({ outcome: "skipped", xp: 0, kind: "practice" });
+    expect([...skippedSolve.seen].sort()).toEqual([...VARIANT_IDS].sort());
+    expect(s5View(skippedSolve)).toMatchObject({ line: L4["l4.s5.skippedPriorSolvedExhausted"], thisRun: L4["l4.s5.xpSkipped"], best: L4["l4.s5.bestAssisted"], dealLabel: null });
+    for (const random of [() => 0, () => 0.5, () => 0.99]) {
+      const clean = run(skippedSolve, [RESTART, ...FULL], random);
+      expect(clean.attempt?.kind).toBe("practice");
+      const solved = solve(clean);
+      expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+      expect(solved.best).toBe("assisted");
+      expect(earnsUnaidedMastery(solved)).toBe(false);
+      expect(s5View(solved)).toMatchObject({ line: L4["l4.s5.solvedPracticeNoHint"], thisRun: L4["l4.s5.xpPracticeOnly"], best: L4["l4.s5.bestAssisted"] });
+    }
+  });
+
+  it("Test B: a hinted, cut-off setup solved in a skipped run is never dealt fresh again", () => {
+    const first = atS5(seq(0.99));
+    expect(first.attempt?.variant).toBe("rightPower");
+    const marked = run(first, [{ type: "hint" }, SWITCH, ...seat("jumper1", "y6", "z6")]);
+    expect(marked.attempt).toMatchObject({ assisted: true, cutoff: true, solved: false });
+    const skipped = step(marked, { type: "skip" });
+    expect(s5View(skipped)).toMatchObject({ text: L4["l4.s5.skippedRecap"], solved: false });
+    const pending = run(skipped, [RESTART, ...SKIP4]);
+    expect(pending.attempt).toMatchObject({ variant: "rightPower", assisted: true, cutoff: true, kind: "first" });
+    const skippedSolve = solve(pending);
+    expect(skippedSolve.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(skippedSolve.seen).toEqual(["rightPower"]);
+    expect(skippedSolve.best).toBeNull();
+    expect(s5View(skippedSolve)).toMatchObject({ line: L4["l4.s5.skippedPriorSolved"], best: null });
+    let s = run(skippedSolve, [RESTART, ...FULL]);
+    expect(s.attempt?.variant).not.toBe("rightPower");
+    s = solve(step(s, { type: "hint" }));
+    s = step(s, { type: "deal" });
+    expect(s.attempt).toMatchObject({ kind: "fresh" });
+    expect(s.attempt?.variant).not.toBe("rightPower");
+    s = solve(step(s, { type: "hint" }));
+    expect(s5View(s)).toMatchObject({ line: L4["l4.s5.solvedAssistedExhausted"], dealLabel: L4["l4.s5.practiceAnotherBtn"] });
+    for (const r of [0, 0.5, 0.99]) {
+      const next = step(s, { type: "deal" }, () => r);
+      expect(next.attempt?.kind).toBe("practice");
+      const solved = solve(next);
+      expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+      expect(earnsUnaidedMastery(solved)).toBe(false);
+    }
+  });
+
+  it("zero best: every setup used up in skipped runs leaves practice with no best line and no saved-score wording", () => {
+    let s = run(startLesson(), [{ type: "skip" }, ...FULL.slice(S1_WORK.length + 1)]);
+    for (let round = 0; round < 3; round += 1) {
+      s = solve(s);
+      expect(s.result?.outcome).toBe("skipped");
+      expect(s.best).toBeNull();
+      expect(s5View(s)).toMatchObject({ line: round < 2 ? L4["l4.s5.skippedPriorSolved"] : L4["l4.s5.skippedPriorSolvedExhausted"], best: null, dealLabel: null });
+      if (round < 2) s = run(s, [RESTART, { type: "skip" }, ...FULL.slice(S1_WORK.length + 1)]);
+    }
+    const practice = run(s, [RESTART, ...FULL]);
+    expect(practice.attempt?.kind).toBe("practice");
+    expect(s5View(practice)?.text).toBe(L4["l4.s5.replayTextPractice"]);
+    // A cutoff on a practice board changes nothing: the wording follows this round's hints alone.
+    const tripped = run(practice, [SWITCH, ...seat("jumper2", practice.bench.power!.plus === "LP" ? "w10" : "y10", practice.bench.power!.plus === "LP" ? "x10" : "z10"), { type: "removePart", part: "jumper2" }]);
+    expect(tripped.attempt?.cutoff).toBe(true);
+    const solved = run(tripped, layout(tripped.attempt!.variant));
+    expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(s5View(solved)).toEqual(expect.objectContaining({ line: L4["l4.s5.solvedPracticeNoHint"], thisRun: L4["l4.s5.xpPracticeOnly"], best: null }));
+    // Skipping a practice board says nothing more can be earned; skipping a first board still promises XP.
+    const skippedPractice = step(practice, { type: "skip" });
+    expect(s5View(skippedPractice)).toMatchObject({ text: L4["l4.s5.skippedRecapExhausted"], best: null });
+    expect(skippedPractice.live).toBe(L4["l4.s5.skippedRecapExhausted"]);
+    for (const text of [s5View(practice)?.text, s5View(solved)?.line, s5View(solved)?.thisRun]) expect(text).not.toMatch(/mastery|saved|Prior score/);
+  });
+
+  it("the mastered lines appear only once +30 is on record", () => {
+    const mastered = solve(atS5());
+    expect(mastered.best).toBe("unaided");
+    const again = solve(step(mastered, { type: "deal" }));
+    expect(s5View(again)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredNoHint"], thisRun: L4["l4.s5.xpPracticeMastered"], best: L4["l4.s5.bestUnaided"] });
+    const hinted = solve(run(again, [{ type: "deal" }, { type: "hint" }]));
+    expect(s5View(hinted)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredAssisted"], thisRun: L4["l4.s5.xpPracticeMastered"] });
   });
 });
 
