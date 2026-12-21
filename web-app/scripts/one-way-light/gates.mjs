@@ -928,9 +928,30 @@ function contrastTargets(page) {
     };
     const num = (el, a) => parseFloat(el.getAttribute(a));
     const inView = ([x, y]) => x >= 2 && y >= 2 && x < innerWidth - 2 && y < innerHeight - 2;
-    const push = (kind, el, on, outs) => {
+    const push = (kind, el, on, outs, extra = {}) => {
       if (![on, ...outs].every(inView)) return;
-      list.push({ kind, place: place(el), lit: el.closest("[data-lit]")?.dataset.lit === "true", on, outs, stroke: getComputedStyle(el).stroke, width: +widthPx(el).toFixed(2) });
+      list.push({ kind, place: place(el), lit: el.closest("[data-lit]")?.dataset.lit === "true", on, outs, stroke: getComputedStyle(el).stroke, width: +widthPx(el).toFixed(2), ...extra });
+    };
+    /** A straight piece of a stroke from a to b (element units): its middle, and three points just outside it on the
+     * side away from `centre`. */
+    const side = (kind, el, a, b, centre, extra) => {
+      const A = pt(el, ...a);
+      const B = pt(el, ...b);
+      const C = pt(el, ...centre);
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      let n = [-(B[1] - A[1]) / len, (B[0] - A[0]) / len];
+      const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      if ((mid[0] - C[0]) * n[0] + (mid[1] - C[1]) * n[1] < 0) n = [-n[0], -n[1]];
+      const off = widthPx(el) / 2 + 2.5;
+      push(kind, el, mid, [0.3, 0.5, 0.7].map((f) => [A[0] + (B[0] - A[0]) * f + n[0] * off, A[1] + (B[1] - A[1]) * f + n[1] * off]), extra);
+    };
+    /** A rect's outline: the middle of its top side, and points just outside its top and bottom sides. */
+    const rectSides = (kind, el) => {
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => num(el, a));
+      const k = widthPx(el) / parseFloat(getComputedStyle(el).strokeWidth);
+      const off = (widthPx(el) / 2 + 2.5) / k;
+      const outs = [0.3, 0.5, 0.7].flatMap((f) => [pt(el, x + w * f, y - off), pt(el, x + w * f, y + h + off)]);
+      push(kind, el, pt(el, x + w / 2, y), outs);
     };
     /** A line: its middle, and points on both sides of it at three places along it. */
     const line = (kind, el) => {
@@ -977,6 +998,59 @@ function contrastTargets(page) {
       const samples = [-51, -77, -129].map((deg) => outward(el, [cx, cy], [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)]));
       push("dome outline", el, samples[0].on, samples.map((s) => s.out));
     }
+    // The witness dot on the fort bulb: its own colour at its centre, against the page-colour edge drawn round it.
+    const marks = [];
+    for (const el of document.querySelectorAll(`${art} .owl-bulb-mark`)) {
+      const cs = getComputedStyle(el);
+      const m = el.getScreenCTM();
+      const r = num(el, "r") * Math.hypot(m.a, m.b);
+      const c = pt(el, num(el, "cx"), num(el, "cy"));
+      const edge = cs.vectorEffect === "non-scaling-stroke" ? parseFloat(cs.strokeWidth) : widthPx(el);
+      marks.push({ fill: cs.fill, edge: cs.stroke, edgeOutsidePx: +(edge / 2).toFixed(2), r: +r.toFixed(2) });
+      const off = r + Math.min(1, edge / 4);
+      push("bulb mark", el, c, [45, 135, 225, 315].map((deg) => [c[0] + off * Math.cos((deg * Math.PI) / 180), c[1] + off * Math.sin((deg * Math.PI) / 180)]), { stroke: cs.fill, width: +(2 * r).toFixed(2), station: el.closest("[data-lit]")?.dataset.lit === "true" });
+    }
+    // Clips on a tester: the body's outline, and an open clip's raised jaw.
+    for (const clip of document.querySelectorAll(`${art} .owl-loop .il-clip`)) {
+      const open = clip.dataset.open === "true";
+      const body = clip.querySelector("rect");
+      if (body) rectSides(`clip body, ${clip.dataset.side}${open ? ", open" : ""}`, body);
+      const jaw = open ? clip.querySelector("path") : null;
+      if (jaw) {
+        const n = jaw.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+        side(`clip jaw, ${clip.dataset.side}`, jaw, [n[0], n[1]], [n[2], n[3]], [0, 0]);
+      }
+    }
+    // The teaser's loose clip.
+    for (const el of document.querySelectorAll(`${art} .owl-teaser-jaw`)) {
+      const n = el.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+      side("teaser clip jaw", el, [n[0], n[1]], [n[2], n[3]], [n[0], 0]);
+    }
+    for (const el of document.querySelectorAll(`${art} .owl-teaser-clip`)) rectSides("teaser clip body", el);
+    // The minus wire's jacket edge: the strip of it that shows beside the jacket, on the longest straight run, against
+    // what is just outside the wire on both sides, at five places along the run (a white label box sits against part
+    // of the bottom run on Screens 2, 4 and 5).
+    for (const el of document.querySelectorAll(`${art} .il5-wire[data-side="minus"] path:nth-child(3)`)) {
+      const n = el.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+      let best = null;
+      for (let i = 0; i + 3 < n.length; i += 2) {
+        const len = Math.hypot(n[i + 2] - n[i], n[i + 3] - n[i + 1]);
+        if (!best || len > best.len) best = { len, a: [n[i], n[i + 1]], b: [n[i + 2], n[i + 3]] };
+      }
+      if (!best || best.len < 40) continue;
+      const m = el.getScreenCTM();
+      const k = Math.hypot(m.a, m.b);
+      const edge = parseFloat(getComputedStyle(el).strokeWidth);
+      const jacket = parseFloat(getComputedStyle(el.nextElementSibling).strokeWidth);
+      const A = pt(el, ...best.a);
+      const B = pt(el, ...best.b);
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const nrm = [-(B[1] - A[1]) / len, (B[0] - A[0]) / len];
+      const strip = ((edge + jacket) / 4) * k;
+      const off = (edge / 2) * k + 2.5;
+      const at = (f, d) => [A[0] + (B[0] - A[0]) * f + nrm[0] * d, A[1] + (B[1] - A[1]) * f + nrm[1] * d];
+      push("minus wire edge", el, at(0.5, strip), [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((f) => [at(f, off), at(f, -off)]), { width: +(((edge - jacket) / 2) * k).toFixed(2) });
+    }
     const system = Object.fromEntries(
       ["Canvas", "CanvasText", "Highlight"].map((name) => {
         const probe = document.createElement("span");
@@ -991,7 +1065,7 @@ function contrastTargets(page) {
       const cs = getComputedStyle(el);
       return { name: el.getAttribute("class"), fill: cs.fill, fillOpacity: cs.fillOpacity, stroke: cs.stroke };
     });
-    return { list, system, surfaces, forced: matchMedia("(forced-colors: active)").matches, dark: matchMedia("(prefers-color-scheme: dark)").matches };
+    return { list, system, surfaces, marks, forced: matchMedia("(forced-colors: active)").matches, dark: matchMedia("(prefers-color-scheme: dark)").matches };
   });
 }
 
@@ -1001,8 +1075,10 @@ const rgbOf = (css) => (css.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => 
  * Forced colours, measured on the screenshot: every flat rim edge, rim, dome outline and ray reads at least 3:1
  * against the pixels around it, and every surface they are drawn on is Canvas with a CanvasText outline.
  * A stroke thinner than two pixels is anti-aliased, so the stroke's colour is the pixel of the 3 x 3 on it that is
- * nearest the text colour it is drawn in. At least half of the points around a part must pass: on Screen 4 a ray
+ * nearest the text colour it is drawn in. At least 60% of the points around a part must pass: on Screen 4 a ray
  * runs across the dashed ring that marks the LED, and rays sit close enough for a point to land on the next one.
+ * The same holds for the parts that are dark ink in the normal palette: the fort bulb's witness dot (against the
+ * page-colour edge round it), clip bodies and raised jaws, the teaser's loose clip and the minus wire's jacket edge.
  */
 async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
   const probe = await contrastTargets(page);
@@ -1012,6 +1088,10 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
   t.none(
     probe.surfaces.filter((s) => s.fill !== probe.system.Canvas || s.stroke !== probe.system.CanvasText || Number(s.fillOpacity) !== 1).map((s) => `${s.name} fill ${s.fill} stroke ${s.stroke}`),
     `${where}: every surface under the LED is Canvas with a CanvasText outline (${probe.surfaces.length} surfaces)`,
+  );
+  t.none(
+    probe.marks.filter((m) => m.fill !== probe.system.CanvasText || m.edge !== probe.system.Canvas || m.edgeOutsidePx < 1.5).map((m) => JSON.stringify(m)),
+    `${where}: the fort bulb's witness dot is CanvasText with a Canvas edge at least 1.5 px wide round it (${probe.marks.length} drawn)`,
   );
   const ink = rgbOf(probe.system.CanvasText);
   const groups = {};
@@ -1025,7 +1105,7 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     const on = around.reduce((best, c) => (far(c) < far(best) ? c : best));
     const r = ratios(on);
     const passing = r.filter((v) => v >= MIN_CONTRAST).length;
-    const key = `${tg.kind}, ${tg.place}${tg.lit ? ", lit" : ", dark"}`;
+    const key = tg.kind === "bulb mark" ? `bulb mark, bulb ${tg.station ? "lit" : "off"}` : `${tg.kind}, ${tg.place}${tg.lit ? ", lit" : ", dark"}`;
     const g = (groups[key] ??= { count: 0, worst: Infinity, fails: [], colours: new Set(), strokes: new Set() });
     g.count += 1;
     // The contrast against the surface the part sits on: the middle value of its samples.
@@ -1033,7 +1113,7 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     g.worst = Math.min(g.worst, typical);
     g.colours.add(`${hex(on)} on ${[...new Set(outs.map(hex))].join("/")}`);
     g.strokes.add(tg.stroke);
-    if (passing < Math.ceil(r.length / 2) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
+    if (passing < Math.ceil(r.length * 0.6) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
   }
   for (const [key, g] of Object.entries(groups)) {
     t.none(g.fails, `${where}: ${key} is CanvasText and at least ${MIN_CONTRAST}:1 against what is around it (${g.count} measured, least ${g.worst.toFixed(2)}:1, ${[...g.colours].slice(0, 3).join("; ")})`);
@@ -2934,11 +3014,18 @@ for (const scheme of ["light", "dark"]) {
     };
     const LIT = ["flat edge, bench, lit", "ray, bench, lit", "rim outline, bench, lit", "dome outline, bench, lit"];
     const DARK = ["flat edge, bench, dark", "rim outline, bench, dark", "dome outline, bench, dark"];
-    await look("s1 dark", 1, DARK);
+    const WIRE = ["minus wire edge, bench", "clip body, plus", "clip body, minus"];
+    await look("s1 dark", 1, [...DARK, "bulb mark, bulb lit", ...WIRE]);
     await shot("s1-dark");
+    await d.lamp();
+    await look("s1 bulb off", 1, [...DARK, "bulb mark, bulb off", ...WIRE]);
+    await shot("s1-bulb-off");
+    await d.flipBulb();
+    await look("s1 bulb off and flipped", 1, [...DARK, "bulb mark, bulb off"]);
+    await d.lamp();
     await d.flipBulb();
     await d.sw();
-    await look("s1 lit", 1, LIT);
+    await look("s1 lit", 1, [...LIT, "bulb mark, bulb lit", ...WIRE]);
     await shot("s1-lit");
     await d.primary();
     await d.waitScreen("s2");
@@ -2965,7 +3052,7 @@ for (const scheme of ["light", "dark"]) {
     await shot("s3-lit");
     await d.primary();
     await d.waitScreen("s4");
-    await look("s4 dark", 1, [...DARK, "dome outline, doorway, dark"]);
+    await look("s4 dark", 1, [...DARK, "dome outline, doorway, dark", ...WIRE]);
     await shot("s4-dark");
     await d.profCheck();
     await d.flip();
@@ -2973,7 +3060,9 @@ for (const scheme of ["light", "dark"]) {
     await shot("s4-lit");
     await d.primary();
     await d.waitScreen("s5");
-    await look("s5 marker 1 dark", 1, [...DARK, "dome outline, doorway, dark"]);
+    const s5 = await d.snap();
+    const openSide = s5.open[0];
+    await look("s5 marker 1 dark", 1, [...DARK, "dome outline, doorway, dark", "minus wire edge, bench", `clip jaw, ${openSide}`, `clip body, ${openSide}, open`]);
     await shot("s5-marker1-dark");
     await d.sw();
     await d.act("hint");
@@ -2987,7 +3076,7 @@ for (const scheme of ["light", "dark"]) {
     await look("s5 marker 2 dark", 1, DARK);
     await shot("s5-marker2-dark");
     await d.solve();
-    await look("s5 solved with teaser", 2, [...LIT, "flat edge, teaser", "dome outline, teaser", "ray, doorway, lit"]);
+    await look("s5 solved with teaser", 2, [...LIT, "flat edge, teaser", "dome outline, teaser", "ray, doorway, lit", "teaser clip jaw", "teaser clip body"]);
     await shot("s5-forced-flat");
     t.note("contrast", measured);
   });

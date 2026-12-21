@@ -69,6 +69,12 @@
   .owl-leg, .owl-leg-end { fill: CanvasText; stroke: Canvas; }
   .owl-baseline, .owl-clue-lead { stroke: CanvasText; }
   .owl-clue-dot { fill: CanvasText; }
+  /* Parts that are dark ink on the page in the normal palette take the text colour, so they read on a dark Canvas
+     too: the witness dot on the fort bulb (with a page-colour edge, since it sits half on the glass), every clip's
+     jaws and body outline, the teaser's loose clip, and the edge of the minus wire's jacket (a little wider). */
+  .owl-bulb-mark { fill: CanvasText; stroke: Canvas; stroke-width: 4px; vector-effect: non-scaling-stroke; paint-order: stroke; }
+  .owl-root .il-clip path, .owl-root .il-clip rect, .owl-teaser-jaw, .owl-teaser-clip { stroke: CanvasText; }
+  .owl-root .il5-wire[data-side="minus"] path:nth-child(3) { stroke: CanvasText; stroke-width: 18px; }
   .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }

@@ -348,8 +348,8 @@ export function Teaser({ x, y, w, h }: { x: number; y: number; w: number; h: num
         <Capsule left={36} top={105} right={70} bottom={119} />
         {copperStrip(70, 78, 112)}
         <g transform="translate(92 108) rotate(-14)">
-          <rect x={-16} y={-8} width={26} height={16} rx={4} fill={COLORS.plusJacket} stroke={COLORS.plusEdge} strokeWidth={1.4} />
-          <path d="M 10 -8 L 22 -12 M 10 8 L 22 12" fill="none" stroke="#3C4450" strokeWidth={2.4} strokeLinecap="round" />
+          <rect className="owl-teaser-clip" x={-16} y={-8} width={26} height={16} rx={4} fill={COLORS.plusJacket} stroke={COLORS.plusEdge} strokeWidth={1.4} />
+          <path className="owl-teaser-jaw" d="M 10 -8 L 22 -12 M 10 8 L 22 12" fill="none" stroke="#3C4450" strokeWidth={2.4} strokeLinecap="round" />
         </g>
         {/* A small LED, legs apart and straight, the clip's jaw open just beside one of them. */}
         <g transform="translate(34 -4)">
