@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
   CLIP_IDS,
   CLIP_NAMES,
@@ -88,11 +88,13 @@ export interface CircuitBenchProps {
   instruments?: boolean;
   /** The battery can be pressed to check its push. */
   batteryInteractive?: boolean;
+  /** "lantern": the Card 1 fort lamp's teal base, brass collar and bail on the bench lamp, so it reads as the same lamp. */
+  lampStyle?: "plain" | "lantern";
 }
 
 /**
- * Card 1 of the battery lamp candidate (Luigi via Collin msg_94b031b1c52d): "dark" and "lit" cover the bench with the
- * blanket fort; "leaving" fades it (cord last) into the cutaway drawn at the same coordinates on Card 2.
+ * Card 1 of the battery lamp candidate (Luigi msg_1fa707d085f6): "dark" and "lit" show the blanket fort room instead of
+ * the bench; "leaving" (Card 2) traces its parts onto the bench while the room fades.
  */
 export interface ShellState {
   state: "dark" | "lit" | "leaving";
@@ -457,164 +459,348 @@ function JumperEnd({ tip, inward, jacket, insulation }: { tip: Point; inward: Po
   );
 }
 
-const FORT = {
-  wall: "#7A4E3A",
-  wallStripe: "#8E5E46",
-  wallStripeDark: "#68412F",
-  roof: "#5C3A2B",
-  drapeLeft: "#3F6E8C",
-  drapeLeftFold: "#335C76",
-  drapeRight: "#B5543C",
-  drapeRightFold: "#994431",
-  pole: "#A07B4E",
-  poleEdge: "#6E5232",
-  rug: "#C99A4B",
-  rugStripe: "#B0823A",
-  crate: "#C8955A",
-  crateEdge: "#8E6538",
-  cord: "#EDE6D6",
-  cordGroove: "#A89F8C",
-  veil: "#0B0F1C",
+/** Card 1 fort room palette (Darren item 622: muted dusk cloth, quilt pad, clay cushion; original illustration). */
+const ROOM = {
+  wall: "#4A5A80",
+  wallFold: "#43527A",
+  canopy: "#3B4A6B",
+  canopyHem: "#33415F",
+  drape: "#3B4A6B",
+  drapeFold: "#314061",
+  floor: "#CDBB9A",
+  quilt: "#EADBC2",
+  quiltStitch: "#CDB894",
+  cushion: "#C9744F",
+  cushionFold: "#B3633F",
+  dusk: "#1F2A44",
+  cord: "#2F343C",
+  cordSeam: "#464C56",
+  teal: "#2E7D7A",
+  tealEdge: "#1F5D5B",
+  brass: "#C9A34A",
+  brassEdge: "#8E6F28",
+  bookCover: "#8C3B2E",
 };
 
 /**
- * Card 1 of the battery lamp candidate (Luigi via Collin msg_94b031b1c52d, Leo msg_7063c3c8b10f): Student Ohmie tries to
- * read in a dim blanket fort beside the battery lamp. Everything a later card shows sits where the bench draws it: the
- * two-cell pack on the battery spot, the bulb under its shade on the bench bulb, and the paired cord along the bench
- * leads (supply along the ridge pole, return along the rug), so the fade on Card 2 lands on the same places. Pure
- * decoration: the scene is aria-hidden and the bench group carries the accessible description.
+ * Where each Card 1 part sits in the room (viewBox units). Lamp-scale, not the bench layout (Luigi msg_1fa707d085f6):
+ * Student Ohmie reads on a quilt; a small lantern lamp stands beside them with its two-cell pack by the base, and the
+ * inline rocker on its short two-conductor cord lies by the book. Pack to switch is one zip cord, switch to lamp
+ * another, the way a real battery lamp is wired.
  */
-function FortScene({ geometry, state, lit }: { geometry: BenchGeometry; state: ShellState["state"]; lit: boolean }) {
-  const { battery, lamp } = geometry;
-  const supply = [
-    ...(geometry.leads.find((lead) => lead.id === "supplyA")?.points ?? []),
-    ...(geometry.leads.find((lead) => lead.id === "supplyB")?.points ?? []),
-  ];
-  const ret = geometry.leads.find((lead) => lead.id === "return")?.points ?? [];
-  const bulb = { x: lamp.bulb.x, y: lamp.bulb.y + 10 };
-  const bulbR = 30;
-  const shadeTop = bulb.y - 112;
-  const shadeBottom = bulb.y - 22;
-  const baseTop = lamp.inTerminal.y - 14;
-  const crateTop = baseTop + 40;
-  const cord = (points: Point[], key: string) => (
-    <g key={key}>
-      <path d={polylineD(points)} fill="none" stroke="#3A2A20" strokeOpacity={0.35} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={polylineD(points)} fill="none" stroke={FORT.cord} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
-      <path d={polylineD(points)} fill="none" stroke={FORT.cordGroove} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
-    </g>
+const ROOM_PARTS = {
+  student: { x: 212, y: 246, w: 267, h: 300 },
+  lamp: { cx: 650, globeY: 440, globeR: 48 },
+  pack: { x: 726, y: 428, w: 64, h: 120 },
+  rocker: { cx: 510, cy: 566, w: 120, h: 44 },
+  /** The HTML switch over the rocker and its state tag: >= 48 CSS px at the smallest bench scale (about 0.58). */
+  switchHit: { x: 440, y: 498, w: 140, h: 100 },
+};
+
+/** The furniture and hardware are drawn at room scale, then enlarged about this point to fill the pane. */
+const ROOM_SCALE = 1.2;
+const ROOM_PIVOT: Point = { x: 500, y: 430 };
+const ROOM_TRANSFORM = `translate(${ROOM_PIVOT.x} ${ROOM_PIVOT.y}) scale(${ROOM_SCALE}) translate(${-ROOM_PIVOT.x} ${-ROOM_PIVOT.y})`;
+/** Room coordinates to drawing coordinates, and back. */
+const roomToView = (pt: Point): Point => ({
+  x: ROOM_PIVOT.x + (pt.x - ROOM_PIVOT.x) * ROOM_SCALE,
+  y: ROOM_PIVOT.y + (pt.y - ROOM_PIVOT.y) * ROOM_SCALE,
+});
+const viewToRoom = (pt: Point): Point => ({
+  x: ROOM_PIVOT.x + (pt.x - ROOM_PIVOT.x) / ROOM_SCALE,
+  y: ROOM_PIVOT.y + (pt.y - ROOM_PIVOT.y) / ROOM_SCALE,
+});
+
+const ROOM_CORD_TO_LAMP = "M 570 566 C 590 566 588 532 604 532";
+const ROOM_CORD_TO_PACK = "M 758 548 C 760 598 700 608 600 608 C 500 608 420 608 414 590 C 408 572 428 566 450 566";
+
+const STUDENT_SCENE = {
+  rest: "/lesson/instant-loop/student-ohmie-rest-scene.png",
+  surprised: "/lesson/instant-loop/student-ohmie-surprised-scene.png",
+};
+
+/**
+ * One Card 1 part's glide onto its bench counterpart on Continue (Card 2): origin, offset and scale as CSS vars, in
+ * room coordinates (the part sits inside the enlarged room group). `size` is the part's size in the room, `toSize` its
+ * counterpart's on the bench.
+ */
+function traceStyle(from: Point, to: Point, size: number, toSize: number): CSSProperties {
+  const target = viewToRoom(to);
+  return {
+    ["--ox" as string]: `${from.x}px`,
+    ["--oy" as string]: `${from.y}px`,
+    ["--dx" as string]: `${target.x - from.x}px`,
+    ["--dy" as string]: `${target.y - from.y}px`,
+    ["--s" as string]: String(toSize / ROOM_SCALE / size),
+  };
+}
+
+/** Large lighting changes on the fort spaced at least this far apart (Fable 5.2, WCAG 2.3.1 three flashes). */
+export const FORT_LIGHT_SPACING_MS = 350;
+
+/**
+ * The fort's lighting as drawn: follows `lit`, but never changes twice within `spacingMs`. The first change is
+ * immediate; a change inside the window waits for it to close and then shows the latest input only (nothing queues, so
+ * fast toggling can neither flash nor drift from the switch). Only the room's light; the switch itself is never held.
+ */
+export function useSpacedLight(lit: boolean, spacingMs: number = FORT_LIGHT_SPACING_MS): boolean {
+  const [shown, setShown] = useState(lit);
+  /** When the drawn light last changed, taken after the change committed so the window never starts early. */
+  const lastChangeRef = useRef(Number.NEGATIVE_INFINITY);
+  const committedRef = useRef(lit);
+  const timerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (committedRef.current !== shown) {
+      committedRef.current = shown;
+      lastChangeRef.current = performance.now();
+    }
+  }, [shown]);
+  useEffect(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (lit === shown) return;
+    const apply = () => {
+      timerRef.current = null;
+      setShown(lit);
+    };
+    const wait = lastChangeRef.current + spacingMs - performance.now();
+    if (wait <= 0) apply();
+    else timerRef.current = window.setTimeout(apply, wait);
+  }, [lit, shown, spacingMs]);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
   );
-  const cellX = battery.center.x - battery.width / 2 + 10;
-  const cellW = battery.width - 20;
+  return shown;
+}
+
+/**
+ * Card 1 of the battery lamp candidate (Luigi msg_1fa707d085f6, Darren item 622): Student Ohmie reads in a dim blanket
+ * fort beside a small battery lamp. The only control is the inline cord switch, a real HTML switch over the drawn
+ * rocker. "dark" and "lit" are the whole pane; "leaving" (Card 2, motion allowed) fades the room while the pack, the
+ * switch and the lamp each glide onto the same part on the bench and the cord fades, so identity, switch state and
+ * connections carry over while the layout changes. The drawing is aria-hidden; the pane and svg carry the scene names.
+ */
+function FortRoom({
+  geometry,
+  state,
+  lit,
+  switchOn,
+  switchLabel,
+  onToggle,
+}: {
+  geometry: BenchGeometry;
+  state: ShellState["state"];
+  lit: boolean;
+  switchOn: boolean;
+  switchLabel: string;
+  onToggle: (() => void) | null;
+}) {
+  const lightOn = useSpacedLight(lit);
+  const { student, lamp, pack, rocker, switchHit } = ROOM_PARTS;
+  const g = geometry;
+  const packCenter = { x: pack.x + pack.w / 2, y: pack.y + pack.h / 2 };
+  const knifeCenter = { x: (g.switchGeo.hinge.x + g.switchGeo.contact.x) / 2, y: g.switchGeo.hinge.y + 20 };
+  const knifeWidth = Math.abs(g.switchGeo.contact.x - g.switchGeo.hinge.x) + 68;
+  const pages = lightOn ? "#FFF8E7" : "#DCD4C2";
+  const bandY = pack.y + 54;
+  const globe = roomToView({ x: lamp.cx, y: lamp.globeY });
   return (
-    <g className="sio-fort" data-state={state} data-lit={lit ? "true" : "false"} aria-hidden="true" pointerEvents="none">
+    <g className="sio-room" data-state={state} data-lit={lightOn ? "true" : "false"}>
       <defs>
-        <clipPath id="sio-fort-clip">
-          <rect x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} rx={18} />
-        </clipPath>
-        <radialGradient id="sio-fort-light" cx={bulb.x} cy={bulb.y} r={760} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFE7A3" stopOpacity={0.7} />
-          <stop offset="30%" stopColor="#FFD27A" stopOpacity={0.32} />
+        <radialGradient id="sio-room-light" cx={globe.x} cy={globe.y} r={620} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE7A3" stopOpacity={0.62} />
+          <stop offset="34%" stopColor="#FFD27A" stopOpacity={0.26} />
           <stop offset="100%" stopColor="#FFC75A" stopOpacity={0} />
         </radialGradient>
+        <radialGradient id="sio-room-spot" cx={rocker.cx} cy={rocker.cy - 14} r={120} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={ROOM.quilt} stopOpacity={0.85} />
+          <stop offset="55%" stopColor={ROOM.quilt} stopOpacity={0.7} />
+          <stop offset="100%" stopColor={ROOM.quilt} stopOpacity={0} />
+        </radialGradient>
+        <radialGradient id="sio-room-glow">
+          <stop offset="0%" stopColor="#FFE58A" stopOpacity={0.95} />
+          <stop offset="55%" stopColor="#FFD54A" stopOpacity={0.35} />
+          <stop offset="100%" stopColor="#FFD54A" stopOpacity={0} />
+        </radialGradient>
       </defs>
-      <g clipPath="url(#sio-fort-clip)">
-        <g className="sio-fort-scene">
-          {/* back blanket, a plaid quilt hanging from the ridge pole */}
-          <rect x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill={FORT.wall} />
-          {[140, 300, 460, 620, 780, 940].map((x) => (
-            <rect key={`v${x}`} x={x} y={92} width={22} height={470} fill={FORT.wallStripe} opacity={0.7} />
-          ))}
-          {[180, 330, 480].map((y) => (
-            <rect key={`h${y}`} x={0} y={y} width={BENCH_WIDTH} height={16} fill={FORT.wallStripeDark} opacity={0.55} />
-          ))}
-          <path d={`M 0 0 L ${BENCH_WIDTH} 0 L ${BENCH_WIDTH} 96 Q 500 78 0 96 Z`} fill={FORT.roof} />
-          {/* side drapes */}
-          <path d="M 0 60 Q 118 92 104 330 Q 92 470 132 620 L 0 620 Z" fill={FORT.drapeLeft} />
-          <path d="M 0 60 Q 62 160 52 360 Q 46 500 70 620 L 0 620 Z" fill={FORT.drapeLeftFold} />
-          <path d={`M ${BENCH_WIDTH} 60 Q 900 96 922 320 Q 934 470 900 620 L ${BENCH_WIDTH} 620 Z`} fill={FORT.drapeRight} />
-          <path d={`M ${BENCH_WIDTH} 60 Q 950 170 962 360 Q 968 500 952 620 L ${BENCH_WIDTH} 620 Z`} fill={FORT.drapeRightFold} />
-          {/* rug */}
-          <rect x={0} y={548} width={BENCH_WIDTH} height={72} fill={FORT.rug} />
-          {[566, 592].map((y) => (
-            <rect key={y} x={0} y={y} width={BENCH_WIDTH} height={6} fill={FORT.rugStripe} />
-          ))}
-          {/* ridge pole and the side pole the cord runs down */}
-          <rect x={0} y={84} width={BENCH_WIDTH} height={14} rx={7} fill={FORT.pole} stroke={FORT.poleEdge} strokeWidth={2} />
-          <rect x={718} y={92} width={12} height={460} rx={6} fill={FORT.pole} stroke={FORT.poleEdge} strokeWidth={2} />
-          {/* crate under the lamp */}
-          <rect x={lamp.bulb.x - 84} y={crateTop} width={168} height={556 - crateTop} rx={6} fill={FORT.crate} stroke={FORT.crateEdge} strokeWidth={2} />
-          {[1, 2].map((i) => (
-            <line
-              key={i}
-              x1={lamp.bulb.x - 84}
-              x2={lamp.bulb.x + 84}
-              y1={crateTop + ((556 - crateTop) * i) / 3}
-              y2={crateTop + ((556 - crateTop) * i) / 3}
-              stroke={FORT.crateEdge}
-              strokeWidth={2}
-            />
-          ))}
-          {/* battery lamp: pedestal base, stem, bulb, shade */}
-          <rect x={lamp.bulb.x - 50} y={baseTop} width={100} height={40} rx={12} fill="#6B5B4A" stroke="#4A3E33" strokeWidth={2} />
-          <rect x={lamp.bulb.x - 6} y={bulb.y + bulbR - 4} width={12} height={baseTop - bulb.y - bulbR + 6} fill="#8A7A66" />
-          <rect x={lamp.bulb.x - 14} y={bulb.y + bulbR - 10} width={28} height={16} rx={4} fill="#9AA0A8" stroke="#6B7178" strokeWidth={1.5} />
-          {lit ? <circle cx={bulb.x} cy={bulb.y} r={bulbR * 4} fill="url(#sio-glow)" /> : null}
-          <circle cx={bulb.x} cy={bulb.y} r={bulbR} fill={lit ? "#FFF4C2" : "#E4E1D8"} stroke={lit ? "#E8A400" : "#8A9099"} strokeWidth={3} />
-          <path
-            d={`M ${bulb.x - 10} ${bulb.y + 4} q 3.3 -8 6.6 0 q 3.3 8 6.6 0 q 3.3 -8 6.6 0`}
-            fill="none"
-            stroke={lit ? "#E8A400" : "#6B7178"}
-            strokeWidth={lit ? 3.5 : 2.5}
-          />
-          <path
-            d={`M ${bulb.x - 50} ${shadeTop} L ${bulb.x + 50} ${shadeTop} L ${bulb.x + 86} ${shadeBottom} L ${bulb.x - 86} ${shadeBottom} Z`}
-            fill={lit ? "#FFE6A6" : "#D9C9A3"}
-            stroke={lit ? "#E8A400" : "#A8946C"}
-            strokeWidth={2.5}
-            strokeLinejoin="round"
-          />
-          {/* two-cell battery pack on the bench battery spot */}
-          <rect
-            x={battery.center.x - battery.width / 2 - 6}
-            y={battery.plus.y - 6}
-            width={battery.width + 12}
-            height={battery.minus.y - battery.plus.y + 12}
-            rx={16}
-            fill="#3A3F47"
-            stroke="#22262C"
-            strokeWidth={2}
-          />
-          {[0, 1].map((i) => {
-            const top = i === 0 ? battery.plus.y + 14 : battery.center.y + 6;
-            const bottom = i === 0 ? battery.center.y - 6 : battery.minus.y - 14;
-            return (
-              <g key={i}>
-                <rect x={cellX} y={top} width={cellW} height={bottom - top} rx={10} fill="#1F2329" />
-                <rect x={cellX} y={top} width={cellW} height={16} rx={8} fill={COLORS.copper} />
-              </g>
-            );
-          })}
-          {/* Student Ohmie with a book */}
-          <ellipse cx={482} cy={540} rx={120} ry={14} fill="#000000" opacity={0.18} />
-          <image href="/brand/ohmie-neutral.webp" x={372} y={316} width={220} height={213} preserveAspectRatio="xMidYMid meet" />
-          <g>
-            <path d="M 404 468 L 482 482 L 560 468 L 560 528 L 482 542 L 404 528 Z" fill="#B3261E" />
-            <path d="M 410 466 L 480 478 L 480 534 L 410 522 Z" fill={lit ? "#FFF8E7" : "#D8D2C2"} />
-            <path d="M 484 478 L 554 466 L 554 522 L 484 534 Z" fill={lit ? "#FFF8E7" : "#D8D2C2"} />
-            {[0, 1, 2, 3].map((i) => (
-              <g key={i} stroke="#B8AE98" strokeWidth={2} strokeLinecap="round">
-                <line x1={420} y1={482 + i * 11} x2={470} y2={490 + i * 11} />
-                <line x1={494} y1={490 + i * 11} x2={544} y2={482 + i * 11} />
-              </g>
-            ))}
+
+      {/* The room: back blanket, canopy, drapes, floor, quilt pad, cushion, Student Ohmie and the book; the dusk and
+          the warm light pool sit over it and under the hardware, so the switch and its labels keep their contrast. */}
+      <g className="sio-room-backdrop" aria-hidden="true" pointerEvents="none">
+        <rect x={-700} y={-500} width={2400} height={1600} fill={ROOM.wall} />
+        {[-120, 40, 200, 360, 520, 680, 840, 1000].map((x) => (
+          <path key={x} d={`M ${x} 40 Q ${x + 24} 300 ${x - 6} 540`} fill="none" stroke={ROOM.wallFold} strokeWidth={18} strokeLinecap="round" />
+        ))}
+        {/* floor blanket */}
+        <rect x={-700} y={roomToView({ x: 0, y: 536 }).y} width={2400} height={800} fill={ROOM.floor} />
+        {/* overhead canopy with a scalloped hem, and the drapes pulled aside */}
+        <path
+          d={`M -700 -500 L 1700 -500 L 1700 52 ${Array.from({ length: 16 }, (_, i) => {
+            const x0 = 1700 - i * 150;
+            return `Q ${x0 - 75} ${i % 2 ? 108 : 96} ${x0 - 150} 52`;
+          }).join(" ")} L -700 52 Z`}
+          fill={ROOM.canopy}
+        />
+        <path d="M -700 30 L 1700 30" stroke={ROOM.canopyHem} strokeWidth={10} />
+        <path d="M -700 -500 L 40 -500 L 40 40 Q 104 300 70 640 L -700 640 Z" fill={ROOM.drape} />
+        <path d="M 10 40 Q 60 300 30 640" fill="none" stroke={ROOM.drapeFold} strokeWidth={14} strokeLinecap="round" />
+        <path d="M 1700 -500 L 960 -500 L 960 40 Q 896 300 930 640 L 1700 640 Z" fill={ROOM.drape} />
+        <path d="M 990 40 Q 940 300 970 640" fill="none" stroke={ROOM.drapeFold} strokeWidth={14} strokeLinecap="round" />
+        <g transform={ROOM_TRANSFORM}>
+        {/* the quilt pad Student Ohmie sits on */}
+        <rect x={120} y={524} width={760} height={150} rx={26} fill={ROOM.quilt} />
+        {[300, 480, 660].map((x) => (
+          <line key={x} x1={x} x2={x} y1={532} y2={666} stroke={ROOM.quiltStitch} strokeWidth={2} strokeDasharray="8 7" />
+        ))}
+        <line x1={128} x2={872} y1={600} y2={600} stroke={ROOM.quiltStitch} strokeWidth={2} strokeDasharray="8 7" />
+        {/* clay cushion behind Student Ohmie */}
+        <rect x={176} y={372} width={340} height={196} rx={70} fill={ROOM.cushion} />
+        <path d="M 206 430 Q 346 402 486 430" fill="none" stroke={ROOM.cushionFold} strokeWidth={6} strokeLinecap="round" />
+        {/* Student Ohmie (classic v7 stills): expectant while reading in the dark, intrigued once the lamp lights */}
+        <ellipse cx={student.x + student.w / 2} cy={student.y + student.h - 4} rx={128} ry={14} fill="#000000" opacity={0.16} />
+        <image className="sio-room-pose" data-pose="rest" href={STUDENT_SCENE.rest} x={student.x} y={student.y} width={student.w} height={student.h} preserveAspectRatio="xMidYMid meet" />
+        <image className="sio-room-pose" data-pose="surprised" href={STUDENT_SCENE.surprised} x={student.x} y={student.y} width={student.w} height={student.h} preserveAspectRatio="xMidYMid meet" />
+        {/* a plain cloth-bound book, open, held in both mittens */}
+        <path d="M 249 432 L 345 442 L 441 432 L 441 494 L 345 504 L 249 494 Z" fill={ROOM.bookCover} />
+        <path className="sio-room-page" d="M 255 436 L 343 446 L 343 496 L 255 486 Z" fill={pages} />
+        <path className="sio-room-page" d="M 347 446 L 435 436 L 435 486 L 347 496 Z" fill={pages} />
+        {[0, 1, 2].map((i) => (
+          <g key={i} stroke="#B8AE98" strokeWidth={2} strokeLinecap="round">
+            <line x1={266} y1={452 + i * 11} x2={332} y2={459 + i * 11} />
+            <line x1={358} y1={459 + i * 11} x2={424} y2={452 + i * 11} />
           </g>
-          {/* the dark: a veil that lifts the moment the lamp lights; then the warm light pool */}
-          <rect className="sio-fort-veil" x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill={FORT.veil} />
-          <rect className="sio-fort-light" x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="url(#sio-fort-light)" />
+        ))}
+        <circle cx={258} cy={466} r={13} fill="#F9C433" stroke="#E39B12" strokeWidth={2} />
+        <circle cx={432} cy={466} r={13} fill="#F9C433" stroke="#E39B12" strokeWidth={2} />
         </g>
-        {/* the paired cord, last to fade: supply along the ridge pole, return along the rug */}
-        <g className="sio-fort-cord">{[cord(supply, "supply"), cord(ret, "return")]}</g>
+        <rect className="sio-room-dusk" x={-700} y={-500} width={2400} height={1600} fill={ROOM.dusk} />
+        <rect className="sio-room-light" x={-700} y={-500} width={2400} height={1600} fill="url(#sio-room-light)" />
+        {/* the quilt stays readable around the switch so its focus ring keeps contrast in the dark */}
+        <ellipse transform={ROOM_TRANSFORM} cx={rocker.cx} cy={rocker.cy - 14} rx={120} ry={78} fill="url(#sio-room-spot)" />
+      </g>
+
+      <g transform={ROOM_TRANSFORM}>
+
+      {/* Hardware, above the dusk. */}
+      <g className="sio-room-cord" aria-hidden="true" pointerEvents="none">
+        {[ROOM_CORD_TO_PACK, ROOM_CORD_TO_LAMP].map((d) => (
+          <g key={d}>
+            <path d={d} fill="none" stroke={ROOM.cord} strokeWidth={12} strokeLinecap="round" />
+            <path d={d} fill="none" stroke={ROOM.cordSeam} strokeWidth={1.6} strokeLinecap="round" />
+          </g>
+        ))}
+      </g>
+
+      <g
+        className="sio-room-part"
+        data-part="lamp"
+        aria-hidden="true"
+        pointerEvents="none"
+        style={traceStyle({ x: lamp.cx, y: lamp.globeY }, g.lamp.bulb, lamp.globeR, g.lamp.radius)}
+      >
+        <circle className="sio-room-glow" cx={lamp.cx} cy={lamp.globeY} r={150} fill="url(#sio-room-glow)" />
+        <path d={`M ${lamp.cx - 20} 394 Q ${lamp.cx} 330 ${lamp.cx + 20} 394`} fill="none" stroke="#B08D3C" strokeWidth={4} strokeLinecap="round" />
+        <rect x={lamp.cx - 16} y={386} width={32} height={12} rx={4} fill={ROOM.brass} stroke={ROOM.brassEdge} strokeWidth={2} />
+        <circle
+          className="sio-room-globe"
+          cx={lamp.cx}
+          cy={lamp.globeY}
+          r={lamp.globeR}
+          fill={lightOn ? "#FFF1C2" : "#EEF2F4"}
+          stroke="#8A9099"
+          strokeWidth={2.5}
+        />
+        <path d={`M ${lamp.cx - 30} ${lamp.globeY - 22} Q ${lamp.cx - 36} ${lamp.globeY} ${lamp.cx - 28} ${lamp.globeY + 22}`} fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" opacity={0.8} />
+        <path d={`M ${lamp.cx - 12} 488 L ${lamp.cx - 10} 448 M ${lamp.cx + 12} 488 L ${lamp.cx + 10} 448`} stroke="#6B7178" strokeWidth={2} />
+        <path
+          d={`M ${lamp.cx - 10} 448 q 3.3 -8 6.6 0 q 3.3 8 6.6 0 q 3.3 -8 6.6 0`}
+          fill="none"
+          stroke={lightOn ? "#FFB020" : "#6B7178"}
+          strokeWidth={lightOn ? 3.5 : 2.5}
+          className="sio-room-filament"
+        />
+        <rect x={lamp.cx - 32} y={486} width={64} height={16} rx={4} fill={ROOM.brass} stroke={ROOM.brassEdge} strokeWidth={2} />
+        <rect x={lamp.cx - 48} y={500} width={96} height={48} rx={12} fill={ROOM.teal} stroke={ROOM.tealEdge} strokeWidth={2.5} />
+        <line x1={lamp.cx - 40} x2={lamp.cx + 40} y1={516} y2={516} stroke={ROOM.tealEdge} strokeWidth={2} />
+      </g>
+
+      <g
+        className="sio-room-part"
+        data-part="pack"
+        aria-hidden="true"
+        pointerEvents="none"
+        style={traceStyle(packCenter, g.battery.center, pack.h, g.battery.height)}
+      >
+        <rect x={pack.x + pack.w / 2 - 8} y={pack.y - 8} width={16} height={10} rx={3} fill="#9AA0A8" />
+        <rect x={pack.x} y={pack.y} width={pack.w} height={pack.h} rx={12} fill="#3A3F47" stroke="#22262C" strokeWidth={2} />
+        {[0, 1].map((i) => {
+          const top = i === 0 ? pack.y + 6 : bandY + 30;
+          const bottom = i === 0 ? bandY - 4 : pack.y + pack.h - 6;
+          return (
+            <g key={i}>
+              <rect x={pack.x + 6} y={top} width={pack.w - 12} height={bottom - top} rx={8} fill="#1F2329" />
+              <rect x={pack.x + 6} y={top} width={pack.w - 12} height={7} rx={3.5} fill="#C8763E" />
+            </g>
+          );
+        })}
+        <text x={pack.x + pack.w / 2} y={pack.y + 44} textAnchor="middle" fontSize={26} fontWeight={700} fill="#FFFFFF">
+          +
+        </text>
+        <rect x={pack.x - 2} y={bandY} width={pack.w + 4} height={26} rx={5} fill="#F4EFE4" stroke="#22262C" strokeWidth={1.5} />
+        <text x={pack.x + pack.w / 2} y={bandY + 20} textAnchor="middle" fontSize={20} fontWeight={800} fill="#1F2329">
+          3 V
+        </text>
+        <text x={pack.x + pack.w / 2} y={pack.y + pack.h - 12} textAnchor="middle" fontSize={28} fontWeight={700} fill="#FFFFFF">
+          −
+        </text>
+      </g>
+
+      <g
+        className="sio-room-part"
+        data-part="switch"
+        aria-hidden="true"
+        pointerEvents="none"
+        style={traceStyle({ x: rocker.cx, y: rocker.cy }, knifeCenter, rocker.w, knifeWidth)}
+      >
+        {/* inline cord rocker: housing, a paddle tipped toward the pressed side, and the state in words */}
+        <rect x={rocker.cx - 35} y={rocker.cy - 62} width={70} height={30} rx={15} fill="#FFFFFF" stroke="#6B7178" strokeWidth={1.5} />
+        <text x={rocker.cx} y={rocker.cy - 40} textAnchor="middle" fontSize={21} fontWeight={800} fill="#3C3C3C">
+          {switchOn ? "ON" : "OFF"}
+        </text>
+        <rect
+          x={rocker.cx - rocker.w / 2}
+          y={rocker.cy - rocker.h / 2}
+          width={rocker.w}
+          height={rocker.h}
+          rx={14}
+          fill="#F4EFE4"
+          stroke="#6B7178"
+          strokeWidth={2.5}
+        />
+        <g className="sio-room-paddle" style={{ transform: `rotate(${switchOn ? -9 : 9}deg)` }}>
+          <rect x={rocker.cx - 36} y={rocker.cy - 13} width={72} height={26} rx={7} fill="#3C3C3C" />
+          <line x1={rocker.cx - 20} x2={rocker.cx - 20} y1={rocker.cy - 7} y2={rocker.cy + 7} stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
+          <circle cx={rocker.cx + 20} cy={rocker.cy} r={6} fill="none" stroke="#FFFFFF" strokeWidth={2.2} />
+        </g>
+      </g>
+
+      {onToggle ? (
+        <foreignObject x={switchHit.x} y={switchHit.y} width={switchHit.w} height={switchHit.h}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={switchOn}
+            aria-label={switchLabel}
+            className="sio-room-switch"
+            onClick={onToggle}
+          />
+        </foreignObject>
+      ) : null}
       </g>
     </g>
   );
@@ -649,7 +835,9 @@ export function CircuitBench({
   shell = null,
   instruments = true,
   batteryInteractive = true,
+  lampStyle = "plain",
 }: CircuitBenchProps) {
+  const lantern = lampStyle === "lantern";
   const elec = electrical ?? bench;
   const geometry = useMemo(() => benchGeometry(bench.layout), [bench.layout]);
   const glow = lampGlow(elec);
@@ -658,8 +846,8 @@ export function CircuitBench({
   const centerContent = center ? center(CENTER_BOX) : null;
   const pushTrackRef = useRef<SVGRectElement | null>(null);
   const draggingRef = useRef(false);
-  // Card 1 fort scene: drawn over the bench, which is then hidden from assistive tech. Its fade on Card 2 is skipped
-  // under reduced motion (an instant swap to the cutaway).
+  // Card 1 fort room: the whole pane on Card 1 (no bench drawn). Its trace into the bench on Card 2 is skipped under
+  // reduced motion (an instant swap to the cutaway).
   const shellState = shell && !(shell.state === "leaving" && reducedMotion) ? shell.state : null;
   const shellCovers = shellState === "dark" || shellState === "lit";
   const showInstruments = instruments && engineering;
@@ -715,8 +903,7 @@ export function CircuitBench({
     width: Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 76,
     height: 116,
   };
-  // Knife switch: base plate, contact, hinged blade. Angle and gap carry the state, not color. On the fort scene the
-  // same switch is drawn as the lamp cord's rocker at the same spot, and crossfades back to the knife on Card 2.
+  // Knife switch: base plate, contact, hinged blade. Angle and gap carry the state, not color.
   const switchNode = (
     <g
       role="switch"
@@ -725,14 +912,13 @@ export function CircuitBench({
       aria-disabled={interactive ? undefined : true}
       tabIndex={interactive ? 0 : -1}
       className="sio-bench-target sio-switch"
-      data-shell={shellState ?? undefined}
       onClick={() => interactive && onAction({ type: "toggleSwitch" })}
       onKeyDown={(event) => interactive && activate(event, () => onAction({ type: "toggleSwitch" }))}
       style={{ cursor: interactive ? "pointer" : "default" }}
     >
       {/* Hit area over the whole switch, the raised blade included, so the open switch has no dead middle. */}
       <rect x={switchHit.x} y={switchHit.y} width={switchHit.width} height={switchHit.height} fill="transparent" pointerEvents="all" />
-      <g className={shellState ? "sio-knife" : undefined}>
+      <g>
         <rect
           x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 34}
           y={switchGeo.hinge.y - 8}
@@ -760,33 +946,12 @@ export function CircuitBench({
           {bench.switchClosed ? "ON" : "OFF"}
         </text>
       </g>
-      {shellState ? (
-        <g className="sio-rocker" aria-hidden="true">
-          {/* inline cord rocker: housing, a paddle that tips toward the pressed side, and the state in words */}
-          <rect x={switchCenter.x - 48} y={switchCenter.y - 20} width={96} height={40} rx={12} fill="#F4EFE4" stroke="#6B7178" strokeWidth={2.5} />
-          <g
-            className="sio-rocker-paddle"
-            style={{ transform: `rotate(${bench.switchClosed ? -9 : 9}deg)` }}
-          >
-            <rect x={switchCenter.x - 30} y={switchCenter.y - 11} width={60} height={22} rx={6} fill={COLORS.ink} />
-            <line x1={switchCenter.x - 18} x2={switchCenter.x - 18} y1={switchCenter.y - 6} y2={switchCenter.y + 6} stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
-            <circle cx={switchCenter.x + 18} cy={switchCenter.y} r={5} fill="none" stroke="#FFFFFF" strokeWidth={2.2} />
-          </g>
-          <rect x={switchCenter.x - 32} y={switchCenter.y + 26} width={64} height={26} rx={13} fill="#FFFFFF" stroke="#6B7178" strokeWidth={1.5} />
-          <text x={switchCenter.x} y={switchCenter.y + 45} textAnchor="middle" fontSize={16} fontWeight={700} fill={COLORS.ink}>
-            {bench.switchClosed ? "ON" : "OFF"}
-          </text>
-        </g>
-      ) : null}
-      {shellState ? (
-        <rect {...switchHit} rx={14} fill="transparent" className="sio-focus-ring sio-focus-halo" />
-      ) : null}
       <rect {...switchHit} rx={14} fill="transparent" className="sio-focus-ring" />
     </g>
   );
 
   return (
-    <div className="sio-bench-wrap">
+    <div className="sio-bench-wrap" data-scene={shellCovers ? "fort" : shellState === "leaving" ? "leaving" : undefined}>
       <div className="sio-bench-top">
         <span className="sio-pill" data-lit={lit ? "true" : "false"}>
           <span aria-hidden="true" className="sio-pill-dot" />
@@ -810,7 +975,8 @@ export function CircuitBench({
           </radialGradient>
         </defs>
 
-        <g aria-hidden={shellCovers ? true : undefined}>
+        {shellCovers ? null : (
+        <g>
         {engineering && !neutral && !centerContent ? <Schematic geometry={geometry} bench={elec} cells={cells} /> : null}
 
         {/* Engineering continuity, under the leads: the stretch joined to + has a solid ink outline, the stretch joined
@@ -910,6 +1076,18 @@ export function CircuitBench({
 
         {/* Lamp: glow, glass, filament, socket. */}
         <g aria-hidden="true">
+          {lantern ? (
+            <g>
+              <path
+                d={`M ${lamp.bulb.x - 30} ${lamp.bulb.y - lamp.radius + 4} Q ${lamp.bulb.x} ${lamp.bulb.y - lamp.radius - 92} ${lamp.bulb.x + 30} ${lamp.bulb.y - lamp.radius + 4}`}
+                fill="none"
+                stroke="#B08D3C"
+                strokeWidth={5}
+                strokeLinecap="round"
+              />
+              <rect x={lamp.bulb.x - 22} y={lamp.bulb.y - lamp.radius - 12} width={44} height={16} rx={5} fill="#C9A34A" stroke="#8E6F28" strokeWidth={2} />
+            </g>
+          ) : null}
           <circle
             cx={lamp.bulb.x}
             cy={lamp.bulb.y}
@@ -983,10 +1161,13 @@ export function CircuitBench({
             width={92}
             height={lamp.inTerminal.y - lamp.socketTop - 18}
             rx={10}
-            fill="#B7BCC4"
-            stroke={COLORS.steelDark}
+            fill={lantern ? "#2E7D7A" : "#B7BCC4"}
+            stroke={lantern ? "#1F5D5B" : COLORS.steelDark}
             strokeWidth={2}
           />
+          {lantern ? (
+            <rect x={lamp.bulb.x - 40} y={lamp.socketTop - 8} width={80} height={18} rx={5} fill="#C9A34A" stroke="#8E6F28" strokeWidth={2} />
+          ) : null}
           {[0, 1, 2].map((i) => (
             <line
               key={i}
@@ -994,7 +1175,7 @@ export function CircuitBench({
               x2={lamp.bulb.x + 46}
               y1={lamp.socketTop + 20 + i * 22}
               y2={lamp.socketTop + 20 + i * 22}
-              stroke={COLORS.steelDark}
+              stroke={lantern ? "#1F5D5B" : COLORS.steelDark}
               strokeWidth={1.5}
             />
           ))}
@@ -1236,7 +1417,7 @@ export function CircuitBench({
           </g>
         ) : null}
 
-        {shellState ? null : switchNode}
+        {switchNode}
 
         {/* Clips: posts with a clip on, or the bare post with the lead's tip pulled back. */}
         {geometry.leads.flatMap((lead) =>
@@ -1306,9 +1487,18 @@ export function CircuitBench({
         )}
 
         </g>
+        )}
 
-        {shellState ? <FortScene geometry={geometry} state={shellState} lit={lit} /> : null}
-        {shellState ? switchNode : null}
+        {shellState ? (
+          <FortRoom
+            geometry={geometry}
+            state={shellState}
+            lit={lit}
+            switchOn={bench.switchClosed}
+            switchLabel={switchLabel}
+            onToggle={shellCovers && interactive ? () => onAction({ type: "toggleSwitch" }) : null}
+          />
+        ) : null}
 
         {centerContent}
       </svg>

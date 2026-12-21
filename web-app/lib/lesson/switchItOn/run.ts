@@ -57,13 +57,14 @@ export interface StudentBet {
 /**
  * Student Ohmie's bet note on the battery lamp candidate. Card 1 shows it only after the first switch press lit the fort
  * (nothing before the learner acts), and it stays Untested (glow alone cannot show what fills the cord); Card 2 flips to
- * Didn't hold the moment the learner switches off with the cutaway open; Card 6 flips once the lamp is fixed with the
- * battery it blamed. No bet on any other card, and never on an unaided check.
+ * Didn't hold once the learner has switched off and back on with the cutaway open (Darren item 622: Untested until
+ * off then on); Card 6 flips once the lamp is fixed with the battery it blamed. No bet on any other card, and never on
+ * an unaided check.
  */
 export function studentBet(card: LessonCard, goal: GoalProgress | null): StudentBet | null {
   if (card.id === "switch-on") return goal?.done ? { chip: "untested", sketch: "empty" } : null;
   if (card.id === "inside-the-cord") {
-    return goal?.sawOff ? { chip: "didNotHold", sketch: "filled" } : { chip: "untested", sketch: "empty" };
+    return goal?.done ? { chip: "didNotHold", sketch: "filled" } : { chip: "untested", sketch: "empty" };
   }
   if (card.kind === "fault" && card.guided) return { chip: goal?.done ? "didNotHold" : "untested", sketch: null };
   return null;

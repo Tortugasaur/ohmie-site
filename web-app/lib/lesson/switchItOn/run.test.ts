@@ -107,11 +107,14 @@ describe("Student Ohmie's bet (battery lamp candidate)", () => {
     expect(studentBet(card, pressed.goal)).toEqual({ chip: "untested", sketch: "empty" });
   });
 
-  it("Card 2: Untested until the off observation, then Didn't hold with charges drawn in", () => {
+  it("Card 2: Untested through the off observation, Didn't hold with charges drawn in only after off then on", () => {
     const card = byId(lampCards, "inside-the-cord");
     expect(studentBet(card, startGoal("offThenOn", lit()))).toEqual({ chip: "untested", sketch: "empty" });
     const off = run(card, lit(), [{ type: "toggleSwitch" }]);
-    expect(studentBet(card, off.goal)).toEqual({ chip: "didNotHold", sketch: "filled" });
+    expect(studentBet(card, off.goal)).toEqual({ chip: "untested", sketch: "empty" });
+    const back = run(card, lit(), [{ type: "toggleSwitch" }, { type: "toggleSwitch" }]);
+    expect(back.goal.done).toBe(true);
+    expect(studentBet(card, back.goal)).toEqual({ chip: "didNotHold", sketch: "filled" });
   });
 
   it("never on the unaided check, and chip labels come from the supplement", () => {
@@ -119,6 +122,43 @@ describe("Student Ohmie's bet (battery lamp candidate)", () => {
     expect(studentBet(byId(lampCards, "recap"), null)).toBeNull();
     expect(betChipLabel("untested")).toBe("Untested");
     expect(betChipLabel("didNotHold")).toBe("Didn't hold");
+  });
+});
+
+describe("l1.c1.eng placement (Leo msg_4fed8ddd9755)", () => {
+  const eng =
+    "Closing the switch sends an electric field along the wire at a large fraction of light speed, starting electron drift throughout the loop right away.";
+  it("is absent from Card 1 and carried on Card 2 beside its thermal-motion line", () => {
+    const card1 = byId(lampCards, "switch-on");
+    const card2 = byId(lampCards, "inside-the-cord");
+    if (card1.kind !== "action" || card2.kind !== "action") throw new Error("action cards expected");
+    expect(card1.engineering).toBeNull();
+    expect(card1.engineeringCarried).toBeUndefined();
+    expect(card2.engineeringCarried).toBe(eng);
+    expect(card2.engineering).toMatch(/^Thermal motion of conduction electrons continues at zero current/);
+    for (const other of lampCards) {
+      if (other.id !== "inside-the-cord") expect(other.kind === "action" ? other.engineeringCarried : undefined).toBeUndefined();
+    }
+  });
+  it("Card 2 keeps the switch as Card 1 left it on the natural fort; the fort preview still starts it on", () => {
+    const card2 = byId(lampCards, "inside-the-cord");
+    const leftOff = makeBenchState({ switchClosed: false, push: 1, layout: "a" });
+    expect(card2.setup?.(leftOff).switchClosed).toBe(false);
+    expect(card2.setup?.(lit()).switchClosed).toBe(true);
+    expect(card2.setup?.(leftOff)).toMatchObject({ push: 1, layout: "a" });
+    expect(byId(fortCards, "inside-the-cord").setup?.(leftOff).switchClosed).toBe(true);
+    // Starting off never counts as the off observation: on, off, then on again completes it.
+    if (card2.kind !== "action") throw new Error("action card expected");
+    const start = card2.setup!(leftOff);
+    expect(run(card2, start, [{ type: "toggleSwitch" }]).goal.done).toBe(false);
+    expect(run(card2, start, [{ type: "toggleSwitch" }, { type: "toggleSwitch" }, { type: "toggleSwitch" }]).goal.done).toBe(true);
+  });
+
+  it("leaves the fort preview's Card 1 Engineering line where it was", () => {
+    const fort1 = byId(fortCards, "switch-on");
+    expect(fort1.kind === "action" && fort1.engineering).toBe(eng);
+    const fort2 = byId(fortCards, "inside-the-cord");
+    expect(fort2.kind === "action" && fort2.engineeringCarried).toBeUndefined();
   });
 });
 
@@ -219,8 +259,9 @@ describe("battery lamp candidate copy", () => {
       card.actionFeedback,
       OPENER_COPY.c1SceneAriaOff,
       OPENER_COPY.c1SceneAriaLit,
-      OPENER_COPY.c1LiveRevealed,
-      BENCH_COPY.lampCordSwitchAria,
+      OPENER_COPY.c1LiveLit,
+      OPENER_COPY.c1PaneAria,
+      BENCH_COPY.fortSwitchAria,
     ];
     for (const text of card1) expect(text, text).not.toMatch(/\bloop\b|circuit|drift|electron/i);
     // The pill on Card 1 reports only what is seen.
@@ -228,10 +269,18 @@ describe("battery lamp candidate copy", () => {
     expect(statusPill(lit(), false)).toBe("Switch on · Lamp lit");
   });
 
-  it("uses the corrected fort lines (msg_02a4495eb3de) and keeps the fort preview words", () => {
-    expect(OPENER_COPY.c1LiveRevealed).toBe("Switch on. The fort lamp lights up right away, brightening the blanket fort.");
+  it("uses the corrected fort lines (msg_02a4495eb3de, msg_27183045b3ec) and keeps the fort preview words", () => {
+    // l1.c1.liveLit, l1.c1.switchAria and l1.c1.statusPillLit (Neon High msg_b4c8d0e9959c). The live line names the
+    // effect only: aria-checked already speaks the switch state, so it never repeats "Switch on".
+    expect(OPENER_COPY.c1LiveLit).toBe("The fort lamp lights up right away, brightening Student Ohmie's book.");
+    expect(OPENER_COPY.c1LiveLit).not.toMatch(/switch/i);
+    expect(BENCH_COPY.fortSwitchAria).toBe("Fort lamp switch");
+    expect(OPENER_COPY.c1StatusPillLit).toBe("Switch on · Lamp lit");
+    expect(statusPill(lit(), false)).toBe(OPENER_COPY.c1StatusPillLit);
+    expect(OPENER_COPY.c1PaneAria).toBe("Blanket fort lamp scene");
+    expect(OPENER_COPY.paneAria).toBe("Circuit bench");
     expect(byId(lampCards, "inside-the-cord").kind === "action" && byId(lampCards, "inside-the-cord")).toMatchObject({
-      text: "Look inside the on-screen cord model and switch the lamp off, then on. Check whether the copper sits empty or holds countless tiny charges.",
+      text: "Here is the same lamp loop laid out with a cord cutaway. Switch it off, then on to test whether the copper starts empty.",
     });
     const fortCard1 = byId(fortCards, "switch-on");
     expect(fortCard1.kind === "action" && fortCard1.text).toBe(

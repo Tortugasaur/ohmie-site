@@ -139,8 +139,6 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
   const skippedRef = useRef(false);
   /** QA route only: the best result in this session, since the QA route stores nothing. */
   const sessionBestRef = useRef<RunResult | null>(null);
-  /** Card 1, battery lamp: the first switch-on was announced as the lit fort (once per run). */
-  const fortLitAnnouncedRef = useRef(false);
   const railHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const coreRef = useRef<HTMLButtonElement | null>(null);
   const engRef = useRef<HTMLButtonElement | null>(null);
@@ -319,7 +317,6 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
     setMastery(false);
     setCompletion(null);
     setReplay(FRESH_REPLAY);
-    fortLitAnnouncedRef.current = false;
     skippedRef.current = false;
     helpCountRef.current = 0;
     wrongCountRef.current = 0;
@@ -357,13 +354,13 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
       const message = describeChange(before, after, action, { engineering });
       const extras: Array<string | null | undefined> = [];
 
-      // Card 1, battery lamp: the first switch-on announces only the lit fort, once (Collin msg_06899e7ff5b7). The
-      // rail then shows Student Ohmie's bet and Professor Ohmie's bridge without announcing them.
-      if (fortScene && !fortLitAnnouncedRef.current && isSwitch && after.switchClosed && isLampLit(after)) {
-        fortLitAnnouncedRef.current = true;
+      // Card 1, natural fort (Neon High msg_b4c8d0e9959c): each light-on announces one effect line, l1.c1.liveLit, and
+      // a switch-off announces nothing, since the focused switch's aria-checked already says on or off. Clearing on off
+      // makes the next light-on a fresh announcement. The rail's bet and bridge appear without being announced.
+      if (fortScene && isSwitch) {
         if (goal) setGoal(trackGoal(goal, before, after, action));
         setBench(after);
-        setLive(OPENER_COPY.c1LiveRevealed);
+        setLive(isLampLit(after) ? OPENER_COPY.c1LiveLit : "");
         return;
       }
 
@@ -496,8 +493,8 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
             : card7Solved
           : false;
 
-  // Battery lamp candidate: the blanket fort covers the bench on Card 1 (dark, then lit by the learner) and fades into
-  // the cutaway at the same coordinates on Card 2. Card 1 never names the loop: the pill says only switch and lamp.
+  // Battery lamp candidate: the blanket fort room fills the pane on Card 1 (dark, then lit by the learner); on Card 2 its
+  // parts trace onto the bench while the room fades. Card 1 never names the loop: the pill says only switch and lamp.
   const shell: ShellState | null = fortScene
     ? { state: isLampLit(bench) ? "lit" : "dark" }
     : lamp && card.id === "inside-the-cord" && !replay.active
@@ -572,7 +569,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
       </header>
 
       <main className="sio-main">
-        <section className="sio-bench-pane" aria-label="Circuit bench">
+        <section className="sio-bench-pane" aria-label={fortScene ? OPENER_COPY.c1PaneAria : OPENER_COPY.paneAria}>
           <CircuitBench
             bench={bench}
             onAction={onAction}
@@ -595,7 +592,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
                   : BENCH_COPY.lampAria
                 : BENCH_COPY.fortAria
             }
-            switchLabel={lamp ? (fortScene ? BENCH_COPY.lampCordSwitchAria : BENCH_COPY.lampSwitchAria) : BENCH_COPY.fortSwitchAria}
+            switchLabel={lamp && !fortScene ? BENCH_COPY.lampSwitchAria : BENCH_COPY.fortSwitchAria}
             cells={2}
             electronLegend={BENCH_COPY.electronLegend}
             simCue={BENCH_COPY.simCueTag}
@@ -604,6 +601,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
             shell={shell}
             instruments={!fortScene}
             batteryInteractive={!fortScene}
+            lampStyle={lamp ? "lantern" : "plain"}
           />
           <p className="sr-only" aria-live="polite">
             {live}
@@ -612,6 +610,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
 
         <aside className="sio-rail" aria-label="Lesson card">
           <div className="sio-card sio-card-enter" key={`${card.id}-${replay.active ? `r${replay.count}` : "c"}`}>
+            <div className="sio-card-body">
             {replay.active && attempt ? (
               <FaultCheckBody
                 heading="Troubleshoot another fault"
@@ -623,6 +622,8 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
                 headingRef={railHeadingRef}
                 onHelp={onHelp}
                 onReset={onResetFault}
+                character={lamp ? <StudentNote bet={null} solved={attempt.solved} /> : undefined}
+                drawnArrow={lamp}
                 footer={
                   <div className="sio-actions">
                     {attempt.solved ? (
@@ -664,13 +665,16 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
                 onReplayLesson={replayLesson}
               />
             )}
+            </div>
 
             {!replay.active && card.kind !== "recap" ? (
-              <div className="sio-actions">
+              <div className="sio-actions sio-card-foot">
                 <button
                   type="button"
                   className="sio-btn sio-btn-primary sio-continue"
                   aria-disabled={!canContinue}
+                  // While locked, Continue points at what unlocks it (Darren item 622).
+                  aria-describedby={!canContinue && hasPromptLine(card) ? PROMPT_ID : undefined}
                   // A disabled Continue is not a Tab stop (Astra P1): Tab from the card heading never parks on it.
                   tabIndex={canContinue ? 0 : -1}
                   onClick={() => canContinue && goNext()}
@@ -693,12 +697,57 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
 
 // ── Card bodies ───────────────────────────────────────────────────────────────────
 
+/** The card's prompt (or the Card 4 lock note): what a locked Continue is described by. */
+const PROMPT_ID = "sio-card-prompt";
+
+function hasPromptLine(card: LessonCard): boolean {
+  return card.kind === "action" || card.kind === "fault" || card.kind === "predict";
+}
+
+/**
+ * Classic Ohmie stills for Instant Loop (Darren msg_6ef393e63442): exported from the app's lesson rig (ohmie_lesson.riv,
+ * classic skin). Encourage for an untested bet or a solve, rest for neutral checks and replays, Professor only after
+ * evidence. Never the archived preview sprite.
+ */
+const PORTRAITS = {
+  professor: "/lesson/instant-loop/professor-ohmie",
+  studentRest: "/lesson/instant-loop/student-ohmie-rest",
+  studentEncourage: "/lesson/instant-loop/student-ohmie-encourage",
+} as const;
+
+type PortraitKey = keyof typeof PORTRAITS;
+
+function Portrait({ who }: { who: PortraitKey }) {
+  const base = PORTRAITS[who];
+  const professor = who === "professor";
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- fixed-size decorative stills with their own srcSet
+    <img
+      className={`sio-portrait ${professor ? "sio-portrait-professor" : "sio-portrait-student"}`}
+      src={`${base}-80.png`}
+      srcSet={`${base}-72.png 72w, ${base}-80.png 80w, ${base}-120.png 120w`}
+      sizes={professor ? "(min-width: 1280px) 40px, 36px" : "32px"}
+      width={professor ? 40 : 32}
+      height={professor ? 40 : 32}
+      alt=""
+      draggable={false}
+    />
+  );
+}
+
+/** Fort preview fallbacks (reduced motion, or before the animation loads): the classic stills, not the archived sprite. */
+function classicFallback(mood: OhmieMood): string {
+  return mood === "thumbsup" || mood === "celebrate"
+    ? `${PORTRAITS.studentEncourage}-120.png`
+    : `${PORTRAITS.studentRest}-120.png`;
+}
+
 /** Existing preview: a small strip with the shared mascot and the speaker's name. */
 function CharacterStrip({ card, mood }: { card: LessonCard; mood: OhmieMood }) {
   if (!card.showCharacter) return null;
   return (
     <div className="sio-character" data-character={card.character}>
-      <OhmieAvatar mood={mood} size={44} alt="" />
+      <OhmieAvatar mood={mood} size={44} alt="" fallbackSrc={classicFallback(mood)} />
       <span className="sio-character-name">{CHARACTER_NAMES[card.character]}</span>
     </div>
   );
@@ -727,12 +776,16 @@ function CordSketch({ filled }: { filled: boolean }) {
  * bet (Card 7) the note is neutral: no chip, no sketch, no reaction until the solve. On Cards 1 and 2 it carries the
  * empty-cord guess (l1.c1.studentBet) beside the sketch.
  */
-function StudentNote({ bet, mood, text }: { bet: StudentBet | null; mood: OhmieMood; text?: string }) {
+function StudentNote({ bet, solved = false, text }: { bet: StudentBet | null; solved?: boolean; text?: string }) {
+  const encourage = bet ? bet.chip === "untested" : solved;
+  // The bet text already opens with "Student Ohmie guesses", so the name label shows only without it (Fable 5.2: one
+  // line back at 1024 x 768, no duplicate name).
+  const named = !(bet && text);
   return (
-    <div className="sio-student-note" data-neutral={bet ? "false" : "true"}>
+    <div className="sio-student-note" data-neutral={bet ? "false" : "true"} data-chip={bet?.chip}>
       <div className="sio-student-row">
-        <OhmieAvatar mood={mood} size={36} alt="" />
-        <span className="sio-student-name">{CHARACTER_NAMES.student}</span>
+        <Portrait who={encourage ? "studentEncourage" : "studentRest"} />
+        {named ? <h3 className="sio-student-name">{CHARACTER_NAMES.student}</h3> : null}
         {bet ? (
           <span className="sio-bet-chip" data-state={bet.chip}>
             {betChipLabel(bet.chip)}
@@ -750,22 +803,32 @@ function StudentNote({ bet, mood, text }: { bet: StudentBet | null; mood: OhmieM
   );
 }
 
-function ProfessorTag({ mood }: { mood: OhmieMood }) {
+/** Professor Ohmie's portrait and name, shown only once there is evidence to explain (Darren item 622). */
+function ProfessorTag() {
   return (
     <span className="sio-prof-tag">
-      <OhmieAvatar mood={mood} size={30} alt="" />
+      <Portrait who="professor" />
       <span className="sio-prof-name">{CHARACTER_NAMES.professor}</span>
     </span>
   );
 }
 
-/** Professor Ohmie's rail sections: Observe frames what to watch; What you saw appears only after the evidence. */
-function RailLabel({ label, professor }: { label: string; professor?: OhmieMood }) {
+/** Battery lamp rail sections: Observe frames what to watch; What you saw (with Professor Ohmie) follows the evidence. */
+function RailLabel({ label, professor = false }: { label: string; professor?: boolean }) {
   return (
     <div className="sio-rail-head">
-      {professor ? <ProfessorTag mood={professor} /> : null}
+      {professor ? <ProfessorTag /> : null}
       <h3 className="sio-rail-label">{label}</h3>
     </div>
+  );
+}
+
+/** A small drawn arrow for the battery lamp prompt (Darren item 622: crisp SVG, not a text glyph). */
+function PromptArrow() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" className="sio-prompt-arrow">
+      <path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -788,11 +851,11 @@ function CardHeader({
   );
 }
 
-function Prompt({ text, done }: { text: string; done: boolean }) {
+function Prompt({ text, done, drawnArrow = false }: { text: string; done: boolean; drawnArrow?: boolean }) {
   return (
-    <p className="sio-prompt" data-done={done ? "true" : "false"}>
+    <p className="sio-prompt" id={PROMPT_ID} data-done={done ? "true" : "false"}>
       <span aria-hidden="true" className="sio-prompt-mark">
-        {done ? "✓" : "→"}
+        {done ? "✓" : drawnArrow ? <PromptArrow /> : "→"}
       </span>
       <span>
         {text}
@@ -814,6 +877,7 @@ function FaultCheckBody({
   onReset,
   footer,
   character,
+  drawnArrow = false,
 }: {
   heading: string;
   text: string;
@@ -826,6 +890,7 @@ function FaultCheckBody({
   onReset: () => void;
   footer?: React.ReactNode;
   character?: React.ReactNode;
+  drawnArrow?: boolean;
 }) {
   const hint = attempt.helpOpen ? hintFor(bench, copy) : null;
   const solved = solvedLine(attempt, copy);
@@ -834,7 +899,7 @@ function FaultCheckBody({
       <CardHeader mode="Check" position={heading} headingRef={headingRef} />
       {character}
       <p className="sio-card-text">{text}</p>
-      <Prompt text={prompt} done={attempt.solved} />
+      <Prompt text={prompt} done={attempt.solved} drawnArrow={drawnArrow} />
       {solved ? (
         <p className="sio-feedback" data-tone={attempt.solvedAssisted ? "warn" : "ok"}>
           {solved}
@@ -900,7 +965,14 @@ function CardBody(props: CardBodyProps) {
   if (card.kind === "action") {
     const caveat = cardCaveat(card, goal);
     const engineeringLine =
-      goalDone && engineering && card.engineering ? (
+      goalDone && engineering && card.engineeringCarried ? (
+        // Battery lamp Card 2: its own line plus l1.c1.eng, held back from Card 1 until off then on (Leo msg_4fed8ddd9755).
+        <div className="sio-engineering">
+          <span className="sio-engineering-label">Engineering depth</span>
+          {card.engineering ? <p className="sio-engineering-line">{card.engineering}</p> : null}
+          <p className="sio-engineering-line">{card.engineeringCarried}</p>
+        </div>
+      ) : goalDone && engineering && card.engineering ? (
         <p className="sio-engineering">
           <span className="sio-engineering-label">Engineering depth</span>
           {card.engineering}
@@ -908,7 +980,7 @@ function CardBody(props: CardBodyProps) {
       ) : null;
     const guidance = (
       <>
-        <Prompt text={card.prompt} done={goalDone} />
+        <Prompt text={card.prompt} done={goalDone} drawnArrow={lamp} />
         {nudge ? (
           <p className="sio-feedback" data-tone="hint">
             {nudge}
@@ -918,28 +990,55 @@ function CardBody(props: CardBodyProps) {
       </>
     );
 
-    if (lamp) {
-      // Battery lamp candidate: Student's bet note on Cards 1 and 2, Professor's Observe / What you saw split. On Card 1
-      // the note appears only after the press, below the prompt, so nothing above it moves.
+    if (lamp && card.id === "switch-on") {
+      // Battery lamp Card 1 (Darren item 622, Luigi msg_1fa707d085f6): before the press only the header, the text, the
+      // prompt and a locked Continue, no portraits. After it the prompt folds away, the text steps back, and Student
+      // Ohmie's untested bet then Professor Ohmie's bridge appear after a calm lit hold (staggered; opacity only under
+      // reduced motion). Nothing here explains the light: no Engineering line on this card.
       const bet = studentBet(card, goal);
-      const studentLeads = card.character === "student";
-      const note = bet ? <StudentNote bet={bet} mood="idle" text={OPENER_COPY.c1StudentBet} /> : null;
-      const noteBelow = card.id === "switch-on";
       return (
         <>
           <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
-          {noteBelow ? null : note}
+          <p className="sio-card-text" data-opener="true" data-demoted={goalDone ? "true" : "false"}>
+            {card.text}
+          </p>
+          <div className="sio-collapse" data-collapsed={goalDone ? "true" : "false"} aria-hidden={goalDone || undefined}>
+            <div>{guidance}</div>
+          </div>
+          {goalDone && bet ? (
+            <>
+              <div className="sio-reveal" style={{ ["--sio-reveal-delay" as string]: "850ms" }}>
+                <StudentNote bet={bet} text={OPENER_COPY.c1StudentBet} />
+              </div>
+              <section className="sio-prof-block sio-reveal" style={{ ["--sio-reveal-delay" as string]: "970ms" }}>
+                <div className="sio-prof-head">
+                  <Portrait who="professor" />
+                  <h3 className="sio-prof-h">{CHARACTER_NAMES.professor}</h3>
+                </div>
+                <p className="sio-bridge">{card.actionFeedback}</p>
+              </section>
+            </>
+          ) : null}
+        </>
+      );
+    }
+
+    if (lamp) {
+      // Battery lamp candidate: Student's bet note on Card 2, Professor's Observe / What you saw split. Professor Ohmie
+      // appears only with the evidence (What you saw), never on Observe.
+      const bet = studentBet(card, goal);
+      return (
+        <>
+          <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+          {bet ? <StudentNote bet={bet} text={OPENER_COPY.c1StudentBet} /> : null}
           <section className="sio-observe">
-            {studentLeads ? null : (
-              <RailLabel label={OPENER_COPY.railObserve} professor={card.showCharacter ? "idle" : undefined} />
-            )}
+            <RailLabel label={OPENER_COPY.railObserve} />
             <p className="sio-card-text">{card.text}</p>
             {guidance}
           </section>
-          {noteBelow ? note : null}
           {goalDone ? (
             <section className="sio-result">
-              <RailLabel label={OPENER_COPY.railResult} professor={studentLeads ? "thumbsup" : undefined} />
+              <RailLabel label={OPENER_COPY.railResult} professor={card.showCharacter} />
               <p className="sio-feedback" data-tone="ok">
                 {card.actionFeedback}
               </p>
@@ -1002,7 +1101,9 @@ function CardBody(props: CardBodyProps) {
             {pickedOption.feedback}
           </p>
         ) : (
-          <p className="sio-observation">{card.lockedNote}</p>
+          <p className="sio-observation" id={PROMPT_ID}>
+            {card.lockedNote}
+          </p>
         )}
       </>
     );
@@ -1010,7 +1111,7 @@ function CardBody(props: CardBodyProps) {
 
   if (card.kind === "fault" && card.guided) {
     const character = lamp ? (
-      <StudentNote bet={studentBet(card, goal)} mood="idle" />
+      <StudentNote bet={studentBet(card, goal)} />
     ) : (
       <CharacterStrip card={card} mood={goalDone ? "thumbsup" : "idle"} />
     );
@@ -1020,7 +1121,7 @@ function CardBody(props: CardBodyProps) {
         {lamp ? character : null}
         <p className="sio-card-text">{card.text}</p>
         {lamp ? null : character}
-        <Prompt text={card.prompt} done={goalDone} />
+        <Prompt text={card.prompt} done={goalDone} drawnArrow={lamp} />
         {goalDone ? (
           <p className="sio-feedback" data-tone="ok">
             {card.success}
@@ -1050,7 +1151,8 @@ function CardBody(props: CardBodyProps) {
         headingRef={headingRef}
         onHelp={onHelp}
         onReset={onReset}
-        character={lamp ? <StudentNote bet={null} mood={mood} /> : <CharacterStrip card={card} mood={mood} />}
+        character={lamp ? <StudentNote bet={null} solved={attempt.solved} /> : <CharacterStrip card={card} mood={mood} />}
+        drawnArrow={lamp}
         footer={
           attempt.solved && attempt.solvedAssisted ? (
             <div className="sio-actions">
@@ -1071,7 +1173,7 @@ function CardBody(props: CardBodyProps) {
   return (
     <>
       <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
-      {lamp ? <ProfessorTag mood="celebrate" /> : null}
+      {lamp ? <ProfessorTag /> : null}
       <p className="sio-card-text">{card.text}</p>
       {lamp ? null : <CharacterStrip card={card} mood="celebrate" />}
       {result.thisRun ? (

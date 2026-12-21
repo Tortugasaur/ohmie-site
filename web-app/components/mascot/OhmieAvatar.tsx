@@ -11,6 +11,8 @@ export interface OhmieAvatarProps {
   size?: number;
   className?: string;
   alt?: string;
+  /** Overrides the still shown under reduced motion or before the animation loads. Omitted: the mood's default. */
+  fallbackSrc?: string;
 }
 
 const MOOD_TO_CLIP: Record<OhmieMood, string> = {
@@ -41,6 +43,7 @@ export function OhmieAvatar({
   size = 64,
   className = "",
   alt = "Ohmie mascot",
+  fallbackSrc: fallbackOverride,
 }: OhmieAvatarProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
@@ -128,7 +131,7 @@ export function OhmieAvatar({
     };
   }, [mood, reducedMotion]);
 
-  const fallbackSrc = MOOD_TO_FALLBACK_SRC[mood] ?? MOOD_TO_FALLBACK_SRC.idle;
+  const fallbackSrc = fallbackOverride ?? MOOD_TO_FALLBACK_SRC[mood] ?? MOOD_TO_FALLBACK_SRC.idle;
   const showFallback = reducedMotion || !lottieReady;
 
   return (

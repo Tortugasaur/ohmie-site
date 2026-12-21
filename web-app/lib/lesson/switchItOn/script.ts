@@ -56,6 +56,11 @@ export interface ActionCard extends CardBase {
   simCaveat?: string;
   /** Card 2 (offThenOn): shown once the learner switched off in this card, until back on. */
   nudgeOffObserved?: string;
+  /**
+   * An Engineering line carried over from an earlier card, shown after this card's own once the goal is met (battery
+   * lamp Card 2: l1.c1.eng, held back from Card 1 so nothing explains the light before the cutaway).
+   */
+  engineeringCarried?: string;
 }
 
 export interface PredictOption {
@@ -353,6 +358,9 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
         rows.push({ where: at("prompt"), text: card.prompt, max: 8 });
         rows.push({ where: at("actionFeedback"), text: card.actionFeedback, max: 30 });
         if (card.engineering) rows.push({ where: at("engineering"), text: card.engineering, max: 30 });
+        if (card.engineeringCarried) {
+          rows.push({ where: at("engineeringCarried"), text: card.engineeringCarried, max: 30 });
+        }
         if (card.nudge) {
           rows.push({ where: at("nudge.tryReturn"), text: card.nudge.tryReturn, max: 25 });
           rows.push({ where: at("nudge.closeToRestore"), text: card.nudge.closeToRestore, max: 25 });
@@ -415,18 +423,24 @@ const LAMP_OVERRIDES: Record<string, Record<string, unknown>> = {
     actionFeedback:
       "The lamp lit the same instant, though glow alone cannot prove what sits inside its cord. Predict what fills the cord before peeking inside.",
     // l1.c1.eng names electron drift throughout the loop, which answers Card 2's question before the cutaway. Collin
-    // msg_94b031b1c52d: no premature reveal through Engineering detail, so this card has no Engineering line here.
+    // msg_94b031b1c52d: no premature reveal through Engineering detail, so it moves to Card 2 (engineeringCarried).
     engineering: null,
   },
   "inside-the-cord": {
     showCharacter: true,
-    // l1.c2.text corrected in msg_02a4495eb3de (an on-screen cord model; never an instruction to cut a real cord).
-    text: "Look inside the on-screen cord model and switch the lamp off, then on. Check whether the copper sits empty or holds countless tiny charges.",
+    // The fort lamp's switch carries over as the learner left it (Luigi msg_1fa707d085f6: preserve switch state); the
+    // off observation still has to happen on this card (goals.ts never seeds sawOff).
+    setup: (current: BenchState) => ({ ...working(current.layout), switchClosed: current.switchClosed }),
+    // l1.c2.text (Leo msg_27183045b3ec via Collin msg_6f121f3df5e8): the fort lamp traced into the bench model.
+    text: "Here is the same lamp loop laid out with a cord cutaway. Switch it off, then on to test whether the copper starts empty.",
     prompt: "Switch the lamp off, then on.",
     actionFeedback:
       "The copper was never empty. Off, charges move randomly with no net drift. On, their shared drift in one direction is electric current.",
     nudgeOffObserved:
       "Even off, the copper stays packed with charges moving randomly, with no steady drift. Switch it back on.",
+    // l1.c1.eng (Leo msg_4fed8ddd9755 via Collin msg_6759ecd42790): only here, after off then on, in Engineering depth.
+    engineeringCarried:
+      "Closing the switch sends an electric field along the wire at a large fraction of light speed, starting electron drift throughout the loop right away.",
   },
   "control-the-push": {
     text: "A push from the battery drives current. More push speeds up the shared drift and brightens the battery lamp.",
@@ -497,6 +511,9 @@ export const BENCH_COPY = {
 
 /** Card 1 and 2 opener and character words (supplement group 1, Deck D2, fort opener msg_7063c3c8b10f). */
 export const OPENER_COPY = {
+  // l1.c1.paneAria (Leo msg_4fed8ddd9755): the pane's name on Card 1; "Circuit bench" from Card 2 on.
+  c1PaneAria: "Blanket fort lamp scene",
+  paneAria: "Circuit bench",
   betUntested: "Untested",
   betHeld: "Held",
   betDidNotHold: "Didn't hold",
@@ -509,7 +526,10 @@ export const OPENER_COPY = {
   c1SceneAriaOff:
     "Student Ohmie sits inside a dim blanket fort holding a book beside an unlit battery lamp with a cord switch.",
   c1SceneAriaLit: "The blanket fort lights up right away as the battery lamp glows, illuminating Student Ohmie's book.",
-  c1LiveRevealed: "Switch on. The fort lamp lights up right away, brightening the blanket fort.",
+  // l1.c1.liveLit (Neon High msg_b4c8d0e9959c): the one effect line per light-on; aria-checked carries the switch state.
+  c1LiveLit: "The fort lamp lights up right away, brightening Student Ohmie's book.",
+  // l1.c1.statusPillLit: the visual pill (never a live region), as circuit.ts statusPill words it on Card 1.
+  c1StatusPillLit: "Switch on · Lamp lit",
   c1StudentBet:
     "Student Ohmie guesses the cord started empty and charges raced from the battery to reach the bulb right away.",
 } as const;
