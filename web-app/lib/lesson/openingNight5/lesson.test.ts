@@ -13,6 +13,17 @@ import {
   VARIANT_IDS,
   boardLit,
   canAdvance,
+  changeLine,
+  clipStateLabel,
+  holeLabel,
+  holeTileLabel,
+  ledOrientationLabel,
+  legLabel,
+  legPlaceLabel,
+  fillLine,
+  SWITCH_NAME,
+  END_IDS,
+  LEAD_IDS,
   controls,
   depthOpen,
   earliestFailing,
@@ -177,7 +188,14 @@ describe("the four Screen 5 layouts", () => {
       expect(sessionXp(half)).toBe(0);
       // Neutral: the same line whichever fault was fixed, no praise, no count.
       expect(s5ObservationKey(half)).toBe("l5.s5.neutralStillDark");
-      expect(half.live).toBe(`${L5["l5.status.beaconDark"]}. ${L5["l5.s5.neutralStillDark"]}`);
+      // The live line says what moved and that the beacon is dark, then the same neutral line: never that it was a fix.
+      const moved = changeLine(start.board, half.board)!;
+      expect(moved).toMatch(/The beacon (remains|is) dark\.$/);
+      expect(moved).not.toMatch(LEAK);
+      expect(half.live).toBe(`${moved} ${L5["l5.s5.neutralStillDark"]}`);
+      // Every control name on the half-fixed board is geometry only.
+      for (const name of benchNames(half.board)) expect(name).not.toMatch(LEAK);
+      for (const name of benchNames(start.board)) expect(name).not.toMatch(LEAK);
       const done = step(half, second);
       expect(done.attempt!.solved).toBe(true);
       expect(done.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
@@ -602,5 +620,118 @@ describe("Screen 5 credit", () => {
     expect(step(s, { type: "moveEnd", end: "jmpA", hole: "z9" })).toBe(s);
     expect(step(s, { type: "moveEnd", end: "jmpA", hole: "a11" })).toBe(s);
     for (const taken of occupied(s.board)) expect(step(s, { type: "moveEnd", end: "jmpA", hole: taken })).toBe(s);
+  });
+});
+
+/** Words that would tell a learner which part is at fault or how many faults there are. */
+const LEAK = /\b(wrong|reversed|backwards?|faults?|faulty|incorrect|bad|broken|fixed|fix|correct|misplaced|off-row)\b|\b(one|two|\d) (left|to go)\b/i;
+/** Every name the Screen 5 bench gives assistive technology for a board. (Screen 2 names its switch "Two-fault": that screen says so up front.) */
+function benchNames(board: Board): string[] {
+  return [...ALL_HOLES.map((h) => holeTileLabel(board, h)), ...LEAD_IDS.map((lead) => clipStateLabel(board, lead)), ...END_IDS.map((end) => legPlaceLabel(board, end)), ledOrientationLabel(board), L5["l5.led.flipAria"], SWITCH_NAME.s5];
+}
+
+describe("names and live announcements from the copy", () => {
+  it("names every hole by where it is", () => {
+    expect(holeLabel("c4")).toBe("Row 4, column c");
+    expect(holeLabel("L+3")).toBe("Left plus rail, row 3");
+    expect(holeLabel("L-10")).toBe("Left minus rail, row 10");
+    expect(holeLabel("R+1")).toBe("Right plus rail, row 1");
+    expect(holeLabel("R-7")).toBe("Right minus rail, row 7");
+    expect(new Set(ALL_HOLES.map(holeLabel)).size).toBe(ALL_HOLES.length);
+    expect(holeTileLabel(BENCH_BOARD, "c4")).toBe("Row 4, column c, occupied by series resistor leg 2");
+    expect(holeTileLabel(BENCH_BOARD, "e4")).toBe("Row 4, column e, occupied by LED longer leg (+)");
+    expect(holeTileLabel(BENCH_BOARD, "d4")).toBe("Row 4, column d");
+    for (const h of ALL_HOLES) expect(holeTileLabel(BENCH_BOARD, h)).not.toMatch(/[{}]/);
+  });
+
+  it("the LED's leg names follow the LED, not the hole", () => {
+    const turned = { ...BENCH_BOARD, ledFlipped: true };
+    expect(legLabel(BENCH_BOARD, "ledA")).toBe(L5["l5.part.ledLongLeg"]);
+    expect(legLabel(turned, "ledA")).toBe(L5["l5.part.ledShortLeg"]);
+    expect(ledOrientationLabel(BENCH_BOARD)).toBe("Red LED: longer leg in row 4, column e, flat edge in row 6, column e.");
+    expect(ledOrientationLabel(turned)).toBe("Red LED: longer leg in row 6, column e, flat edge in row 4, column e.");
+    expect(legPlaceLabel(BENCH_BOARD, "jmpB")).toBe("Jumper wire end 2 in left minus rail, row 6");
+    expect(clipStateLabel(BENCH_BOARD, "plus")).toBe("Plus-side power clip on bare copper");
+    expect(clipStateLabel(roundBoard(0), "plus")).toBe("Plus-side power clip on plastic jacket");
+    expect(fillLine("{a} then {a}", { a: "Row 1" })).toBe("Row 1 then row 1");
+  });
+
+  it("each screen names its own switch", () => {
+    expect(new Set(Object.values(SWITCH_NAME)).size).toBe(5);
+  });
+
+  it("a change is announced from the board before and the board after", () => {
+    const good = BENCH_BOARD;
+    const off = { ...good, switchOn: false };
+    expect(changeLine(good, off)).toBe(L5["l5.live.switchOff"]);
+    expect(changeLine(off, good)).toBe(L5["l5.live.switchOnLit"]);
+    const noClip = roundBoard(0);
+    expect(changeLine({ ...noClip, switchOn: false }, noClip)).toBe(L5["l5.live.switchOnDark"]);
+    // Clip: on to copper lights it; off the copper darkens it; with a second fault it is dark both ways.
+    expect(changeLine(noClip, good)).toBe("Plus-side power clip moved to bare copper. The beacon lit up.");
+    expect(changeLine(good, noClip)).toBe("Plus-side power clip moved to plastic jacket. The beacon went dark.");
+    const two = variantBoard("A");
+    const oneFixed = { ...two, clips: { ...two.clips, plus: "copper" as const } };
+    expect(changeLine(two, oneFixed)).toBe("Plus-side power clip moved to bare copper. The beacon is dark.");
+    expect(changeLine(oneFixed, two)).toBe("Plus-side power clip moved to plastic jacket. The beacon remains dark.");
+    const minusOff = { ...two, clips: { ...two.clips, minus: "plastic" as const } };
+    expect(changeLine(two, minusOff)).toBe("Minus-side power clip moved to plastic jacket. The beacon remains dark.");
+    // A leg: lit, went dark, remains dark.
+    const offRow = roundBoard(1);
+    expect(changeLine(offRow, good)).toBe("Jumper wire end 1 moved to row 6, column c. The beacon lit up.");
+    expect(changeLine(good, offRow)).toBe("Jumper wire end 1 moved to row 7, column c. The beacon went dark.");
+    expect(changeLine(offRow, { ...offRow, ends: { ...offRow.ends, jmpA: "c8" } })).toBe("Jumper wire end 1 moved to row 8, column c. The beacon remains dark.");
+    expect(changeLine(good, { ...good, ends: { ...good.ends, resA: "L+5" } })).toBe("Series resistor leg 1 moved to left plus rail, row 5. The beacon lit up.");
+    // The LED: the holes named are the ones the legs are in after the turn.
+    const turned = roundBoard(2);
+    expect(changeLine(turned, good)).toBe("LED flipped. Longer leg in row 4, column e, flat edge in row 6, column e. The beacon lit up.");
+    expect(changeLine(good, turned)).toBe("LED flipped. Longer leg in row 6, column e, flat edge in row 4, column e. The beacon went dark.");
+    expect(changeLine(offRow, { ...offRow, ledFlipped: true })).toBe("LED flipped. Longer leg in row 6, column e, flat edge in row 4, column e. The beacon remains dark.");
+    expect(changeLine(good, good)).toBeNull();
+  });
+
+  it("the lesson's live line opens with what the change did, matching the lit state it left", () => {
+    // Screen 2: the first fix (the LED) leaves it dark; the jumper lights it; the switch says what it found.
+    const follow = (from: Lesson, walk: Action[]) => {
+      let s = from;
+      for (const action of walk) {
+        const next = step(s, action);
+        expect(next).not.toBe(s);
+        const line = changeLine(s.board, next.board)!;
+        expect(next.live.startsWith(line)).toBe(true);
+        const lit = boardLit(next.board);
+        expect(/lit up\.$/.test(line)).toBe(lit);
+        if (!lit && boardLit(s.board)) expect(line).toMatch(/went dark\.$|turned off\. The entrance beacon is dark\.$/);
+        if (!lit && !boardLit(s.board)) expect(line).toMatch(/(remains|is) dark\.$/);
+        s = next;
+      }
+      return s;
+    };
+    // Screen 2: the first fix (the LED) leaves it dark, the switch says what it found, the jumper lights it.
+    const s2 = run(toS2(), [{ type: "pickPredict", index: 0 }, { type: "advance" }, { type: "pickWhy", index: 0 }, { type: "advance" }]);
+    expect(isLit(follow(s2, [{ type: "flipLed" }, { type: "toggleSwitch" }, { type: "toggleSwitch" }, { type: "moveEnd", end: "jmpA", hole: "c6" }]))).toBe(true);
+    // Screen 5, layout B: moves that are not repairs are described the same way, then the two repairs.
+    const s5 = follow(toS5("B"), [
+      { type: "toggleSwitch" },
+      { type: "toggleSwitch" },
+      { type: "toggleClip", lead: "minus" },
+      { type: "toggleClip", lead: "minus" },
+      { type: "moveEnd", end: "resB", hole: "g1" },
+      { type: "moveEnd", end: "resB", hole: "h3" },
+      { type: "flipLed" },
+      { type: "flipLed" },
+      { type: "flipLed" },
+      { type: "moveEnd", end: "jmpA", hole: "h5" },
+    ]);
+    expect(s5.attempt!.solved).toBe(true);
+    // Screen 1 off.
+    const on = step(startLesson(), { type: "toggleSwitch" });
+    expect(step(on, { type: "toggleSwitch" }).live).toBe(L5["l5.live.switchOff"]);
+  });
+
+  it("the safety cutoff is still announced", () => {
+    const bypass = run(toS5("A"), [{ type: "moveEnd", end: "ledA", hole: "L+2" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(statusPill(bypass)).toBe(L5["l5.status.cutoffTripped"]);
+    expect(bypass.live).toBe(`Plus-side power clip moved to bare copper. The beacon is dark. ${L5["l5.status.cutoffTripped"]}. ${L5["l5.s5.rejectUnprotected"]}`);
   });
 });

@@ -26,12 +26,16 @@
 .on5-top .il-pill[data-cutoff="true"] { border-color: #B4541A; }
 .on5-inspect { position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 9px 18px; font-size: 15px; white-space: nowrap; }
 .on5-inset { position: absolute; z-index: 1; left: 12px; bottom: 12px; width: 30%; border-radius: 10px; border: 1.5px solid #E5E2DA; background: #F3EFE6; overflow: hidden; pointer-events: none; }
+/* Stacked: a smaller inset, so it stays clear of Student Ohmie in the cropped scene. */
+.on5-stage[data-mode="stacked"] .on5-inset { width: 20%; }
 .on5-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .on5-upnext { display: flex; flex-direction: column; gap: 4px; }
 .on5-tease { display: block; width: 100%; max-width: 300px; height: auto; }
 /* Explain: once the pick is made the recap steps back, so the wrap-up and Engineering depth fit the rail. */
 .on5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess,
 .on5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: none; }
+/* Professor Ohmie's portrait: 38 px beside the speaker label, in the rail only, at every window size. */
+.on5-root.il5-root .il-prof .il-prof-head img.on5-portrait { width: 38px; height: 38px; }
 .on5-root .il-feedback[data-still="true"] { animation: on5-still 700ms steps(1, end); }
 
 /* Stage drawing */
@@ -116,6 +120,7 @@
 .on5-fort .on5-ray { stroke: #FFD9CC; }
 
 /* Two-lamp tease */
+.on5-tease-label { font: 800 16px/1 system-ui, sans-serif; fill: #3C3C3C; }
 .on5-tease-wire { fill: none; stroke: #3C3C3C; stroke-width: 2; }
 .on5-tease .on5-ray { stroke: #3C3C3C; stroke-width: 2; }
 .on5-lamp-glass { fill: #FFF6D6; stroke: #3C3C3C; stroke-width: 1.5; }
@@ -129,6 +134,14 @@
 @media (max-height: 700px) {
   .on5-root .il-card-body { gap: 6px; }
   .on5-tease { max-height: 84px; }
+  /* Screen 2 Explain after the pick, with Engineering depth open, is the fullest rail: it tightens so nothing scrolls,
+     in forced colors as well (where every card gains a border). */
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] { gap: 4px; }
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-note { padding: 4px 10px; }
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-reconcile { gap: 4px; }
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-evidence { padding: 3px 8px; }
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-prof { gap: 2px; }
+  .on5-root .il5-step[data-step="explain"][data-picked="true"] ~ .il-depth .il-depth-text { font-size: 13px; line-height: 1.35; }
 }
 @media (prefers-reduced-motion: reduce) {
   .on5-view { animation-duration: 120ms; }
@@ -137,7 +150,7 @@
 @media (forced-colors: active) {
   .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
   .on5-stage .il-pill, .on5-stage .il-chip, .on5-inspect { forced-color-adjust: auto; }
-  .on5-label, .on5-spot-num { fill: CanvasText; }
+  .on5-label, .on5-spot-num, .on5-tease-label { fill: CanvasText; }
   .on5-board, .on5-cell, .on5-night, .on5-floor, .on5-blanket, .on5-blanket-side, .on5-flap, .on5-crate, .on5-mini-board, .on5-lamp-glass, .on5-rocker > rect:first-child, .on5-spot-disc, [data-control] > .on5-hit-box { fill: Canvas; stroke: CanvasText; }
   .on5-holder > rect, .on5-jaw rect, .on5-resistor rect, .on5-lamp-base, .on5-tip, .on5-rocker-key, .on5-led-rim, .on5-led-dome, .on5-friend path, .on5-friend circle, .on5-carry, .on5-bulb { fill: Canvas; stroke: CanvasText; stroke-width: 1.5; }
   .on5-wire, .on5-jacket, .on5-leg, .on5-copper, .on5-rail-line, .on5-string, .on5-tease-wire, .on5-turn, .on5-filament, .on5-resistor path, .on5-jaw path { stroke: CanvasText; }

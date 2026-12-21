@@ -39,7 +39,7 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 181) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 181`);
+if (Object.keys(L5).length !== 229) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 229`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
@@ -55,7 +55,21 @@ const FIX = {
 };
 const SEED = { A: 0, B: 0.25, C: 0.5, D: 0.75 };
 const FORBIDDEN = [/\d(\.\d)?\s*V\b/, /Ω|\bohms?\b|\bmA\b|\bvolts?\b|\bvoltage\b|multimeter|\bmeter\b|schematic|e⁻/i];
-const LEAK = /\b(wrong|reversed|fault|faulty|incorrect|bad|left)\b/i;
+// Words that would say which part is at fault or how many faults there are. ("Left plus rail" and "Right minus rail"
+// are places, so left and right count only as a tally: "one left".)
+const LEAK = /\b(wrong|reversed|backwards?|faults?|faulty|incorrect|bad|broken|fixed|fix|correct|misplaced|off-row)\b|\b(one|two|\d) (left|to go)\b/i;
+/** A line of copy with its slots filled the way the lesson fills them (lesson.ts fillLine). */
+const F = (key, values) =>
+  L(key).replace(/\{(\w+)\}/g, (slot, k, at) => {
+    const v = String(values[k]);
+    return at > 0 && /^[A-Z][a-z]/.test(v) ? v[0].toLowerCase() + v.slice(1) : v;
+  });
+const RAILS = { "L+": "l5.canvas.holeRailLeftPlus", "L-": "l5.canvas.holeRailLeftMinus", "R+": "l5.canvas.holeRailRightPlus", "R-": "l5.canvas.holeRailRightMinus" };
+const holeName = (h) => {
+  const m = /^(L\+|L-|R\+|R-|[a-j])(\d+)$/.exec(h);
+  return RAILS[m[1]] ? F(RAILS[m[1]], { row: m[2] }) : F("l5.canvas.holeGridAria", { row: m[2], col: m[1] });
+};
+const SWITCH_NAMES = { s1: "l5.s1.switchAria", s2: "l5.s2.switchAria", s3: "l5.canvas.switchAria", s4: "l5.s4.switchAria", s5: "l5.s5.switchAria" };
 
 const { chromium } = await import(PW);
 const results = [];
@@ -142,6 +156,13 @@ async function audit(t, label) {
       holes: q(".on5-view [data-hole]").map((e) => ({ name: e.getAttribute("data-hole"), ...box(e.querySelector(".on5-hit-box")) })),
       inspect: q('[data-action="inspect"]').map(box),
       labels: q(".on5-view svg text").map((e) => parseFloat(getComputedStyle(e).fontSize) * (e.getScreenCTM()?.a ?? 1)),
+      portraits: q(".il-prof-head img").map((e) => ({ alt: e.getAttribute("alt"), src: e.getAttribute("src"), inRail: !!e.closest(".sio-rail"), label: e.nextElementSibling?.textContent ?? "", ...box(e) })),
+      stageProf: q(".on5-bench img, .on5-bench image").filter((e) => /professor/i.test(e.getAttribute("src") ?? e.getAttribute("href") ?? "")).length,
+      screen: document.querySelector(".on5-root").getAttribute("data-screen"),
+      switches: q(".on5-view [data-control='switch']").map((e) => e.getAttribute("aria-label")),
+      grid: q(".on5-view [data-grid]").map((e) => e.getAttribute("aria-label")),
+      names: q(".on5-view svg [aria-label]").map((e) => e.getAttribute("aria-label")),
+      cells: q(".on5-view .on5-holder text").map((e) => e.textContent.trim()),
       texts,
       anims: document.getAnimations().map((a) => ({ d: a.effect?.getComputedTiming().duration ?? 0, n: a.effect?.getComputedTiming().iterations ?? 1 })),
     };
@@ -150,6 +171,18 @@ async function audit(t, label) {
   const gapOf = (a, b) => Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), a.y - (b.y + b.h), b.y - (a.y + a.h));
   t.ok(m.doc.sw <= m.doc.w && m.doc.sh <= m.doc.h, `${label}: page scrolls (${m.doc.sw}x${m.doc.sh} in ${m.doc.w}x${m.doc.h})`);
   t.ok(m.rail <= 1, `${label}: rail overflows by ${m.rail}px`);
+  // Names from the copy: this screen's switch, the grid, every hole by its place, no empty or unfilled name.
+  for (const name of m.switches) t.eq(name, L(SWITCH_NAMES[m.screen]), `${label}: switch name`);
+  for (const name of m.grid) t.eq(name, L("l5.canvas.gridAria"), `${label}: grid name`);
+  t.ok(m.names.every((n) => n && n.trim() && !/[{}]|undefined/.test(n)), `${label}: an empty or unfilled accessible name`);
+  if (m.cells.length) t.eq(m.cells.filter((c) => c === L("l5.canvas.cellGlyph")).length, 2, `${label}: AA cell labels`);
+  if (m.holes.length) {
+    const holeNames = await page.evaluate(() => [...document.querySelectorAll(".on5-view [data-hole]")].map((e) => [e.getAttribute("data-hole"), e.getAttribute("aria-label"), e.getAttribute("data-end")]));
+    for (const [h, name, end] of holeNames) t.ok(end ? name.startsWith(`${holeName(h)}, `) : name === holeName(h), `${label}: hole ${h} is named ${JSON.stringify(name)}`);
+  }
+  // Professor Ohmie's approved portrait: rail only, 36 to 40 px, decorative, beside the speaker label.
+  t.eq(m.stageProf, 0, `${label}: Professor artwork on the stage`);
+  for (const p of m.portraits) t.ok(p.inRail && p.alt === "" && /professor-ohmie-72\.png$/.test(p.src ?? "") && p.w >= 36 && p.w <= 40 && p.h >= 36 && p.h <= 40 && p.label === L("l5.char.professor"), `${label}: Professor portrait ${p.w}x${p.h} alt=${JSON.stringify(p.alt)} rail=${p.inRail}`);
   for (const b of m.railBtns) t.ok(b.h >= 43.5, `${label}: rail target "${b.t}" is ${b.h.toFixed(1)}px high`);
   for (const c of m.controls) t.ok(Math.min(c.w, c.h) >= (c.name === "switch" ? 48 : 44) - 0.5, `${label}: ${c.name} is ${c.w.toFixed(1)}x${c.h.toFixed(1)}`);
   for (const c of [...m.spots, ...m.inspect.map((b) => ({ name: "inspect", ...b }))]) t.ok(Math.min(c.w, c.h) >= 43.5, `${label}: ${c.name} is ${c.w.toFixed(1)}x${c.h.toFixed(1)}`);
@@ -221,10 +254,16 @@ async function playS2(t, predict = 2, why = 1) {
   t.eq(await pill(page), L("l5.status.beaconDark"), "s2 pill after the first fix");
   t.eq(await page.locator(".on5-view svg").getAttribute("data-lit"), "false", "s2 lit after one fix");
   t.ok((await liveText(page)).includes(L("l5.s2.liveOneFixedDark")), "s2 live line for the dark first fix");
+  t.ok((await liveText(page)).startsWith(F("l5.led.liveFlippedDark", { longHole: holeName("e4"), shortHole: holeName("e6") })), `s2 live line opens with the flip as it stands: ${await liveText(page)}`);
+  await click(page, '[data-control="switch"]');
+  t.ok((await liveText(page)).startsWith(L("l5.live.switchOff")), "s2 live line for the switch off");
+  await click(page, '[data-control="switch"]');
+  t.ok((await liveText(page)).startsWith(L("l5.live.switchOnDark")), "s2 live line for the switch on, dark");
   t.eq(await page.locator("[data-nudge]").innerText(), L("l5.s2.test.nudgeSecondFault"), "s2 second-fault nudge");
   t.ok(!(await primaryReady(page)), "s2 Next open after one fix");
   await audit(t, "s2-test-dark");
   await moveEnd(page, "jmpA", "c6");
+  t.ok((await liveText(page)).startsWith(F("l5.part.liveMovedLit", { leg: L("l5.part.jumperLeg1"), hole: holeName("c6") })), `s2 live line for the jumper: ${await liveText(page)}`);
   t.eq(await pill(page), L("l5.status.beaconLit"), "s2 pill after both fixes");
   await audit(t, "s2-test-lit");
   await primary(page).click({ force: true });
@@ -261,7 +300,7 @@ async function playS4(t) {
   t.eq(await screenOf(page), "s4", "screen after s3");
   await audit(t, "s4-model");
   await click(page, '[data-control="clip-plus"]');
-  t.ok((await page.locator('[data-control="clip-plus"]').getAttribute("aria-label")).includes(L("l5.canvas.plasticJacket")), "s4 clip moved before Professor's check");
+  t.eq(await page.locator('[data-control="clip-plus"]').getAttribute("aria-label"), F("l5.clip.stateJacket", { clip: L("l5.clip.plusAria") }), "s4 clip moved before Professor's check");
   await click(page, '[data-action="prof-check"]');
   if (t.reduced) {
     t.eq(await page.locator('[data-chip="round1"]').getAttribute("data-state"), "todo", "s4 static step 1 opened a round");
@@ -269,7 +308,7 @@ async function playS4(t) {
   } else {
     await click(page, '[data-action="prof-check"]');
     await click(page, '[data-control="clip-plus"]');
-    t.ok((await page.locator('[data-control="clip-plus"]').getAttribute("aria-label")).includes(L("l5.canvas.plasticJacket")), "s4 worked check was rushed");
+    t.eq(await page.locator('[data-control="clip-plus"]').getAttribute("aria-label"), F("l5.clip.stateJacket", { clip: L("l5.clip.plusAria") }), "s4 worked check was rushed");
   }
   await page.waitForSelector(".il-prompt", { timeout: 6000 });
   await audit(t, "s4-round1");
@@ -328,6 +367,31 @@ async function fortChecks(t, label) {
   t.ok((await railText(page)).includes(L("l5.s5.nextMystery")), `${label}: two-lamp tease text`);
   const rays = await page.evaluate(() => [...document.querySelectorAll("[data-tease] [data-lamp]")].map((g) => ({ lamp: g.getAttribute("data-lamp"), n: g.querySelectorAll("[data-ray]").length, w: g.querySelector(".on5-filament").getAttribute("stroke-width") })));
   t.eq(JSON.stringify(rays), JSON.stringify([{ lamp: "bright", n: 12, w: "3" }, { lamp: "dim", n: 4, w: "1.5" }]), `${label}: bright and dim lamps`);
+  const tease = await page.evaluate(() => {
+    const svg = document.querySelector("[data-tease]");
+    const r = svg.getBoundingClientRect();
+    return {
+      role: svg.getAttribute("role"),
+      name: svg.getAttribute("aria-label"),
+      lamps: [...svg.querySelectorAll("[data-lamp]")].map((g) => [g.getAttribute("role"), g.getAttribute("aria-label"), g.querySelector(".on5-tease-label").textContent.trim()]),
+      px: [...svg.querySelectorAll(".on5-tease-label")].map((e) => parseFloat(getComputedStyle(e).fontSize) * (r.width / 300)),
+      cells: [...svg.querySelectorAll("text")].filter((e) => !e.classList.contains("on5-tease-label")).map((e) => e.textContent.trim()),
+      overlap: [...svg.querySelectorAll(".on5-tease-label")].some((e) => {
+        const a = e.getBoundingClientRect();
+        return [...e.parentElement.querySelectorAll("[data-ray], .on5-lamp-glass, .on5-rocker-key, .on5-cell")].some((o) => {
+          const b = o.getBoundingClientRect();
+          return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        });
+      }),
+    };
+  });
+  t.eq(JSON.stringify([tease.role, tease.name]), JSON.stringify(["group", L("l5.s5.teaserCompareAria")]), `${label}: tease name`);
+  t.eq(JSON.stringify(tease.lamps), JSON.stringify([["img", L("l5.s5.teaserBrightAria"), L("l5.s5.teaserBrightLabel")], ["img", L("l5.s5.teaserDimAria"), L("l5.s5.teaserDimLabel")]]), `${label}: Bright and Dim labels`);
+  t.ok(tease.px.every((px) => px >= 10.5), `${label}: a Bright or Dim label renders at ${Math.min(...tease.px).toFixed(1)}px`);
+  t.ok(!tease.overlap, `${label}: a Bright or Dim label overlaps the lamp drawing`);
+  t.eq(tease.cells.filter((c) => c === L("l5.canvas.cellGlyph")).length, 2, `${label}: tease cell labels`);
+  const soon = page.locator('[data-action="coming-soon"]');
+  t.eq(JSON.stringify([await soon.getAttribute("aria-label"), await soon.getAttribute("aria-disabled"), (await soon.innerText()).trim()]), JSON.stringify([L("l5.runner.nextLockedAria"), "true", L("l5.runner.nextComingSoon")]), `${label}: locked next`);
   await audit(t, `${label}-fort`);
 }
 
@@ -388,6 +452,12 @@ for (const window of ["1280x640", "1024x768"])
         await doFix(page, first);
         const half = await expectNeutral("one fix", "l5.s5.neutralStillDark");
         t.eq(half, entry, "control set changed after one fix");
+        // What the first repair announces: the control that moved and a dark beacon, then the same neutral line.
+        const said = await liveText(page);
+        const expectLine = first[0] === "clip" ? F("l5.clip.liveToCopperDark", { clip: L(`l5.clip.${first[1]}Aria`) }) : first[0] === "flip" ? null : `moved to ${holeName(first[2]).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}. The beacon remains dark.`;
+        t.ok(expectLine ? said.includes(expectLine) : /^LED flipped\. Longer leg in .+, flat edge in .+\. The beacon remains dark\./.test(said), `one fix: live line ${JSON.stringify(said)}`);
+        t.ok(said.endsWith(L("l5.s5.neutralStillDark")), `one fix: live line does not end on the neutral line: ${said}`);
+        t.ok(!LEAK.test(said.replace(L("l5.s5.neutralStillDark"), "")), `one fix: the live line leaks: ${said}`);
         t.eq(await page.locator("[data-solved]").count(), 0, "one fix: a result shown");
         await t.shot("one-fix");
         await doFix(page, second);
@@ -491,8 +561,26 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
   await page.locator('[data-hole="c7"]').focus();
   await page.keyboard.press("Enter");
   t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "true", "Enter lifts an end");
+  const leg1 = L("l5.part.jumperLeg1");
+  t.eq(await liveText(page), F("l5.part.actionLiftPrompt", { leg: leg1 }), "lift prompt");
+  t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-label"), `${F("l5.canvas.holeOccupiedAria", { hole: holeName("c7"), part: leg1 })}. ${L("l5.part.actionCancel")}.`, "the lifted leg's hole offers the cancel");
+  // A full hole takes no second leg: the leg stays lifted and the hole says so.
+  await page.locator('[data-hole="c4"]').focus();
+  await page.keyboard.press("Enter");
+  t.eq(await liveText(page), F("l5.part.occupiedLive", { hole: holeName("c4") }), "full hole line");
+  t.eq(await endHole(page, "jmpA"), "c7", "a full hole took the leg");
+  t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "true", "the leg stays lifted after a full hole");
+  // Crossing the trench is said, both ways.
+  await page.locator('[data-hole="e8"]').focus();
+  await page.keyboard.press("ArrowRight");
+  t.eq(await liveText(page), F("l5.canvas.trenchCrossedLive", { hole: holeName("f8") }), "trench crossed line");
+  await page.keyboard.press("ArrowLeft");
+  t.eq(await liveText(page), F("l5.canvas.trenchCrossedLive", { hole: holeName("e8") }), "trench crossed back line");
+  await page.locator('[data-hole="c7"]').focus();
   await page.keyboard.press("Escape");
   t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "false", "Escape puts it back");
+  t.eq(await liveText(page), F("l5.part.legPosAria", { leg: leg1, hole: holeName("c7") }), "put-back line");
+  t.eq(await page.locator('[data-control="flip"]').getAttribute("aria-label"), `${L("l5.led.flipAria")}. ${F("l5.part.ledOrientationAria", { longHole: holeName("e4"), shortHole: holeName("e6") })}`, "LED flip name");
   t.eq(await page.locator('.on5-view [data-hole][tabindex="0"]').count(), 1, "the grid has one tab stop");
   await lift("jmpA", "c6");
   t.eq(await pill(page), L("l5.status.beaconLit"), "s2 lit by keyboard");

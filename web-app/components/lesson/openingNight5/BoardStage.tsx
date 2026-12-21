@@ -7,29 +7,13 @@
 
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { L5 } from "@/lib/lesson/openingNight5/contract";
-import { ALL_HOLES, CHECK_IDS, CHECK_LABELS, COLS, END_IDS, LEAD_IDS, ROW_COUNT, endAt, parseHole, powerHole, type Board, type CheckId, type EndId, type Hole, type LeadId } from "@/lib/lesson/openingNight5/lesson";
+import { ALL_HOLES, CHECK_IDS, CHECK_LABELS, COLS, END_IDS, LEAD_IDS, ROW_COUNT, clipStateLabel, endAt, fillLine, holeLabel, holeTileLabel, ledOrientationLabel, legLabel, legPlaceLabel, longLegEnd, parseHole, powerHole, shortLegEnd, type Board, type CheckId, type EndId, type Hole, type LeadId } from "@/lib/lesson/openingNight5/lesson";
 import { BOARD, CELL, DOCK, STAGE, boardBox, center, checkHotspot, holeBox, holeCenter, nextHole, powerPath, type Box, type Point, type StageMode } from "@/lib/lesson/openingNight5/geometry";
 
-/** Names for assistive technology only. They state what is where and never whether it is right. Leo's copy has no
- * keys for these controls yet, so the wording follows Darren's geometry-only examples (flagged in the handoff). */
-export const ARIA = {
-  clip: { plus: "Plus clip", minus: "Minus clip" } as Record<LeadId, string>,
-  end: { resA: "resistor leg", resB: "resistor leg", ledA: "leg", ledB: "leg", jmpA: "Return jumper end", jmpB: "Return jumper end" } as Record<EndId, string>,
-  longLeg: "long leg",
-  shortLeg: "short leg, flat rim edge",
-  flip: "Turn around",
-  lifted: "lifted",
-  grid: "Breadboard holes",
-} as const;
+// Every name for assistive technology comes from the copy (lesson.ts: holeLabel, legLabel, clipStateLabel and the
+// rest). They state what is where and never whether it is right.
 
-const AMBER = "#E8902E";
-const SLATE = "#4A4F57";
 const pts = (p: Point[]) => p.map((q) => `${q.x},${q.y}`).join(" ");
-const holeName = (h: Hole) => {
-  const p = parseHole(h);
-  return p ? `${p.col} ${p.row}` : h;
-};
-
 export interface BoardStageProps {
   mode: StageMode;
   board: Board;
@@ -37,6 +21,10 @@ export interface BoardStageProps {
   /** Which controls take input: none, the switch only, the switch and the LED flip, or everything. */
   live: "none" | "switch" | "led" | "all";
   label: string;
+  /** The switch's name on this screen. */
+  switchLabel: string;
+  /** Bench words that change no state: a lifted leg, a full hole, a step across the trench. */
+  onAnnounce?: (text: string) => void;
   onSwitch?: () => void;
   onClip?: (lead: LeadId) => void;
   onFlip?: () => void;
@@ -49,7 +37,7 @@ export interface BoardStageProps {
   inert?: boolean;
 }
 
-export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, onFlip, onMove, zone, checks, inert }: BoardStageProps) {
+export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnounce, onSwitch, onClip, onFlip, onMove, zone, checks, inert }: BoardStageProps) {
   const stage = STAGE[mode];
   const dock = DOCK[mode];
   const bb = boardBox(mode);
@@ -65,28 +53,39 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
     setFocusHole(h);
     const here = endAt(board, h);
     if (held === null) {
-      if (here) setLifted(here);
+      if (here) {
+        setLifted(here);
+        onAnnounce?.(fillLine(L5["l5.part.actionLiftPrompt"], { leg: legLabel(board, here) }));
+      }
       return;
     }
-    if (here === held) setLifted(null);
-    else if (here) setLifted(here);
-    else if (h !== powerHole(board.side, "plus") && h !== powerHole(board.side, "minus")) {
+    if (here === held) putBack(held);
+    // A hole that holds a leg, or a power jumper, takes no second one: the lifted leg stays lifted.
+    else if (here || h === powerHole(board.side, "plus") || h === powerHole(board.side, "minus")) onAnnounce?.(fillLine(L5["l5.part.occupiedLive"], { hole: holeLabel(h) }));
+    else {
       onMove?.(held, h);
       setLifted(null);
     }
+  };
+  const putBack = (end: EndId) => {
+    setLifted(null);
+    onAnnounce?.(legPlaceLabel(board, end));
   };
   const onGridKey = (e: KeyboardEvent<SVGGElement>, h: Hole) => {
     if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       const next = nextHole(h, e.key);
       setFocusHole(next);
+      const from = parseHole(h)?.col;
+      const to = parseHole(next)?.col;
+      if ((from === "e" && to === "f") || (from === "f" && to === "e")) onAnnounce?.(fillLine(L5["l5.canvas.trenchCrossedLive"], { hole: holeLabel(next) }));
       gridRef.current?.querySelector<SVGGElement>(`[data-hole="${next}"]`)?.focus();
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       press(h);
     } else if (e.key === "Escape" && held) {
       e.preventDefault();
-      setLifted(null);
+      putBack(held);
     }
   };
   const keyPress = (fn?: () => void) => (e: KeyboardEvent<SVGGElement>) => {
@@ -97,14 +96,8 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
   };
 
   const at = (id: EndId) => holeCenter(mode, board.ends[id]);
-  const longEnd: EndId = board.ledFlipped ? "ledB" : "ledA";
-  const shortEnd: EndId = board.ledFlipped ? "ledA" : "ledB";
-  const endLabel = (id: EndId): string => {
-    const where = holeName(board.ends[id]);
-    if (id === "ledA" || id === "ledB") return `${L5["l5.canvas.redLed"]}, ${id === longEnd ? ARIA.longLeg : ARIA.shortLeg}, ${where}`;
-    if (id === "resA" || id === "resB") return `${L5["l5.canvas.seriesResistor"]}, ${ARIA.end[id]}, ${where}`;
-    return `${ARIA.end[id]}, ${where}`;
-  };
+  const longEnd = longLegEnd(board);
+  const shortEnd = shortLegEnd(board);
 
   // ── Parts ─────────────────────────────────────────────────────────────────────
   const rA = at("resA");
@@ -155,7 +148,13 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
   const batteryLeads =
     mode === "wide"
       ? { plus: [{ x: hTop.x - 40, y: hTop.y }, { x: hTop.x - 40, y: sw.y }, { x: sw.x - 28, y: sw.y }], plus2: [{ x: sw.x, y: sw.y + 28 }, { x: sw.x, y: plus.y - 40 }, { x: plus.x, y: plus.y - 40 }, { x: plus.x, y: plus.y - 20 }], minus: [{ x: hTop.x + 60, y: hTop.y }, { x: minus.x, y: hTop.y + 20 }, { x: minus.x, y: minus.y - 20 }] }
-      : { plus: [{ x: dock.holder.x + dock.holder.w, y: sw.y }, { x: sw.x - 28, y: sw.y }], plus2: [{ x: sw.x + 28, y: sw.y }, { x: plus.x - 20, y: sw.y + 30 }, { x: plus.x, y: plus.y + 34 }, { x: plus.x, y: plus.y + 20 }], minus: [{ x: dock.holder.x + dock.holder.w, y: sw.y + 40 }, { x: minus.x, y: sw.y + 40 }, { x: minus.x, y: minus.y + 20 }] };
+      : {
+          // Stacked: the plus lead runs square from the switch to the underside of its clip; the minus lead leaves the
+          // holder's foot and runs in its own lane below.
+          plus: [{ x: dock.holder.x + dock.holder.w, y: sw.y }, { x: sw.x - 28, y: sw.y }],
+          plus2: [{ x: sw.x + 28, y: sw.y }, { x: sw.x + 50, y: sw.y }, { x: sw.x + 50, y: plus.y + 32 }, { x: plus.x, y: plus.y + 32 }, { x: plus.x, y: plus.y + 20 }],
+          minus: [{ x: dock.holder.x + dock.holder.w - 30, y: dock.holder.y + dock.holder.h }, { x: dock.holder.x + dock.holder.w - 30, y: minus.y + 46 }, { x: minus.x, y: minus.y + 46 }, { x: minus.x, y: minus.y + 20 }],
+        };
 
   const clipArt = (lead: LeadId) => {
     const c = center(dock.clip[lead]);
@@ -167,10 +166,15 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
     const jawY = grip === "copper" ? c.y - clipDir * 9 : c.y + clipDir * 13;
     return (
       <g data-grip={grip}>
-        <line x1={c.x} y1={jacketFrom} x2={c.x} y2={jacketTo} className="on5-jacket" data-lead={lead} />
-        {[-3, 0, 3].map((dx) => (
-          <line key={dx} x1={c.x} y1={jacketTo} x2={c.x + dx} y2={tipTo} className="on5-copper" />
-        ))}
+        <line x1={c.x} y1={jacketFrom} x2={c.x} y2={jacketTo} className="on5-jacket" data-lead={lead}>
+          <title>{L5["l5.canvas.plasticJacket"]}</title>
+        </line>
+        <g>
+          <title>{L5["l5.canvas.bareCopper"]}</title>
+          {[-3, 0, 3].map((dx) => (
+            <line key={dx} x1={c.x} y1={jacketTo} x2={c.x + dx} y2={tipTo} className="on5-copper" />
+          ))}
+        </g>
         <g transform={`translate(${c.x} ${jawY})`} className="on5-jaw">
           <rect x={-16} y={-7} width={32} height={14} rx={3} />
           <path d="M-16 0h32M-10 -7v14M0 -7v14M10 -7v14" />
@@ -188,7 +192,7 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
           <g key={i} transform={`translate(${dock.holder.x + 12} ${dock.holder.y + 10 + i * 40})`}>
             <rect width={dock.holder.w - 24} height={34} rx={8} className="on5-cell" />
             <text x={(dock.holder.w - 24) / 2} y={22} textAnchor="middle" className="on5-label">
-              AA
+              {L5["l5.canvas.cellGlyph"]}
             </text>
             <text x={i === 0 ? dock.holder.w - 38 : 14} y={22} textAnchor="middle" className="on5-label">
               {L5["l5.canvas.symbolPlus"]}
@@ -279,7 +283,7 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
       {/* Controls: the same set, in the same places, on every screen. */}
       {inert ? null : (
         <>
-          {control(dock.switch, "switch", { role: "switch", "aria-checked": board.switchOn, "aria-label": L5["l5.s1.switchAria"] }, live !== "none", onSwitch, (
+          {control(dock.switch, "switch", { role: "switch", "aria-checked": board.switchOn, "aria-label": switchLabel }, live !== "none", onSwitch, (
             <g transform={`translate(${sw.x} ${sw.y})`} className="on5-rocker" data-on={board.switchOn ? "true" : "false"}>
               <rect x={-22} y={-15} width={44} height={30} rx={7} />
               <rect x={board.switchOn ? 0 : -20} y={-13} width={20} height={26} rx={5} className="on5-rocker-key" />
@@ -297,24 +301,25 @@ export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, on
               {control(
                 dock.clip[lead],
                 `clip-${lead}`,
-                { role: "button", "aria-label": `${ARIA.clip[lead]}: ${board.clips[lead] === "copper" ? L5["l5.canvas.bareCopper"] : L5["l5.canvas.plasticJacket"]}` },
+                { role: "button", "aria-label": clipStateLabel(board, lead) },
                 live === "all",
                 () => onClip?.(lead),
                 clipArt(lead),
               )}
             </g>
           ))}
-          {control(dock.flip, "flip", { role: "button", "aria-label": `${L5["l5.canvas.redLed"]}: ${ARIA.flip}. ${endLabel(longEnd)}; ${endLabel(shortEnd)}` }, live === "all" || live === "led", onFlip, (
+          {control(dock.flip, "flip", { role: "button", "aria-label": `${L5["l5.led.flipAria"]}. ${ledOrientationLabel(board)}` }, live === "all" || live === "led", onFlip, (
             <g transform={`translate(${flip.x} ${flip.y})`} className="on5-flip-art">
               <path d="M7 -6.5A9.5 9.5 0 1 0 7 6.5Z" className="on5-led-rim" />
               <path d="M-16 -13a20 20 0 0 1 30 -2M14 -15l1 -7M14 -15l-7 -1M16 13a20 20 0 0 1 -30 2M-14 15l-1 7M-14 15l7 1" className="on5-turn" />
             </g>
           ))}
-          <g ref={gridRef} role="group" aria-label={ARIA.grid} data-grid="true" data-grid-live={gridLive ? "true" : "false"}>
+          <g ref={gridRef} role="group" aria-label={L5["l5.canvas.gridAria"]} data-grid="true" data-grid-live={gridLive ? "true" : "false"}>
             {ALL_HOLES.map((h) => {
               const b = holeBox(mode, h);
               const here = endAt(board, h);
-              const name = here ? `${endLabel(here)}${held === here ? `, ${ARIA.lifted}` : ""}` : holeName(h);
+              // The lifted leg's own hole puts it back.
+              const name = here && held === here ? `${holeTileLabel(board, h)}. ${L5["l5.part.actionCancel"]}.` : holeTileLabel(board, h);
               return (
                 <g
                   key={h}

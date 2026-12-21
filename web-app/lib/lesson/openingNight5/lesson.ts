@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 6f29ff33).
+// come from the generated copy contract (Leo's canonical copy 627fc943).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -216,6 +216,70 @@ export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
 
 export const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
+
+/** Fills a line of copy. A name that lands inside the sentence takes a lower-case first letter ("moved to row 4"),
+ * unless it opens with an initialism ("LED longer leg"). */
+export const fillLine = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (slot, key: string, at: number) => {
+    const value = values[key];
+    if (value === undefined) return slot;
+    return at > 0 && /^[A-Z][a-z]/.test(value) ? value[0].toLowerCase() + value.slice(1) : value;
+  });
+
+// ── Names for assistive technology (all from the copy). They say what is where, never whether it is right. ──────
+
+const RAIL_NAME: Record<string, L5Key> = { "L+": "l5.canvas.holeRailLeftPlus", "L-": "l5.canvas.holeRailLeftMinus", "R+": "l5.canvas.holeRailRightPlus", "R-": "l5.canvas.holeRailRightMinus" };
+export function holeLabel(h: Hole): string {
+  const p = parseHole(h);
+  if (!p) return h;
+  const rail = RAIL_NAME[p.col];
+  return rail ? fill(L5[rail], { row: p.row }) : fill(L5["l5.canvas.holeGridAria"], { row: p.row, col: p.col });
+}
+export const longLegEnd = (board: Board): EndId => (board.ledFlipped ? "ledB" : "ledA");
+export const shortLegEnd = (board: Board): EndId => (board.ledFlipped ? "ledA" : "ledB");
+const LEG_NAME: Record<Exclude<EndId, "ledA" | "ledB">, L5Key> = { resA: "l5.part.resistorLeg1", resB: "l5.part.resistorLeg2", jmpA: "l5.part.jumperLeg1", jmpB: "l5.part.jumperLeg2" };
+export function legLabel(board: Board, end: EndId): string {
+  if (end === "ledA" || end === "ledB") return L5[end === longLegEnd(board) ? "l5.part.ledLongLeg" : "l5.part.ledShortLeg"];
+  return L5[LEG_NAME[end]];
+}
+export const clipLabel = (lead: LeadId): string => L5[lead === "plus" ? "l5.clip.plusAria" : "l5.clip.minusAria"];
+export const clipStateLabel = (board: Board, lead: LeadId): string =>
+  fillLine(L5[board.clips[lead] === "copper" ? "l5.clip.stateCopper" : "l5.clip.stateJacket"], { clip: clipLabel(lead) });
+const ledHoles = (board: Board) => ({ longHole: holeLabel(board.ends[longLegEnd(board)]), shortHole: holeLabel(board.ends[shortLegEnd(board)]) });
+export const ledOrientationLabel = (board: Board): string => fillLine(L5["l5.part.ledOrientationAria"], ledHoles(board));
+/** A hole tile: its place, and the leg in it if there is one. */
+export function holeTileLabel(board: Board, h: Hole): string {
+  const end = END_IDS.find((id) => board.ends[id] === h);
+  return end ? fillLine(L5["l5.canvas.holeOccupiedAria"], { hole: holeLabel(h), part: legLabel(board, end) }) : holeLabel(h);
+}
+export const legPlaceLabel = (board: Board, end: EndId): string => fillLine(L5["l5.part.legPosAria"], { leg: legLabel(board, end), hole: holeLabel(board.ends[end]) });
+export const SWITCH_NAME: Record<ScreenId, string> = {
+  s1: L5["l5.s1.switchAria"],
+  s2: L5["l5.s2.switchAria"],
+  s3: L5["l5.canvas.switchAria"],
+  s4: L5["l5.s4.switchAria"],
+  s5: L5["l5.s5.switchAria"],
+};
+
+/** What one bench change did, said from the board before and the board after: the control that moved, where it is
+ * now, and whether the beacon lit, went dark or stayed dark. It never says whether the move was a fix. */
+export function changeLine(before: Board, after: Board): string | null {
+  const wasLit = boardLit(before);
+  const lit = boardLit(after);
+  if (before.switchOn !== after.switchOn) return L5[!after.switchOn ? "l5.live.switchOff" : lit ? "l5.live.switchOnLit" : "l5.live.switchOnDark"];
+  for (const lead of LEAD_IDS) {
+    if (before.clips[lead] === after.clips[lead]) continue;
+    const key: L5Key = after.clips[lead] === "copper" ? (lit ? "l5.clip.liveToCopperLit" : "l5.clip.liveToCopperDark") : wasLit ? "l5.clip.liveToJacketWentDark" : "l5.clip.liveToJacketDark";
+    return fillLine(L5[key], { clip: clipLabel(lead) });
+  }
+  const outcome = <T,>(litKey: T, wentDark: T, dark: T): T => (lit ? litKey : wasLit ? wentDark : dark);
+  if (before.ledFlipped !== after.ledFlipped) return fillLine(L5[outcome<L5Key>("l5.led.liveFlippedLit", "l5.led.liveFlippedWentDark", "l5.led.liveFlippedDark")], ledHoles(after));
+  for (const end of END_IDS) {
+    if (before.ends[end] === after.ends[end]) continue;
+    return fillLine(L5[outcome<L5Key>("l5.part.liveMovedLit", "l5.part.liveMovedWentDark", "l5.part.liveMovedDark")], { leg: legLabel(after, end), hole: holeLabel(after.ends[end]) });
+  }
+  return null;
+}
 
 export const MODE_NAMES: Record<ScreenId, string> = {
   s1: L5["l5.mode.explore"],
@@ -686,10 +750,11 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
   }
 }
 
-/** A bench change on Screens 2, 4 and 5. Nothing is described in invented words: the live line is the status pill and
- * the screen's own line for the board as it now stands. */
+/** A bench change on Screens 2, 4 and 5. Nothing is described in invented words: the live line is what the change
+ * did (changeLine, from the board before and after), the cutoff status if it tripped, and the screen's own line for
+ * the board as it now stands. */
 function stepBoardChange(state: Lesson, board: Board): Lesson {
-  const pill = `${boardPill(board)}.`;
+  const pill = say(changeLine(state.board, board), cutoff(board) ? `${boardPill(board)}.` : null);
   const lit = boardLit(board);
 
   if (state.screen === "s2") {
@@ -735,7 +800,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
         const switchOn = !state.s1.switchOn;
         const s1 = { ...state.s1, switchOn };
         const both = switchOn && s1.inspected;
-        return { ...state, s1, live: switchOn ? (both ? L5["l5.s1.afterBoth"] : L5["l5.s1.liveSwitchOnDark"]) : `${L5["l5.status.beaconOff"]}.` };
+        return { ...state, s1, live: switchOn ? (both ? L5["l5.s1.afterBoth"] : L5["l5.s1.liveSwitchOnDark"]) : L5["l5.live.switchOff"] };
       }
       if (!benchScreen(state) || controls(state) === "none") return state;
       return stepBoardChange(state, { ...state.board, switchOn: !state.board.switchOn });

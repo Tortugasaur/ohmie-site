@@ -39,6 +39,7 @@ import {
   s3Done,
   s4Chips,
   s4View,
+  SWITCH_NAME,
   s5EntryText,
   s5Hint,
   s5ObservationKey,
@@ -103,6 +104,9 @@ export function OpeningNight5Lesson() {
   const [reviewMode, setReviewMode] = useState(false);
   /** Screen 5: the attempt whose fort view is showing (after the lit beacon has held). */
   const [fortFor, setFortFor] = useState(0);
+  /** Bench words that change no lesson state (a lifted leg, a full hole, the trench). They hold until the next change. */
+  const [benchNote, setBenchNote] = useState<{ text: string; at: Lesson } | null>(null);
+  const announce = useCallback((text: string) => setBenchNote({ text, at: latest.current }), []);
   const railRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
@@ -215,6 +219,8 @@ export function OpeningNight5Lesson() {
       lit={lit}
       live={inert ? "none" : live}
       label={`${paneAria}. ${pill}.`}
+      switchLabel={SWITCH_NAME[screen]}
+      onAnnounce={announce}
       inert={inert}
       zone={inert ? null : zone}
       checks={screen === "s3" && !inert ? { visited: state.s3.visited, board: BENCH_BOARD, onCheck: (i) => act({ type: "check", index: i }) } : null}
@@ -232,7 +238,7 @@ export function OpeningNight5Lesson() {
     <div className="on5-bench" data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
       <div className="on5-stage" style={stageStyle} data-mode={mode}>
         <div className="on5-view" key={fortView ? "fort" : "board"}>
-          {fortView ? <FortEntrance lit={lit} switchOn={state.s1.switchOn} onSwitch={screen === "s1" ? () => act({ type: "toggleSwitch" }) : undefined} label={`${paneAria}. ${pill}.`} /> : board(false)}
+          {fortView ? <FortEntrance lit={lit} switchOn={state.s1.switchOn} onSwitch={screen === "s1" ? () => act({ type: "toggleSwitch" }) : undefined} label={`${paneAria}. ${pill}.`} switchLabel={SWITCH_NAME[screen]} /> : board(false)}
         </div>
         {fortView && screen === "s5" ? <div className="on5-inset">{board(true)}</div> : null}
         <div className="on5-top" style={pillAt}>
@@ -533,7 +539,7 @@ export function OpeningNight5Lesson() {
             {result.dealLabel}
           </button>
         ) : null}
-        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true">
+        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true" aria-label={L5["l5.runner.nextLockedAria"]}>
           {L5["l5.runner.nextComingSoon"]}
         </button>
         <button type="button" className="sio-btn sio-btn-quiet" data-action="restart" onClick={() => act({ type: "restart" })}>
@@ -576,7 +582,7 @@ export function OpeningNight5Lesson() {
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}
           <p className="sr-only" aria-live="polite" data-live="true">
-            {state.live}
+            {benchNote && benchNote.at === state ? benchNote.text : state.live}
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="on5-heading">
@@ -618,11 +624,14 @@ function StudentGuess({ chip, text, held }: { chip: string; text: string; held: 
   );
 }
 
+/** Professor Ohmie speaks in the rail only, never on the circuit stage. The portrait is decorative (the label beside it
+    names the speaker); if the image cannot load the header is the label alone. */
 function Professor({ text }: { text: string }) {
+  const [portrait, setPortrait] = useState(true);
   return (
     <div className="il-prof">
       <div className="il-prof-head">
-        <img src={PORTRAIT.professor} alt="" width={30} height={30} />
+        {portrait ? <img className="on5-portrait" src={PORTRAIT.professor} alt="" width={38} height={38} onError={() => setPortrait(false)} /> : null}
         <span>{L5["l5.char.professor"]}</span>
       </div>
       <p className="il-prof-text">{text}</p>

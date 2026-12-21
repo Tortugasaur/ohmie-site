@@ -60,6 +60,11 @@
           "new": "Continue: Why Brightness Changes · Coming soon"
         },
         {
+          "id": "l5.runner.nextLockedAria",
+          "role": "option",
+          "new": "Why Brightness Changes is locked"
+        },
+        {
           "id": "l5.runner.replayStart",
           "role": "option",
           "new": "Replay from start"
@@ -150,6 +155,11 @@
           "new": "Two AA cells"
         },
         {
+          "id": "l5.canvas.cellGlyph",
+          "role": "option",
+          "new": "AA"
+        },
+        {
           "id": "l5.canvas.symbolPlus",
           "role": "option",
           "new": "+"
@@ -158,6 +168,11 @@
           "id": "l5.canvas.symbolMinus",
           "role": "option",
           "new": "−"
+        },
+        {
+          "id": "l5.canvas.switchAria",
+          "role": "option",
+          "new": "Entrance beacon power switch"
         },
         {
           "id": "l5.canvas.switchOff",
@@ -188,6 +203,191 @@
           "id": "l5.canvas.plasticJacket",
           "role": "option",
           "new": "Plastic jacket"
+        },
+        {
+          "id": "l5.canvas.gridAria",
+          "role": "option",
+          "new": "Ten-row breadboard hole grid"
+        },
+        {
+          "id": "l5.canvas.holeGridAria",
+          "role": "option",
+          "new": "Row {row}, column {col}"
+        },
+        {
+          "id": "l5.canvas.holeRailLeftPlus",
+          "role": "option",
+          "new": "Left plus rail, row {row}"
+        },
+        {
+          "id": "l5.canvas.holeRailLeftMinus",
+          "role": "option",
+          "new": "Left minus rail, row {row}"
+        },
+        {
+          "id": "l5.canvas.holeRailRightPlus",
+          "role": "option",
+          "new": "Right plus rail, row {row}"
+        },
+        {
+          "id": "l5.canvas.holeRailRightMinus",
+          "role": "option",
+          "new": "Right minus rail, row {row}"
+        },
+        {
+          "id": "l5.canvas.holeOccupiedAria",
+          "role": "option",
+          "new": "{hole}, occupied by {part}"
+        },
+        {
+          "id": "l5.canvas.trenchCrossedLive",
+          "role": "bench_explanation",
+          "new": "Crossed center trench to {hole}."
+        },
+        {
+          "id": "l5.live.switchOnLit",
+          "role": "bench_explanation",
+          "new": "Beacon switch turned on. The entrance beacon lit up."
+        },
+        {
+          "id": "l5.live.switchOnDark",
+          "role": "bench_explanation",
+          "new": "Beacon switch turned on. The entrance beacon is dark."
+        },
+        {
+          "id": "l5.live.switchOff",
+          "role": "bench_explanation",
+          "new": "Beacon switch turned off. The entrance beacon is dark."
+        },
+        {
+          "id": "l5.clip.plusAria",
+          "role": "option",
+          "new": "Plus-side power clip"
+        },
+        {
+          "id": "l5.clip.minusAria",
+          "role": "option",
+          "new": "Minus-side power clip"
+        },
+        {
+          "id": "l5.clip.stateCopper",
+          "role": "option",
+          "new": "{clip} on bare copper"
+        },
+        {
+          "id": "l5.clip.stateJacket",
+          "role": "option",
+          "new": "{clip} on plastic jacket"
+        },
+        {
+          "id": "l5.clip.liveToCopperLit",
+          "role": "bench_explanation",
+          "new": "{clip} moved to bare copper. The beacon lit up."
+        },
+        {
+          "id": "l5.clip.liveToCopperDark",
+          "role": "bench_explanation",
+          "new": "{clip} moved to bare copper. The beacon is dark."
+        },
+        {
+          "id": "l5.clip.liveToJacketWentDark",
+          "role": "bench_explanation",
+          "new": "{clip} moved to plastic jacket. The beacon went dark."
+        },
+        {
+          "id": "l5.clip.liveToJacketDark",
+          "role": "bench_explanation",
+          "new": "{clip} moved to plastic jacket. The beacon remains dark."
+        },
+        {
+          "id": "l5.part.resistorLeg1",
+          "role": "option",
+          "new": "Series resistor leg 1"
+        },
+        {
+          "id": "l5.part.resistorLeg2",
+          "role": "option",
+          "new": "Series resistor leg 2"
+        },
+        {
+          "id": "l5.part.jumperLeg1",
+          "role": "option",
+          "new": "Jumper wire end 1"
+        },
+        {
+          "id": "l5.part.jumperLeg2",
+          "role": "option",
+          "new": "Jumper wire end 2"
+        },
+        {
+          "id": "l5.part.ledLongLeg",
+          "role": "option",
+          "new": "LED longer leg (+)"
+        },
+        {
+          "id": "l5.part.ledShortLeg",
+          "role": "option",
+          "new": "LED shorter leg, flat edge (−)"
+        },
+        {
+          "id": "l5.part.legPosAria",
+          "role": "option",
+          "new": "{leg} in {hole}"
+        },
+        {
+          "id": "l5.part.ledOrientationAria",
+          "role": "bench_explanation",
+          "new": "Red LED: longer leg in {longHole}, flat edge in {shortHole}."
+        },
+        {
+          "id": "l5.part.actionLiftPrompt",
+          "role": "bench_prompt",
+          "new": "Select a hole for {leg}."
+        },
+        {
+          "id": "l5.part.actionCancel",
+          "role": "option",
+          "new": "Cancel leg move"
+        },
+        {
+          "id": "l5.part.liveMovedLit",
+          "role": "bench_explanation",
+          "new": "{leg} moved to {hole}. The beacon lit up."
+        },
+        {
+          "id": "l5.part.liveMovedWentDark",
+          "role": "bench_explanation",
+          "new": "{leg} moved to {hole}. The beacon went dark."
+        },
+        {
+          "id": "l5.part.liveMovedDark",
+          "role": "bench_explanation",
+          "new": "{leg} moved to {hole}. The beacon remains dark."
+        },
+        {
+          "id": "l5.part.occupiedLive",
+          "role": "bench_explanation",
+          "new": "{hole} already holds a leg. Pick an empty hole."
+        },
+        {
+          "id": "l5.led.flipAria",
+          "role": "option",
+          "new": "Flip red LED around"
+        },
+        {
+          "id": "l5.led.liveFlippedLit",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon lit up."
+        },
+        {
+          "id": "l5.led.liveFlippedWentDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon went dark."
+        },
+        {
+          "id": "l5.led.liveFlippedDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg in {longHole}, flat edge in {shortHole}. The beacon remains dark."
         },
         {
           "id": "l5.s1.paneAria",
@@ -258,6 +458,11 @@
           "id": "l5.s2.paneAria",
           "role": "option",
           "new": "Two-fault breadboard beacon discovery bench"
+        },
+        {
+          "id": "l5.s2.switchAria",
+          "role": "option",
+          "new": "Two-fault beacon switch"
         },
         {
           "id": "l5.s2.entryLive",
@@ -502,7 +707,7 @@
         {
           "id": "l5.s2.eng",
           "role": "bench_explanation",
-          "new": "Multiple series faults mask each other because any single open break or reverse diode stops current. Systematic verification prevents undoing valid repairs."
+          "new": "Series faults mask each other because any open break or reverse diode stops current. Ordered checks prevent undoing valid fixes."
         },
         {
           "id": "l5.s3.paneAria",
@@ -598,6 +803,11 @@
           "id": "l5.s4.paneAria",
           "role": "option",
           "new": "Guided three-fault practice bench"
+        },
+        {
+          "id": "l5.s4.switchAria",
+          "role": "option",
+          "new": "Guided practice beacon switch"
         },
         {
           "id": "l5.s4.entryLive",
@@ -723,6 +933,11 @@
           "id": "l5.s5.paneAria",
           "role": "option",
           "new": "Independent two-fault opening night bench"
+        },
+        {
+          "id": "l5.s5.switchAria",
+          "role": "option",
+          "new": "Opening night beacon switch"
         },
         {
           "id": "l5.s5.entryLive",
@@ -908,6 +1123,31 @@
           "id": "l5.s5.fortRelitLive",
           "role": "bench_explanation",
           "new": "The entrance beacon lit up and welcomed Student Ohmie's friends into the blanket fort for opening night."
+        },
+        {
+          "id": "l5.s5.teaserBrightLabel",
+          "role": "option",
+          "new": "Bright"
+        },
+        {
+          "id": "l5.s5.teaserDimLabel",
+          "role": "option",
+          "new": "Dim"
+        },
+        {
+          "id": "l5.s5.teaserBrightAria",
+          "role": "option",
+          "new": "Left complete fort lamp glowing bright"
+        },
+        {
+          "id": "l5.s5.teaserDimAria",
+          "role": "option",
+          "new": "Right complete fort lamp glowing dim"
+        },
+        {
+          "id": "l5.s5.teaserCompareAria",
+          "role": "bench_explanation",
+          "new": "Two complete fort lamp loops side by side: the left lamp glows bright and the right lamp glows dim."
         }
       ],
       "questions": [

@@ -1,87 +1,90 @@
 # Handoff: Opening Night (Section 1 lesson 5, item 644)
 
 Worktree `/home/luigi/orca/workspaces/ohmie-site/fort-lesson-5`, branch `Tortugasaur/fort-lesson-5-opening-night`
-(cut from Instant Loop `72a70a7`). Private route to build: `/qa/section1-l5`. No push, PR, deploy or shared files
-(`app/globals.css`, registries, unlock) — lesson CSS must live in a lesson-local file imported by the component.
+(cut from Instant Loop `72a70a7`). Private route: `/qa/section1-l5` (`?review=1` adds the QA Next page skip). Local
+commits only: no push, PR, deploy, shared registry, `app/globals.css` or unlock.
 
-## State: scaffold only, superseded by Leo's contract
+## State: playable, all gates green
 
-What is committed is a first-pass scaffold written before the teaching contract arrived. It typechecks; **no Vitest,
-no component, no route and no Playwright run exists yet.** Its screen plan is wrong against the contract. Reuse the
-parts listed below and rebuild the rest.
+Five screens, one blanket fort story, on the private route. Nothing is public and nothing is unlocked.
 
-| File | Keep? |
+| What | Where |
 | --- | --- |
-| `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json` | **Yes.** Sole copy, byte for byte, SHA-256 `6f29ff3373ceafff02559b6c99ad70ad9eee28022bd2faa9c674668716050f5c`, 181 keys `l5.*`, 3 questions (keys 2, 1, 0). |
-| `source/opening_night_5screen_scaffold.json`, `contract.ts` | **Delete.** Placeholder wording, never approved. |
-| `scripts/opening-night/build-copy.mjs` | Keep; set `COPY_FILE` to the canonical file, pin its SHA, emit `L5` / `L5_QUESTIONS`, drop the status flag. |
-| `lib/lesson/openingNight5/lesson.ts` | Rewrite. Reusable as is: union-find `evaluate`, `dealAttempt` (seen / lastDealt / practice), hint latch, skip, restart, `learningMeasures`. |
-| `lib/lesson/openingNight5/geometry.ts` | Rewrite for the full breadboard; keep the box helpers and the 44 px / no-overlap approach. |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `627fc9433ebda69f03060d9f7bc919d32abd488f49ae7051a6b36d50f8d36e7f`, 229 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
+| Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
+| Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
+| Bench stage, fort entrance, two-lamp tease, runner | `components/lesson/openingNight5/{BoardStage,FortEntrance,OpeningNight5Lesson}.tsx` |
+| Lesson-local styles | `components/lesson/openingNight5/openingNight5.css` |
+| Route | `app/qa/section1-l5/page.tsx` |
+| Browser gates | `scripts/opening-night/gates.mjs` |
 
-Contract and mastery rules: `/home/luigi/.orca/agy-sessions/34361306207018fc0a240e5b044d6739/brain/97a93599-d5ee-4a9e-a2a4-6d8b908c3fb4/scratch/l5_handoff_collin.txt`
-(read it first; also `l4_handoff_collin.txt` for the breadboard the learner already knows). Coordinator brief:
-`msg_7bac8c29e497`. Pattern to mirror file for file: `lib/lesson/instantLoop5/*`, `components/lesson/instantLoop5/*`,
-`scripts/instant-loop/{build-copy,gates}.mjs`, `app/qa/instant-loop/page.tsx`. The five screens have the same shape as
-Instant Loop (Explore, Discover with Predict / Why / Test / Explain, Model, Guided, Check), so its rail, focus, step
-button, 16-pair feedback and Screen 5 result code port almost line for line.
+Teaching contract: Leo's `l5_handoff_collin.txt`
+(`/home/luigi/.orca/agy-sessions/34361306207018fc0a240e5b044d6739/brain/97a93599-d5ee-4a9e-a2a4-6d8b908c3fb4/scratch/`).
+Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da471/handoffs/l5-opening-night-handoff.md`.
 
-## Screens the contract requires
+## How to verify
 
-1. **S1 Explore.** Two gates, either order: switch confirmed on (beacon stays dark) AND board inspected (close-up).
-   Chips `chipSwitch*`, `chipInspect*`. Continue never opens on one of them.
-2. **S2 Discover.** Board with a reversed LED and an off-row jumper. Predict then Why, each committed by its explicit
-   button (arrow keys only move the pick). Test under power: flip the LED first (must be seen dark with the switch on),
-   keep that fix, move the jumper (lit). Then all 16 feedback pairs, one reconcile pick (either choice), and only then
-   the wrap-up and Engineering depth.
-3. **S3 Model.** Four checkpoints in order on the same beacon: switch, bare copper, shared strips, LED and resistor.
-   Hotspots or the `stepBtn`; out-of-order presses do nothing.
-4. **S4 Guided.** Professor's worked check first (cannot be rushed, static steps under reduced motion), then three
-   single-fault rounds in order: clip on plastic, wrong row, reversed LED. Each must end lit, protected, switch on.
-   Lines for switch off, cutoff, and disturbing a correct part.
-5. **S5 Check.** Neutral until a hint. Four layouts (resistor from + rail to row b, LED long leg row b, short leg row
-   b+2, return jumper row b+2 to − rail):
-   - left rails, rows 6–8: plus clip on plastic + LED reversed
-   - right rails, rows 3–5: return jumper in row 6 instead of 5 + LED reversed
-   - left rails, rows 2–4: minus clip on plastic + LED short leg in f4 instead of e4
-   - right rails, rows 7–9: resistor leg in row 6 instead of 7 + LED reversed
+From `web-app` (`node_modules` is installed in this worktree only):
 
-   Either repair order. Hint 1 is the checklist; hint 2 names only the earliest failing check (switch, insulation, row,
-   LED). Then fort relit (`fortRelitLive`) and the two-lamp tease (`nextMystery`).
+1. `npx tsc --noEmit`
+2. `npx vitest run lib/lesson/openingNight5` (86 tests: lesson, geometry, copy contract)
+3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (28 gates; evidence in
+   `/tmp/on5-gates`: `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset.
 
-## Model decisions already made (carry over)
+Gates: the whole lesson at 1280x640 (normal, reduced motion, forced colors, both), stacked 1024x768 (normal, both),
+1280x800 and 1440x900; all four Screen 5 layouts in both repair orders at 1280x640 and 1024x768; credit, hints, QA
+skip; a keyboard-only run. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and 8 px
+clearance, page and rail overflow, forbidden content, unfilled templates, accessible names, the Professor portrait
+and reduced-motion animations.
 
-- **Grade by netlist, never by comparing with a stored answer.** Nodes: battery +, battery −, both rails, twenty
-  five-hole strips (rows 1–10, a–e and f–j). Edges: switch, each clip only when it grips copper, jumpers, resistor.
-  The LED conducts long leg to short leg. Results: `lit`, `off`, `open`, `reversed`, `bypassed` (both LED legs on one
-  strip, dark), `unprotected` (LED reaches both rails with the resistor missing or both its legs on one strip:
-  `rejectUnprotected`, status `cutoffTripped`), `shorted` (+ and − joined by metal: `rejectShort`). Only `lit` solves.
-  The scaffold's `evaluate` already separates these with one union-find pass with the resistor and one without.
-- **Movable ends must reach every hole**, or the blocked cases (bypass, short, partial and undone fixes) cannot be
-  tested: switch, two clips (copper / plastic), each jumper end, each resistor leg, each LED leg, LED flip. Pick an end,
-  then pick a hole; the holes are one grid with arrow-key navigation (the contract allows grid nav in place of 44 px
-  holes). Clips, switch, LED flip and hints stay 44 px.
-- **Credit:** unaided +30 only for a first or fresh unseen layout, lit, no hint, no skipped screen. Hints latch
-  `assisted` (+25) through restart, skip and navigation. `seen` survives Replay from start; once all four have appeared,
-  or after unaided mastery, deals are practice. QA skip pays 0 and gives the layout back.
-- **Hardware rule:** holder shows `AA` and `+` / `−` only. Do not reuse Instant Loop's `AAHolder` (it prints
-  `AA 1.5 V`); redraw it with `l5.canvas.*`. Resistor has neutral bands, no value. No meter, numbers or schematic.
-- **Assets:** Student and Professor Ohmie PNGs in `public/lesson/instant-loop/` only. Friends are not an approved
-  asset; the scaffold planned abstract lantern lights on the path. Darren's visual guidance has not arrived.
+## Decisions in the code
 
-## Still to do, in order
+- **Grading is by netlist** (union-find over cells, rails, strips, clips, jumper, resistor, LED direction), never by
+  comparison with a stored answer. Only `lit` solves; `unprotected` and `shorted` trip the safety cutoff.
+- **Board:** `L+ L- | a-e | trench | f-j | R+ R-`, ten rows. a-e sit beside the left rails, f-j beside the right
+  rails. Rails join strips only through a part. The power jumpers are fixed in the bottom-row rail holes.
+- **Credit:** unaided +30 only for a first or fresh unseen layout with no hint and no skipped screen. A hinted layout
+  stays assisted (+25) across reset and navigation. Session XP is the best single result, so retries never add.
+  Practice and skipped runs pay 0.
+- **Screen 2** locks everything but the switch and the LED flip until the dark first fix was seen under power.
+- **Stage:** wide (880 x 560) from 1264 px window width; narrower windows stack the dock under the board, so tiles
+  never render under 44 px.
+- **Names and live lines** all come from the copy (keys `l5.canvas.*`, `l5.clip.*`, `l5.part.*`, `l5.led.*`,
+  `l5.live.*`, `l5.s*.switchAria`). `changeLine(before, after)` builds the announcement from the board before and
+  after a change: what moved, where it is now, and whether the beacon lit up, went dark or stayed dark. It never says
+  whether the move was a fix. The cutoff status and the screen's own line follow it.
+- **Lifting a leg:** Enter or Space lifts, arrows travel, Enter or Space sets down, Escape puts back. A hole that
+  already holds a leg or a power jumper refuses a second one and says so; the leg stays lifted.
 
-1. Repoint the copy build, regenerate `contract.ts`, delete the scaffold JSON.
-2. Rewrite `lesson.ts` and `lesson.test.ts`: every "must never earn credit" line in §2 of Leo's handoff is one test.
-3. `geometry.ts` + test (44 px, no overlap, all four layouts and both rail sides).
-4. Component, lesson-local CSS, `app/qa/section1-l5/page.tsx` (copy the Instant Loop page; preview builds only).
-5. `scripts/opening-night/gates.mjs` from the Instant Loop gates: 1280x640 in normal, reduced, forced and both, real
-   clicks, hit sizes and overlaps, keyboard-only run, no storage writes. Run the dev server on its own port
-   (`npx vite dev --port 5195 --strictPort`); `node_modules` is already installed in this worktree only.
-6. `npm run typecheck`, `npx vitest run lib/lesson/openingNight5`, gates green, then report the commit for review.
+## Candidate art, not cleared for public release
 
-## Open questions for the coordinator
+- **Professor Ohmie portrait:** `public/lesson/instant-loop/professor-ohmie-72.png`, the Instant Loop export Darren
+  verified for the private preview. Shown in the right rail only, 38 px, decorative (`alt=""`), beside the Professor
+  Ohmie label; if the image fails to load the header is the label alone. Never on the circuit stage. **Candidate
+  only: needs sign-off before any public use.**
+- **Arriving friends:** faceless back-view shapes (Darren's proposal). **Provisional for the private preview**,
+  waiting on Luigi.
+- Student Ohmie is the approved Instant Loop PNG.
 
-- Which side of the trench "left rails / right rails" places the parts on: assumed a–e for left, f–j for right.
-- Whether a hinted learner may still earn unaided on a later fresh layout (assumed yes, as in Instant Loop and as
-  `solvedAssisted` says).
-- PostHog learning measures are not wired (shared `lib/analytics` is out of scope here; needed before public unlock).
+## Gaps and open points
+
+- **For Leo (copy use):** places where the copy gave a key but not its exact use, wired as follows.
+  - A name inside a sentence takes a lower-case first letter ("moved to row 6, column c"; "LED ..." keeps its
+    capitals). The templates are otherwise untouched.
+  - `l5.part.actionCancel` is appended to the name of the lifted leg's own hole ("..., occupied by ... . Cancel leg
+    move."). `l5.part.legPosAria` is announced when a lifted leg is put back.
+  - `l5.canvas.switchAria` names the switch on Screen 3 (shown, not operable). Screens 1, 2, 4 and 5 use their own keys.
+  - `l5.runner.nextLockedAria` is the accessible name of the Coming soon button; its visible text stays
+    `l5.runner.nextComingSoon`, so the name and the visible label differ.
+  - `l5.canvas.bareCopper` and `l5.canvas.plasticJacket` are now hover titles on the clip drawing; the clip's name is
+    `l5.clip.stateCopper` / `stateJacket`.
+  - The power jumpers' two rail holes have no part name in the copy: they are named by place only.
+  - A clip moved to copper on a still-dark board says "The beacon is dark."; a leg or the LED says "The beacon
+    remains dark." (that is the copy's own wording per key).
+- **Not built:** drag for clips and leads (never required by the design; click and keyboard cover every move). The
+  600 to 900 ms stillness beat after the dark first fix is a CSS delay on the nudge line only; the live region
+  announces at once.
+- **Out of scope here, needed before public unlock:** PostHog learning measures (`lib/analytics` is shared).
+  `learningMeasures(state)` in `lesson.ts` already computes them.
+- No screen-reader pass with real assistive technology has been done; names and live text are checked by gates only.

@@ -6,7 +6,7 @@ import { L5, L5_COPY_SHA256, L5_QUESTIONS } from "./contract";
 
 const here = __dirname;
 const root = join(here, "../../..");
-const CANONICAL = "6f29ff3373ceafff02559b6c99ad70ad9eee28022bd2faa9c674668716050f5c";
+const CANONICAL = "627fc9433ebda69f03060d9f7bc919d32abd488f49ae7051a6b36d50f8d36e7f";
 const sources = [
   ...["lesson.ts", "geometry.ts"].map((f) => join(here, f)),
   ...readdirSync(join(root, "components/lesson/openingNight5")).map((f) => join(root, "components/lesson/openingNight5", f)),
@@ -21,8 +21,8 @@ describe("Opening Night copy contract", () => {
     expect(L5_COPY_SHA256).toBe(CANONICAL);
     const doc = JSON.parse(raw.toString("utf8"));
     const pieces: { id: string; new: string }[] = doc.lessons[0].pieces;
-    expect(pieces).toHaveLength(181);
-    expect(Object.keys(L5)).toHaveLength(181);
+    expect(pieces).toHaveLength(229);
+    expect(Object.keys(L5)).toHaveLength(229);
     for (const p of pieces) expect(L5[p.id as keyof typeof L5]).toBe(p.new);
     expect(L5_QUESTIONS).toEqual({ L5_S2_Predict: { correctIndex: 2, options: 4 }, L5_S2_Why: { correctIndex: 1, options: 4 }, L5_S2_Reconcile: { correctIndex: 0, options: 2 } });
   });
