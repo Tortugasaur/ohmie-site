@@ -682,6 +682,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   }
 
   const sides = card.id === "c5" && phase !== "predict" && observe ? sideCycles(observe) : null;
+  // Card 5 side pills appear at Lock; before it they only hold their row so the stage keeps one size (Fable D3).
+  const sidesReserved = card.id === "c5" && !sides && !replay.active;
 
   const benchPane = (
     <div
@@ -704,8 +706,14 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           <li data-state={sides.minus ? "done" : "todo"}>{sides.minus ? IL["l1.c5.sideProgress.minusCounted"] : IL["l1.c5.sideProgress.minusNeeded"]}</li>
           <li data-state={sides.plus ? "done" : "todo"}>{sides.plus ? IL["l1.c5.sideProgress.plusCounted"] : IL["l1.c5.sideProgress.plusNeeded"]}</li>
         </ul>
+      ) : sidesReserved ? (
+        <ul className="il-side-pills" data-reserve="true" aria-hidden="true">
+          <li data-state="todo">{IL["l1.c5.sideProgress.minusNeeded"]}</li>
+          <li data-state="todo">{IL["l1.c5.sideProgress.plusNeeded"]}</li>
+        </ul>
       ) : null}
-      {card.id === "c3" && phase === "predict" ? <p className="il-banner">{IL["l1.c3.supplySwap"]}</p> : null}
+      {/* The swap stays true for the whole card, so the banner stays and the stage keeps one size across Lock (Fable D3). */}
+      {card.id === "c3" && !replay.active ? <p className="il-banner">{IL["l1.c3.supplySwap"]}</p> : null}
       {stage}
       {card.id === "c4" ? <C4Strip phase={phase ?? "predict"} c4={c4Phase} /> : null}
       {card.id === "c4" && reduced && c4Phase !== "off" ? <p className="il-caption">{IL["l1.c4.staticCompare"]}</p> : null}
@@ -850,7 +858,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         onHelp={onHelp}
         footer={
           attempt.solved && attempt.solvedAssisted ? (
-            <button type="button" className="sio-btn sio-btn-quiet" onClick={dealFresh}>
+            <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" onClick={dealFresh}>
               {CARRIED.replayUnaided}
             </button>
           ) : null
@@ -1349,7 +1357,11 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
         );
       })}
     </ol>
-    {committed ? <p className="il-note il-strip-note">{IL["l1.c4.schematicNote"]}</p> : null}
+    {/* Before Lock the note would answer the prediction, so it only holds its place (hidden from sight and
+        assistive tech) and the stage keeps one size across Lock (Fable D3). */}
+    <p className="il-note il-strip-note" data-reserve={committed ? undefined : "true"} aria-hidden={committed ? undefined : true}>
+      {IL["l1.c4.schematicNote"]}
+    </p>
     </>
   );
 }

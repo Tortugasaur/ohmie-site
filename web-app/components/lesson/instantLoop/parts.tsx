@@ -342,6 +342,31 @@ export function EBadge({ x, y }: { x: number; y: number }) {
 }
 
 /** A white callout box with a title, optional subline and a dotted leader to the part it names. */
+export interface CalloutBox {
+  x: number;
+  y: number;
+  w: number;
+  sub?: boolean;
+  to?: Pt;
+  anchor?: "start" | "end";
+  /** "side": a target beside the box takes its leader from the box's side midpoint instead of a bottom/top corner. */
+  exit?: "edge" | "side";
+}
+
+/** Box and leader start of a Callout at a Stage scale. Short viewports grow the whole box with its text so every
+ * line still renders at least MIN_LABEL_PX. */
+export function calloutGeometry({ x, y, w, sub = false, to, anchor = "start", exit = "edge" }: CalloutBox, scale: number) {
+  const k = Math.max(1, MIN_LABEL_PX / (scale * (sub ? 11 : 12.5)));
+  const bw = w * k;
+  const h = (sub ? 40 : 24) * k;
+  const left = anchor === "end" ? x - bw : x;
+  const beside = !!to && exit === "side" && (to.x < left || to.x > left + bw);
+  const lead: Pt | null = to
+    ? { x: to.x < left ? left : to.x > left + bw ? left + bw : to.x, y: beside ? y + h / 2 : to.y < y ? y : y + h }
+    : null;
+  return { k, left, bw, h, lead };
+}
+
 export function Callout({
   x,
   y,
@@ -351,6 +376,7 @@ export function Callout({
   to,
   tone = "plain",
   anchor = "start",
+  exit = "edge",
 }: {
   x: number;
   y: number;
@@ -360,19 +386,15 @@ export function Callout({
   to?: Pt;
   tone?: "plain" | "warn" | "danger" | "info";
   anchor?: "start" | "end";
+  exit?: "edge" | "side";
 }) {
-  // Short viewports: the whole box grows with its text so every line still renders at least MIN_LABEL_PX.
-  const k = useLabelK(sub ? 11 : 12.5);
-  const bw = w * k;
-  const h = (sub ? 40 : 24) * k;
+  const scale = useStageScale();
+  const { k, left, bw, h, lead } = calloutGeometry({ x, y, w, sub: !!sub, to, anchor, exit }, scale);
   const stroke = tone === "danger" ? COLORS.red : tone === "warn" ? "#D99A1E" : tone === "info" ? "#1677A8" : COLORS.labelEdge;
   const titleFill = tone === "danger" ? COLORS.red : tone === "info" ? "#105A80" : COLORS.ink;
-  const left = anchor === "end" ? x - bw : x;
-  const lx = to ? (to.x < left ? left : to.x > left + bw ? left + bw : to.x) : 0;
-  const ly = to ? (to.y < y ? y : y + h) : 0;
   return (
     <g className="il-callout" aria-hidden="true">
-      {to ? <path d={`M ${lx} ${ly} L ${to.x} ${to.y}`} stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
+      {to && lead ? <path d={`M ${lead.x} ${lead.y} L ${to.x} ${to.y}`} stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
       <rect x={left} y={y} width={bw} height={h} rx={7} fill="#FFFFFF" stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
       <text x={left + 9 * k} y={y + 16 * k} fontSize={12.5 * k} fontWeight={700} fill={titleFill}>
         {title}
@@ -464,10 +486,12 @@ export function GlowDefs() {
 }
 
 /** Rocker on the lamp base (Sheet A spec 2): the pressed half is recessed (dark face, light glyph 8.25:1). */
-export function Rocker({ x, y, scale, on, dim = false }: { x: number; y: number; scale: number; on: boolean; dim?: boolean }) {
+/** `muted`: the raised face sits in an unlit room (Card 1 dark fort), so it reads dim rather than bright. */
+export function Rocker({ x, y, scale, on, dim = false, muted = false }: { x: number; y: number; scale: number; on: boolean; dim?: boolean; muted?: boolean }) {
   const w = 54;
   const h = 28;
-  const raised = { fill: "#F3F1EC", glyph: "#2A2724" };
+  // Muted face #A9A59D keeps the glyph at 5.9:1.
+  const raised = muted ? { fill: "#A9A59D", glyph: "#2A2724" } : { fill: "#F3F1EC", glyph: "#2A2724" };
   const recessed = { fill: "#504B45", glyph: "#F8FAFC" };
   const left = on ? raised : recessed;
   const right = on ? recessed : raised;
@@ -476,7 +500,7 @@ export function Rocker({ x, y, scale, on, dim = false }: { x: number; y: number;
       <rect x={-3} y={-3} width={w + 6} height={h + 6} rx={7} fill="#1F1D1B" />
       <rect x={0} y={0} width={w / 2} height={h} rx={4} fill={left.fill} />
       <rect x={w / 2} y={0} width={w / 2} height={h} rx={4} fill={right.fill} />
-      <rect x={on ? 2 : w / 2 + 2} y={1.5} width={w / 2 - 4} height={2.5} rx={1.2} fill="#FFFFFF" opacity={0.7} />
+      <rect x={on ? 2 : w / 2 + 2} y={1.5} width={w / 2 - 4} height={2.5} rx={1.2} fill="#FFFFFF" opacity={muted ? 0.3 : 0.7} />
       <circle cx={w / 4} cy={h / 2} r={5.6} fill="none" stroke={left.glyph} strokeWidth={2.2} />
       <line x1={(3 * w) / 4} y1={h / 2 - 6.5} x2={(3 * w) / 4} y2={h / 2 + 6.5} stroke={right.glyph} strokeWidth={2.6} strokeLinecap="round" />
     </g>

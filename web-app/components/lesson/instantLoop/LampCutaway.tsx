@@ -25,6 +25,11 @@ import {
   useCircuit,
 } from "./parts";
 
+
+/** "Two AA cells in series": its leader runs to the top cell's right end from the box side, so it never passes behind
+ * the "Series connection" box below it at any stage scale (Design.md P2 #8; test in callouts.test.ts). */
+export const HOLDER_CALLOUT = { x: 14, y: 288, w: 186, to: { x: 244, y: 446 }, exit: "side" } as const;
+export const BRIDGE_CALLOUT = { x: 14, y: 346, w: 192, to: { x: 112, y: 476 } } as const;
 export const LAMP_W = 600;
 export const LAMP_H = 612;
 
@@ -189,8 +194,8 @@ export function LampCutaway({
       )}
 
       <Callout x={372} y={92} w={178} title={IL["l1.canvas.socketTitle"]} sub={IL["l1.canvas.socketSub"]} to={{ x: 328, y: 200 }} />
-      <Callout x={14} y={296} w={186} title={IL["l1.canvas.holderTitle"]} sub={IL["l1.canvas.holderRating"]} to={{ x: 170, y: 440 }} />
-      <Callout x={14} y={346} w={192} title={IL["l1.canvas.bridgeLabel"]} to={{ x: 112, y: 476 }} />
+      <Callout {...HOLDER_CALLOUT} title={IL["l1.canvas.holderTitle"]} sub={IL["l1.canvas.holderRating"]} />
+      <Callout {...BRIDGE_CALLOUT} title={IL["l1.canvas.bridgeLabel"]} />
       <Callout x={586} y={346} w={138} anchor="end" title={on ? IL["l1.canvas.switchOn"] : IL["l1.canvas.switchOff"]} to={{ x: 420, y: 440 }} />
     </Stage>
   );
