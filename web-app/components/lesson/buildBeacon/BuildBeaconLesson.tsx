@@ -30,6 +30,7 @@ import {
   depthUnlocked,
   fill,
   isLit,
+  otherRailsAria,
   powerLabel,
   reading,
   s1Done,
@@ -66,6 +67,8 @@ import "./buildBeacon.css";
 const SOUNDS = { switch: "ff_mode.wav", switchDark: "ff_probe_dead.wav", seat: "ff_fix.wav", lift: "ff_open.wav", look: "ff_look.wav", lit: "ff_found.wav", right: "answer_right.wav" } as const;
 const PORTRAIT = { student: "/lesson/instant-loop/student-ohmie-rest-72.png", professor: "/lesson/instant-loop/professor-ohmie-80.png" } as const;
 /** Screen 4: how long each step of the worked build rests before the next arrives by itself. */
+/** Actions that never make an announcement of their own: a radio choice leaves the live line as it was. */
+const QUIET_ACTIONS: ReadonlySet<string> = new Set(["pickPredict", "pickWhy"]);
 const PROF_STEP_MS = 1300;
 /** Screen 4: how long Professor Ohmie's lit beacon stays before the board is handed over. */
 const PROF_LIT_MS = 1900;
@@ -141,7 +144,8 @@ export function BuildBeaconLesson() {
     latest.current = after;
     setState(after);
     setNote(null);
-    setSaid((n) => n + 1);
+    // A new announcement only when the action made one: a choice that leaves the line alone repeats nothing.
+    if (after.live !== before.live || !QUIET_ACTIONS.has(action.type)) setSaid((n) => n + 1);
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt. A
@@ -249,6 +253,7 @@ export function BuildBeaconLesson() {
     chips.push(
       <span key="power" className="il-chip l4-power-chip" data-chip="power" data-power-side={state.bench.power?.plus === "LP" ? "left" : "right"}>
         {power}
+        {otherRailsAria(state.bench) ? <span className="sr-only" data-other-rails="true">{` ${otherRailsAria(state.bench)}`}</span> : null}
       </span>,
     );
   }

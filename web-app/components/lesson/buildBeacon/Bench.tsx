@@ -8,7 +8,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { COLORS, Label, Stage } from "@/components/lesson/instantLoop5/art";
-import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, hole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
+import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, colOf, hole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
 import { L4 } from "@/lib/lesson/buildBeacon/contract";
 import {
   BOARD_H,
@@ -54,7 +54,10 @@ import {
   needsExtension,
   partLabel,
   placePrompt,
+  bridgedRails,
+  otherRailsLabel,
   powerLabel,
+  railFeeds,
   probeReading,
   reading,
   s3Caption,
@@ -87,7 +90,10 @@ const union = (a: Box, b: Box): Box => {
 export function Bench({ state, peek, layout, label, act, announce }: { state: Lesson; /** The latest state, ahead of this render: a second press in one tick sees the first. */ peek: () => Lesson; layout: Layout; label: string; act: (action: Action) => void; announce: (text: string) => void }) {
   const { screen, bench } = state;
   const live = controlsLive(state);
-  const [cursor, setCursor] = useState<HoleId>("a1");
+  const [cursorAt, setCursor] = useState<HoleId>("a1");
+  // The grid's one tab stop never rests under the fort clip: on a covered row it moves down its column to the first
+  // open row, so a part taken from the tray lands on a hole that can take it.
+  const cursor: HoleId = bench.blocked.includes(rowOf(cursorAt)) ? hole(colOf(cursorAt), ROWS.find((row) => !bench.blocked.includes(row)) ?? rowOf(cursorAt)) : cursorAt;
   const [menu, setMenu] = useState<PartId | null>(null);
   const cells = useRef(new Map<HoleId, HTMLButtonElement>());
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -101,6 +107,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   // never leaves: a seated part keeps its slot, and its actions and the placing line open in the row under the board.
   const dock = !building ? (screen === "s3" ? "none" : "tester") : solved ? "vignette" : "tray";
   const hint = s5Hint(state);
+  const feeds = railFeeds(bench);
   const powerSide = bench.power ? (bench.power.plus === "LP" ? "left" : "right") : null;
   const r = reading(bench);
   const lit = r?.state === "lit";
@@ -181,7 +188,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   // rails, or the part the line names (for a one-jumper bypass, that jumper).
   const about = hint?.level === 2 ? hint.about : null;
   const hintParts: PartId[] = hint?.level === 2 ? hint.parts : [];
-  const hintRails: RailId[] = about === "short" && bench.power ? [bench.power.plus, bench.power.minus] : [];
+  const hintRails: RailId[] = (about === "short" || about === "unpoweredRails") && bench.power ? [bench.power.plus, bench.power.minus] : [];
   const note = building && !bench.hand && !menuPart ? extensionNote(bench) : null;
   const zone = screen === "s3" ? state.s3.zone : null;
   const parts = Object.entries(bench.placed) as Array<[PartId, Seated]>;
@@ -224,16 +231,19 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           {RAILS.map((rail) => {
             const x = colX(RAIL_COL[rail]);
             const plus = railMark(rail) === "plus";
-            // With a battery wired, only its own rail pair carries power: that pair's stripes are solid and heavy,
-            // the other pair's are grey and dashed.
-            const powered = !bench.power ? null : rail === bench.power.plus || rail === bench.power.minus;
+            // Each rail is drawn from what feeds it: the battery pack's own pair is solid and heavy; a rail that jumpers
+            // join to a battery rail is solid, lighter, and in the colour of the side it now carries; a rail nothing
+            // feeds is grey and dashed.
+            const fed = bench.power ? feeds[rail] : null;
+            const powered = fed === null ? null : fed.feed !== "none";
+            const carriesPlus = fed?.carries ? fed.carries === "plus" : plus;
             return (
-              <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"}>
+              <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"} data-feed={fed?.feed} data-carries={fed?.carries ?? undefined}>
                 <path
                   className="l4-rail-stripe"
                   d={`M ${x + RAIL_STRIPE_DX[rail]} ${TOP_BAND + 4} V ${TOP_BAND + ROWS.length * PITCH - 4}`}
-                  stroke={powered === false ? BOARD_COLORS.idleRail : plus ? COLORS.plusJacket : COLORS.minusJacket}
-                  strokeWidth={powered ? 4.5 : 3}
+                  stroke={powered === false ? BOARD_COLORS.idleRail : carriesPlus ? COLORS.plusJacket : COLORS.minusJacket}
+                  strokeWidth={fed?.feed === "battery" ? 4.5 : 3}
                   strokeDasharray={powered === false ? "3 6" : undefined}
                   strokeLinecap="round"
                 />
@@ -292,9 +302,22 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           </g>
         ) : null}
         <g aria-hidden="true" data-parts="true">
+          {/* Paint order: wires and leads first, then the trench row numbers on their halo, then component bodies,
+              then the marks. A wire never hides a number; a number never hides a lit LED. */}
           {parts.map(([part, seat]) => (
-            <PartArt key={part} part={part} seat={seat} lit={lit} selected={menuPart === part} hinted={hintParts.includes(part)} />
+            <PartArt key={part} layer="wires" part={part} seat={seat} lit={lit} selected={menuPart === part} hinted={false} />
           ))}
+          <g data-row-numbers="true">
+            {ROWS.filter((row) => !bench.blocked.includes(row)).map((row) => (
+              <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={cutaway ? INK : COLORS.inkSoft} className="l4-rownum" data-rownum={row} stroke={cutaway ? "#FBFAF6" : "#EFEBE1"} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
+                {row}
+              </Label>
+            ))}
+          </g>
+          {parts.map(([part, seat]) => (
+            <PartArt key={part} layer="bodies" part={part} seat={seat} lit={lit} selected={false} hinted={false} />
+          ))}
+          {parts.map(([part, seat]) => (hintParts.includes(part) ? <PartArt key={part} layer="cues" part={part} seat={seat} lit={lit} selected={false} hinted /> : null))}
           {bench.hand
             ? ([bench.hand.a, bench.hand.b].filter(Boolean) as HoleId[]).map((id) => {
                 const p = holePoint(id);
@@ -321,26 +344,20 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             );
           })}
         </g>
-        {/* Row numbers are painted after the parts, each on a halo of the trench colour, so a wire across the trench
-            never hides a number. Rows under the fort clip have none. */}
-        <g aria-hidden="true" data-row-numbers="true">
-          {ROWS.filter((row) => !bench.blocked.includes(row)).map((row) => (
-            <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={cutaway ? INK : COLORS.inkSoft} className="l4-rownum" data-rownum={row} stroke={cutaway ? "#FBFAF6" : "#EFEBE1"} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
-              {row}
-            </Label>
-          ))}
-        </g>
         {powerSide ? (
           // Each rail pair's name moves to a clear stretch of its pair, away from any part or wire that crosses the
           // rails. With no clear stretch it stays put, painted over the parts on a halo of board colour.
           <g aria-hidden="true" data-rail-names="true">
             {(["left", "right"] as const).map((side) => {
               const powered = side === powerSide;
-              const text = powered ? (powerLabel(bench) ?? "") : L4["l4.canvas.railUnpowered"];
+              const text = powered ? (powerLabel(bench) ?? "") : otherRailsLabel(bench);
               const clear = railNameSpot(side, bench.blocked, parts.map(([, seat]) => seat), railNameLength(text));
-              const at = clear ?? railPairLabel(side, bench.blocked);
+              // No clear stretch: the name is left out rather than laid over parts. The chip above the board, the
+              // stripes, the lead ferrules and the hole names still say which pair has the battery.
+              if (!clear) return null;
+              const at = clear;
               return (
-                <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear={clear ? "true" : "false"} data-powered={powered ? "true" : "false"} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
+                <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear="true" data-powered={powered ? "true" : "false"} data-bridged={powered ? undefined : String(bridgedRails(bench))} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
                   {text}
                 </Label>
               );
@@ -590,7 +607,10 @@ function Leg({ from, to, jacket, extended }: { from: Pt; to: Pt; jacket: string;
   );
 }
 
-function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean }) {
+/** One seated part, drawn in three passes so the board can put the trench numbers between them: "wires" is a
+ * jumper whole and a component's legs and leads; "bodies" is a component's body, pins and polarity marks; "cues" is
+ * the hint ring. The group that carries data-seated is the jumper's wire or the component's body: one per part. */
+function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean; layer: "wires" | "bodies" | "cues" }) {
   const a = holePoint(seat.a);
   const b = holePoint(seat.b);
   const { mid, length, angle } = span(seat.a, seat.b);
@@ -598,20 +618,19 @@ function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Se
   const uy = (b.y - a.y) / (length || 1);
   const extended = needsExtension(part, seat);
   const isJumper = (JUMPER_IDS as readonly string[]).includes(part);
-  // A jumper's mark sits on its arc (the arc's middle is half the bulge off the straight line between its ends).
-  const bulge = isJumper ? Math.min(26, length * 0.22) / 2 : 0;
-  const cueAt = { x: mid.x - uy * bulge, y: mid.y + ux * bulge };
-  const halo = (
-    <>
-      {selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null}
-      {hinted ? <circle className="l4-hintcue" data-hint-cue="part" data-hint-part={part} cx={cueAt.x} cy={cueAt.y} r={24} fill="none" stroke={COLORS.target} strokeWidth={2.5} strokeDasharray="6 5" /> : null}
-    </>
-  );
+  if (layer === "cues") {
+    // A jumper's mark sits on its arc (the arc's middle is half the bulge off the straight line between its ends).
+    const bulge = isJumper ? Math.min(26, length * 0.22) / 2 : 0;
+    const cueAt = { x: mid.x - uy * bulge, y: mid.y + ux * bulge };
+    return hinted ? <circle className="l4-hintcue" data-hint-cue="part" data-hint-part={part} cx={cueAt.x} cy={cueAt.y} r={24} fill="none" stroke={COLORS.target} strokeWidth={2.5} strokeDasharray="6 5" /> : null;
+  }
+  const chosen = selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null;
   if (isJumper) {
+    if (layer !== "wires") return null;
     const d = jumperD(seat.a, seat.b);
     return (
       <g className="l4-part" data-seated={part}>
-        {halo}
+        {chosen}
         <path className="l4-fc-halo" d={d} fill="none" stroke="#FAF9F5" strokeWidth={11.5} strokeLinecap="round" />
         <path className="l4-jacket l4-fc-line" d={d} fill="none" stroke={JUMPER_COLOR[part]} strokeWidth={7.5} strokeLinecap="round" />
         <Pin at={seat.a} />
@@ -622,11 +641,16 @@ function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Se
   if (part === "resistor") {
     const body = Math.max(18, Math.min(46, length - 20));
     const end = (sign: number): Pt => ({ x: mid.x + (sign * ux * body) / 2, y: mid.y + (sign * uy * body) / 2 });
+    if (layer === "wires")
+      return (
+        <g className="l4-part" data-leads={part}>
+          {chosen}
+          <Leg from={a} to={end(-1)} jacket={BOARD_COLORS.lead} extended={extended} />
+          <Leg from={b} to={end(1)} jacket={BOARD_COLORS.lead} extended={extended} />
+        </g>
+      );
     return (
       <g className="l4-part" data-seated={part} data-extended={extended ? "true" : undefined}>
-        {halo}
-        <Leg from={a} to={end(-1)} jacket={BOARD_COLORS.lead} extended={extended} />
-        <Leg from={b} to={end(1)} jacket={BOARD_COLORS.lead} extended={extended} />
         <rect className="l4-body l4-fc-surface" x={mid.x - body / 2} y={mid.y - 8} width={body} height={16} rx={7} fill={BOARD_COLORS.resistor} stroke={BOARD_COLORS.resistorEdge} strokeWidth={1.6} transform={`rotate(${angle} ${mid.x} ${mid.y})`} />
         <Pin at={seat.a} />
         <Pin at={seat.b} />
@@ -638,11 +662,16 @@ function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Se
   const flat = { x: mid.x + ux * 13.5, y: mid.y + uy * 13.5 };
   const side = { x: -uy, y: ux };
   const rim = (sign: number): Pt => ({ x: mid.x + sign * ux * 15, y: mid.y + sign * uy * 15 });
+  if (layer === "wires")
+    return (
+      <g className="l4-part" data-leads="led">
+        {chosen}
+        <Leg from={a} to={rim(-1)} jacket={COLORS.plusJacket} extended={extended} />
+        <Leg from={b} to={rim(1)} jacket={COLORS.minusJacket} extended={extended} />
+      </g>
+    );
   return (
     <g className="l4-part l4-led" data-seated="led" data-lit={lit ? "true" : "false"} data-extended={extended ? "true" : undefined}>
-      {halo}
-      <Leg from={a} to={rim(-1)} jacket={COLORS.plusJacket} extended={extended} />
-      <Leg from={b} to={rim(1)} jacket={COLORS.minusJacket} extended={extended} />
       {lit ? (
         <g className="l4-rays">
           <circle className="l4-fc-hide" cx={mid.x} cy={mid.y} r={25} fill={BOARD_COLORS.led} opacity={0.22} />

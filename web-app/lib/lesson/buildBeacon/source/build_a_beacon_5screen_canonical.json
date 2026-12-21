@@ -217,17 +217,37 @@
         {
           "id": "l4.canvas.leftRailsPowered",
           "role": "option",
-          "new": "Left rails powered (+ / −)"
+          "new": "Left battery rails (+ / −)"
         },
         {
           "id": "l4.canvas.rightRailsPowered",
           "role": "option",
-          "new": "Right rails powered (+ / −)"
+          "new": "Right battery rails (+ / −)"
         },
         {
           "id": "l4.canvas.railUnpowered",
           "role": "option",
-          "new": "Unpowered side rail"
+          "new": "Unpowered side rails"
+        },
+        {
+          "id": "l4.canvas.railOneBridged",
+          "role": "option",
+          "new": "One side rail bridged"
+        },
+        {
+          "id": "l4.canvas.railBothBridged",
+          "role": "option",
+          "new": "Side rails bridged"
+        },
+        {
+          "id": "l4.canvas.railOneBridgedAria",
+          "role": "bench_explanation",
+          "new": "One opposite side rail connects to the battery pack through a jumper."
+        },
+        {
+          "id": "l4.canvas.railBothBridgedAria",
+          "role": "bench_explanation",
+          "new": "Both opposite side rails connect to the battery pack through jumpers."
         },
         {
           "id": "l4.canvas.seriesResistor",
@@ -745,6 +765,16 @@
           "new": "Toggle cutaway view"
         },
         {
+          "id": "l4.s3.cutawayOpenedLive",
+          "role": "bench_explanation",
+          "new": "Cutaway view opened. Hidden metal strips are visible under the holes."
+        },
+        {
+          "id": "l4.s3.cutawayClosedLive",
+          "role": "bench_explanation",
+          "new": "Cutaway view closed. The plastic cover is back over the metal strips."
+        },
+        {
           "id": "l4.s3.zonesGroupAria",
           "role": "option",
           "new": "Breadboard cutaway strip zones"
@@ -792,7 +822,7 @@
         {
           "id": "l4.s3.zoneTrenchCaption",
           "role": "bench_explanation",
-          "new": "Center trench: insulating plastic wall dividing left and right strips so parts can straddle two separate nodes."
+          "new": "Center trench: insulating plastic wall between the left and right halves so parts can bridge two separate strips."
         },
         {
           "id": "l4.s3.zoneRailCaption",
@@ -915,6 +945,11 @@
           "new": "Connect LED longer leg to resistor strip."
         },
         {
+          "id": "l4.s4.promptPoweredRails",
+          "role": "bench_prompt",
+          "new": "Connect the loop to the left battery rails."
+        },
+        {
           "id": "l4.s4.promptSolved",
           "role": "bench_prompt",
           "new": "Protected red LED beacon lit."
@@ -932,12 +967,17 @@
         {
           "id": "l4.s4.wrongReversedLed",
           "role": "bench_explanation",
-          "new": "The LED is backwards. Match its longer leg to the resistor's strip and its flat rim edge toward minus."
+          "new": "The LED is backwards. Point its longer leg toward battery plus and its flat rim edge toward battery minus."
         },
         {
           "id": "l4.s4.wrongRowMismatch",
           "role": "bench_explanation",
           "new": "One part misses the shared row. Plug the LED longer leg into row 3 and the return jumper into the shorter leg's strip."
+        },
+        {
+          "id": "l4.s4.wrongUnpoweredRails",
+          "role": "bench_explanation",
+          "new": "Your circuit connects to the unpowered right rails. Move the loop to the left battery rails so power reaches the LED."
         },
         {
           "id": "l4.s4.wrongUnprotected",
@@ -1002,7 +1042,7 @@
         {
           "id": "l4.s5.textCovered",
           "role": "teaching_page",
-          "new": "A fort mounting clip covers rows 1 to 4. Build any valid protected red LED beacon in the open rows."
+          "new": "A fort mounting clip covers rows 1 to 4. Build any protected red LED beacon in the open rows using the supplied resistor."
         },
         {
           "id": "l4.s5.textRightPower",
@@ -1115,9 +1155,14 @@
           "new": "Hint 2: Your parts connect in series, but the LED is reversed. Flip it so the longer leg faces the plus side."
         },
         {
+          "id": "l4.s5.hint2UnpoweredRails",
+          "role": "bench_explanation",
+          "new": "Hint 2: Your parts connect to the unpowered side rails. Wire your loop to the battery plus and minus rails instead."
+        },
+        {
           "id": "l4.s5.hint2Open",
           "role": "bench_explanation",
-          "new": "Hint 2: Check that each connecting lead shares a five-hole strip on the same side of the trench, and both rails join the loop."
+          "new": "Hint 2: Check that each lead shares a five-hole strip on the same side of the trench, and both battery rails join the loop."
         },
         {
           "id": "l4.s5.solvedUnaided",

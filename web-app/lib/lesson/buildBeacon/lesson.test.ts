@@ -49,6 +49,11 @@ import {
   s4LineKey,
   s4Prompt,
   s5Hint,
+  bridgedRails,
+  otherRailsAria,
+  otherRailsLabel,
+  railFeeds,
+  unpoweredLoop,
   s5View,
   screenDone,
   startLesson,
@@ -1344,7 +1349,8 @@ describe("third repair: rails, either series order, bypass wording, mastered ski
     for (const key of ["l4.s5.skippedRecapMastered", "l4.s5.skippedPriorSolvedMastered"] as const) expect(L4[key]).not.toMatch(/Every board setup/);
     // Mastery still wins once every setup has appeared.
     let all = mastered;
-    for (let i = 0; i < 3; i += 1) all = solve(step(all, { type: "deal" }));
+    // Deals are random: keep dealing until every setup has appeared (bounded, so a stuck deal fails the test).
+    for (let i = 0; i < 60 && unseenVariants(all.seen).length > 0; i += 1) all = solve(step(all, { type: "deal" }));
     expect(unseenVariants(all.seen)).toHaveLength(0);
     expect(s5View(solve(run(all, [{ type: "restart" }, ...SKIP4])))?.line).toBe(L4["l4.s5.skippedPriorSolvedMastered"]);
     // Exhaustion without mastery keeps the exhausted lines (covered by Test A and zero best above).
@@ -1362,6 +1368,129 @@ describe("third repair: rails, either series order, bypass wording, mastered ski
     expect(s5View(holding)?.line).toBe(L4["l4.s5.neutralInitial"]);
     const oneLeg = step(holding, tap("b3"));
     expect(step(oneLeg, { type: "clearBoard" })).toBe(oneLeg);
+  });
+});
+
+describe("fourth repair: truthful Screen 4 chip, protection before polarity, rails from jumper nets, unpowered loops, cutaway lines", () => {
+  const noStarter: Action = { type: "removePart", part: "resistor" };
+
+  it("Screen 4 promises the switch only to a board that will light", () => {
+    const base = atS4Build();
+    // The reviewer's three boards, switch off: unprotected, rail short, open.
+    const unprotected = run(base, [noStarter, ...seat("resistor", "a5", "x5"), ...seat("led", "w6", "x6"), ...seat("jumper1", "c8", "d9")]);
+    const short = run(base, [noStarter, ...seat("resistor", "a5", "a7"), ...seat("led", "w6", "b5"), ...seat("jumper1", "w9", "x9")]);
+    const open = run(base, [noStarter, ...seat("resistor", "a5", "x5"), ...seat("led", "w6", "b7"), ...seat("jumper1", "c8", "d9")]);
+    expect(s4Prompt(unprotected)).toBe(L4["l4.s4.promptKeepResistor"]);
+    expect(s4Prompt(short)).toBe(L4["l4.s4.prompt"]);
+    expect(s4Prompt(open)).toBe(L4["l4.s4.prompt"]);
+    for (const s of [unprotected, short, open]) {
+      expect(s.bench.switchOn).toBe(false);
+      expect(s4Steps(s).steps[2]).not.toBe("done");
+      expect(s4LineKey(s)).toBeNull();
+    }
+    expect(s4Prompt(step(open, SWITCH))).toBe(L4["l4.s4.prompt"]);
+    // Every board that shows the switch chip lights when the switch goes on: all placements of the three parts over
+    // a sample of strips, either rail pair.
+    const holes: HoleId[] = ["w2", "w7", "x2", "x7", "a5", "b5", "a7", "b7", "f5", "g5", "y4", "z4"];
+    let shown = 0;
+    for (const ra of holes) for (const rb of holes) for (const la of holes) for (const lb of holes) {
+      if (new Set([ra, rb, la, lb]).size < 4) continue;
+      for (const [ja, jb] of [["c9", "d9"], ["c5", "x9"], ["c7", "x9"], ["g5", "x9"], ["w9", "x9"]] as const) {
+        const s = run(base, [noStarter, ...seat("resistor", ra, rb), ...seat("led", la, lb), ...seat("jumper1", ja, jb)]);
+        if (s4Prompt(s) !== L4["l4.s4.promptSwitchOn"]) continue;
+        shown += 1;
+        if (!isLit(step(s, SWITCH))) throw new Error(`switch chip on a board that stays dark: resistor ${ra}-${rb}, LED ${la}-${lb}, jumper ${ja}-${jb}`);
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+  });
+
+  it("Screen 4 sends an LED straight across the battery rails through the resistor before it speaks of polarity", () => {
+    const base = atS4Build();
+    const reversed = run(base, [...seat("led", "x5", "w5"), SWITCH]);
+    expect(isLit(reversed)).toBe(false);
+    expect(statusPill(reversed)).toBe(L4["l4.status.beaconDark"]);
+    expect(s4LineKey(reversed)).toBe("l4.s4.wrongResistorUnseated");
+    expect(s4Prompt(reversed)).toBe(L4["l4.s4.promptKeepResistor"]);
+    expect(s4Prompt(step(reversed, SWITCH))).toBe(L4["l4.s4.promptKeepResistor"]);
+    const forward = run(base, [...seat("led", "w5", "x5"), SWITCH]);
+    expect(s4LineKey(forward)).toBe("l4.s4.wrongUnprotected");
+    expect(s4Prompt(forward)).toBe(L4["l4.s4.promptKeepResistor"]);
+    // A protected loop with the LED reversed gets the order-neutral polarity line in both series orders.
+    const resistorFirst = run(base, [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5"), SWITCH]);
+    const ledFirst = run(base, [noStarter, ...seat("resistor", "x6", "a6"), ...seat("led", "b6", "w4"), ...seat("jumper1", "e9", "f9"), SWITCH]);
+    for (const s of [resistorFirst, ledFirst]) expect(s4LineKey(s)).toBe("l4.s4.wrongReversedLed");
+    expect(L4["l4.s4.wrongReversedLed"]).toMatch(/toward battery plus/);
+    expect(L4["l4.s4.wrongReversedLed"]).not.toMatch(/resistor's strip/);
+    // Flipping the LED-first one lights it.
+    expect(isLit(run(base, [noStarter, ...seat("resistor", "x6", "a6"), ...seat("led", "w4", "b6"), SWITCH]))).toBe(true);
+  });
+
+  it("each rail's feed comes from the jumper nets, apart from where the battery is attached", () => {
+    const s = atS5(seq(0.2));
+    expect(s.attempt?.variant).toBe("standard");
+    const feedsOf = (actions: Action[]) => railFeeds(run(s, actions).bench);
+    expect(feedsOf([])).toEqual({ LP: { feed: "battery", carries: "plus" }, LM: { feed: "battery", carries: "minus" }, RP: { feed: "none", carries: null }, RM: { feed: "none", carries: null } });
+    const one = run(s, seat("jumper1", "w2", "y2"));
+    expect(railFeeds(one.bench).RP).toEqual({ feed: "jumper", carries: "plus" });
+    expect(railFeeds(one.bench).RM).toEqual({ feed: "none", carries: null });
+    expect([bridgedRails(one.bench), otherRailsLabel(one.bench), otherRailsAria(one.bench)]).toEqual([1, L4["l4.canvas.railOneBridged"], L4["l4.canvas.railOneBridgedAria"]]);
+    const two = run(one, seat("jumper2", "x3", "z3"));
+    expect(railFeeds(two.bench).RM).toEqual({ feed: "jumper", carries: "minus" });
+    expect([bridgedRails(two.bench), otherRailsLabel(two.bench), otherRailsAria(two.bench)]).toEqual([2, L4["l4.canvas.railBothBridged"], L4["l4.canvas.railBothBridgedAria"]]);
+    // Crossed: each right rail carries the opposite side to its printed mark.
+    const crossed = feedsOf([...seat("jumper1", "w2", "z2"), ...seat("jumper2", "x3", "y3")]);
+    expect([crossed.RP, crossed.RM]).toEqual([{ feed: "jumper", carries: "minus" }, { feed: "jumper", carries: "plus" }]);
+    // Through a half-row, not rail to rail.
+    expect(feedsOf([...seat("jumper1", "w5", "a5"), ...seat("jumper2", "e5", "f5"), ...seat("jumper3", "j5", "y9")]).RP).toEqual({ feed: "jumper", carries: "plus" });
+    // A jumper between the two unfed rails feeds neither.
+    expect(bridgedRails(run(s, seat("jumper1", "y2", "z2")).bench)).toBe(0);
+    expect([otherRailsLabel(s.bench), otherRailsAria(s.bench)]).toEqual([L4["l4.canvas.railUnpowered"], null]);
+    // The reviewer's board: both right rails bridged, the loop on the right pair. Lit, and the right rails say so.
+    const lit = run(two, [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "z8"), SWITCH]);
+    expect(isLit(lit)).toBe(true);
+    expect(lit.result?.outcome).toBe("unaided");
+    expect(bridgedRails(lit.bench)).toBe(2);
+    // Mirrored: battery on the right, the left rails bridged; and under the fort clip.
+    const right = atS5(seq(0.7));
+    expect(right.attempt?.variant).toBe("rightPower");
+    expect(railFeeds(run(right, seat("jumper1", "y2", "w2")).bench)).toMatchObject({ RP: { feed: "battery" }, RM: { feed: "battery" }, LP: { feed: "jumper", carries: "plus" }, LM: { feed: "none" } });
+    const covered = atS5(seq(0.5));
+    expect(covered.attempt?.variant).toBe("covered");
+    expect(bridgedRails(run(covered, [...seat("jumper1", "w5", "y5"), ...seat("jumper2", "x6", "z6")]).bench)).toBe(2);
+  });
+
+  it("a complete loop on the rails without a battery is named before the generic open line, on Screens 4 and 5", () => {
+    const hinted = run(atS5(seq(0.2)), [{ type: "hint" }, { type: "hint" }, SWITCH]);
+    const loop = [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "i8"), ...seat("jumper1", "h8", "z8")];
+    const s5 = run(hinted, loop);
+    expect(isLit(s5)).toBe(false);
+    expect(s5Hint(s5)).toMatchObject({ about: "unpoweredRails", text: L4["l4.s5.hint2UnpoweredRails"], parts: [] });
+    expect(unpoweredLoop(s5.bench)).toBe(true);
+    // Reversed on the unfed pair: still the rails first. A gap there: the open line. One rail bridged: the open line.
+    expect(s5Hint(run(hinted, [...seat("resistor", "y6", "j6"), ...seat("led", "i8", "i6"), ...seat("jumper1", "h8", "z8")]))?.about).toBe("unpoweredRails");
+    expect(s5Hint(run(hinted, [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "i8")]))?.about).toBe("open");
+    expect(s5Hint(run(s5, seat("jumper2", "w2", "y2")))?.about).toBe("open");
+    expect(L4["l4.s5.hint2Open"]).toMatch(/both battery rails/);
+    // Screen 4: the same loop on the right rails.
+    const s4 = run(atS4Build(), [noStarter, ...loop]);
+    expect(s4Prompt(s4)).toBe(L4["l4.s4.promptPoweredRails"]);
+    expect(s4LineKey(s4)).toBeNull();
+    const on = step(s4, SWITCH);
+    expect(isLit(on)).toBe(false);
+    expect(s4LineKey(on)).toBe("l4.s4.wrongUnpoweredRails");
+    expect(s4Prompt(on)).toBe(L4["l4.s4.promptPoweredRails"]);
+  });
+
+  it("the cutaway says opened and closed", () => {
+    const s3 = atS3();
+    const opened = step(s3, { type: "toggleCutaway" });
+    expect(opened.live.startsWith(L4["l4.s3.cutawayOpenedLive"])).toBe(true);
+    const closed = step(opened, { type: "toggleCutaway" });
+    expect(closed.live.startsWith(L4["l4.s3.cutawayClosedLive"])).toBe(true);
+    expect(closed.live).not.toBe(opened.live);
+    expect(closed.s3.sawCutaway).toBe(true);
+    expect(step(closed, { type: "toggleCutaway" }).live.startsWith(L4["l4.s3.cutawayOpenedLive"])).toBe(true);
   });
 });
 

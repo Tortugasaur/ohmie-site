@@ -67,7 +67,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/buildBeacon/contra
 const L4 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l4\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L4).length;
-if (COPY_KEYS !== 259) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 259`);
+if (COPY_KEYS !== 268) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 268`);
 const L = (key) => {
   if (!(key in L4)) throw new Error(`missing contract key ${key}`);
   return L4[key];
