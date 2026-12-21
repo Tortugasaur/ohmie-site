@@ -558,7 +558,9 @@ export function s4LineKey(state: Lesson): L4Key | null {
   // The resistor is off the board, or seated where it bridges nothing from the plus rail (a lifted end says nothing
   // yet: the learner is still moving it).
   if (!g?.resistor && !resistorInHand) return "l4.s4.wrongResistorUnseated";
-  if (w.reason === "ledOneStrip" || w.reason === "ledBypassed") return "l4.s4.wrongSameRowLed";
+  // Only the LED's own legs in one strip: a jumper joining its two strips falls through to the gap line below, which
+  // is the true one (the return jumper misses the shorter leg's own way to minus).
+  if (w.reason === "ledOneStrip") return "l4.s4.wrongSameRowLed";
   if (w.reason === "reversed" || g?.ledReversed) return "l4.s4.wrongReversedLed";
   // A gap: named only once every part is down, and only while the resistor still feeds row 3 (the line names it).
   return allSeated(state) && g?.feed === g?.net("L3") ? "l4.s4.wrongRowMismatch" : null;

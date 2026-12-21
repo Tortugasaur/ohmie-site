@@ -92,8 +92,13 @@ export function leadFerrule(rail: RailId): Box {
   const top = rowY(ROWS.length) + HOLE_RECESS / 2 + 3;
   return { x: end.x - 3.5, y: top, w: 7, h: end.y - top };
 }
-/** Where a rail pair's name is printed: upright between its two columns, mid-board (board-local). */
-export const railPairLabel = (side: "left" | "right"): Pt => ({ x: side === "left" ? (COL_X.w + COL_X.x) / 2 : (COL_X.y + COL_X.z) / 2, y: TOP_BAND + (ROWS.length * PITCH) / 2 });
+/** Where a rail pair's name is printed: upright between its two columns, centred on the rows the fort clip leaves
+ * open, so the clip never hides it (board-local). */
+export function railPairLabel(side: "left" | "right", blocked: readonly number[] = []): Pt {
+  const open = ROWS.filter((row) => !blocked.includes(row));
+  const rows = open.length > 0 ? open : ROWS;
+  return { x: side === "left" ? (COL_X.w + COL_X.x) / 2 : (COL_X.y + COL_X.z) / 2, y: (rowY(rows[0]) + rowY(rows[rows.length - 1])) / 2 };
+}
 
 // ── Stage layouts ─────────────────────────────────────────────────────────────
 

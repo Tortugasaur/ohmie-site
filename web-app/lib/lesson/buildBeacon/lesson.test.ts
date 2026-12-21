@@ -7,6 +7,19 @@ import type { HoleId, PartId } from "./board";
 import {
   ASSISTED_XP,
   DEMO_STEPS,
+  RECOVERED_XP,
+  extensionNote,
+  guidedWiring,
+  holeShort,
+  needsExtension,
+  powerLabel,
+  probeReading,
+  s4Cues,
+  s4Steps,
+  s5Diagnosis,
+  seatedChip,
+  setupAria,
+  spanPitches,
   GUIDED_RESISTOR,
   PREDICT_OPTIONS,
   RECONCILE_OPTIONS,
@@ -196,7 +209,16 @@ describe("Screen 2: across the trench", () => {
     // Rails: one rail (connected), a rail and its neighbour row, rail to rail across the board, one rail column.
     for (const [a, b] of [["w1", "w9"], ["x4", "a4"], ["w4", "z4"], ["x4", "y4"], ["w2", "x2"], ["j4", "y4"]] as Array<[HoleId, HoleId]>) expect(run(toTest(), [tap(a), tap(b)]).s2.observed, `${a} ${b}`).toEqual([]);
     // Different rows on opposite sides, and a diagonal, meet nothing.
-    for (const [a, b] of [["e4", "f5"], ["a1", "b2"]] as Array<[HoleId, HoleId]>) expect(run(toTest(), [tap(a), tap(b)]).s2.observed).toEqual([]);
+    for (const [a, b] of [["e4", "f5"], ["a5", "f4"], ["j1", "a10"]] as Array<[HoleId, HoleId]>) expect(run(toTest(), [tap(a), tap(b)]).s2.observed, `${a} ${b}`).toEqual([]);
+  });
+
+  it("takes any two rows on one side of the trench as the two-rows reading, and no pair that crosses it", () => {
+    for (const [a, b] of [["a4", "b5"], ["f2", "h5"], ["c4", "c6"], ["e1", "a10"], ["j9", "f8"]] as Array<[HoleId, HoleId]>) {
+      const s = run(toTest(), [tap(a), tap(b)]);
+      expect(s.s2.observed, `${a} ${b}`).toEqual(["rows"]);
+      expect(probeReading(s.bench.probes)).toEqual({ kind: "rows", connected: false });
+    }
+    expect(run(toTest(), [tap("a5"), tap("f4")]).s2.observed).toEqual([]);
   });
 
   it("keeps a reading once taken and takes them in any order", () => {
@@ -452,6 +474,103 @@ describe("Screen 4: the guided build", () => {
   });
 });
 
+describe("Screen 4: steps and cues follow the board's connectivity", () => {
+  it("follows Professor Ohmie's demonstration during the worked build", () => {
+    const states = [atS4(), ...[1, 2, 3, 4].map((n) => run(atS4(), DEMO.slice(0, n)))];
+    expect(states.map((s) => s4Steps(s))).toEqual([
+      { phase: "demo", steps: ["todo", "todo", "todo"] },
+      { phase: "demo", steps: ["current", "todo", "todo"] },
+      { phase: "demo", steps: ["done", "current", "todo"] },
+      { phase: "demo", steps: ["done", "done", "current"] },
+      { phase: "demo", steps: ["done", "done", "done"] },
+    ]);
+  });
+
+  it("starts the learner's build with only the seated resistor ticked", () => {
+    const s = atS4Build();
+    expect(s4Steps(s)).toEqual({ phase: "build", steps: ["done", "current", "todo"] });
+    expect(guidedWiring(s.bench)).toMatchObject({ resistor: true, feed: "L3", led: false, returned: false });
+  });
+
+  it("ticks a step only while its connection holds", () => {
+    const led = run(atS4Build(), seat("led", "c3", "c5"));
+    expect(s4Steps(led).steps).toEqual(["done", "done", "current"]);
+    expect(s4Steps(run(led, seat("jumper1", "e5", "x5"))).steps).toEqual(["done", "done", "done"]);
+    // A jumper that misses the LED's strip, an LED that misses the resistor's strip, a reversed LED: not ticked.
+    expect(s4Steps(run(led, seat("jumper1", "e6", "x5"))).steps).toEqual(["done", "done", "current"]);
+    expect(s4Steps(run(atS4Build(), seat("led", "c4", "c5"))).steps).toEqual(["done", "current", "todo"]);
+    expect(s4Steps(run(atS4Build(), [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5")])).steps).toEqual(["done", "current", "todo"]);
+    // Taking the resistor out unticks everything after it, whatever else is seated.
+    const noResistor = run(led, [...seat("jumper1", "e5", "x5"), { type: "removePart", part: "resistor" }]);
+    expect(s4Steps(noResistor).steps).toEqual(["current", "todo", "todo"]);
+    expect(s4Steps(run(led, [{ type: "moveEnd", part: "resistor", end: "b" }])).steps).toEqual(["current", "todo", "todo"]);
+    // The finished build is all ticked.
+    expect(s4Steps(run(atS4Build(), S4_BUILD))).toEqual({ phase: "build", steps: ["done", "done", "done"] });
+  });
+
+  it("marks the strip the resistor really feeds, wherever its ends were put", () => {
+    const base = atS4Build();
+    expect(s4Cues(base)).toEqual([]);
+    expect(s4Cues(step(base, { type: "pickPart", part: "led" }))).toEqual(["L3"]);
+    // Reseated the other way round on the same strips: still row 3.
+    const swapped = run(base, [{ type: "removePart", part: "resistor" }, ...seat("resistor", "a3", "w3"), { type: "pickPart", part: "led" }]);
+    expect(s4Cues(swapped)).toEqual(["L3"]);
+    // Moved to row 7: row 7, never row 3.
+    const moved = run(base, [{ type: "moveEnd", part: "resistor", end: "b" }, tap("b7"), { type: "pickPart", part: "led" }]);
+    expect(s4Cues(moved)).toEqual(["L7"]);
+    // Jumpered on: the whole net is marked.
+    const across = run(base, [{ type: "moveEnd", part: "resistor", end: "b" }, tap("f8"), { type: "pickPart", part: "led" }]);
+    expect(s4Cues(across)).toEqual(["R8"]);
+    // No resistor feeding anything: nothing is marked.
+    expect(s4Cues(run(base, [{ type: "removePart", part: "resistor" }, { type: "pickPart", part: "led" }]))).toEqual([]);
+    expect(s4Cues(run(base, [{ type: "removePart", part: "resistor" }, ...seat("resistor", "a3", "b3"), { type: "pickPart", part: "led" }]))).toEqual([]);
+    // Only the longer leg is cued; the second leg is the learner's choice.
+    expect(s4Cues(run(base, [{ type: "pickPart", part: "led" }, tap("c3")]))).toEqual([]);
+  });
+
+  it("marks the return jumper's two ends from the LED's own strips, either end first", () => {
+    const led = run(atS4Build(), seat("led", "c3", "c7"));
+    const inHand = step(led, { type: "pickPart", part: "jumper1" });
+    expect(s4Cues(inHand)).toEqual(["L7"]);
+    expect(s4Cues(step(inHand, tap("e7")))).toEqual(["LM"]);
+    expect(s4Cues(step(inHand, tap("x2")))).toEqual(["L7"]);
+    // Before the LED is in place the jumper has nowhere certain to go.
+    expect(s4Cues(step(atS4Build(), { type: "pickPart", part: "jumper1" }))).toEqual([]);
+    // Screen 5 never marks anything.
+    expect(s4Cues(run(atS5(), [...seat("resistor", "w3", "a3"), { type: "pickPart", part: "led" }]))).toEqual([]);
+  });
+
+  it("lights with the LED's flat-edge leg straight in the minus rail and no jumper", () => {
+    const built = run(atS4Build(), seat("led", "b3", "x4"));
+    expect(s4Steps(built).steps).toEqual(["done", "done", "done"]);
+    expect(s4Prompt(built)).toBe(L4["l4.s4.promptSwitchOn"]);
+    expect(trayParts(built)).toEqual(["jumper1"]);
+    const lit = step(built, SWITCH);
+    expect(lit.s4.done).toBe(true);
+    expect(statusPill(lit)).toBe(L4["l4.status.beaconLit"]);
+  });
+
+  it("lights on a resistor the learner moved, and names a missing resistor", () => {
+    const moved = run(atS4Build(), [{ type: "moveEnd", part: "resistor", end: "b" }, tap("b7"), ...seat("led", "c7", "c9"), ...seat("jumper1", "e9", "x1"), SWITCH]);
+    expect(moved.s4.done).toBe(true);
+    const out = run(atS4Build(), [{ type: "removePart", part: "resistor" }, ...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5"), SWITCH]);
+    expect(s4LineKey(out)).toBe("l4.s4.wrongResistorUnseated");
+    expect(out.s4.done).toBe(false);
+    // A lifted end says nothing yet.
+    expect(s4LineKey(run(atS4Build(), [SWITCH, { type: "moveEnd", part: "resistor", end: "b" }]))).toBeNull();
+  });
+
+  it("prompts for the next connection the board still lacks", () => {
+    const base = atS4Build();
+    expect(s4Prompt(base)).toBe(L4["l4.s4.prompt"]);
+    expect(s4Prompt(run(base, seat("led", "c4", "c5")))).toBe(L4["l4.s4.promptConnectResistorStrip"]);
+    expect(s4Prompt(run(base, seat("led", "c5", "c3")))).toBe(L4["l4.s4.promptConnectResistorStrip"]);
+    expect(s4Prompt(run(base, seat("led", "c3", "d3")))).toBe(L4["l4.s4.promptLed"]);
+    expect(s4Prompt(run(base, seat("led", "c3", "c5")))).toBe(L4["l4.s4.promptJumper"]);
+    expect(s4Prompt(run(base, [...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5")]))).toBe(L4["l4.s4.promptSwitchOn"]);
+  });
+});
+
 describe("placing parts", () => {
   const bench = () => atS4Build();
 
@@ -529,6 +648,9 @@ describe("placing parts", () => {
   });
 });
 
+const SETUP_TEXTS = { standard: "l4.s5.text", covered: "l4.s5.textCovered", rightPower: "l4.s5.textRightPower" } as const;
+const SETUP_ARIAS = { standard: "l4.s5.setupLeftRailsAria", covered: "l4.s5.setupClipRailsAria", rightPower: "l4.s5.setupRightRailsAria" } as const;
+
 describe("Screen 5: entry", () => {
   it("opens an empty board with the switch off and nothing in hand, on every setup", () => {
     for (const [i, variant] of VARIANT_IDS.entries()) {
@@ -537,7 +659,10 @@ describe("Screen 5: entry", () => {
       expect(s.bench).toMatchObject({ power: VARIANTS[variant].power, blocked: VARIANTS[variant].blocked, switchOn: false, placed: {}, hand: null, probes: { a: null, b: null } });
       expect(s.result).toBeNull();
       expect(s5Hint(s)).toBeNull();
-      expect(s5View(s)).toMatchObject({ text: L4["l4.s5.text"], line: L4["l4.s5.neutralInitial"], solved: false });
+      expect(s5View(s)).toMatchObject({ text: L4[SETUP_TEXTS[variant]], line: L4["l4.s5.neutralInitial"], solved: false });
+      expect(s.live).toBe(`${L4["l4.s5.entryLive"]} ${L4[SETUP_ARIAS[variant]]}`);
+      expect(setupAria(s.bench)).toBe(L4[SETUP_ARIAS[variant]]);
+      expect(powerLabel(s.bench)).toBe(L4[variant === "rightPower" ? "l4.canvas.rightRailsPowered" : "l4.canvas.leftRailsPowered"]);
       expect(trayParts(s)).toEqual(["resistor", "led", "jumper1", "jumper2", "jumper3"]);
       expect(statusPill(s)).toBe(L4["l4.status.beaconOff"]);
     }
@@ -614,15 +739,17 @@ describe("Screen 5: what never earns credit", () => {
     expect(step(s, { type: "toggleBump" })).toBe(s);
   });
 
-  it("clears a tripped cutoff only by taking the fault out, and then credits the fixed board", () => {
+  it("clears a tripped cutoff only by taking the fault out, and then pays the recovered score, never the unaided one", () => {
     const tripped = run(start(), [...layout("standard"), ...seat("jumper2", "w1", "x1"), SWITCH]);
     expect(statusPill(tripped)).toBe(L4["l4.status.cutoffTripped"]);
+    expect(tripped.attempt?.cutoff).toBe(true);
     // Flipping the switch off and on again trips it again.
     const again = run(tripped, [SWITCH, SWITCH]);
     expect(reading(again.bench)?.state).toBe("cutoff");
     expect(again.attempt?.solved).toBe(false);
     const fixed = step(again, { type: "removePart", part: "jumper2" });
-    expect(fixed.result?.outcome).toBe("unaided");
+    expect(fixed.result).toEqual({ outcome: "recovered", xp: RECOVERED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(fixed)).toBe(false);
   });
 
   it("refuses the rows under the fort clip", () => {
@@ -650,17 +777,48 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     let s = atS5();
     s = step(s, { type: "hint" });
     expect(s.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
-    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"] });
+    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null });
     s = step(s, { type: "hint" });
-    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"] });
+    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch" });
+    expect(s.live).toBe(L4["l4.s5.hint2Switch"]);
     expect(step(s, { type: "hint" })).toBe(s);
-    const on = step(s, SWITCH);
-    expect(s5Hint(on)?.text).toBe(L4["l4.s5.hint2Open"]);
-    expect(s5Hint(run(on, seat("jumper1", "w1", "x1")))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
-    expect(s5Hint(run(on, seat("led", "w1", "x1")))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
-    expect(s5Hint(run(on, [...seat("resistor", "w6", "a6"), ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")]))?.text).toBe(L4["l4.s5.hint2Polarity"]);
-    expect(s5Hint(run(on, [...seat("resistor", "w6", "a6"), ...seat("led", "b6", "c6")]))?.text).toBe(L4["l4.s5.hint2Cutoff"]);
-    for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Cutoff", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const) expect(L4[key]).not.toMatch(/\b[a-j](10|[1-9])\b|\brow \d/i);
+    for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const)
+      expect(L4[key]).not.toMatch(/\b[a-j](10|[1-9])\b|\brow \d/i);
+  });
+
+  // More help speaks to the most urgent thing on the board: switch, rail short, missing protection, bypassed LED,
+  // reversed LED in a protected loop, open path. Protection always comes before polarity.
+  const RES = seat("resistor", "w6", "a6");
+  const hint2: Array<[string, Action[], string, string]> = [
+    ["an empty board", [], "open", "l4.s5.hint2Open"],
+    ["a gap in the loop", [...RES, ...seat("led", "b6", "b8"), ...seat("jumper1", "c9", "x8")], "open", "l4.s5.hint2Open"],
+    ["a jumper from rail to rail", seat("jumper1", "w1", "x1"), "short", "l4.s5.hint2Short"],
+    ["a rail short through two jumpers and a row", [...seat("jumper1", "w1", "a1"), ...seat("jumper2", "e1", "x9")], "short", "l4.s5.hint2Short"],
+    ["a rail short beside an unprotected LED", [...seat("jumper1", "w1", "x1"), ...seat("led", "w2", "x2")], "short", "l4.s5.hint2Short"],
+    ["a rail short beside a reversed, bypassed LED", [...seat("jumper1", "w1", "x1"), ...RES, ...seat("led", "c6", "b6")], "short", "l4.s5.hint2Short"],
+    ["a forward LED straight across the rails", seat("led", "w1", "x1"), "unprotected", "l4.s5.hint2Unprotected"],
+    ["a reversed LED straight across the rails", seat("led", "x1", "w1"), "unprotected", "l4.s5.hint2Unprotected"],
+    ["a reversed LED across the rails through jumpers", [...seat("jumper1", "w1", "a1"), ...seat("led", "b2", "b1"), ...seat("jumper2", "e2", "x2")], "unprotected", "l4.s5.hint2Unprotected"],
+    ["both resistor ends in one strip", [...seat("resistor", "a6", "b6"), ...seat("led", "w6", "c6"), ...seat("jumper1", "x9", "d6")], "unprotected", "l4.s5.hint2Unprotected"],
+    ["a jumper across the resistor", [...RES, ...seat("jumper1", "w1", "e6"), ...seat("led", "b6", "b8"), ...seat("jumper2", "c8", "x8")], "unprotected", "l4.s5.hint2Unprotected"],
+    ["a bypassed resistor beside a bypassed LED", [...seat("resistor", "a6", "b6"), ...seat("led", "c7", "d7")], "unprotected", "l4.s5.hint2Unprotected"],
+    ["both LED legs in one strip", [...RES, ...seat("led", "b6", "c6")], "ledBypassed", "l4.s5.hint2LedBypassed"],
+    ["a jumper across the LED", [...RES, ...seat("led", "b6", "b8"), ...seat("jumper1", "c6", "c8"), ...seat("jumper2", "e8", "x8")], "ledBypassed", "l4.s5.hint2LedBypassed"],
+    ["a reversed LED in a bypassed position", [...RES, ...seat("led", "c6", "b6"), ...seat("jumper1", "e6", "x6")], "ledBypassed", "l4.s5.hint2LedBypassed"],
+    ["a protected loop with the LED reversed", [...RES, ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")], "polarity", "l4.s5.hint2Polarity"],
+    ["a reversed LED before the resistor", [...seat("led", "b2", "w2"), ...seat("resistor", "d2", "x7")], "polarity", "l4.s5.hint2Polarity"],
+  ];
+  it.each(hint2)("More help for %s", (_name, actions, about, key) => {
+    const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }]);
+    // With the switch off, the switch comes first whatever is on the board.
+    const off = run(hinted, actions);
+    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch" });
+    const on = step(off, SWITCH);
+    expect(s5Diagnosis(on.bench)).toBe(about);
+    expect(s5Hint(on)).toEqual({ level: 2, text: L4[key as keyof typeof L4], about });
+    expect(on.attempt?.solved).toBe(false);
+    // Built with the switch already on, the hint follows the board the same way.
+    expect(s5Hint(run(step(hinted, SWITCH), actions))?.text).toBe(L4[key as keyof typeof L4]);
   });
 
   it.each([1, 2])("pays the assisted score after %i hint(s)", (hints) => {
@@ -708,6 +866,159 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     expect(later.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
     expect(later.best).toBe("unaided");
     expect(s5View(later)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredAssisted"], thisRun: L4["l4.s5.xpPracticeMastered"], best: L4["l4.s5.bestUnaided"] });
+  });
+});
+
+describe("Screen 5: the safety cutoff", () => {
+  const SHORT = seat("jumper3", "w1", "x1");
+  const faults: Array<[string, Action[]]> = [
+    ["a rail short", SHORT],
+    ["an unprotected LED", seat("led", "w1", "x1")],
+    ["a jumper across the resistor", [...seat("resistor", "w6", "a6"), ...seat("jumper1", "w1", "e6"), ...seat("led", "b6", "x6")]],
+  ];
+
+  it.each(faults)("costs nothing for %s built and taken out with the switch off", (_name, fault) => {
+    const explored = run(atS5(), fault);
+    expect(reading(explored.bench)).toMatchObject({ state: "off" });
+    expect(reading(explored.bench)?.wiring.kind).not.toBe("dark");
+    expect(explored.attempt).toMatchObject({ cutoff: false, touched: true });
+    expect(statusPill(explored)).toBe(L4["l4.status.beaconOff"]);
+    expect(s5View(explored)?.line).toBe(L4["l4.s5.neutralDark"]);
+    const s = solve(step(explored, { type: "clearBoard" }));
+    expect(s.attempt?.cutoff).toBe(false);
+    expect(s.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(s)).toBe(true);
+  });
+
+  it.each(faults)("latches %s under power, whether the switch or the fault comes last", (_name, fault) => {
+    for (const actions of [[...fault, SWITCH], [SWITCH, ...fault]]) {
+      const s = run(atS5(), actions);
+      expect(reading(s.bench)?.state).toBe("cutoff");
+      expect(s.attempt).toMatchObject({ cutoff: true, solved: false, assisted: false });
+      expect(s.result).toBeNull();
+    }
+  });
+
+  it("keeps the latch through Reset board, the switch, moves, flips and removals, and pays +25", () => {
+    const tripped = run(atS5(), [...SHORT, SWITCH]);
+    const s = run(tripped, [
+      SWITCH,
+      { type: "clearBoard" },
+      ...seat("resistor", "w6", "a6"),
+      ...seat("led", "b8", "b6"),
+      { type: "flipLed" },
+      { type: "moveEnd", part: "led", end: "b" },
+      tap("b9"),
+      { type: "removePart", part: "led" },
+      SWITCH,
+      SWITCH,
+      { type: "clearBoard" },
+    ]);
+    expect(s.attempt).toMatchObject({ cutoff: true, assisted: false, solved: false });
+    expect(reading(s.bench)?.state).toBe("off");
+    const solved = solve(s);
+    expect(solved.result).toEqual({ outcome: "recovered", xp: RECOVERED_XP, kind: "first" });
+    expect(RECOVERED_XP).toBe(25);
+    expect(solved.best).toBe("recovered");
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+    expect(s5View(solved)).toMatchObject({ solved: true, line: L4["l4.s5.solvedRecovered"], thisRun: L4["l4.s5.xpRecovered"], dealLabel: L4["l4.s5.tryFreshBtn"] });
+    expect(solved.live).toContain(L4["l4.s5.solvedRecovered"]);
+    expect(solved.live).toContain(L4["l4.s5.xpRecovered"]);
+  });
+
+  it("pays the assisted score, not the recovered one, when a hint was also taken", () => {
+    const s = solve(run(atS5(), [...SHORT, SWITCH, { type: "clearBoard" }, SWITCH, { type: "hint" }]));
+    expect(s.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+    expect(s5View(s)).toMatchObject({ line: L4["l4.s5.solvedAssisted"], thisRun: L4["l4.s5.xpAssisted"] });
+  });
+
+  it("keeps the latch through a QA skip and Replay from start", () => {
+    const skipped = run(atS5(), [...SHORT, SWITCH, { type: "skip" }]);
+    expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    const again = step(skipped, { type: "restart" });
+    expect(again.attempt).toMatchObject({ cutoff: true, solved: false, assisted: false });
+    const back = run(again, [...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT]);
+    expect(back.attempt).toMatchObject({ cutoff: true, touched: false, variant: skipped.attempt!.variant });
+    expect(back.bench).toMatchObject({ placed: {}, switchOn: false });
+    const s = solve(back);
+    expect(s.result).toEqual({ outcome: "recovered", xp: RECOVERED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(s)).toBe(false);
+  });
+
+  it("lets a later fresh setup solved clean still earn +30, and keeps the first +25 until then", () => {
+    const recovered = solve(run(atS5(), [...SHORT, SWITCH, { type: "clearBoard" }]));
+    expect(recovered.best).toBe("recovered");
+    const fresh = step(recovered, { type: "deal" });
+    expect(fresh.attempt).toMatchObject({ kind: "fresh", cutoff: false, assisted: false, viaDeal: true });
+    expect(fresh.attempt?.variant).not.toBe(recovered.attempt?.variant);
+    const clean = solve(fresh);
+    expect(clean.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    expect(earnsUnaidedMastery(clean)).toBe(true);
+    expect(clean.best).toBe("unaided");
+    // A fresh setup that trips again is recovered again, and an assisted one after it does not replace the +25 kept.
+    const second = solve(run(fresh, [...seat("led", fresh.attempt!.variant === "rightPower" ? "y1" : "w5", fresh.attempt!.variant === "rightPower" ? "z1" : "x5"), SWITCH, { type: "clearBoard" }]));
+    expect(second.result).toEqual({ outcome: "recovered", xp: RECOVERED_XP, kind: "fresh" });
+    expect(second.best).toBe("recovered");
+    const third = solve(run(second, [{ type: "deal" }, { type: "hint" }]));
+    expect(third.result?.outcome).toBe("assisted");
+    expect(third.best).toBe("recovered");
+  });
+
+  it("runs out of fresh setups after three recovered solves, and then only practises", () => {
+    let s = atS5();
+    for (let round = 0; round < 3; round += 1) {
+      const power = VARIANTS[s.attempt!.variant].power.plus === "RP";
+      s = solve(run(s, [...seat("jumper3", power ? "y10" : "w10", power ? "z10" : "x10"), SWITCH, { type: "clearBoard" }]));
+      expect(s.result).toEqual({ outcome: "recovered", xp: RECOVERED_XP, kind: round === 0 ? "first" : "fresh" });
+      expect(s5View(s)?.line).toBe(round < 2 ? L4["l4.s5.solvedRecovered"] : L4["l4.s5.solvedRecoveredExhausted"]);
+      expect(s5View(s)?.dealLabel).toBe(round < 2 ? L4["l4.s5.tryFreshBtn"] : L4["l4.s5.practiceAnotherBtn"]);
+      if (round < 2) s = step(s, { type: "deal" });
+    }
+    const practice = solve(step(s, { type: "deal" }));
+    expect(practice.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(practice.best).toBe("recovered");
+    expect(s5View(practice)?.best).toBe(L4["l4.s5.bestRecovered"]);
+  });
+
+  it("pays nothing extra for a cutoff on a practice board", () => {
+    const mastered = solve(atS5());
+    const s = solve(run(mastered, [{ type: "deal" }, ...seat("jumper3", "w10", "x10"), ...seat("jumper2", "y10", "z10"), SWITCH, { type: "clearBoard" }]));
+    expect(s.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(s.best).toBe("unaided");
+  });
+});
+
+describe("long spans keep every electrically valid layout", () => {
+  it("lights an LED from the plus rail to the far corner with the resistor on the same far strip", () => {
+    const built = run(atS5(), [...seat("led", "w1", "j10"), ...seat("resistor", "f10", "x10")]);
+    expect(spanPitches({ a: "w1", b: "j10" })).toBeGreaterThan(4);
+    expect(needsExtension("led", built.bench.placed.led!)).toBe(true);
+    expect(needsExtension("resistor", built.bench.placed.resistor!)).toBe(true);
+    expect(extensionNote(built.bench)).toBe(L4["l4.canvas.extensionLeadsNote"]);
+    const s = step(built, SWITCH);
+    expect(s.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+  });
+
+  it("says so when a long part is seated, and only then", () => {
+    const long = run(atS5(), seat("resistor", "w1", "e6"));
+    expect(long.live).toContain(L4["l4.canvas.extensionLeadsNote"]);
+    const short = run(atS5(), seat("resistor", "w6", "a6"));
+    expect(short.live).not.toContain(L4["l4.canvas.extensionLeadsNote"]);
+    expect(extensionNote(short.bench)).toBeNull();
+    // Four pitches is still a normal part; a jumper is a wire at any length.
+    expect(needsExtension("led", { a: "a1", b: "a5" })).toBe(false);
+    expect(needsExtension("led", { a: "a1", b: "a6" })).toBe(true);
+    expect(needsExtension("resistor", { a: "w3", b: "c3" })).toBe(false);
+    expect(needsExtension("resistor", { a: "e3", b: "f3" })).toBe(false);
+    expect(needsExtension("jumper1", { a: "w1", b: "z10" })).toBe(false);
+    expect(extensionNote(run(atS5(), seat("jumper1", "w1", "z10")).bench)).toBeNull();
+  });
+
+  it("prints a seated part's holes as the board marks them", () => {
+    expect(holeShort("e4")).toBe("e4");
+    expect(holeShort("w3")).toBe("+3");
+    expect(holeShort("z10")).toBe("−10");
+    expect(seatedChip("resistor", { a: "w3", b: "a3" })).toBe("Series resistor: +3 to a3".replace("Series resistor", L4["l4.canvas.seriesResistor"]));
   });
 });
 

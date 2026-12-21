@@ -75,7 +75,13 @@ describe("the board", () => {
     expect(pairKind("w4", "x4")).toBe("other");
     expect(pairKind("x4", "a4")).toBe("other");
     expect(pairKind("j4", "y4")).toBe("other");
-    expect(pairKind("a1", "b2")).toBe("other");
+    // Two different rows on one side of the trench, any columns; never a pair that also crosses the trench.
+    expect(pairKind("a1", "b2")).toBe("rows");
+    expect(pairKind("a4", "b5")).toBe("rows");
+    expect(pairKind("f2", "h5")).toBe("rows");
+    expect(pairKind("c4", "c6")).toBe("rows");
+    expect(pairKind("a5", "f4")).toBe("other");
+    expect(pairKind("e4", "f5")).toBe("other");
     for (const a of HOLES) for (const b of HOLES) if (a !== b) expect(sameStrip(a, b), `${a} ${b}`).toBe(pairKind(a, b) === "strip" || pairKind(a, b) === "rail");
   });
 

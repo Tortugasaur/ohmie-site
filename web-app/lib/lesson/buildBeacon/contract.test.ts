@@ -23,6 +23,7 @@ const UNUSED: Record<string, string> = {
   "l4.canvas.centerTrench": "The trench is named inside the hole, caption and live lines; the drawn trench carries only row numbers.",
   "l4.canvas.plusRail": "Each rail hole is named by its own l4.canvas.holeRail* line; the drawn rails carry the + mark only.",
   "l4.canvas.minusRail": "Each rail hole is named by its own l4.canvas.holeRail* line; the drawn rails carry the − mark only.",
+  "l4.s5.hint2Cutoff": "More help names the fault itself: l4.s5.hint2Short for a rail short, l4.s5.hint2Unprotected for a missing protection path.",
 };
 
 const sources = [

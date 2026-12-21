@@ -243,7 +243,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           })}
           {powerSide
             ? (["left", "right"] as const).map((side) => {
-                const at = railPairLabel(side);
+                const at = railPairLabel(side, bench.blocked);
                 const powered = side === powerSide;
                 return (
                   <Label key={side} className="l4-rail-name" data-rail-name={side} data-powered={powered ? "true" : "false"} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} transform={`rotate(-90 ${at.x} ${at.y})`}>

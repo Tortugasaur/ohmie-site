@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { COLS, HOLES, RAILS, ROWS, STRIPS, colOf, holesOf, rowOf, sameStrip, type HoleId } from "./board";
 import {
+  BODY_REACH,
   BOARD_H,
   BOARD_W,
   BOTTOM_BAND,
@@ -16,6 +17,11 @@ import {
   HOLE_RECESS,
   LAYOUTS,
   LEAD_LANE,
+  actionSlot,
+  jumperD,
+  leadFerrule,
+  partNear,
+  railPairLabel,
   MAX_SCALE,
   PITCH,
   STACK_BELOW_PX,
@@ -175,6 +181,117 @@ describe.each(Object.values(LAYOUTS))("the $id stage", (layout) => {
         expect(cuts([a[2], a[3]], [b[1], b[2]]), `${plus} end`).toBe(false);
       }
     }
+  });
+});
+
+describe.each(Object.values(LAYOUTS))("the $id stage: power, actions and part presses", (layout) => {
+  const stage: Box = { x: 0, y: 0, w: layout.w, h: layout.h };
+
+  it("ends each lead in a ferrule under its own rail's row 10 hole and no other", () => {
+    for (const rail of RAILS) {
+      const f = leadFerrule(rail);
+      const last = holePoint(holesOf(rail)[9]);
+      // Centred on the rail's column, starting just below the hole's recess and ending on the lead's terminal.
+      expect(f.x + f.w / 2).toBe(last.x);
+      expect(f.y).toBeGreaterThan(last.y + HOLE_RECESS / 2);
+      expect(f.y - (last.y + HOLE_RECESS / 2)).toBeLessThanOrEqual(4);
+      expect(f.y + f.h).toBe(railTerminal(rail).y);
+      expect(f.h).toBeGreaterThanOrEqual(8);
+      // Inside its own column's cell width: it can never be read as the neighbouring rail's.
+      for (const other of RAILS) if (other !== rail) expect(Math.abs(f.x + f.w / 2 - railTerminal(other).x)).toBeGreaterThanOrEqual(PITCH);
+      const side = rail[1] === "P" ? "plus" : "minus";
+      const path = leadPath(layout, rail, side);
+      expect(path[3]).toEqual({ x: layout.board.x + f.x + f.w / 2, y: layout.board.y + f.y + f.h });
+    }
+  });
+
+  it("leaves the holder from inside the holder, and never points right-rail power at the left rails", () => {
+    for (const side of ["left", "right"] as const) for (const lead of ["plus", "minus"] as const) {
+      const from = layout.leadFrom[side][lead];
+      expect(from.x, `${side} ${lead}`).toBeGreaterThanOrEqual(layout.holder.x + 8);
+      expect(from.x, `${side} ${lead}`).toBeLessThanOrEqual(layout.holder.x + layout.holder.w - 8);
+      expect([layout.holder.y, layout.holder.y + layout.holder.h]).toContain(from.y);
+    }
+    expect(Math.abs(layout.leadFrom.right.plus.x - layout.leadFrom.right.minus.x)).toBeGreaterThanOrEqual(20);
+    if (layout.id === "stacked") {
+      // The holder sits under the left rails here. Left power rises straight into them; right power leaves to the
+      // right of both left rail columns.
+      expect(layout.leadFrom.left.plus.x).toBe(colX("w"));
+      expect(layout.leadFrom.left.minus.x).toBe(colX("x"));
+      expect([layout.leadFrom.right.plus.x, layout.leadFrom.right.minus.x]).toEqual([122, 146]);
+      for (const lead of ["plus", "minus"] as const) expect(layout.leadFrom.right[lead].x).toBeGreaterThan(colX("x") + PITCH / 2);
+      // The lead nearer the board's right side leaves on the right, so the two never cross on their way out.
+      expect(leadPath(layout, "RM", "minus")[0].x).toBeGreaterThan(leadPath(layout, "RP", "plus")[0].x);
+    }
+  });
+
+  it("prints each rail pair's name between its own two columns", () => {
+    expect(railPairLabel("left").x).toBe((colX("w") + colX("x")) / 2);
+    expect(railPairLabel("right").x).toBe((colX("y") + colX("z")) / 2);
+    expect(railPairLabel("left").y).toBe((rowY(1) + rowY(10)) / 2);
+    // Under the fort clip the name moves to the middle of the open rows, with room for its upright text.
+    const clipped = railPairLabel("left", [1, 2, 3, 4]);
+    expect(clipped.y).toBe((rowY(5) + rowY(10)) / 2);
+    expect(clipped.y - 90).toBeGreaterThan(coverBox([1, 2, 3, 4])!.y + coverBox([1, 2, 3, 4])!.h);
+    expect(clipped.y + 90).toBeLessThan(BOARD_H);
+  });
+
+  it("lays the action row out in equal 44 px buttons, 8 px apart, inside the stage and clear of the holes", () => {
+    expect(inside(layout.actions, stage)).toBe(true);
+    for (const id of HOLES) expect(boxesOverlap(layout.actions, stageCell(layout, id), CLEARANCE_PX), id).toBe(false);
+    for (const slot of DOCK_SLOTS) expect(boxesOverlap(layout.actions, layout.slots[slot], CLEARANCE_PX), slot).toBe(false);
+    expect(boxesOverlap(layout.actions, layout.switch, CLEARANCE_PX)).toBe(false);
+    expect(boxesOverlap(layout.actions, layout.holder, CLEARANCE_PX)).toBe(false);
+    for (const count of [3, 4]) {
+      const slots = Array.from({ length: count }, (_, i) => actionSlot(layout, i, count));
+      for (const [i, box] of slots.entries()) {
+        expect(inside(box, layout.actions)).toBe(true);
+        expect(Math.min(box.w, box.h)).toBeGreaterThanOrEqual(CONTROL_MIN_PX);
+        if (i > 0) expect(box.x - (slots[i - 1].x + slots[i - 1].w)).toBeCloseTo(CLEARANCE_PX, 6);
+      }
+      expect(slots[0].x).toBe(layout.actions.x);
+      expect(slots[count - 1].x + slots[count - 1].w).toBeCloseTo(layout.actions.x + layout.actions.w, 6);
+    }
+    // Cancel and the placing line: one place, then the other three as one.
+    const cancel = actionSlot(layout, 0, 4);
+    const line = actionSlot(layout, 1, 4, 3);
+    expect(line.x - (cancel.x + cancel.w)).toBeCloseTo(CLEARANCE_PX, 6);
+    expect(line.x + line.w).toBeCloseTo(layout.actions.x + layout.actions.w, 6);
+  });
+});
+
+describe("a press on a seated part's body", () => {
+  const placed = { resistor: { a: "w3", b: "a3" }, led: { a: "c3", b: "c5" }, jumper1: { a: "e5", b: "x5" }, jumper2: { a: "d7", b: "g7" } } as const;
+  const mid = (a: HoleId, b: HoleId) => ({ x: (holePoint(a).x + holePoint(b).x) / 2, y: (holePoint(a).y + holePoint(b).y) / 2 });
+
+  it("finds the part whose body the press lands on", () => {
+    expect(partNear(placed, mid("w3", "a3"))).toBe("resistor");
+    expect(partNear(placed, holePoint("x3"))).toBe("resistor");
+    expect(partNear(placed, holePoint("c4"))).toBe("led");
+    expect(partNear(placed, { x: holePoint("c4").x + BODY_REACH, y: holePoint("c4").y })).toBe("led");
+    // Over the trench, where there is no hole.
+    expect(partNear(placed, { x: TRENCH.x + TRENCH.w / 2, y: rowY(7) + 14 })).toBe("jumper2");
+  });
+
+  it("follows a jumper's arc, not the straight line between its holes", () => {
+    const d = jumperD("e5", "x5");
+    const [, cx, cy] = d.match(/Q ([\d.-]+) ([\d.-]+)/)!.map(Number);
+    const a = holePoint("e5");
+    const b = holePoint("x5");
+    const top = { x: 0.25 * a.x + 0.5 * cx + 0.25 * b.x, y: 0.25 * a.y + 0.5 * cy + 0.25 * b.y };
+    expect(Math.abs(top.y - a.y)).toBeGreaterThan(10);
+    expect(partNear({ jumper1: placed.jumper1 }, top)).toBe("jumper1");
+    expect(partNear({ jumper1: placed.jumper1 }, { x: top.x, y: top.y + (top.y > a.y ? 1 : -1) * (BODY_REACH + 1) })).toBeNull();
+  });
+
+  it("finds nothing away from every part, and takes the nearest of two", () => {
+    expect(partNear(placed, holePoint("h1"))).toBeNull();
+    expect(partNear(placed, holePoint("a9"))).toBeNull();
+    expect(partNear({}, holePoint("c4"))).toBeNull();
+    expect(partNear(placed, { x: holePoint("c4").x + BODY_REACH + 1, y: holePoint("c4").y })).toBeNull();
+    const two = { resistor: { a: "a1", b: "e1" }, led: { a: "a2", b: "e2" } } as const;
+    expect(partNear(two, { x: holePoint("c1").x, y: holePoint("c1").y + 12 })).toBe("resistor");
+    expect(partNear(two, { x: holePoint("c2").x, y: holePoint("c2").y - 12 })).toBe("led");
   });
 });
 
