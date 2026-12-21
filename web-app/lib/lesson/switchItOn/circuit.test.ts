@@ -122,9 +122,12 @@ describe("switch it on circuit: readouts follow the push", () => {
   });
 
   it("formats readouts with fixed decimals and an infinity sign for an open loop", () => {
-    expect(formatVolts(3)).toBe("3.0 V");
-    expect(formatAmps(0.25)).toBe("0.25 A");
-    expect(formatAmps(0)).toBe("0.00 A");
+    expect(formatVolts(3)).toBe("3.00 V");
+    expect(formatAmps(0.25)).toBe("250.0 mA");
+    expect(formatAmps(0)).toBe("0.0 mA");
+    // Fable IL-E3: at 5% push the panel must satisfy V = I x R (0.15 V / 12 ohm = 12.5 mA).
+    expect(formatVolts(0.15)).toBe("0.15 V");
+    expect(formatAmps(0.0125)).toBe("12.5 mA");
     expect(formatOhms(12)).toBe("12 Ω");
     expect(formatOhms(Number.POSITIVE_INFINITY)).toBe("∞ Ω");
   });

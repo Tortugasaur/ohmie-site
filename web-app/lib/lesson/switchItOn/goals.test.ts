@@ -8,7 +8,15 @@ import {
   type BenchAction,
   type BenchState,
 } from "./circuit";
-import { needsReturnSideGap, partialFixToShow, startGoal, trackGoal, twoGapsNudge, type GoalProgress } from "./goals";
+import {
+  needsReturnSideGap,
+  partialFixToShow,
+  pushThresholdNudge,
+  startGoal,
+  trackGoal,
+  twoGapsNudge,
+  type GoalProgress,
+} from "./goals";
 import type { BenchGoal } from "./script";
 
 function run(goal: BenchGoal, start: BenchState, actions: BenchAction[]) {
@@ -37,9 +45,12 @@ describe("Card 2: off, then on", () => {
     expect(run("offThenOn", start, [{ type: "toggleSwitch" }, { type: "toggleSwitch" }]).progress.done).toBe(true);
   });
 
-  it("counts a switch already off at the start as the first half", () => {
+  it("never counts an inherited off: the off has to be observed on this card (Astra P1)", () => {
     const start = makeBenchState({ switchClosed: false, push: 1 });
-    expect(run("offThenOn", start, [{ type: "toggleSwitch" }]).progress.done).toBe(true);
+    expect(run("offThenOn", start, [{ type: "toggleSwitch" }]).progress.done).toBe(false);
+    expect(
+      run("offThenOn", start, [{ type: "toggleSwitch" }, { type: "toggleSwitch" }, { type: "toggleSwitch" }]).progress.done,
+    ).toBe(true);
   });
 });
 
@@ -189,5 +200,127 @@ describe("Card 7: unaided compound fault", () => {
     ]);
     expect(both.progress.done).toBe(true);
     expect(partialFixToShow(both.progress, both.bench)).toBeNull();
+  });
+});
+
+describe("Card 3 threshold nudges (Neon supplement group 6)", () => {
+  const start = makeBenchState({ switchClosed: true, push: 0.5 });
+  it("shows nothing before the learner acts, then only the cue whose condition holds", () => {
+    expect(pushThresholdNudge(startGoal("pushHighAndZero", start), start)).toBeNull();
+    const zero = run("pushHighAndZero", start, [{ type: "setPush", push: 0 }]);
+    expect(pushThresholdNudge(zero.progress, zero.bench)).toBe("needHigh");
+    const high = run("pushHighAndZero", start, [{ type: "setPush", push: 0.95 }]);
+    expect(pushThresholdNudge(high.progress, high.bench)).toBe("needZero");
+    const off = run("pushHighAndZero", start, [{ type: "toggleSwitch" }]);
+    expect(pushThresholdNudge(off.progress, off.bench)).toBe("closedFirst");
+    const wander = run("pushHighAndZero", start, [
+      { type: "setPush", push: 0.6 },
+      { type: "setPush", push: 0.4 },
+    ]);
+    expect(pushThresholdNudge(wander.progress, wander.bench)).toBeNull();
+    const more = run("pushHighAndZero", wander.bench, [
+      { type: "setPush", push: 0.6 },
+      { type: "setPush", push: 0.4 },
+      { type: "setPush", push: 0.7 },
+    ]);
+    expect(pushThresholdNudge(more.progress, more.bench)).toBe("bothThresholds");
+    const done = run("pushHighAndZero", start, [{ type: "setPush", push: 1 }, { type: "setPush", push: 0 }]);
+    expect(done.progress.done).toBe(true);
+    expect(pushThresholdNudge(done.progress, done.bench)).toBeNull();
+  });
+
+  it("an open switch never counts a threshold", () => {
+    const off = makeBenchState({ switchClosed: false, push: 0.5 });
+    const r = run("pushHighAndZero", off, [{ type: "setPush", push: 1 }, { type: "setPush", push: 0 }]);
+    expect(r.progress.done).toBe(false);
+  });
+
+  it("marks the low-push caveat relevant once a dim glow shows", () => {
+    expect(run("pushHighAndZero", start, [{ type: "setPush", push: 1 }]).progress.sawLowGlow).toBe(false);
+    expect(run("pushHighAndZero", start, [{ type: "setPush", push: 0.05 }]).progress.sawLowGlow).toBe(true);
+  });
+});
+
+describe("Card 5 powered cycles (Astra P1, Darren 3A)", () => {
+  const lit = makeBenchState({ switchClosed: true, push: 1 });
+  it("counts two separate lit, off, lit cycles with one on the other side of the lamp", () => {
+    const r = run("twoGaps", lit, [
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "lampOut" },
+      { type: "toggleClip", id: "lampOut" },
+    ]);
+    expect(r.progress.done).toBe(true);
+  });
+
+  it("zero push: opening and closing two gaps proves nothing and asks to light the lamp first", () => {
+    const dark = makeBenchState({ switchClosed: true, push: 0 });
+    const r = run("twoGaps", dark, [
+      { type: "toggleClip", id: "batteryPlus" },
+      { type: "toggleClip", id: "batteryPlus" },
+      { type: "toggleClip", id: "lampOut" },
+    ]);
+    expect(r.progress.done).toBe(false);
+    expect(twoGapsNudge(r.progress, r.bench)).toBe("litFirst");
+    const fixed = run("twoGaps", r.bench, [{ type: "setPush", push: 1 }]);
+    expect(twoGapsNudge({ ...r.progress, ...fixed.progress, unlitOpen: r.progress.unlitOpen }, fixed.bench)).not.toBe(
+      "litFirst",
+    );
+  });
+
+  it("switch off: the same, and the nudge clears once the switch is back on", () => {
+    const off = makeBenchState({ switchClosed: false, push: 1 });
+    const r = run("twoGaps", off, [{ type: "toggleClip", id: "switchIn" }]);
+    expect(twoGapsNudge(r.progress, r.bench)).toBe("litFirst");
+    const on = applyBenchAction(r.bench, { type: "toggleSwitch" });
+    expect(twoGapsNudge(trackGoal(r.progress, r.bench, on, { type: "toggleSwitch" }), on)).toBeNull();
+  });
+
+  it("two gaps open at once do not count as two separate interruptions", () => {
+    const r = run("twoGaps", lit, [
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "lampOut" },
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "lampOut" },
+    ]);
+    expect(r.progress.done).toBe(false);
+    expect(r.progress.reclosed).toEqual([]);
+  });
+
+  it("closeToRestore shows only when closing that clip would relight the lamp", () => {
+    const r = run("twoGaps", lit, [
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "switchIn" },
+      { type: "toggleClip", id: "lampOut" },
+    ]);
+    expect(twoGapsNudge(r.progress, r.bench)).toBe("closeToRestore");
+    const noPush = applyBenchAction(r.bench, { type: "setPush", push: 0 });
+    expect(twoGapsNudge(r.progress, noPush)).toBeNull();
+  });
+});
+
+describe("Card 6 guided lines follow the bench as it is now", () => {
+  const guided = benchForFault(GUIDED_FAULT);
+  it("wrongBattery only at full push with zero current", () => {
+    const r = run("restore", guided, [{ type: "inspectBattery" }]);
+    expect(r.progress.lastWrong).toBe("battery");
+    const lower = run("restore", r.bench, [{ type: "setPush", push: 0.9 }]);
+    expect(trackGoal(r.progress, r.bench, lower.bench, { type: "setPush", push: 0.9 }).lastWrong).toBeNull();
+  });
+
+  it("Astra repro: zero push, return restored, switch off and on: no break line, since no break exists", () => {
+    const r = run("restore", guided, [
+      { type: "setPush", push: 0 },
+      { type: "setClip", id: "lampOut", on: true },
+      { type: "toggleSwitch" },
+      { type: "toggleSwitch" },
+    ]);
+    expect(r.progress.done).toBe(false);
+    expect(r.progress.lastWrong).toBeNull();
+  });
+
+  it("switch off with the clip restored: inspecting the full battery says nothing about a break", () => {
+    const r = run("restore", guided, [{ type: "toggleSwitch" }, { type: "setClip", id: "lampOut", on: true }, { type: "inspectBattery" }]);
+    expect(r.progress.lastWrong).toBeNull();
   });
 });

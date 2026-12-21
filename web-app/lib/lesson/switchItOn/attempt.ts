@@ -10,7 +10,7 @@ import {
   type BenchState,
   type FaultSetup,
 } from "./circuit";
-import { UNAIDED_CHECK_COPY } from "./script";
+import { PRACTICE_SOLVED_COPY, UNAIDED_CHECK_COPY, type UnaidedCheckCopy } from "./script";
 
 /**
  * Help text for any unsolved state the two condition-bound hints do not cover: both faults still open (zero push and
@@ -75,23 +75,47 @@ export function hasUnaidedMastery<S>(attempt: FaultAttempt<S>): boolean {
   return attempt.solved && !attempt.assisted;
 }
 
+/** A compound fault (zero push and a gap) is the only check that tests both rules, so the only one that certifies. */
+export function isMasteryCheck(setup: FaultSetup): boolean {
+  return setup.variant === "compound";
+}
+
+/**
+ * Unaided mastery for Instant Loop (Fable IL-E1): solved without Help on a compound fault. A single-fault practice
+ * replay never certifies, whatever came before it.
+ */
+export function earnsUnaidedMastery(attempt: FaultAttempt): boolean {
+  return hasUnaidedMastery(attempt) && isMasteryCheck(attempt.setup);
+}
+
 /**
  * The hint whose condition holds for the bench right now (each condition-bound hint only while it is true), or null
  * when the lamp is already restored.
  */
-export function hintFor(bench: BenchState): string | null {
+export function hintFor(bench: BenchState, copy: UnaidedCheckCopy = UNAIDED_CHECK_COPY): string | null {
   if (isRestored(bench)) return null;
-  if (isLoopClosed(bench) && bench.push === 0) return UNAIDED_CHECK_COPY.hintLoopClosedNoPush;
-  if (bench.push > 0 && openClips(bench).length > 0) return UNAIDED_CHECK_COPY.hintPushOnGapOpen;
-  return HINT_GENERAL;
+  if (isLoopClosed(bench) && bench.push === 0) return copy.hintLoopClosedNoPush;
+  if (bench.push > 0 && openClips(bench).length > 0) return copy.hintPushOnGapOpen;
+  return copy.hintBothOpen;
 }
 
 /** The observation line while unsolved. Depends only on whether the learner has acted, never on what is wrong. */
-export function neutralLine(attempt: FaultAttempt): string {
-  return attempt.touched ? UNAIDED_CHECK_COPY.neutralAfterChange : UNAIDED_CHECK_COPY.neutralInitial;
+export function neutralLine(attempt: FaultAttempt, copy: UnaidedCheckCopy = UNAIDED_CHECK_COPY): string {
+  return attempt.touched ? copy.neutralAfterChange : copy.neutralInitial;
 }
 
-export function solvedLine(attempt: FaultAttempt): string | null {
+/**
+ * The solved line names what the learner actually fixed: both rules only for a compound fault; a single-fault
+ * practice replay says which one (Neon supplement group 2).
+ */
+export function solvedLine(attempt: FaultAttempt, copy: UnaidedCheckCopy = UNAIDED_CHECK_COPY): string | null {
   if (!attempt.solved) return null;
-  return attempt.solvedAssisted ? UNAIDED_CHECK_COPY.solvedAssisted : UNAIDED_CHECK_COPY.solvedUnaided;
+  const { variant } = attempt.setup;
+  if (variant === "openReturn") {
+    return attempt.solvedAssisted ? PRACTICE_SOLVED_COPY.gapAssisted : PRACTICE_SOLVED_COPY.gapUnaided;
+  }
+  if (variant === "zeroPush") {
+    return attempt.solvedAssisted ? PRACTICE_SOLVED_COPY.pushAssisted : PRACTICE_SOLVED_COPY.pushUnaided;
+  }
+  return attempt.solvedAssisted ? copy.solvedAssisted : copy.solvedUnaided;
 }

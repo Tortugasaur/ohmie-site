@@ -49,7 +49,13 @@ export interface ActionCard extends CardBase {
   engineering: string | null;
   /** Shown when the goal is half met in a way the card has to point out (Card 5 without a return-side gap). */
   /** Card 5's state-dependent nudges (Leo, 2026-12-20 review): see goals.ts twoGapsNudge. */
-  nudge: { tryReturn: string; closeToRestore: string } | null;
+  nudge: { tryReturn: string; closeToRestore: string; litFirst: string } | null;
+  /** Card 3 (pushHighAndZero) threshold nudges, each shown only while its condition holds. */
+  pushNudge?: { closedFirst: string; needHigh: string; needZero: string; bothThresholds: string };
+  /** Card 3: the idealized-lamp caveat, shown once a low push has lit the lamp (Core included). */
+  simCaveat?: string;
+  /** Card 2 (offThenOn): shown once the learner switched off in this card, until back on. */
+  nudgeOffObserved?: string;
 }
 
 export interface PredictOption {
@@ -112,8 +118,9 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     goal: "lampOn",
     actionFeedback:
       "Closing the switch sends a push rapidly along the cord, so tiny charges already inside the copper start drifting together.",
+    // l1.c1.eng (Neon supplement msg_baa2e3c2aa00, group 4: Fable IL-E7)
     engineering:
-      "Closing the switch sends an electric field along the wire near light speed, starting electron drift throughout the loop right away.",
+      "Closing the switch sends an electric field along the wire at a large fraction of light speed, starting electron drift throughout the loop right away.",
     nudge: null,
   },
   {
@@ -122,7 +129,8 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     mode: "Explore",
     character: "professor",
     showCharacter: false,
-    setup: null,
+    // Starts lit on the ordinary path, so the off observation always happens here with the cutaway open (Astra P1).
+    setup: (current) => working(current.layout),
     cutaway: true,
     pushControl: false,
     revealLoop: true,
@@ -153,6 +161,14 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     engineering:
       "Battery voltage sets the driving potential difference. Higher voltage increases current in this resistive lamp loop, raising electrical power and brightness.",
     nudge: null,
+    // l1.c3.nudge.* and l1.c3.simCaveat (Neon supplement msg_baa2e3c2aa00, groups 5 and 6)
+    pushNudge: {
+      closedFirst: "Close the lamp switch first so you can watch push change drift.",
+      needHigh: "Slide the battery push to 90% or higher with the switch on.",
+      needZero: "Slide the battery push down to 0% with the switch on.",
+      bothThresholds: "With the switch on, slide the battery push to at least 90%, then down to 0%.",
+    },
+    simCaveat: "Simulation note: this idealized lamp glows whenever current flows, even at low push, to show active drift.",
   },
   {
     kind: "predict",
@@ -208,11 +224,13 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     goal: "twoGaps",
     actionFeedback:
       "Any gap stops steady current everywhere at once. Charges have nowhere to keep flowing past a break, so an open circuit halts the entire loop.",
+    // l1.c5.eng and l1.c5.nudge.otherSide / litFirst (Neon supplement msg_baa2e3c2aa00, groups 3, 4 and 6)
     engineering:
-      "In a single series loop, steady current is uniform everywhere. Opening the return wire breaks continuity, dropping current to zero across every element.",
+      "In a single series loop, steady current is uniform everywhere. Opening any wire breaks continuity, dropping current to zero through every element.",
     nudge: {
-      tryReturn: "Try a gap past the bulb, on the return wire.",
+      tryReturn: "Try a gap on the other side of the lamp.",
       closeToRestore: "Close the clip to restore the loop.",
+      litFirst: "Light the lamp first with the switch on and push up, then open a clip.",
     },
   },
   {
@@ -229,8 +247,8 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     guided: true,
     text: "Student Ohmie says the switch is on, so the battery must be dead. Check the battery and trace the whole loop.",
     prompt: "Find and fix the fault.",
-    wrongBattery:
-      "The battery already has full push, yet current is zero. Trace the path from the bulb back to the battery.",
+    // l1.c6.wrongBattery (Neon supplement msg_baa2e3c2aa00, group 3: direction-neutral)
+    wrongBattery: "The battery already has full push, yet current is zero. Trace the wire on both sides of the lamp.",
     wrongSwitchOnly:
       "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
     partialLoopClosedNoPush: null,
@@ -273,11 +291,12 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
     pushControl: true,
     revealLoop: true,
     text: "You fixed both dead lamps by checking battery push and loop gaps. Next puzzle: why copper carries current while plastic blocks it.",
-    upNextTitle: "Inside the wire",
+    // Fallbacks only (desktopChapter1.ts supplies the live title and teaser): l1.c8.upNextTitle / upNext / nextLabel.
+    upNextTitle: "Inside Copper & Insulation",
     upNext:
-      "Strip a disconnected virtual wire sample and zoom into copper atoms to see which charges can break free and drift.",
+      "Strip a disconnected virtual wire sample, test plus-minus pull, and sort conductors from insulators on the bench.",
     replayLabel: "Troubleshoot another fault",
-    nextLabel: "Continue: Inside the wire",
+    nextLabel: "Continue: Inside Copper & Insulation",
     replayLessonLabel: "Replay lesson", // web copy, not Leo's
     guestNote: "A free account keeps your XP and streak.", // web copy, not Leo's
   },
@@ -377,3 +396,110 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
   rows.push({ where: "replay.prompt", text: REPLAY_FAULT_COPY.prompt, max: 8 });
   return rows;
 }
+
+// ── Battery lamp candidate (Darren synthesis msg_228d83d61209, Neon Deck D + supplement msg_baa2e3c2aa00) ──────────
+// The private candidate on /qa/instant-loop. The existing preview keeps the fort lamp opener above until Luigi signs
+// off. Behavior is shared; only these words, the Card 1 lamp scene and the character roles differ.
+
+export type InstantLoopVariant = "fort" | "lamp";
+
+/** Deck D overrides by card id (exact Neon High strings). */
+const LAMP_OVERRIDES: Record<string, Record<string, unknown>> = {
+  "switch-on": {
+    character: "student",
+    text: "Student Ohmie bets this battery lamp's cord starts empty and needs time to fill. Flip the cord switch to test it.",
+    prompt: "Flip the lamp cord switch on.",
+    actionFeedback:
+      "The bulb lit right away. The lamp shell opens to show the battery loop inside. Glow alone cannot show what fills the cord.",
+  },
+  "inside-the-cord": {
+    showCharacter: true,
+    text: "Professor Ohmie opens the copper cutaway. Switch the lamp off first to test Student Ohmie's empty-cord guess, then switch it back on.",
+    prompt: "Switch the lamp off, then back on.",
+    actionFeedback:
+      "Off, the copper stayed packed with charges moving randomly and going nowhere overall. On, they drifted together. That shared drift is electric current.",
+    nudgeOffObserved:
+      "Even off, the copper stays packed with charges moving randomly, with no steady drift. Switch it back on.",
+  },
+  "control-the-push": {
+    text: "A push from the battery drives current. More push speeds up the shared drift and brightens the battery lamp.",
+  },
+  "three-meters": {
+    stem: "A switch sits three meters from the battery bulb. Flip it on. When do the bulb's charges start drifting?",
+  },
+  "fault-unaided": {
+    text: "A second battery lamp sits dark on the bench after Student Ohmie rewired it. Check the whole bench and get it working.",
+    prompt: "Restore the second battery lamp.",
+  },
+  recap: {
+    text: "You tested the empty-cord guess and fixed both dead lamps. Next puzzle: why copper carries current while plastic blocks it.",
+  },
+};
+
+export function instantLoopCards(variant: InstantLoopVariant): readonly LessonCard[] {
+  if (variant === "fort") return SWITCH_IT_ON_CARDS;
+  return SWITCH_IT_ON_CARDS.map((card) => ({ ...card, ...(LAMP_OVERRIDES[card.id] ?? {}) }) as LessonCard);
+}
+
+export type UnaidedCheckCopy = { [K in keyof typeof UNAIDED_CHECK_COPY]: string };
+
+/** l1.c7.* (Deck D) for the battery lamp candidate. */
+export const LAMP_UNAIDED_CHECK_COPY: UnaidedCheckCopy = {
+  ...UNAIDED_CHECK_COPY,
+  neutralInitial: "The battery lamp is dark, and charges inside the cutaway show zero steady drift.",
+  neutralAfterChange: "The battery lamp is still dark. No steady drift appears in the copper cutaway yet.",
+  hintBothOpen:
+    "Assisted hint: the lamp needs an active battery push and one unbroken loop. Check the push, the switch, and every clip.",
+  solvedUnaided:
+    "The battery lamp is lit. You verified both rules unaided: an active battery push and one unbroken closed loop.",
+  solvedAssisted: "The battery lamp is lit (assisted). Replay a fresh fault without hints to prove unaided mastery.",
+};
+
+export const LAMP_REPLAY_FAULT_COPY: { text: string; prompt: string } = {
+  text: "Another battery lamp is dark. Check the whole bench and get it working.",
+  prompt: "Restore the battery lamp.",
+};
+
+/** l1.replay.* (supplement group 2): single-fault practice replays, dealt only after unaided mastery. */
+export const PRACTICE_SOLVED_COPY = {
+  gapUnaided:
+    "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
+  gapAssisted: "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+  pushUnaided: "The lamp is lit. Raising the battery push drove steady charge drift around the already closed loop.",
+  pushAssisted: "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+} as const;
+
+/** l1.c8.thisRun* / best* (supplement group 7): this run's result apart from the stored best. */
+export const RECAP_RESULT_COPY = {
+  thisRunUnaided: "This run: +30 XP · Unaided fault check passed",
+  thisRunAssisted: "This run: +25 XP · Fault check passed with help",
+  bestUnaided: "Best: +30 XP · Unaided",
+  bestAssisted: "Best: +25 XP · With help",
+} as const;
+
+/** Bench words (Deck D2 and supplement groups 1, 3 and 5). */
+export const BENCH_COPY = {
+  electronLegend: "Blue minus dots are electrons drifting from − to +.",
+  simCueTag: "Idealized lamp: glows whenever current flows.",
+  fortAria: "Fort lamp circuit bench",
+  fortSwitchAria: "Fort lamp switch",
+  lampSceneAria: "Battery lamp on table with cord switch",
+  lampAria: "Battery lamp circuit bench",
+  lampCordSwitchAria: "Battery lamp cord switch",
+  lampSwitchAria: "Battery lamp switch",
+} as const;
+
+/** Card 1 and 2 opener and character words (supplement group 1, Deck D2). */
+export const OPENER_COPY = {
+  betUntested: "Untested",
+  betHeld: "Held",
+  betDidNotHold: "Didn't hold",
+  sketchCaption: "Student Ohmie's guess",
+  viewToggleAria: "Switch bench view",
+  viewLamp: "Lamp",
+  viewInside: "Inside",
+  c2ReducedMotionOff: "Off: random motion, no net drift",
+  railObserve: "Observe",
+  railResult: "What you saw",
+  c1Revealed: "Switch on. Lamp lit. The battery loop inside the lamp is now visible.",
+} as const;

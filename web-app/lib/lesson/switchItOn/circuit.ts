@@ -173,12 +173,14 @@ export function readouts(state: BenchState): Readouts {
   };
 }
 
+/** Hundredths of a volt, so V = I x R holds on the panel at low push (0.15 V at 5%). */
 export function formatVolts(volts: number): string {
-  return `${volts.toFixed(1)} V`;
+  return `${volts.toFixed(2)} V`;
 }
 
+/** Tenths of a milliamp (12.5 mA at 5% push, 250.0 mA at full push). */
 export function formatAmps(amps: number): string {
-  return `${amps.toFixed(2)} A`;
+  return `${(amps * 1000).toFixed(1)} mA`;
 }
 
 export function formatOhms(ohms: number): string {
@@ -256,10 +258,30 @@ export const UNAIDED_FAULT: FaultSetup = { variant: "compound", layout: "b", ope
 /**
  * Deal a replay fault without hints. `random` returns [0, 1). Never repeats the previous variant, so pressing replay
  * always changes what is wrong.
+ *
+ * `mastery`: this replay can still earn unaided mastery (Fable IL-E1, Astra). Then it is always a compound fault
+ * (zero push and a supply-side gap, the same two rules as Card 7) and never the exact setup dealt last, so a
+ * one-move fix can never certify both rules.
  */
-export function dealReplayFault(previous: FaultVariant | null, random: () => number = Math.random): FaultSetup {
-  const pool = FAULT_VARIANTS.filter((variant) => variant !== previous);
+export function dealReplayFault(
+  previous: FaultVariant | FaultSetup | null,
+  random: () => number = Math.random,
+  options: { mastery?: boolean } = {},
+): FaultSetup {
   const pick = <T,>(items: readonly T[]): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
+  const previousSetup = previous && typeof previous === "object" ? previous : null;
+  const previousVariant = previousSetup ? previousSetup.variant : (previous as FaultVariant | null);
+  if (options.mastery) {
+    const setups: FaultSetup[] = [];
+    for (const layout of ["a", "b"] as const) {
+      for (const openClip of SUPPLY_SIDE_CLIPS) setups.push({ variant: "compound", layout, openClip });
+    }
+    const fresh = setups.filter(
+      (setup) => !previousSetup || setup.layout !== previousSetup.layout || setup.openClip !== previousSetup.openClip,
+    );
+    return pick(fresh);
+  }
+  const pool = FAULT_VARIANTS.filter((variant) => variant !== previousVariant);
   const variant = pick(pool);
   const layout: BenchLayout = random() < 0.5 ? "a" : "b";
   const openClip =
@@ -309,8 +331,16 @@ export function statusPill(state: BenchState, revealLoop: boolean): string {
   return "Loop open · Lamp off";
 }
 
-/** What changed, for the screen reader's polite live region. Observations only; no reasons during fault finding. */
-export function describeChange(before: BenchState, after: BenchState, action: BenchAction): string {
+/**
+ * What changed, for the screen reader's polite live region. Observations only; no reasons during fault finding.
+ * Volts are spoken only in Engineering depth (Leo, msg_73ce2c56acc4: Core never introduces V before Section 2).
+ */
+export function describeChange(
+  before: BenchState,
+  after: BenchState,
+  action: BenchAction,
+  options: { engineering?: boolean } = {},
+): string {
   const lamp = isLampLit(after) ? "Lamp lit." : isLampLit(before) ? "Lamp went off." : "Lamp stays off.";
   switch (action.type) {
     case "setSwitch":
@@ -324,7 +354,9 @@ export function describeChange(before: BenchState, after: BenchState, action: Be
     case "setPush":
       return `Battery push ${formatPushPercent(after.push)}. ${lamp}`;
     case "inspectBattery":
-      return `Battery push ${formatPushPercent(after.push)}, ${formatVolts(supplyVolts(after))}.`;
+      return options.engineering
+        ? `Battery push ${formatPushPercent(after.push)}, ${formatVolts(supplyVolts(after))}.`
+        : `Battery push ${formatPushPercent(after.push)}.`;
     default:
       return lamp;
   }
