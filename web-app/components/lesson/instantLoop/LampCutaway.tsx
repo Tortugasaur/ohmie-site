@@ -8,6 +8,7 @@
 import { IL } from "@/lib/lesson/instantLoop/contract";
 import type { Pt } from "@/lib/lesson/instantLoop/path";
 import { polylineD } from "@/lib/lesson/instantLoop/path";
+import { LAMP, LAMP_TRACKS } from "@/lib/lesson/instantLoop/geometry";
 import {
   Bulb,
   Callout,
@@ -25,29 +26,9 @@ import {
 export const LAMP_W = 600;
 export const LAMP_H = 612;
 
-const PIVOT: Pt = { x: 372, y: 446 };
-const CONTACT: Pt = { x: 448, y: 446 };
-const ROCKER: Pt = { x: 410, y: 512 };
-
-/** Electron order (− to +): battery − → switch, switch → bulb right contact, bulb left contact → battery +. */
-const T1: Pt[] = [
-  { x: 258, y: 502 },
-  { x: 300, y: 502 },
-  { x: 300, y: 554 },
-  { x: 484, y: 554 },
-  { x: 484, y: 446 },
-  { x: 448, y: 446 },
-];
-const T2: Pt[] = [
-  { x: 372, y: 446 },
-  { x: 320, y: 446 },
-  { x: 320, y: 230 },
-];
-const T3: Pt[] = [
-  { x: 280, y: 230 },
-  { x: 280, y: 460 },
-  { x: 254, y: 460 },
-];
+const PIVOT: Pt = LAMP.pivot;
+const CONTACT: Pt = LAMP.contact;
+const ROCKER: Pt = LAMP.rocker;
 
 function Cell({ x, y, plusLeft }: { x: number; y: number; plusLeft: boolean }) {
   const w = 112;
@@ -95,7 +76,7 @@ export function LampCutaway({
   onToggle: () => void;
   switchLabel: string;
 }) {
-  const circuit = useCircuit([T1, T2, T3]);
+  const circuit = useCircuit(LAMP_TRACKS);
   const drift = on ? 1 : 0;
   const bladeAngle = on ? 0 : -24;
   const bladeTip = {
@@ -154,7 +135,7 @@ export function LampCutaway({
       <path d="M 120 452 L 112 452 L 112 502 L 124 502" fill="none" stroke="#C99A1E" strokeWidth={5} strokeLinejoin="round" />
 
       {/* Copper paths: + to bulb, bulb to switch, switch to − */}
-      {[T1, T2, T3].map((points, i) => (
+      {LAMP_TRACKS.map((points, i) => (
         <Copper key={i} points={points} />
       ))}
 
@@ -168,7 +149,7 @@ export function LampCutaway({
 
       {veiled ? (
         <g aria-hidden="true">
-          {[T1, T2, T3].map((points, i) => (
+          {LAMP_TRACKS.map((points, i) => (
             <g key={i}>
               <path d={polylineD(points)} fill="none" stroke="#4E5868" strokeWidth={28} strokeLinejoin="round" strokeLinecap="round" />
               <path d={polylineD(points)} fill="none" stroke="url(#il-hatch)" strokeWidth={24} strokeLinejoin="round" strokeLinecap="round" />

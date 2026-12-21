@@ -16,6 +16,7 @@ import {
   type BenchAction,
   type ClipId,
 } from "@/lib/lesson/instantLoop/bench";
+import { BENCH, BENCH_TRACKS, CLIP_GAP, CLIP_POINTS } from "@/lib/lesson/instantLoop/geometry";
 import { arcOf, type Pt } from "@/lib/lesson/instantLoop/path";
 import {
   Bulb,
@@ -34,39 +35,11 @@ import {
 export const BENCH_W = 640;
 export const BENCH_H = 450;
 
-const PIVOT: Pt = { x: 540, y: 262 };
-const BLADE = 84;
-const SWITCH_CENTER: Pt = { x: 540, y: 220 };
+const PIVOT: Pt = BENCH.pivot;
+const BLADE = BENCH.bladeLength;
+const SWITCH_CENTER: Pt = BENCH.switchCenter;
 
-const T1: Pt[] = [
-  { x: 196, y: 318 },
-  { x: 250, y: 318 },
-  { x: 250, y: 400 },
-  { x: 540, y: 400 },
-  { x: 540, y: 262 },
-];
-const T2: Pt[] = [
-  { x: 540, y: 178 },
-  { x: 540, y: 120 },
-  { x: 340, y: 120 },
-  { x: 340, y: 106 },
-];
-const T3: Pt[] = [
-  { x: 300, y: 106 },
-  { x: 300, y: 120 },
-  { x: 250, y: 120 },
-  { x: 250, y: 252 },
-  { x: 196, y: 252 },
-];
-
-export const CLIP_POINTS: Record<ClipId, Pt & { vertical: boolean }> = {
-  supplyPlus: { x: 222, y: 252, vertical: false },
-  lampIn: { x: 274, y: 120, vertical: false },
-  lampOut: { x: 368, y: 120, vertical: false },
-  switchBulb: { x: 540, y: 150, vertical: true },
-  switchSupply: { x: 540, y: 330, vertical: true },
-  supplyMinus: { x: 222, y: 318, vertical: false },
-};
+export { CLIP_POINTS };
 
 const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "end" }> = {
   supplyPlus: { x: 20, y: 176, anchor: "start" },
@@ -77,7 +50,7 @@ const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "en
   supplyMinus: { x: 20, y: 362, anchor: "start" },
 };
 
-const GAP = 11;
+const GAP = CLIP_GAP;
 
 /** "Plus-side clip at bulb supply end" → title "Plus-side clip", place "Bulb supply end" (verified names, split). */
 function clipParts(id: ClipId): { title: string; place: string } {
@@ -141,7 +114,7 @@ export interface SupplyBenchProps {
 
 export function SupplyBench(props: SupplyBenchProps) {
   const { bench, kind, glow, heating = false, drift, clips, locked, readoutButton, paused, reduced, label, switchLabel, onAction } = props;
-  const circuit = useCircuit([T1, T2, T3]);
+  const circuit = useCircuit(BENCH_TRACKS);
   const angle = bench.switchClosed ? 0 : -24;
   const tip = {
     x: PIVOT.x + Math.sin((angle * Math.PI) / 180) * BLADE,
@@ -217,7 +190,7 @@ export function SupplyBench(props: SupplyBenchProps) {
             {IL["l1.bench.supplyPlateTitle"]}
           </text>
           <rect x={54} y={246} width={124} height={36} rx={8} fill="#16203A" stroke="#3BA3E0" strokeWidth={2} />
-          <text x={116} y={270} textAnchor="middle" fontSize={15} fontWeight={800} fill="#A8DCFF" className="sio-num">
+          <text x={116} y={270} textAnchor="middle" fontSize={15} fontWeight={800} fill="#A8DCFF">
             {readoutVisual(bench)}
           </text>
           <circle cx={80} cy={316} r={17} fill="#2E3A58" stroke="#8FA3C4" strokeWidth={2} />
@@ -251,7 +224,7 @@ export function SupplyBench(props: SupplyBenchProps) {
 
       {/* Switch housing, contacts and blade */}
       <rect x={498} y={164} width={84} height={112} rx={12} fill="#ECE8DE" stroke="#9B958A" strokeWidth={1.6} />
-      {[T1, T2, T3].map((points, i) => (
+      {BENCH_TRACKS.map((points, i) => (
         <Copper key={i} points={points} />
       ))}
       <circle cx={540} cy={178} r={7} fill="#C9A227" stroke="#6E5A12" strokeWidth={1.5} />

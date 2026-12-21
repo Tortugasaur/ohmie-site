@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SwitchItOnLesson } from "@/components/lesson/switchItOn/SwitchItOnLesson";
+import { InstantLoopLesson } from "@/components/lesson/instantLoop/InstantLoopLesson";
 import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
 import { SlowLoadNotice } from "@/components/shell/SlowLoadNotice";
@@ -13,10 +13,10 @@ const SUBJECT_ID = "electronics";
 const LESSON_ID = 0;
 
 /**
- * Private candidate route for Instant Loop with the battery lamp opening (variant "lamp": Card 1 blanket fort, Neon Deck D
- * and the supplement), for Luigi's review (Collin msg_6f516b5e9bce). /qa/switch-it-on keeps the existing fort-lamp
- * preview. Opens only in preview builds (dev, or NEXT_PUBLIC_WEB_PREVIEW_CONTENT=true); a production build shows Coming
- * soon. Unlinked, not indexed, and it saves no progress. Add ?review=1 for Next page.
+ * Private QA route for the Instant Loop v4 desktop lesson (item 564, Luigi approval Dec 21: Sheets A v4.2, B v4.4,
+ * C v4.3 with Leo's v4.1 copy), rendered by components/lesson/instantLoop. /qa/switch-it-on and /learn keep the older
+ * switchItOn runner. Opens only in preview builds (dev, or NEXT_PUBLIC_WEB_PREVIEW_CONTENT=true); a production build
+ * shows Coming soon. Unlinked, not indexed, and it saves no progress. Add ?review=1 for Next page.
  */
 export default function InstantLoopQaPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -60,5 +60,5 @@ export default function InstantLoopQaPage() {
       </DesktopShell>
     );
   }
-  return <SwitchItOnLesson lesson={data.lesson} course={data.course} mode="preview" qa variant="lamp" />;
+  return <InstantLoopLesson course={data.course} />;
 }

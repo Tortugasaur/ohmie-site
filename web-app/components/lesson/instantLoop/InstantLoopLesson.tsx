@@ -12,7 +12,7 @@ import type { LessonRunnerProps } from "@/components/lesson/LessonRunner";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
 import { mayRecordCompletion, reviewSkipAllowed } from "@/lib/lesson/lessonGates";
-import { hasUnaidedMastery, noteChange, requestHelp, startAttempt, type FaultAttempt } from "@/lib/lesson/switchItOn/attempt";
+import { noteChange, requestHelp, startAttempt, type FaultAttempt } from "@/lib/lesson/switchItOn/attempt";
 import { IL } from "@/lib/lesson/instantLoop/contract";
 import {
   CHECK_FAULT,
@@ -24,7 +24,6 @@ import {
   dealFault,
   driftLevel,
   isLit,
-  isMasteryCheck,
   isRestored,
   makeBench,
   readoutLive,
@@ -53,6 +52,7 @@ import {
   c5Nudge,
   canCommit,
   commit,
+  earnsMastery,
   guidedLine,
   hintFor,
   lockLine,
@@ -217,6 +217,14 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     }
   }, [c4Phase, card.id, disc.committed, disc.observed]);
 
+  // Card 4 live feedback follows the strip as each step is reached; the result line waits for the glow.
+  useEffect(() => {
+    if (card.id !== "c4" || !disc.committed) return;
+    if (c4Phase === "drift") setLive(`${IL["l1.c4.stripT1Title"]}. ${IL["l1.c4.stripT1Body"]}.`);
+    else if (c4Phase === "heating") setLive(`${IL["l1.c4.stripT2Title"]}. ${IL["l1.c4.stripT2Body"]}.`);
+    else if (c4Phase === "glow") setLive(IL["l1.c4.liveDone"]);
+  }, [c4Phase, card.id, disc.committed]);
+
   // ── Card entry ─────────────────────────────────────────────────────────────────
   const enterCard = useCallback(
     (index: number, current: Bench, liveText?: string) => {
@@ -379,7 +387,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         if (nextAttempt.solved && !attempt.solved) {
           sound(SOUNDS.fixed);
           parts.push(solvedText(nextAttempt.setup, nextAttempt.solvedAssisted));
-          if (hasUnaidedMastery(nextAttempt) && isMasteryCheck(nextAttempt.setup)) {
+          if (earnsMastery(nextAttempt)) {
             setMastery(true);
             upgradeCompletion();
           }
@@ -410,7 +418,6 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             c4Elapsed.current = 0;
             setC4Run((n) => n + 1);
             setC4Phase(after.switchClosed ? (reduced ? "glow" : "drift") : "off");
-            if (after.switchClosed) parts.push(IL["l1.c4.liveDone"]);
           }
           setBench(after);
           setLive(parts.join(" "));
@@ -924,7 +931,7 @@ function Prompt({ text, done = false, id }: { text: string; done?: boolean; id?:
 
 function StudentGuess({ chip, text, label = IL["l1.peoe.studentGuess"] }: { chip: string; text: string; label?: string }) {
   return (
-    <div className="il-guess">
+    <div className="il-guess" data-chip={chip === CARRIED.betDidNotHold ? "didNotHold" : "untested"}>
       <div className="il-guess-head">
         <img src={PORTRAIT.student} alt="" width={28} height={28} />
         <span className="il-guess-name">{label}</span>
@@ -935,9 +942,9 @@ function StudentGuess({ chip, text, label = IL["l1.peoe.studentGuess"] }: { chip
   );
 }
 
-function Professor({ text }: { text: string }) {
+function Professor({ text, boxed = false }: { text: string; boxed?: boolean }) {
   return (
-    <div className="il-prof">
+    <div className="il-prof" data-boxed={boxed ? "true" : "false"}>
       <div className="il-prof-head">
         <img src={PORTRAIT.professor} alt="" width={30} height={30} />
         <span>{CHARACTER.professor}</span>
@@ -1146,7 +1153,7 @@ function DiscoveryBody({
           </div>
           {picked ? (
             <>
-              <Professor text={card.explain} />
+              <Professor text={card.explain} boxed />
               {card.id === "c3" ? <p className="il-note">{IL["l1.c3.simCaveat"]}</p> : null}
               <div className="il-depth">
                 <button type="button" className="il-depth-toggle" aria-expanded={depthOpen} onClick={onDepth}>
@@ -1280,7 +1287,7 @@ function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean;
     <div className="il-slider" data-locked={locked ? "true" : "false"}>
       <div className="il-slider-head">
         <span id="il-slider-label">{IL["l1.c3.sliderAria"]}</span>
-        <span className="il-slider-value sio-num" aria-hidden="true">
+        <span className="il-slider-value" aria-hidden="true">
           {readoutVisual(bench)}
         </span>
       </div>

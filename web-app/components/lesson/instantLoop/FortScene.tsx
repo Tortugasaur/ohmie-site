@@ -98,8 +98,16 @@ export function FortScene({
       </g>
 
       {/* Student Ohmie, Classic v7 still */}
-      <image href={STUDENT_SRC} x={170} y={268} width={172} height={194} preserveAspectRatio="xMidYMid meet" className="il-student" />
-      <rect x={170} y={268} width={172} height={194} fill="#0E1426" opacity={lit ? 0 : 0.42} className="il-fade" />
+      <image
+        href={STUDENT_SRC}
+        x={170}
+        y={268}
+        width={172}
+        height={194}
+        preserveAspectRatio="xMidYMid meet"
+        className="il-student"
+        data-lit={lit ? "true" : "false"}
+      />
 
       {/* Open book held in front */}
       <g transform="translate(256 448)">

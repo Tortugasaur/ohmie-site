@@ -47,7 +47,7 @@ export function Stage({
 }) {
   return (
     <div className="il-stage-wrap">
-      <div className={`il-stage ${className ?? ""}`} style={{ ["--il-ar" as string]: `${width} / ${height}`, ...style }}>
+      <div className={`il-stage ${className ?? ""}`} style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
         <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
           {children}
         </svg>

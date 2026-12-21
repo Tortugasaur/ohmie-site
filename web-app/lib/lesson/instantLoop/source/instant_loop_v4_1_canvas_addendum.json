@@ -1,0 +1,59 @@
+{
+  "lessons": [
+    {
+      "id": 1,
+      "title": "Instant Loop v4.1 Canvas, Status & C5 Eng Addendum",
+      "pieces": [
+        {"id": "l1.bench.switchOn", "role": "option", "new": "Switch: on"},
+        {"id": "l1.bench.switchOff", "role": "option", "new": "Switch: off"},
+        {"id": "l1.bench.supplyPlateTitle", "role": "option", "new": "0 to 3 V supply"},
+        {"id": "l1.bench.aaOutLabel", "role": "option", "new": "Two AA cells removed (3 V)"},
+        {"id": "l1.c4.fixedSupplyPlate", "role": "option", "new": "Fixed 3.00 V (100%)"},
+        {"id": "l1.c4.fixedSupplyAria", "role": "bench_prompt", "new": "Fixed supply output, 100 percent, 3.00 volts"},
+
+        {"id": "l1.canvas.lockChipSwitch", "role": "option", "new": "Switch locked"},
+        {"id": "l1.canvas.lockChipControls", "role": "option", "new": "Controls locked"},
+        {"id": "l1.canvas.lockChipClips", "role": "option", "new": "Clips locked"},
+        {"id": "l1.motion.pausedChip", "role": "option", "new": "Paused"},
+        {"id": "l1.motion.pauseButtonText", "role": "option", "new": "Pause"},
+        {"id": "l1.motion.playButtonText", "role": "option", "new": "Play"},
+        {"id": "l1.canvas.driftTag", "role": "option", "new": "e⁻ drift"},
+
+        {"id": "l1.c1.statusPillOff", "role": "option", "new": "Switch off · Lamp off"},
+        {"id": "l1.c1.statusPillLit", "role": "option", "new": "Switch on · Lamp lit"},
+        {"id": "l1.c3.statusPill", "role": "option", "new": "Switch {state} · {pct}% ({V} V)"},
+        {"id": "l1.c3.chipHigh", "role": "option", "new": "≥90%"},
+        {"id": "l1.c3.chipZero", "role": "option", "new": "0%"},
+        {"id": "l1.c4.statusPillOff", "role": "option", "new": "Switch off · 100% (3.00 V)"},
+        {"id": "l1.c4.statusPillDrift", "role": "option", "new": "Switch on · Drift before glow"},
+        {"id": "l1.c5.statusPillOpen", "role": "bench_prompt", "new": "Switch on · Clip open · Lamp dark"},
+        {"id": "l1.c5.statusPillRelit", "role": "bench_prompt", "new": "Switch on · Clips closed · Lamp lit"},
+
+        {"id": "l1.c4.lockedSlotNote", "role": "bench_prompt", "new": "Opens after you lock a prediction and reason."},
+        {"id": "l1.c4.segmentBadge", "role": "option", "new": "A to B: 3 m wire"},
+        {"id": "l1.c4.bulbCalloutTitle", "role": "option", "new": "Bulb-end carriers"},
+        {"id": "l1.c4.bulbCalloutOff", "role": "option", "new": "Random motion (off)"},
+        {"id": "l1.c4.bulbCalloutDrift", "role": "option", "new": "Drifting now (bulb still dark)"},
+        {"id": "l1.c4.markerCalloutTitle", "role": "option", "new": "Switch-end marker"},
+        {"id": "l1.c4.markerCalloutOff", "role": "option", "new": "Near switch (A)"},
+        {"id": "l1.c4.markerCalloutDrift", "role": "option", "new": "Barely shifted from A"},
+        {"id": "l1.c4.stripT0Title", "role": "option", "new": "Step 1: Switch off"},
+        {"id": "l1.c4.stripT0Body", "role": "option", "new": "Bulb dark, random motion"},
+        {"id": "l1.c4.stripT1Title", "role": "option", "new": "Step 2: Drift starts"},
+        {"id": "l1.c4.stripT1Body", "role": "option", "new": "Bulb dark while local drift starts"},
+        {"id": "l1.c4.stripT2Title", "role": "option", "new": "Step 3: Filament heats"},
+        {"id": "l1.c4.stripT2Body", "role": "option", "new": "Visible glow follows heating"},
+
+        {"id": "l1.c5.sideProgress.plusNeeded", "role": "option", "new": "Plus-side cycle: needed"},
+        {"id": "l1.c5.sideProgress.plusCounted", "role": "option", "new": "Plus-side cycle: counted"},
+        {"id": "l1.c5.sideProgress.minusNeeded", "role": "option", "new": "Minus-side cycle: needed"},
+        {"id": "l1.c5.sideProgress.minusCounted", "role": "option", "new": "Minus-side cycle: counted"},
+        {"id": "l1.c5.clipOpenPlus", "role": "option", "new": "Plus-side clip: open"},
+        {"id": "l1.c5.clipOpenMinus", "role": "option", "new": "Minus-side clip: open"},
+        {"id": "l1.c5.clipOpenSub", "role": "option", "new": "Reclose to relight"},
+        {"id": "l1.c5.clipClosedZero", "role": "option", "new": "Closed · No steady drift"},
+        {"id": "l1.c5.eng", "role": "bench_explanation", "new": "After a brief field change, steady current drops to zero through every element in this series loop because opening any wire breaks continuity."}
+      ]
+    }
+  ]
+}

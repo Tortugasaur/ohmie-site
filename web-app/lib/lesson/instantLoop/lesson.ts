@@ -4,12 +4,14 @@
 // (either one) reveals Professor Ohmie, the evidence badges and collapsed depth, and enables Continue. No penalty.
 // Pure, pinned by lesson.test.ts.
 
+import { hasUnaidedMastery, type FaultAttempt } from "@/lib/lesson/switchItOn/attempt";
 import { IL } from "./contract";
 import {
   CLIP_IDS,
   HIGH_PCT,
   isLit,
   isLoopClosed,
+  isMasteryCheck,
   isPlusSide,
   isRestored,
   openClips,
@@ -444,6 +446,11 @@ export function solvedText(setup: FaultSetup, assisted: boolean): string {
   if (setup.variant === "compound") return assisted ? IL["l1.c7.solvedAssisted"] : IL["l1.c7.solvedUnaided"];
   if (assisted) return CARRIED.practiceAssisted;
   return setup.variant === "zeroSupply" ? IL["l1.replay.pushUnaided"] : CARRIED.gapUnaided;
+}
+
+/** Only an unassisted solve of a compound fault (both rules) certifies unaided mastery. */
+export function earnsMastery(attempt: FaultAttempt<FaultSetup>): boolean {
+  return hasUnaidedMastery(attempt) && isMasteryCheck(attempt.setup);
 }
 
 export interface RunResult {
