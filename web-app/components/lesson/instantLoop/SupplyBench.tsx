@@ -117,7 +117,8 @@ export interface SupplyBenchProps {
   swapGhost?: boolean;
   socketCallout?: boolean;
   /** Card 4: the marked A-to-B wire, its marker and callouts. */
-  card4?: { drifting: boolean; markerKey: string } | null;
+  /** glowing: the bulb is lit, so the "bulb still dark" callout line no longer holds (no approved glow line yet). */
+  card4?: { drifting: boolean; glowing: boolean; markerKey: string } | null;
   /** Card 5: clip callouts (teaching only; never during fault finding). */
   clipCallouts?: boolean;
   /** Card 5 completed with every clip closed: all six clips numbered and named. */
@@ -303,7 +304,7 @@ export function SupplyBench(props: SupplyBenchProps) {
             w={190}
             tone="info"
             title={IL["l1.c4.bulbCalloutTitle"]}
-            sub={card4.drifting ? IL["l1.c4.bulbCalloutDrift"] : IL["l1.c4.bulbCalloutOff"]}
+            sub={card4.glowing ? undefined : card4.drifting ? IL["l1.c4.bulbCalloutDrift"] : IL["l1.c4.bulbCalloutOff"]}
             to={{ x: 300, y: 100 }}
           />
           <Callout

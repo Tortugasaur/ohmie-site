@@ -575,7 +575,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         onAction={onAction}
         swapGhost={card.id === "c3" && phase === "predict"}
         socketCallout={card.id === "c3" && phase === "predict"}
-        card4={card.id === "c4" && !replay.active ? { drifting: c4Drifting, markerKey: `c4-${c4Run}` } : null}
+        card4={card.id === "c4" && !replay.active ? { drifting: c4Drifting, glowing: c4Phase === "glow", markerKey: `c4-${c4Run}` } : null}
         clipCallouts={card.id === "c5" && !replay.active}
         clipLegend={card.id === "c5" && !replay.active && disc.observed && openClips(bench).length === 0}
       />
