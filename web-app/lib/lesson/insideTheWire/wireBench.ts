@@ -167,10 +167,8 @@ export function atomGoalDone(pulls: AtomPulls): boolean {
 
 // ── Faults ──────────────────────────────────────────────────────────────────────
 
-/** Leo's replay pool for Card 6 "Troubleshoot another fault". */
+/** Fault kinds on the wire bench. The lesson uses the hidden jacket for its guided Card 6 fault. */
 export type WireFaultVariant = "openPlusJacket" | "hiddenJacket" | "zeroPush";
-
-export const WIRE_FAULT_VARIANTS: readonly WireFaultVariant[] = ["openPlusJacket", "hiddenJacket", "zeroPush"];
 
 export interface WireFaultSetup {
   variant: WireFaultVariant;
@@ -180,9 +178,6 @@ export interface WireFaultSetup {
   /** Clip on its post but biting the unstripped jacket. */
   jacketClip: ClipId | null;
 }
-
-/** The clips at the switch's two terminals ("the middle terminal clip" in Leo's variant B). */
-export const MIDDLE_TERMINAL_CLIPS: readonly ClipId[] = ["switchIn", "switchOut"];
 
 export function wireBenchForFault(setup: WireFaultSetup): WireBenchState {
   const clips = allClipsOn();
@@ -198,37 +193,13 @@ export function wireBenchForFault(setup: WireFaultSetup): WireBenchState {
   };
 }
 
-/** Card 5 (guided): battery full, switch on, return clips on bare copper, the supply clip at the lamp bites plastic. */
+/** Card 6 (guided): battery full, switch on, return clips on bare copper, the supply clip at the lamp bites plastic. */
 export const GUIDED_WIRE_FAULT: WireFaultSetup = {
   variant: "hiddenJacket",
   layout: "a",
   openClip: null,
   jacketClip: "lampIn",
 };
-
-/** Card 6 (unaided): the second fort lamp, the supply clip at the battery open and the return clip at the lamp on plastic. */
-export const UNAIDED_WIRE_FAULT: WireFaultSetup = {
-  variant: "openPlusJacket",
-  layout: "b",
-  openClip: "batteryPlus",
-  jacketClip: "lampOut",
-};
-
-export function dealWireReplayFault(
-  previous: WireFaultVariant | null,
-  random: () => number = Math.random,
-): WireFaultSetup {
-  const pick = <T,>(items: readonly T[]): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
-  const variant = pick(WIRE_FAULT_VARIANTS.filter((item) => item !== previous));
-  const layout: BenchLayout = random() < 0.5 ? "a" : "b";
-  if (variant === "openPlusJacket") {
-    return { variant, layout, openClip: pick(SUPPLY_SIDE_CLIPS), jacketClip: pick(RETURN_SIDE_CLIPS) };
-  }
-  if (variant === "hiddenJacket") {
-    return { variant, layout, openClip: null, jacketClip: pick(MIDDLE_TERMINAL_CLIPS) };
-  }
-  return { variant, layout, openClip: null, jacketClip: null };
-}
 
 /** The neutral state pill during fault finding: only what a person at the bench sees. */
 export function wireStatusPill(state: WireBenchState): string {

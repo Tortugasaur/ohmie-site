@@ -72,7 +72,14 @@ const SEEDS: SectionSeed[] = [
         teaser:
           "Strip a disconnected virtual wire sample, test plus-minus pull, and sort conductors from insulators on the bench.",
       },
-      { key: "wire-first-circuit", title: "Wire Your First Circuit", sourceLessonId: 11, replacesLessonId: null },
+      {
+        key: "wire-first-circuit",
+        title: "Wire Your First Circuit",
+        sourceLessonId: 11,
+        replacesLessonId: null,
+        teaser:
+          "Meet the breadboard's hidden strips and one-way LED, then wire your first glowing workbench circuit from scratch.",
+      },
       { key: "ship-and-debug", title: "Ship & Debug", sourceLessonId: null, replacesLessonId: 28 },
     ],
   },

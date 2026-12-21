@@ -93,9 +93,10 @@ describe("switch it on is playable on the web", () => {
   );
   afterAll(() => setWebReadinessForTests(null));
 
-  it("registers electronics lesson 0 as the bespoke bench and nothing else", () => {
+  it("registers electronics lesson 0 as the Switch it on bench, lesson 2 as Inside Copper & Insulation, nothing else", () => {
     expect(getBespokeWebLessonKey("electronics", 0)).toBe("switchItOn");
-    expect(getBespokeWebLessonKey("electronics", 2)).toBeNull();
+    expect(getBespokeWebLessonKey("electronics", 2)).toBe("insideCopperInsulation");
+    expect(getBespokeWebLessonKey("electronics", 3)).toBeNull();
     expect(getBespokeWebLessonKey("programming", 0)).toBeNull();
   });
 

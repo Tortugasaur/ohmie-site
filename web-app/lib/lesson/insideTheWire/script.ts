@@ -3,29 +3,30 @@
 // `// web copy, not Leo's` fill gaps and need his pass. Caps (D-1877): teaching <= 25 words, explanations <= 30,
 // prompts <= 8, stems <= 20, options <= 6. Pinned by script.test.ts.
 
-import { RETURN_SIDE_CLIPS, SUPPLY_SIDE_CLIPS } from "../switchItOn/circuit";
-import {
-  clipConducts,
-  isWireLoopClosed,
-  isWireRestored,
-  jacketBitten,
-  openClipIds,
-  type WireBenchState,
-} from "./wireBench";
+// "Inside Copper & Insulation" (desktop Chapter 1 lesson 2, source Electronics id 2) teaching copy.
+//
+// Lesson Leo's revised Section 1 spec (2026-12-20, http://training-pc.tailf7435c.ts.net:8791/ch1-section1-reordered-specs.html)
+// merges "Inside the wire" with the solid half of "Conductors & insulators": Cards 1, 2, 4 and 6 keep his Inside the
+// wire copy word for word, Card 3 (+/- push/pull), Card 5 (five solid samples) and the recap are his new lines, and
+// Card 7 reuses his two-layer classifier lines from the earlier Conductors & insulators spec (salt water and the wet
+// cloth cut). Strings marked `// web copy, not Leo's` fill gaps and need his pass. Caps: D-1877.
+
+import { MATERIALS, conducts, lampReading, probeReading, type ClassifierState } from "./materials";
 
 export const INSIDE_THE_WIRE_LESSON_ID = 2;
 
 export type WireCardId =
   | "strip-sample"
   | "copper-atoms"
-  | "who-moves"
+  | "push-pull"
   | "predict-count"
+  | "material-bay"
   | "fault-guided"
-  | "fault-unaided"
+  | "classifier"
   | "recap";
 
 export interface WireActionCardCopy {
-  id: Exclude<WireCardId, "predict-count" | "fault-guided" | "fault-unaided" | "recap">;
+  id: "strip-sample" | "copper-atoms" | "push-pull" | "material-bay";
   mode: "Explore";
   character: "professor";
   text: string;
@@ -58,15 +59,28 @@ export const WIRE_ACTION_CARDS: readonly WireActionCardCopy[] = [
       "Copper has atomic number 29, with a single 4s valence electron. In solid copper, valence electrons delocalize into a conduction band across the crystal lattice.",
   },
   {
-    id: "who-moves",
+    id: "push-pull",
     mode: "Explore",
     character: "professor",
-    text: "Turn the battery push on and watch the copper grid. Every loose electron carries a minus charge, shown by its minus sign.",
-    prompt: "Switch the push on. Watch who drifts.",
+    text: "Charge comes in two kinds: positive (+) and negative (-). Test how like and opposite charges push or pull each other.",
+    prompt: "Test minus-minus, then minus-plus charges.",
     actionFeedback:
-      "Only the loose outer electrons drift along the wire. Copper atoms stay locked in their grid, vibrating in place without traveling toward the bulb.",
+      "Like charges push apart, and opposite charges pull together. A battery uses that push-pull to drive loose negative electrons around the copper loop.",
+    // web copy, not Leo's (Darren's Card 3 depth notes: Coulomb, fixed Cu+ lattice vs drift toward +)
     engineering:
-      "Positive copper ion cores vibrate thermally around fixed lattice sites. Under an electric field, conduction electrons acquire a slow net drift opposite the field.",
+      "Coulomb's law: like charges repel and unlike charges attract. Positive copper ion cores stay fixed in the lattice while conduction electrons drift toward battery plus.",
+  },
+  {
+    id: "material-bay",
+    mode: "Explore",
+    character: "professor",
+    text: "Test all five solid virtual samples in the bay. Watch which ones light the lamp and inspect their zoomed atoms.",
+    prompt: "Test all five samples in the bay.", // adapted from Leo's earlier "Test all six samples in the bay."
+    actionFeedback:
+      "Copper and aluminum are conductors with loose outer electrons. Rubber, glass, and dry wood are insulators whose atoms keep every electron bound in place.",
+    // Leo's Engineering depth line from his earlier Conductors & insulators Card 1.
+    engineering:
+      "Metals have overlapping conduction bands with mobile electrons. Insulators like rubber have a large band gap, preventing steady electron drift under normal voltages.",
   },
 ];
 
@@ -120,61 +134,87 @@ export const WIRE_GUIDED_FAULT_COPY = {
   stripRefused: "Unclip this jumper end first. Strip it only while it sits disconnected on the tray.", // web copy, not Leo's
 };
 
-export const WIRE_UNAIDED_COPY = {
-  id: "fault-unaided" as const,
+/** Card 3 step labels and lines around Leo's copy. */
+export const PUSH_PULL_COPY = {
+  minusMinusLabel: "Push minus + minus", // Darren's keyboard pill label
+  minusPlusLabel: "Pull minus + plus", // Darren's keyboard pill label
+  pushApart: "Two minus charges push apart.", // web copy, not Leo's
+  pullTogether: "A minus and a plus pull together.", // web copy, not Leo's
+  nowPush: "Now switch the battery push on and watch the loose electrons.", // web copy, not Leo's
+} as const;
+
+/** Card 5 lines around Leo's copy. */
+export const MATERIAL_BAY_COPY = {
+  emptyBay: "Pick a sample from the tray to clip it into the bay.", // web copy, not Leo's
+} as const;
+
+export const CLASSIFIER_COPY = {
+  id: "classifier" as const,
   mode: "Check" as const,
   character: "student" as const,
-  text: "Student Ohmie wired a second battery fort lamp with virtual jumpers and it stays dark. Check the bench and restore it.",
-  prompt: "Restore the second fort lamp.",
-  neutralInitial: "The fort lamp is dark, and the copper cutaway shows zero steady electron drift.",
-  neutralAfterChange: "The fort lamp is still dark. Steady electron drift in the copper remains zero.",
-  hintGapOpen:
-    "Assisted hint: bare copper meets the return clip now, so inspect the rest of the loop for an open gap.",
-  hintJacketClamped:
-    "Assisted hint: the supply clip is closed, so inspect whether another clip bites onto plastic instead of bare copper.",
-  hintZeroPush: "Assisted hint: bare copper meets every clip around a closed loop, so check the battery push slider.",
-  // web copy, not Leo's: any unsolved state the three condition-bound hints do not describe truthfully.
+  text: "Student Ohmie built a simulated two-layer sample with rubber inside and foil outside. Assign materials so the core conducts and the jacket insulates.",
+  prompt: "Assign core and jacket test materials.",
+  readingsDarkConducting: "Test readings: the fort lamp is dark, and the outer test probe reads conducting.",
+  readingsLitConducting: "Test readings: the fort lamp is lit, and the outer test probe reads conducting.",
+  readingsDarkInsulated: "Test readings: the fort lamp is dark, and the outer test probe reads insulated.",
+  hintJacketConducting:
+    "Assisted hint: the inner core conducts now, so check whether the outer jacket material is an insulator.",
+  hintCoreInsulating: "Assisted hint: the outer jacket insulates, so check whether the inner core material is a metal conductor.",
+  hintZeroPush: "Assisted hint: both sample layers are classified right, so check the battery push slider.",
   hintGeneral:
-    "Assisted hint: the lamp needs bare copper in every clip, one closed loop and an active battery push. Check each.",
-  solvedUnaided:
-    "The fort lamp is lit. You restored bare copper contact and closed-loop current unaided so copper's loose outer electrons drift under push.",
-  solvedAssisted: "The fort lamp is lit (assisted). Replay a fresh fault without hints to prove unaided mastery.",
+    "Assisted hint: the core needs a metal conductor, the jacket needs an insulator, and the battery needs push. Check each.", // web copy, not Leo's
+  solvedAssisted: "Both checks passed (assisted). Replay a fresh sample fault without hints to prove unaided mastery.",
   showHintLabel: "Show hint",
-  replayUnaidedLabel: "Replay fresh fault (unaided)",
-  replayText: "Another fort lamp with virtual jumpers is dark. Check the bench and restore it.", // web copy, not Leo's
-  replayPrompt: "Restore the fort lamp.", // web copy, not Leo's
+  replayUnaidedLabel: "Replay fresh sample (unaided)", // web copy, not Leo's
+  replayHeading: "Classify another sample", // web copy, not Leo's
+  replayText:
+    "Student Ohmie built another simulated two-layer sample. Assign materials so the core conducts and the jacket insulates.", // web copy, not Leo's
+  replayPrompt: "Assign core and jacket test materials.",
 } as const;
+
+/**
+ * Leo's unaided solved line names "dry rubber outside"; any solid insulator passes as the jacket, so the line names the
+ * jacket actually on the sample (rubber, glass or dry wood) and keeps the rest of his words.
+ */
+export function classifierSolvedUnaided(state: ClassifierState): string {
+  const jacket = MATERIALS[state.jacket].name.toLowerCase();
+  return `Both checks passed. Metal inside provides loose electrons for current, and ${jacket} outside binds its electrons tightly so the outer probe reads insulated.`;
+}
+
+/** The neutral readings line while unsolved: what the two instruments show, never what to change. */
+export function classifierReadingsLine(state: ClassifierState): string {
+  const lit = lampReading(state) === "bright";
+  const conducting = probeReading(state) === "conducting";
+  if (conducting) return lit ? CLASSIFIER_COPY.readingsLitConducting : CLASSIFIER_COPY.readingsDarkConducting;
+  return CLASSIFIER_COPY.readingsDarkInsulated;
+}
+
+/**
+ * The Help line (marks the attempt assisted). Each of Leo's hints claims something about the sample ("the inner core
+ * conducts now", "the outer jacket insulates", "both sample layers are classified right"); a hint shows only while its
+ * claims are true, otherwise the general cue does. Null once both checks pass.
+ */
+export function classifierHintFor(state: ClassifierState): string | null {
+  const coreOk = conducts(state.core);
+  const jacketOk = !conducts(state.jacket);
+  if (coreOk && jacketOk && state.switchClosed && state.push > 0) return null;
+  if (coreOk && jacketOk && state.push === 0) return CLASSIFIER_COPY.hintZeroPush;
+  if (coreOk && !jacketOk) return CLASSIFIER_COPY.hintJacketConducting;
+  if (!coreOk && jacketOk) return CLASSIFIER_COPY.hintCoreInsulating;
+  return CLASSIFIER_COPY.hintGeneral;
+}
 
 export const WIRE_RECAP = {
   id: "recap" as const,
   mode: "Recap" as const,
-  text: "You stripped a disconnected wire sample, saw only loose outer electrons drift, and fixed two jumper faults. Copper conducts while plastic blocks.",
-  upNextTitle: "Conductors & insulators",
-  upNext: "Test six bench materials, including aluminum, glass, and salt water, to see which ones light the fort lamp and why.",
-  replayLabel: "Troubleshoot another fault",
-  nextLabel: "Continue: Conductors & insulators",
+  text: "You exposed copper's loose electrons, tested plus-minus push-pull, and classified conductors from insulators. Ready to wire a real LED beacon circuit.",
+  upNextTitle: "Wire Your First Circuit",
+  upNext:
+    "Meet the breadboard's hidden strips and one-way LED, then wire your first glowing workbench circuit from scratch.",
+  replayLabel: "Classify another sample", // web copy, not Leo's
+  replayLessonLabel: "Replay the lesson", // web copy, not Leo's
+  nextLabel: "Continue: Wire Your First Circuit",
 } as const;
-
-/**
- * The Help line for an unaided wire fault. Each of Leo's hints makes claims about the bench ("bare copper meets the
- * return clip now", "the supply clip is closed", "bare copper meets every clip around a closed loop"); a hint shows
- * only while every claim it makes is true, otherwise the general cue does. Null once the lamp is restored.
- */
-export function wireHintFor(state: WireBenchState): string | null {
-  if (isWireRestored(state)) return null;
-  const open = openClipIds(state);
-  const bitten = jacketBitten(state);
-  if (isWireLoopClosed(state) && state.push === 0) return WIRE_UNAIDED_COPY.hintZeroPush;
-  const returnOnCopper = RETURN_SIDE_CLIPS.every((id) => clipConducts(state, id));
-  if (returnOnCopper && open.length > 0 && bitten.length === 0 && state.push > 0) return WIRE_UNAIDED_COPY.hintGapOpen;
-  const supplyClosed = SUPPLY_SIDE_CLIPS.every((id) => state.clips[id]);
-  if (supplyClosed && open.length === 0 && bitten.length > 0 && state.switchClosed) return WIRE_UNAIDED_COPY.hintJacketClamped;
-  return WIRE_UNAIDED_COPY.hintGeneral;
-}
-
-export function wireNeutralLine(touched: boolean): string {
-  return touched ? WIRE_UNAIDED_COPY.neutralAfterChange : WIRE_UNAIDED_COPY.neutralInitial;
-}
 
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
@@ -201,23 +241,32 @@ export function wireCopyBudgets(): Array<{ where: string; text: string; max: num
   for (const k of ["wrongBattery", "wrongReturnClip", "success", "stripRefused"] as const) {
     rows.push({ where: `guided.${k}`, text: g[k], max: 30 });
   }
-  const u = WIRE_UNAIDED_COPY;
-  rows.push({ where: "unaided.text", text: u.text, max: 25 });
-  rows.push({ where: "unaided.prompt", text: u.prompt, max: 8 });
+  rows.push({ where: "pushPull.nowPush", text: PUSH_PULL_COPY.nowPush, max: 30 });
+  rows.push({ where: "bay.emptyBay", text: MATERIAL_BAY_COPY.emptyBay, max: 30 });
+  const c = CLASSIFIER_COPY;
+  rows.push({ where: "classifier.text", text: c.text, max: 25 });
+  rows.push({ where: "classifier.prompt", text: c.prompt, max: 8 });
   for (const k of [
-    "neutralInitial",
-    "neutralAfterChange",
-    "hintGapOpen",
-    "hintJacketClamped",
+    "readingsDarkConducting",
+    "readingsLitConducting",
+    "readingsDarkInsulated",
+    "hintJacketConducting",
+    "hintCoreInsulating",
     "hintZeroPush",
     "hintGeneral",
-    "solvedUnaided",
     "solvedAssisted",
   ] as const) {
-    rows.push({ where: `unaided.${k}`, text: u[k], max: 30 });
+    rows.push({ where: `classifier.${k}`, text: c[k], max: 30 });
   }
-  rows.push({ where: "unaided.replayText", text: u.replayText, max: 25 });
-  rows.push({ where: "unaided.replayPrompt", text: u.replayPrompt, max: 8 });
+  for (const jacket of ["rubber", "glass", "dryWood"] as const) {
+    rows.push({
+      where: `classifier.solvedUnaided.${jacket}`,
+      text: classifierSolvedUnaided({ core: "copperStrip", jacket, push: 1, switchClosed: true }),
+      max: 30,
+    });
+  }
+  rows.push({ where: "classifier.replayText", text: c.replayText, max: 25 });
+  rows.push({ where: "classifier.replayPrompt", text: c.replayPrompt, max: 8 });
   rows.push({ where: "recap.text", text: WIRE_RECAP.text, max: 25 });
   rows.push({ where: "recap.upNext", text: WIRE_RECAP.upNext, max: 25 });
   rows.push({ where: "recap.replayLabel", text: WIRE_RECAP.replayLabel, max: 6 });

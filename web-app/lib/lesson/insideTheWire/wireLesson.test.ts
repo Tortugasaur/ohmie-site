@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { isLampLit, lampGlow } from "../switchItOn/circuit";
 import { requestHelp, resetAttempt } from "../switchItOn/attempt";
-import { WIRE_GUIDED_FAULT_COPY, WIRE_UNAIDED_COPY, wordCount } from "./script";
+import { CLASSIFIER_COPY, WIRE_GUIDED_FAULT_COPY, classifierSolvedUnaided, wordCount } from "./script";
+import { FIRST_CLASSIFIER, applyClassifierAction, classifierSetup, type ClassifierAction, type ClassifierState } from "./materials";
 import {
   GUIDED_WIRE_FAULT,
-  UNAIDED_WIRE_FAULT,
   applyWireAction,
   makeWireBench,
   wireBenchForFault,
@@ -21,10 +21,13 @@ import {
   guidedWireWrong,
   hasUnaidedMastery,
   jacketedEnds,
-  noteWireChange,
-  startWireAttempt,
-  wireAttemptBench,
-  wireSolvedLine,
+  classifierAttemptState,
+  classifierBench,
+  classifierSolvedLine,
+  classifierStatusPill,
+  describeClassifierChange,
+  noteClassifierChange,
+  startClassifierAttempt,
 } from "./wireLesson";
 
 function run(state: WireBenchState, actions: WireAction[]): WireBenchState {
@@ -39,7 +42,7 @@ const FIX_GUIDED: WireAction[] = [
 
 describe("card setups", () => {
   it("cards 1 to 3 open with zero push so the learner switches the push on", () => {
-    for (const id of ["strip-sample", "copper-atoms", "who-moves"] as const) {
+    for (const id of ["strip-sample", "copper-atoms", "push-pull"] as const) {
       const bench = benchForCard(id, makeWireBench({ push: 0.6 }));
       expect(bench.push).toBe(0);
       expect(bench.switchClosed).toBe(true);
@@ -51,9 +54,20 @@ describe("card setups", () => {
     expect(benchForCard("predict-count", makeWireBench({ push: 0 })).push).toBe(1);
   });
 
-  it("card 5 deals the guided fault, and the order has seven cards", () => {
+  it("card 6 deals the guided fault, the bay and the recap run at full push, and the order has eight cards", () => {
     expect(benchForCard("fault-guided", makeWireBench())).toEqual(wireBenchForFault(GUIDED_WIRE_FAULT));
-    expect(WIRE_CARD_ORDER).toHaveLength(7);
+    expect(benchForCard("material-bay", makeWireBench({ push: 0 })).push).toBe(1);
+    expect(benchForCard("recap", makeWireBench({ push: 0, switchClosed: false }))).toEqual(makeWireBench({ push: 1 }));
+    expect(WIRE_CARD_ORDER).toEqual([
+      "strip-sample",
+      "copper-atoms",
+      "push-pull",
+      "predict-count",
+      "material-bay",
+      "fault-guided",
+      "classifier",
+      "recap",
+    ]);
   });
 });
 
@@ -122,7 +136,7 @@ describe("clip close-up and live lines", () => {
   });
 
   it("no live line names a jacket or gap the learner has not looked at", () => {
-    const unaided = wireBenchForFault(UNAIDED_WIRE_FAULT);
+    const unaided = wireBenchForFault(GUIDED_WIRE_FAULT);
     const action: WireAction = { type: "toggleSwitch" };
     const line = describeWireChange(unaided, applyWireAction(unaided, action), action);
     expect(line).not.toMatch(/jacket|plastic|gap|open clip/i);
@@ -134,32 +148,52 @@ describe("clip close-up and live lines", () => {
   });
 });
 
-describe("unaided attempt", () => {
+describe("Card 7 classifier attempt", () => {
+  const runC = (state: ClassifierState, actions: ClassifierAction[]) =>
+    actions.reduce((s, a) => applyClassifierAction(s, a), state);
+
   it("Help marks the attempt assisted through a reset; only a fresh unhelped solve is mastery", () => {
-    let attempt = startWireAttempt(UNAIDED_WIRE_FAULT, 1);
+    let attempt = startClassifierAttempt(FIRST_CLASSIFIER, 1);
     attempt = requestHelp(attempt);
     attempt = resetAttempt(attempt);
     expect(attempt.assisted).toBe(true);
-    const fixed = run(wireAttemptBench(attempt), [
-      { type: "toggleClip", id: "batteryPlus" },
-      { type: "toggleClip", id: "lampOut" },
-      { type: "stripEnd", id: "lampOut" },
-      { type: "toggleClip", id: "lampOut" },
+    const fixed = runC(classifierAttemptState(attempt), [
+      { type: "setCore", id: "copperStrip" },
+      { type: "setJacket", id: "rubber" },
     ]);
-    attempt = noteWireChange(attempt, fixed);
+    attempt = noteClassifierChange(attempt, fixed);
     expect(attempt.solved).toBe(true);
     expect(hasUnaidedMastery(attempt)).toBe(false);
-    expect(wireSolvedLine(attempt)).toBe(WIRE_UNAIDED_COPY.solvedAssisted);
+    expect(classifierSolvedLine(attempt, fixed)).toBe(CLASSIFIER_COPY.solvedAssisted);
 
-    let fresh = startWireAttempt(UNAIDED_WIRE_FAULT, 2);
-    fresh = noteWireChange(fresh, fixed);
+    let fresh = startClassifierAttempt(FIRST_CLASSIFIER, 2);
+    fresh = noteClassifierChange(fresh, fixed);
     expect(hasUnaidedMastery(fresh)).toBe(true);
-    expect(wireSolvedLine(fresh)).toBe(WIRE_UNAIDED_COPY.solvedUnaided);
+    expect(classifierSolvedLine(fresh, fixed)).toBe(classifierSolvedUnaided(fixed));
   });
 
-  it("clipping the open supply clip alone does not solve it", () => {
-    const attempt = startWireAttempt(UNAIDED_WIRE_FAULT, 3);
-    const half = run(wireAttemptBench(attempt), [{ type: "toggleClip", id: "batteryPlus" }]);
-    expect(noteWireChange(attempt, half).solved).toBe(false);
+  it("fixing one layer of variant A alone does not solve it", () => {
+    const attempt = startClassifierAttempt(FIRST_CLASSIFIER, 3);
+    const coreOnly = runC(classifierAttemptState(attempt), [{ type: "setCore", id: "aluminumFoil" }]);
+    expect(noteClassifierChange(attempt, coreOnly).solved).toBe(false);
+    const jacketOnly = runC(classifierAttemptState(attempt), [{ type: "setJacket", id: "dryWood" }]);
+    expect(noteClassifierChange(attempt, jacketOnly).solved).toBe(false);
+  });
+
+  it("the hardware follows the classifier's switch and push, every clip on bare copper", () => {
+    const setup = classifierSetup("C", "a");
+    const bench = classifierBench(setup, classifierAttemptState(startClassifierAttempt(setup, 4)));
+    expect(bench).toEqual(makeWireBench({ push: 0, layout: "a" }));
+  });
+
+  it("pill and live lines report only the two instrument readings", () => {
+    const a = classifierAttemptState(startClassifierAttempt(FIRST_CLASSIFIER, 5));
+    expect(classifierStatusPill(a)).toBe("Fort lamp dark · Outer probe conducting");
+    const action: ClassifierAction = { type: "setCore", id: "glass" };
+    expect(describeClassifierChange(a, applyClassifierAction(a, action), action)).toBe(
+      "Inner core: Glass. Fort lamp dark. Outer test probe conducting.",
+    );
+    const same: ClassifierAction = { type: "setJacket", id: "aluminumFoil" };
+    expect(describeClassifierChange(a, applyClassifierAction(a, same), same)).toBe("Outer jacket is already Aluminum foil.");
   });
 });

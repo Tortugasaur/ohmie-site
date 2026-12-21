@@ -450,3 +450,24 @@ body {
 .itw-snapback { animation: itw-snapback 600ms cubic-bezier(.3,1.6,.5,1) both; }
 .itw-wander { animation: itw-wander 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .itw-snapback, .itw-wander { animation: none; } }
+
+/* Inside Copper & Insulation bench toolbar: sample tray, layer slots, clip close-up actions (InsideCopperLesson.tsx). */
+.icw-toolbar { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.icw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.icw-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sio-ink-2); }
+.icw-sample, .icw-slot, .icw-tool {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 10px; border-radius: 12px;
+  border: 2px solid var(--sio-stroke); background: var(--sio-card); color: var(--sio-ink); font-size: 14px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.icw-sample:hover, .icw-slot:hover, .icw-tool:hover { border-color: #C9C3B6; }
+.icw-sample[aria-pressed="true"], .icw-slot[aria-checked="true"] { border-color: var(--sio-cta); background: var(--sio-cta-tint); color: var(--sio-cta-text); }
+.icw-sample[data-tested="true"]:not([aria-pressed="true"]) { border-color: #B9D9C2; }
+.icw-sample:focus-visible, .icw-slot:focus-visible, .icw-tool:focus-visible { outline: 3px solid var(--sio-cta); outline-offset: 2px; }
+.icw-check { font-weight: 800; color: var(--sio-ok-ink); }
+.icw-tool-quiet { border-color: transparent; background: transparent; color: var(--sio-cta-text); }
+.icw-tool[aria-disabled="true"] { opacity: 0.6; }
+.icw-note { margin: 0; font-size: 14px; font-weight: 600; color: var(--sio-ink-2); }
+@media (max-width: 1100px) {
+  .icw-sample, .icw-slot, .icw-tool { padding: 4px 8px; font-size: 13px; min-height: 34px; }
+}

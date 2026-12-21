@@ -1,6 +1,6 @@
-// "Inside the wire" desktop runner logic that is not drawing: per-card bench setups, the guided fault's wrong-action
-// lines (each shown only while its claim about the bench is true), what a clip close-up shows, the aria-live line for
-// every bench action, and the unaided attempt glue. Pure, pinned by wireLesson.test.ts.
+// "Inside Copper & Insulation" desktop runner logic that is not drawing: per-card bench setups, the guided fault's
+// wrong-action lines (each shown only while its claim about the bench is true), what a clip close-up shows, the
+// aria-live line for every bench action, and the Card 7 classifier attempt glue. Pure, pinned by wireLesson.test.ts.
 
 import {
   hasUnaidedMastery,
@@ -15,7 +15,17 @@ import {
   type BenchState,
   type ClipId,
 } from "../switchItOn/circuit";
-import { WIRE_GUIDED_FAULT_COPY, WIRE_UNAIDED_COPY, type WireCardId } from "./script";
+import {
+  MATERIALS,
+  classifierForSetup,
+  isClassifierSolved,
+  lampReading,
+  probeReading,
+  type ClassifierAction,
+  type ClassifierSetup,
+  type ClassifierState,
+} from "./materials";
+import { CLASSIFIER_COPY, WIRE_GUIDED_FAULT_COPY, classifierSolvedUnaided, type WireCardId } from "./script";
 import {
   GUIDED_WIRE_FAULT,
   clipConducts,
@@ -26,31 +36,36 @@ import {
   type WireAction,
   type WireActionResult,
   type WireBenchState,
-  type WireFaultSetup,
 } from "./wireBench";
 
 export const WIRE_CARD_ORDER: readonly WireCardId[] = [
   "strip-sample",
   "copper-atoms",
-  "who-moves",
+  "push-pull",
   "predict-count",
+  "material-bay",
   "fault-guided",
-  "fault-unaided",
+  "classifier",
   "recap",
 ];
 
 /**
- * The bench each card opens on. Cards 1 to 3 start with the battery push at zero so Card 3's "Switch the push on" is
- * the learner's own move; Card 4 keeps the learner's push (or full push if it is off) so the lamp glows while counting.
+ * The bench each card opens on. Cards 1 to 3 start with the battery push at zero so Card 3's battery step is the
+ * learner's own move; Card 4 keeps the learner's push (or full push if it is off) so the lamp glows while counting.
+ * Card 5's bay runs at full push. Card 7 takes switch and push from the dealt classifier setup (see classifierBench).
+ * The recap shows the working lit bench.
  */
 export function benchForCard(id: WireCardId, current: WireBenchState): WireBenchState {
   switch (id) {
     case "strip-sample":
     case "copper-atoms":
-    case "who-moves":
+    case "push-pull":
       return makeWireBench({ push: 0 });
     case "predict-count":
       return makeWireBench({ push: current.push > 0 ? current.push : 1 });
+    case "material-bay":
+    case "recap":
+      return makeWireBench({ push: 1 });
     case "fault-guided":
       return wireBenchForFault(GUIDED_WIRE_FAULT);
     default:
@@ -149,25 +164,57 @@ export function describeWireChange(before: WireBenchState, result: WireActionRes
   }
 }
 
-// ── Card 6 and replays (unaided) ──────────────────────────────────────────────────
+// ── Card 7 and replays (unaided classifier) ────────────────────────────────────────
 
-export type WireAttempt = FaultAttempt<WireFaultSetup>;
+export type ClassifierAttempt = FaultAttempt<ClassifierSetup>;
 
-export function startWireAttempt(setup: WireFaultSetup, id: number): WireAttempt {
+export function startClassifierAttempt(setup: ClassifierSetup, id: number): ClassifierAttempt {
   return startAttempt(setup, id);
 }
 
-export function wireAttemptBench(attempt: WireAttempt): WireBenchState {
-  return wireBenchForFault(attempt.setup);
+/** The sample a (re)started attempt shows: exactly as dealt. */
+export function classifierAttemptState(attempt: ClassifierAttempt): ClassifierState {
+  return classifierForSetup(attempt.setup);
 }
 
-export function noteWireChange(attempt: WireAttempt, after: WireBenchState): WireAttempt {
-  return noteChange(attempt, isWireRestored(after));
+/** The fort-lamp hardware for Card 7: the dealt layout, the classifier's switch and push, every clip on bare copper. */
+export function classifierBench(setup: ClassifierSetup, state: ClassifierState): WireBenchState {
+  return makeWireBench({ switchClosed: state.switchClosed, push: state.push, layout: setup.layout });
 }
 
-export function wireSolvedLine(attempt: WireAttempt): string | null {
+export function noteClassifierChange(attempt: ClassifierAttempt, after: ClassifierState): ClassifierAttempt {
+  return noteChange(attempt, isClassifierSolved(after));
+}
+
+export function classifierSolvedLine(attempt: ClassifierAttempt, state: ClassifierState): string | null {
   if (!attempt.solved) return null;
-  return attempt.solvedAssisted ? WIRE_UNAIDED_COPY.solvedAssisted : WIRE_UNAIDED_COPY.solvedUnaided;
+  return attempt.solvedAssisted ? CLASSIFIER_COPY.solvedAssisted : classifierSolvedUnaided(state);
+}
+
+/** The neutral state pill while classifying: the two instrument readings, nothing else. */
+export function classifierStatusPill(state: ClassifierState): string {
+  return `Fort lamp ${lampReading(state) === "bright" ? "bright" : "dark"} · Outer probe ${probeReading(state)}`;
+}
+
+/** The aria-live line for one classifier change: what moved and what the two instruments now read. */
+export function describeClassifierChange(before: ClassifierState, after: ClassifierState, action: ClassifierAction): string {
+  const readings = `Fort lamp ${lampReading(after)}. Outer test probe ${probeReading(after)}.`;
+  switch (action.type) {
+    case "setCore":
+      return before.core === after.core
+        ? `Inner core is already ${MATERIALS[after.core].name}.`
+        : `Inner core: ${MATERIALS[after.core].name}. ${readings}`;
+    case "setJacket":
+      return before.jacket === after.jacket
+        ? `Outer jacket is already ${MATERIALS[after.jacket].name}.`
+        : `Outer jacket: ${MATERIALS[after.jacket].name}. ${readings}`;
+    case "setPush":
+      return `Battery push ${formatPushPercent(after.push)}. ${readings}`;
+    case "toggleSwitch":
+      return `Switch ${after.switchClosed ? "on" : "off"}. ${readings}`;
+    default:
+      return readings;
+  }
 }
 
 export { hasUnaidedMastery };

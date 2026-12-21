@@ -1,6 +1,7 @@
 "use client";
 
 import { LessonRunner, type LessonRunnerProps } from "@/components/lesson/LessonRunner";
+import { InsideCopperLesson } from "@/components/lesson/insideTheWire/InsideCopperLesson";
 import { SwitchItOnLesson } from "@/components/lesson/switchItOn/SwitchItOnLesson";
 import { ComingSoonPanel } from "@/components/shell/ComingSoonPanel";
 import { DesktopShell } from "@/components/shell/DesktopShell";
@@ -36,9 +37,9 @@ export function LessonExperience(props: LessonRunnerProps) {
     );
   }
 
-  if (getBespokeWebLessonKey(course.subjectID, lesson.id) === "switchItOn") {
-    return <SwitchItOnLesson {...props} />;
-  }
+  const bespoke = getBespokeWebLessonKey(course.subjectID, lesson.id);
+  if (bespoke === "switchItOn") return <SwitchItOnLesson {...props} />;
+  if (bespoke === "insideCopperInsulation") return <InsideCopperLesson {...props} />;
 
   return <LessonRunner {...props} />;
 }
