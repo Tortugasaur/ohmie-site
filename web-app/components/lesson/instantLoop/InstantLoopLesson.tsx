@@ -675,7 +675,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   if (replay.active && attempt) {
     rail = (
       <CheckBody
-        heading={<Heading headingRef={headingRef} chips={<ModeChip label="Check" />} position={position} positionLong={positionLong} />}
+        heading={<Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeCheck"]} />} position={position} positionLong={positionLong} />}
         text={IL["l1.replay.text"]}
         prompt={IL["l1.replay.prompt"]}
         attempt={attempt}
@@ -691,14 +691,14 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           </button>
         ) : null}
         <button type="button" className="sio-btn sio-btn-quiet" onClick={leaveReplay}>
-          Continue
+          {IL["l1.runner.continue"]}
         </button>
       </div>
     );
   } else if (card.kind === "explore") {
     rail = (
       <>
-        <Heading headingRef={headingRef} chips={<ModeChip label="Explore" />} position={`Card 1 of ${CARDS.length}`} positionLong={positionLong} />
+        <Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeExplore"]} />} position={`Card 1 of ${CARDS.length}`} positionLong={positionLong} />
         {c1Lit ? null : <p className="il-text">{IL["l1.c1.text"]}</p>}
         {c1Lit ? (
           <>
@@ -759,7 +759,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     const line = guidedLine(guided, bench);
     rail = (
       <>
-        <Heading headingRef={headingRef} chips={<ModeChip label="Diagnose" />} position={position} positionLong={positionLong} />
+        <Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeDiagnose"]} />} position={position} positionLong={positionLong} />
         <p className="il-text">{IL["l1.c6.text"]}</p>
         <Prompt text={CARRIED.c6Prompt} done={guided.done} id="il-lock-line" />
         {line ? (
@@ -772,7 +772,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   } else if (card.id === "c7" && attempt) {
     rail = (
       <CheckBody
-        heading={<Heading headingRef={headingRef} chips={<ModeChip label="Check" />} position={position} positionLong={positionLong} />}
+        heading={<Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeCheck"]} />} position={position} positionLong={positionLong} />}
         text={IL["l1.c7.text"]}
         prompt={IL["l1.c7.prompt"]}
         attempt={attempt}
@@ -792,7 +792,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     const nextTitle = nextEntry?.title ?? null;
     rail = (
       <>
-        <Heading headingRef={headingRef} chips={<ModeChip label="Recap" />} position={position} positionLong={positionLong} />
+        <Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeRecap"]} />} position={position} positionLong={positionLong} />
         <Professor text={skipped.current ? IL["l1.c8.textSkipped"] : IL["l1.c8.text"]} />
         {lines.thisRun ? (
           <div className="il-results">
@@ -802,7 +802,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         ) : null}
         {nextTitle ? (
           <div className="sio-upnext">
-            <span className="sio-upnext-label">Up next</span>
+            <span className="sio-upnext-label">{IL["l1.runner.upNextHeading"]}</span>
             <span className="sio-upnext-title">{nextTitle}</span>
             {nextEntry?.teaser ? <span className="sio-upnext-text">{nextEntry.teaser}</span> : null}
           </div>
@@ -818,7 +818,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             </Link>
           ) : (
             <button type="button" className="sio-btn sio-btn-leaf" aria-disabled="true">
-              Continue: {nextTitle} · Coming soon
+              {IL["l1.runner.nextComingSoon"].replace("{title}", nextTitle)}
             </button>
           )
         ) : null}
@@ -826,7 +826,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           {CARRIED.replayLabel}
         </button>
         <button type="button" className="sio-btn sio-btn-quiet" onClick={replayLesson}>
-          Replay lesson
+          {IL["l1.runner.replayLesson"]}
         </button>
       </div>
     );
@@ -843,7 +843,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           aria-describedby={!continueEnabled ? "il-lock-line" : undefined}
           onClick={() => continueEnabled && !zooming && goNext()}
         >
-          Continue
+          {IL["l1.runner.continue"]}
         </button>
         {!continueEnabled && lock ? (
           <p className="il-lock-line" id="il-lock-line">
@@ -864,7 +864,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   return (
     <div className="sio-root sio-shell il-root" data-reduced-motion={reduced ? "true" : "false"}>
       <header className="sio-chrome">
-        <Link href="/" className="sio-exit" aria-label="Exit lesson to Home">
+        <Link href="/" className="sio-exit" aria-label={IL["l1.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>
         </Link>
         <div className="sio-title">
@@ -876,12 +876,12 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             <li key={CARDS[i].id} className="sio-seg" data-state={state} aria-hidden="true" />
           ))}
         </ol>
-        <span className="sio-qa-tag">Private QA preview</span>
+        <span className="sio-qa-tag">{IL["l1.runner.qaBadge"]}</span>
         <button
           type="button"
           className="sio-icon-btn"
           aria-pressed={!sfxMuted}
-          aria-label={sfxMuted ? "Turn sound on" : "Turn sound off"}
+          aria-label={sfxMuted ? IL["l1.runner.soundOnAria"] : IL["l1.runner.soundOffAria"]}
           onClick={() => progress.toggleSound()}
         >
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
@@ -1180,7 +1180,7 @@ function DiscoveryBody({
               <div className="il-depth">
                 <button type="button" className="il-depth-toggle" aria-expanded={depthOpen} onClick={onDepth}>
                   <span aria-hidden="true">{depthOpen ? "▾ " : "▸ "}</span>
-                  Engineering depth
+                  {IL["l1.runner.depthToggle"]}
                 </button>
                 {depthOpen ? <p className="il-depth-text">{card.eng}</p> : null}
               </div>
