@@ -62,6 +62,13 @@ const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start"
 
 const GAP = CLIP_GAP;
 
+/** Card 4: the marker callout's leader leaves the box right of the copper corner and follows the ringed carrier. */
+export const MARKER_LEADER_FROM: Pt = { x: 596, y: 56 };
+/** Card 4: the A badge sits just outside the switch housing (x 498 to 582), level with the switch end. */
+export const A_BADGE: Pt = { x: 598, y: 178 };
+/** The right-hand drift chevron sits inside the loop, clear of the marker leader, the A badge and Card 5 badge 4. */
+export const RIGHT_CHEVRON: Pt = { x: 518, y: 146 };
+
 /** "Plus-side clip at bulb supply end" → title "Plus-side clip", place "Bulb supply end" (verified names, split). */
 function clipParts(id: ClipId): { title: string; place: string } {
   const [title, place = ""] = CLIP_NAMES[id].split(" at ");
@@ -257,7 +264,7 @@ export function SupplyBench(props: SupplyBenchProps) {
         reduced={reduced}
         gaps={gaps}
         ticks={paused || reduced}
-        marker={card4 ? { s: markerS, ghost: card4.drifting, resetKey: card4.markerKey } : null}
+        marker={card4 ? { s: markerS, ghost: card4.drifting, resetKey: card4.markerKey, leaderFrom: MARKER_LEADER_FROM } : null}
       />
 
       {drift > 0 ? (
@@ -266,7 +273,7 @@ export function SupplyBench(props: SupplyBenchProps) {
           <EBadge x={281} y={146} />
           <DriftChevron x={404} y={98} angle={180} length={30} />
           <EBadge x={440} y={98} />
-          <DriftChevron x={566} y={146} angle={-90} length={28} />
+          <DriftChevron x={RIGHT_CHEVRON.x} y={RIGHT_CHEVRON.y} angle={-90} length={28} />
           <DriftChevron x={226} y={190} angle={90} length={30} />
           <DriftChevron x={440} y={428} angle={0} length={60} tag />
         </g>
@@ -286,8 +293,8 @@ export function SupplyBench(props: SupplyBenchProps) {
 
       {card4 ? (
         <g aria-hidden="true">
-          <circle cx={566} cy={178} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
-          <text x={566} y={182.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
+          <circle cx={A_BADGE.x} cy={A_BADGE.y} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
+          <text x={A_BADGE.x} y={A_BADGE.y + 4.5} textAnchor="middle" fontSize={12} fontWeight={800} fill="#8A4400">
             A
           </text>
           <circle cx={362} cy={96} r={11} fill="#FFF4DC" stroke="#C26A12" strokeWidth={1.8} />
@@ -314,7 +321,6 @@ export function SupplyBench(props: SupplyBenchProps) {
             anchor="end"
             title={IL["l1.c4.markerCalloutTitle"]}
             sub={card4.drifting ? IL["l1.c4.markerCalloutDrift"] : IL["l1.c4.markerCalloutOff"]}
-            to={{ x: 548, y: 168 }}
           />
         </g>
       ) : null}

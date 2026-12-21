@@ -3,12 +3,13 @@
 // Shared Instant Loop v4 layers: the stage (SVG art with HTML controls laid over it in the same coordinate box), the
 // animated electron cutaway, drift chevrons and callout boxes.
 
-import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import {
   DOT_R,
   PERP_MAX,
   electronPoint,
   makeCircuit,
+  nearestCarrier,
   type Circuit,
   type Pt,
 } from "@/lib/lesson/instantLoop/path";
@@ -86,24 +87,37 @@ interface ElectronsProps {
   /** Global arc-length intervals where copper is missing (an open clip): no electron is drawn there. */
   gaps?: Array<[number, number]>;
   /** A ringed carrier whose start position is kept as a dashed ghost (Card 4 marker, Sheet C C8). */
-  marker?: { s: number; ghost: boolean; resetKey: string } | null;
+  marker?: { s: number; ghost: boolean; resetKey: string; leaderFrom?: Pt } | null;
   /** Static random-motion ticks while paused or with reduced motion and no drift. */
   ticks?: boolean;
 }
+
+/** Reduced motion's static drift frame (Sheet C C8 panel 2): the whole sea sits this far along the wire from its start. */
+export const REDUCED_DRIFT_SHIFT = 12;
+const MARKER_R = DOT_R + 3.6;
 
 /**
  * The packed conduction electrons. Positions update in requestAnimationFrame through refs (no React render per
  * frame). Random motion always; drift adds a shared slow motion from − to + while current flows. Paused or reduced
  * motion freezes them; reduced motion also skips the loop entirely.
+ *
+ * The Card 4 marker rings one real carrier: at every new run (resetKey) the carrier nearest the marker point is picked
+ * afresh, its start position is pinned as the dashed ghost, and the ring is drawn at that carrier's live position, its
+ * random motion included. Reduced motion has no live motion, so while the ghost shows, the frame holds the whole sea
+ * REDUCED_DRIFT_SHIFT along the wire (a small static drift) with the ghost at the start.
  */
 export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gaps = [], marker = null, ticks = false }: ElectronsProps) {
   const count = Math.max(1, Math.floor(circuit.total / spacing));
   const step = circuit.total / count;
   const refs = useRef<Array<SVGGElement | null>>([]);
   const markerRef = useRef<SVGGElement | null>(null);
-  const state = useRef({ offset: 0, time: 0, drift, gaps, markerOffset: 0 });
+  const ghostRef = useRef<SVGCircleElement | null>(null);
+  const leaderRef = useRef<SVGPathElement | null>(null);
+  const state = useRef({ offset: 0, time: 0, drift, gaps, markerK: -1, ghostPt: null as Pt | null, ghostOn: false });
   state.current.drift = drift;
   state.current.gaps = gaps;
+  const ghostOn = Boolean(marker?.ghost);
+  const gapsKey = gaps.map(([a, b]) => `${a.toFixed(1)}:${b.toFixed(1)}`).join(",");
 
   const seeds = useMemo(
     () =>
@@ -116,38 +130,56 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
     [count],
   );
 
-  const markerIndex = useMemo(() => {
-    if (!marker) return -1;
-    return Math.round((((marker.s % circuit.total) + circuit.total) % circuit.total) / step) % count;
+  // A fresh run (Card 4 entry or switch on): ring the carrier now nearest the marker point and re-pin its ghost.
+  const markerS = marker ? marker.s : null;
+  useLayoutEffect(() => {
+    if (markerS === null) {
+      state.current.markerK = -1;
+      state.current.ghostPt = null;
+      return;
+    }
+    state.current.markerK = nearestCarrier(circuit.total, count, state.current.offset, markerS);
+    state.current.ghostPt = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marker?.s, circuit.total, step, count]);
-
-  // A fresh marker run (Card 4 switch on) restarts the ghost at the marker's position.
-  useEffect(() => {
-    state.current.markerOffset = state.current.offset;
-  }, [marker?.resetKey]);
+  }, [marker?.resetKey, markerS, circuit.total, step, count]);
 
   useEffect(() => {
+    state.current.ghostOn = ghostOn;
     const place = () => {
-      const { offset, time, gaps: gapList } = state.current;
+      const { offset, time, gaps: gapList, markerK } = state.current;
       const moving = !reduced;
+      const shift = reduced && state.current.ghostOn ? REDUCED_DRIFT_SHIFT : 0;
+      let ring: Pt | null = null;
       for (let i = 0; i < count; i += 1) {
-        const node = refs.current[i];
-        if (!node) continue;
         const seed = seeds[i];
-        const s = i * step + offset;
+        const s = i * step + offset + shift;
         const along = moving ? Math.sin(time * seed.a + seed.pa) * 3.2 : 0;
         const perp = moving ? Math.sin(time * seed.b + seed.pb) * PERP_MAX : 0;
         const pt = electronPoint(circuit, s, along, perp);
+        if (i === markerK) {
+          ring = pt;
+          if (!state.current.ghostPt) state.current.ghostPt = shift ? electronPoint(circuit, s - shift, 0, 0) : { x: pt.x, y: pt.y };
+        }
+        const node = refs.current[i];
+        if (!node) continue;
         const wrapped = ((s % circuit.total) + circuit.total) % circuit.total;
         const hidden = gapList.some(([a, b]) => wrapped >= a - DOT_R && wrapped <= b + DOT_R);
         node.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
         node.setAttribute("opacity", hidden ? "0" : "1");
       }
-      if (markerRef.current && markerIndex >= 0) {
-        const s = markerIndex * step + state.current.markerOffset;
-        const pt = electronPoint(circuit, s, 0, 0);
-        markerRef.current.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
+      if (ring && markerRef.current) markerRef.current.setAttribute("transform", `translate(${ring.x.toFixed(2)} ${ring.y.toFixed(2)})`);
+      const ghost = state.current.ghostPt;
+      if (ghost && ghostRef.current) {
+        ghostRef.current.setAttribute("cx", ghost.x.toFixed(2));
+        ghostRef.current.setAttribute("cy", ghost.y.toFixed(2));
+      }
+      const from = marker?.leaderFrom;
+      if (ring && from && leaderRef.current) {
+        const dx = ring.x - from.x;
+        const dy = ring.y - from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const end = { x: ring.x - (dx / len) * MARKER_R, y: ring.y - (dy / len) * MARKER_R };
+        leaderRef.current.setAttribute("d", `M ${from.x} ${from.y} L ${end.x.toFixed(2)} ${end.y.toFixed(2)}`);
       }
     };
     place();
@@ -164,25 +196,14 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [circuit, count, markerIndex, paused, reduced, seeds, speed, step]);
-
-  // Re-place once when gaps or drift change while frozen, so a frozen frame never shows a dot in a gap.
-  useEffect(() => {
-    if (!(reduced || paused)) return;
-    const { offset, gaps: gapList } = state.current;
-    for (let i = 0; i < count; i += 1) {
-      const node = refs.current[i];
-      if (!node) continue;
-      const s = i * step + offset;
-      const wrapped = ((s % circuit.total) + circuit.total) % circuit.total;
-      const hidden = gapList.some(([a, b]) => wrapped >= a - DOT_R && wrapped <= b + DOT_R);
-      node.setAttribute("opacity", hidden ? "0" : "1");
-    }
-  }, [gaps, reduced, paused, count, step, circuit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circuit, count, paused, reduced, seeds, speed, step, gapsKey, ghostOn, marker?.resetKey, markerS, marker?.leaderFrom?.x, marker?.leaderFrom?.y]);
 
   return (
     <g className="il-electrons" aria-hidden="true">
-      {marker && marker.ghost && markerIndex >= 0 ? <MarkerGhost circuit={circuit} s={markerIndex * step} /> : null}
+      {marker && ghostOn ? (
+        <circle ref={ghostRef} className="il-marker-ghost" r={MARKER_R} fill="none" stroke={COLORS.inkSoft} strokeWidth={1.6} strokeDasharray="3 2.5" />
+      ) : null}
       {seeds.map((_, i) => (
         <g key={i} ref={(node) => { refs.current[i] = node; }}>
           <circle r={DOT_R} fill={COLORS.electronFill} stroke={COLORS.electronEdge} strokeWidth={1.7} />
@@ -192,18 +213,14 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
           ) : null}
         </g>
       ))}
-      {marker && markerIndex >= 0 ? (
-        <g ref={markerRef}>
-          <circle r={DOT_R + 3.6} fill="none" stroke={COLORS.ink} strokeWidth={2} />
+      {marker ? (
+        <g ref={markerRef} className="il-marker-ring">
+          <circle r={MARKER_R} fill="none" stroke={COLORS.ink} strokeWidth={2} />
         </g>
       ) : null}
+      {marker?.leaderFrom ? <path ref={leaderRef} className="il-marker-leader" stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
     </g>
   );
-}
-
-function MarkerGhost({ circuit, s }: { circuit: Circuit; s: number }) {
-  const pt = electronPoint(circuit, s, 0, 0);
-  return <circle cx={pt.x} cy={pt.y} r={DOT_R + 3.6} fill="none" stroke={COLORS.inkSoft} strokeWidth={1.6} strokeDasharray="3 2.5" />;
 }
 
 /** Copper wire: dark edge, copper core, round joins (the containment rule needs round joins). */

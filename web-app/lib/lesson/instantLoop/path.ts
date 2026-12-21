@@ -122,3 +122,14 @@ export function arcOf(circuit: Circuit, q: Pt): number {
   }
   return best.s;
 }
+
+/**
+ * Card 4 marker (Sheet C C8): which of `count` evenly spaced carriers (carrier i sits at i * step + offset) is nearest
+ * the marker point at arc length s. Picked afresh on every run, so no earlier drift (a long Card 3 dwell, repeated
+ * toggles) moves the ring away from A.
+ */
+export function nearestCarrier(total: number, count: number, offset: number, s: number): number {
+  const step = total / count;
+  const rel = (((s - offset) % total) + total) % total;
+  return Math.round(rel / step) % count;
+}

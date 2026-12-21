@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CLIP_IDS, MINUS_SIDE, PLUS_SIDE } from "./bench";
 import { BENCH, BENCH_TRACKS, CLIP_POINTS, LAMP, LAMP_TRACKS } from "./geometry";
-import { DOT_R, PERP_MAX, WIRE_W, arcOf, distanceToPolyline, electronPoint, locate, makeCircuit, type Pt } from "./path";
+import { DOT_R, PERP_MAX, WIRE_W, arcOf, distanceToPolyline, electronPoint, locate, makeCircuit, nearestCarrier, type Pt } from "./path";
 
 const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -67,5 +67,22 @@ describe("bench topology", () => {
     const circuit = makeCircuit(BENCH_TRACKS);
     const order = [...CLIP_IDS].sort((a, b) => arcOf(circuit, CLIP_POINTS[a]) - arcOf(circuit, CLIP_POINTS[b]));
     expect(order).toEqual(["supplyMinus", "switchSupply", "switchBulb", "lampOut", "lampIn", "supplyPlus"]);
+  });
+});
+
+describe("Card 4 marker carrier (E1)", () => {
+  const circuit = makeCircuit(BENCH_TRACKS);
+  const count = Math.floor(circuit.total / 17);
+  const step = circuit.total / count;
+  const markerS = arcOf(circuit, { x: 540, y: 168 });
+  it("rings the carrier nearest A whatever drift came before (long Card 3 dwell, repeated toggles)", () => {
+    for (const offset of [0, 7.3, 180, 20 * 30 * 0.97, 12345.6, -42]) {
+      const k = nearestCarrier(circuit.total, count, offset, markerS);
+      const s = k * step + offset;
+      const gap = Math.abs(((((s - markerS) % circuit.total) + circuit.total + circuit.total / 2) % circuit.total) - circuit.total / 2);
+      expect(gap).toBeLessThanOrEqual(step / 2 + 1e-9);
+      const p = electronPoint(circuit, s, 0, 0);
+      expect(Math.hypot(p.x - 540, p.y - 168)).toBeLessThan(step / 2 + DOT_R + 1);
+    }
   });
 });
