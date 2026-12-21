@@ -495,6 +495,13 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     setLive("");
     focusObserve.current = true;
   }, [bench, disc, discovery]);
+  /** A reconcile pick removes the focused option, so focus lands on the revealed summary (depth toggle comes next). */
+  const focusSummary = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusSummary.current) return;
+    focusSummary.current = false;
+    document.querySelector<HTMLElement>(".il-card .il-summary")?.focus();
+  });
   useLayoutEffect(() => {
     if (!focusObserve.current || !observeRef.current) return;
     focusObserve.current = false;
@@ -508,6 +515,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       const fits = index === discovery.reconcile.correct;
       if (fits) sound(SOUNDS.right);
       setLive(`${fits ? IL["l1.peoe.badgeFits"] : IL["l1.peoe.badgeCheck"]}. ${CHARACTER.professor}: ${discovery.explain}`);
+      focusSummary.current = true;
     },
     [disc, discovery, phase, sound],
   );
@@ -1031,7 +1039,7 @@ function Choice({
 function Summary({ card, state }: { card: DiscoveryCard; state: Discovery }) {
   const v = verdict(card, state);
   return (
-    <div className="il-summary">
+    <div className="il-summary" tabIndex={-1}>
       <p>
         <strong>{IL["l1.peoe.yourPrediction"]}:</strong> {state.predict !== null ? card.predict.options[state.predict] : ""}
       </p>
