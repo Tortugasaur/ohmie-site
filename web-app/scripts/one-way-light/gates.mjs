@@ -937,8 +937,9 @@ const rgbOf = (css) => (css.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => 
 /**
  * Forced colours, measured on the screenshot: every flat rim edge, rim, dome outline and ray reads at least 3:1
  * against the pixels around it, and every surface they are drawn on is Canvas with a CanvasText outline.
- * A stroke thinner than two pixels is anti-aliased, so the stroke's colour is the strongest pixel of the 3 x 3 on it.
- * Most of the points around a part must pass (a ray may cross another outline at one of them).
+ * A stroke thinner than two pixels is anti-aliased, so the stroke's colour is the pixel of the 3 x 3 on it that is
+ * nearest the text colour it is drawn in. At least half of the points around a part must pass: on Screen 4 a ray
+ * runs across the dashed ring that marks the LED, and rays sit close enough for a point to land on the next one.
  */
 async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
   const probe = await contrastTargets(page);
@@ -949,6 +950,7 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     probe.surfaces.filter((s) => s.fill !== probe.system.Canvas || s.stroke !== probe.system.CanvasText || Number(s.fillOpacity) !== 1).map((s) => `${s.name} fill ${s.fill} stroke ${s.stroke}`),
     `${where}: every surface under the LED is Canvas with a CanvasText outline (${probe.surfaces.length} surfaces)`,
   );
+  const ink = rgbOf(probe.system.CanvasText);
   const groups = {};
   for (const tg of probe.list) {
     const outs = tg.outs.map(([x, y]) => png.pixel(Math.round(x), Math.round(y)));
@@ -956,7 +958,8 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) around.push(png.pixel(Math.round(tg.on[0]) + dx, Math.round(tg.on[1]) + dy));
     const ratios = (c) => outs.map((o) => contrast(c, o));
     const score = (c) => ratios(c).sort((a, b) => a - b)[Math.floor(outs.length / 2)];
-    const on = around.reduce((best, c) => (score(c) > score(best) ? c : best));
+    const far = (c) => Math.hypot(c[0] - ink[0], c[1] - ink[1], c[2] - ink[2]);
+    const on = around.reduce((best, c) => (far(c) < far(best) ? c : best));
     const r = ratios(on);
     const passing = r.filter((v) => v >= MIN_CONTRAST).length;
     const key = `${tg.kind}, ${tg.place}${tg.lit ? ", lit" : ", dark"}`;
@@ -967,7 +970,7 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     g.worst = Math.min(g.worst, typical);
     g.colours.add(`${hex(on)} on ${[...new Set(outs.map(hex))].join("/")}`);
     g.strokes.add(tg.stroke);
-    if (passing < Math.ceil(r.length * 0.6) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
+    if (passing < Math.ceil(r.length / 2) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
   }
   for (const [key, g] of Object.entries(groups)) {
     t.none(g.fails, `${where}: ${key} is CanvasText and at least ${MIN_CONTRAST}:1 against what is around it (${g.count} measured, least ${g.worst.toFixed(2)}:1, ${[...g.colours].slice(0, 3).join("; ")})`);
@@ -2478,14 +2481,28 @@ for (const size of [
   { id: "1280x800", width: 1280, height: 800, recap: true },
   { id: "1440x900", width: 1440, height: 900, recap: true },
   // The edges of the recap rule: one px under and at its width and height, and forced colours in both palettes, where
-  // every card has a border and the recap needs 800 px of height.
+  // every card has a border and the recap needs 800 px of height. Under 1280 px of width the recap steps back.
   { id: "1100x790", width: 1100, height: 790, recap: false },
   { id: "1280x789", width: 1280, height: 789, recap: false },
-  { id: "1101x790", width: 1101, height: 790, recap: true },
+  { id: "1101x790", width: 1101, height: 790, recap: false },
   { id: "1101x790-forced", width: 1101, height: 790, recap: false, forced: true },
   { id: "1101x790-forced-dark", width: 1101, height: 790, recap: false, forced: true, scheme: "dark" },
-  { id: "1101x799-forced", width: 1101, height: 799, recap: false, forced: true },
-  { id: "1101x800-forced", width: 1101, height: 800, recap: true, forced: true },
+  { id: "1279x829", width: 1279, height: 829, recap: false },
+  { id: "1279x829-forced", width: 1279, height: 829, recap: false, forced: true },
+  { id: "1280x790", width: 1280, height: 790, recap: true },
+  { id: "1280x799-forced", width: 1280, height: 799, recap: false, forced: true },
+  { id: "1280x800-forced", width: 1280, height: 800, recap: true, forced: true },
+  // Where the compact sizes hand over: a narrow rail at a tall window, 821 and 899 px of height, and 900 px.
+  { id: "1101x830", width: 1101, height: 830, recap: false },
+  { id: "1101x830-forced-dark", width: 1101, height: 830, recap: false, forced: true, scheme: "dark" },
+  { id: "1101x1000", width: 1101, height: 1000, recap: false },
+  { id: "1280x821", width: 1280, height: 821, recap: true },
+  { id: "1280x821-forced", width: 1280, height: 821, recap: true, forced: true },
+  { id: "1280x899", width: 1280, height: 899, recap: true },
+  { id: "1280x900", width: 1280, height: 900, recap: true },
+  { id: "1280x900-forced", width: 1280, height: 900, recap: true, forced: true },
+  { id: "1280x920-forced", width: 1280, height: 920, recap: true, forced: true },
+  { id: "1280x920-forced-dark", width: 1280, height: 920, recap: true, forced: true, scheme: "dark" },
   { id: "1280x800-forced-dark", width: 1280, height: 800, recap: true, forced: true, scheme: "dark" },
   { id: "1280x720-forced", width: 1280, height: 720, recap: false, forced: true },
   { id: "1366x768-forced-dark", width: 1366, height: 768, recap: false, forced: true, scheme: "dark" },
@@ -2864,6 +2881,8 @@ const PLAYS = [
   { id: "1280x800-forced-dark", width: 1280, height: 800, forced: true, scheme: "dark" },
   { id: "1024x768", width: 1024, height: 768 },
   { id: "1101x790", width: 1101, height: 790 },
+  { id: "1101x700", width: 1101, height: 700 },
+  { id: "1101x700-forced", width: 1101, height: 700, forced: true },
   { id: "1180x700", width: 1180, height: 700 },
   { id: "1280x720", width: 1280, height: 720 },
   { id: "1366x768", width: 1366, height: 768 },
