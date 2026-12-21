@@ -161,6 +161,10 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const [c4Run, setC4Run] = useState(0);
   const [guided, setGuided] = useState<Guided>(FRESH_GUIDED);
   const [attempt, setAttempt] = useState<FaultAttempt<FaultSetup> | null>(null);
+  // Same-tick safety: onAction chains off the latest values, so two actions before a render (a double click, Home then
+  // End) both count. Render resets it to the committed state.
+  const latest = useRef({ bench, observe, guided, attempt });
+  latest.current = { bench, observe, guided, attempt };
   const [card7Solved, setCard7Solved] = useState(false);
   const [mastery, setMastery] = useState(false);
   const [replay, setReplay] = useState<{ active: boolean; previous: FaultSetup | null; count: number }>({ active: false, previous: null, count: 0 });
@@ -378,8 +382,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const onAction = useCallback(
     (action: BenchAction) => {
       if (locked) return;
-      const before = bench;
+      const { bench: before, observe, guided, attempt } = latest.current;
       const after = applyAction(before, action);
+      latest.current = { ...latest.current, bench: after };
       const parts: string[] = [];
       if (action.type === "toggleSwitch") sound(after.switchClosed && !isLit(after) ? SOUNDS.switchDark : SOUNDS.switch);
       else if (action.type === "toggleClip") sound(after.clips[action.id] ? SOUNDS.clipOn : SOUNDS.clipOff);
@@ -398,6 +403,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
       if (unaided && attempt) {
         const nextAttempt = noteChange(attempt, isRestored(after));
+        latest.current.attempt = nextAttempt;
         if (nextAttempt.solved && !attempt.solved) {
           sound(SOUNDS.fixed);
           parts.push(solvedText(nextAttempt.setup, nextAttempt.solvedAssisted));
@@ -417,6 +423,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
       if (card.id === "c6") {
         const next = trackGuided(guided, after, action);
+        latest.current.guided = next;
         const lineBefore = guidedLine(guided, before);
         const lineAfter = guidedLine(next, after);
         if (next.done && !guided.done) sound(SOUNDS.fixed);
@@ -440,6 +447,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           return;
         }
         const next = trackObserve(id, observe, before, after, action);
+        latest.current.observe = next;
         if (id === "c2" && action.type === "toggleSwitch") parts.push(after.switchClosed ? IL["l1.c2.liveLit"] : IL["l1.c2.liveOff"]);
         if (next.done && !observe.done) {
           setDisc((d) => markObserved(d));
