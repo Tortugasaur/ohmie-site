@@ -56,3 +56,12 @@
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
 }
+
+/* Professor Ohmie's rail portrait: the Instant Loop export, decorative, 36 px beside the name. Rail only. The
+   negative margin keeps the name row as tall as it is in Instant Loop, so the rail fits as it does there. */
+.owl-root.il5-root .il-prof-head img,
+.owl-root.il5-root .il5-step[data-step="explain"] .il-prof-head img { width: 36px; height: 36px; margin-block: -3px; }
+@media (min-width: 960px) and (max-height: 680px) {
+  .owl-root.il5-root .il-prof-head img,
+  .owl-root.il5-root .il5-step[data-step="explain"] .il-prof-head img { margin-block: -7px; }
+}

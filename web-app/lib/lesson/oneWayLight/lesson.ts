@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 47fa4234) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy de7a6e55) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -267,6 +267,9 @@ export function s5Positions(state: Lesson): { battery: string; clamp: string; le
 export const clipName = (state: Lesson, clip: ClipId): string => (state.screen === "s5" ? S5_CLIP_NAMES[clip] : CLIP_NAMES[clip]);
 /** Screen 5: a clip button's whole accessible name, its state included (connected or open; never more). */
 export const s5ClipLabel = (tester: Tester, clip: ClipId): string => fill(tester.clips[clip] ? L3["l3.s5.clipStateConnected"] : L3["l3.s5.clipStateOpen"], { clip: S5_CLIP_NAMES[clip] });
+
+/** The tester switch's accessible name on each screen that has one. */
+export const SWITCH_NAMES: Record<Exclude<ScreenId, "s3">, string> = { s1: L3["l3.s1.ledSwitchAria"], s2: L3["l3.s2.switchAria"], s4: L3["l3.s4.switchAria"], s5: L3["l3.s5.switchAria"] };
 
 /** Screen 1: one status line per station. */
 export const s1Status = (state: Lesson): { bulb: string; led: string } => ({
@@ -566,12 +569,13 @@ function stepS2Tester(state: Lesson, tester: Tester, flipped: boolean): Lesson {
   const next = { ...state, tester, s2: { ...state.s2, sawReversed, sawForward } };
   const key = s2NudgeKey(next);
   let live: string;
-  if (!tester.on) live = flipped ? L3["l3.s2.test.nudgeSwitchOn"] : `${statusPill(next)}. ${L3["l3.s2.test.nudgeSwitchOn"]}`;
-  else {
-    const seen = tester.led === "reversed" ? L3["l3.s2.liveReversedDark"] : L3["l3.s2.liveForwardLit"];
-    live = key ? `${seen} ${L3[key]}` : seen;
-  }
-  return { ...next, live };
+  // A flip under power turns a lit LED dark, or a dark one lit. With the switch off the LED was dark already, so the
+  // line says only that it is dark. Switching on shows the LED as it sits.
+  let said: string;
+  if (!tester.on) said = flipped ? L3["l3.s2.liveFlippedSwitchOff"] : `${statusPill(next)}.`;
+  else if (tester.led === "forward") said = L3["l3.s2.liveForwardLit"];
+  else said = flipped ? L3["l3.s2.liveReversedWentDark"] : L3["l3.s2.liveReversedDark"];
+  return { ...next, live: key ? `${said} ${L3[key]}` : said };
 }
 
 type Change = { kind: "flip" } | { kind: "switch" } | { kind: "clip"; clip: ClipId };
@@ -584,7 +588,7 @@ function changeLine(before: Lesson, tester: Tester, change: Change): string {
   const s5 = before.screen === "s5";
   if (change.kind === "clip") {
     const clip = clipName(before, change.clip);
-    const key: L3Key = tester.clips[change.clip] ? (lit ? "l3.clip.liveConnectedLit" : "l3.clip.liveConnectedDark") : wasLit ? "l3.clip.liveOpenedDark" : "l3.clip.liveOpened";
+    const key: L3Key = tester.clips[change.clip] ? (lit ? "l3.clip.liveConnectedLit" : "l3.clip.liveConnectedDark") : wasLit ? "l3.clip.liveOpenedDark" : "l3.clip.liveOpenedStillDark";
     return fill(L3[key], { clip });
   }
   if (change.kind === "switch") {
@@ -592,9 +596,9 @@ function changeLine(before: Lesson, tester: Tester, change: Change): string {
     if (!s5) return L3["l3.s4.liveSwitchOn"];
     return lit ? L3["l3.s5.liveSwitchOnLit"] : L3["l3.s5.liveSwitchOnDark"];
   }
-  if (!s5) return lit ? L3["l3.s4.liveFlippedLit"] : L3["l3.s4.liveFlippedDark"];
+  if (!s5) return lit ? L3["l3.s4.liveFlippedLit"] : wasLit ? L3["l3.s4.liveFlippedWentDark"] : L3["l3.s4.liveFlippedDark"];
   const long = longLegSide(plusSide(before), tester.led);
-  return fill(lit ? L3["l3.s5.liveFlippedLit"] : L3["l3.s5.liveFlippedDark"], { longPos: POS_WORDS[long], shortPos: POS_WORDS[OPPOSITE[long]] });
+  return fill(lit ? L3["l3.s5.liveFlippedLit"] : wasLit ? L3["l3.s5.liveFlippedWentDark"] : L3["l3.s5.liveFlippedDark"], { longPos: POS_WORDS[long], shortPos: POS_WORDS[OPPOSITE[long]] });
 }
 
 /** Screens 4 and 5: a clip, the switch or the LED changed. */
@@ -650,8 +654,8 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (state.screen === "s3") {
         const s3: S3 = { ...state.s3, led: state.s3.led === "forward" ? "reversed" : "forward" };
         const next = { ...state, s3 };
-        // Screen 3's tester is always powered, so the LED's way round is the whole story here.
-        if (s3.led === "reversed") return { ...next, live: L3["l3.s3.liveFlippedDark"] };
+        // Screen 3's tester is always powered and closed, so a flip to reversed always turns a lit LED dark.
+        if (s3.led === "reversed") return { ...next, live: L3["l3.s3.liveFlippedWentDark"] };
         return { ...next, live: `${L3["l3.s3.liveFlippedLit"]} ${s3Done(s3) ? L3["l3.s3.explain"] : (s3Nudge(s3) ?? "")}`.trim() };
       }
       const tester: Tester = { ...state.tester, led: state.tester.led === "forward" ? "reversed" : "forward" };

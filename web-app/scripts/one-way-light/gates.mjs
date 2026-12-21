@@ -1,0 +1,1505 @@
+#!/usr/bin/env node
+// The One-Way Light, five screens: browser gates for the private QA route /qa/section1-l3 (item 642).
+// Every gate opens its own browser context (seeded Math.random, every host but the dev server blocked by hostname),
+// plays the real lesson with real pointer clicks and keys, and prints PASS / FAIL lines. Exit code 1 when any check
+// fails.
+//
+//   node scripts/one-way-light/gates.mjs [--host HOST:PORT] [--out DIR] [--only a,b,prefix*] [--jobs N] [--list]
+//
+// Needs a dev server on an isolated port (npx vite dev --port 5183 --strictPort). Browser: OWL_PLAYWRIGHT_CORE
+// (playwright-core index.mjs) and OWL_CHROME (Chromium executable) override the training-pc defaults. Evidence goes to
+// --out: logs/<gate>.txt, shots/<gate>/, records/<gate>.json, summary.txt and summary.json.
+//
+// Gates:
+//   s1-*, s2-*, s3-*, s4-*   every "must never earn credit" case on Screens 1-4: locked Continue, an unlit bulb flip,
+//                            no LED flip on Screen 1, locked controls before Test, arrow keys that never commit, flips
+//                            with the switch off, forward only, either reconcile pick, clues only / align only, a
+//                            Professor check that cannot be rushed (timers) and is click-to-advance under reduced
+//                            motion, the full clip / switch / LED partition, a solved bench that locks
+//   s2-pairs                 all 16 prediction and reason pairs: the one feedback line each, both reconcile picks, and
+//                            a rail that fits at 1280x640
+//   s5-positions             all four turned layouts: accessible names and live lines against the rendered places of
+//                            the battery marks, clamp marks, legs and flat edge, before and after flips; no cue before a
+//                            hint; the open-clip layout where a blind flip fails; switch off
+//   s5-*                     unaided / assisted / practice / skipped outcomes, the hint latch through skip and Replay
+//                            from start, practice after unaided mastery
+//   tick-*                   two actions in one tick
+//   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
+//   geo-*                    1280x640 in normal, reduced, forced and forced+reduced: hit sizes (48 px switches and
+//                            flips, 44 px clips and clues), 8 px clearance, hit tests on every control, label overlap,
+//                            the protection capsule in every LED state, lit and dark told apart without colour
+//   play-*                   full playthroughs at 1024x768, 1280x800, 1440x900 and 1280x640 (plus reduced, forced and
+//                            forced+reduced): rail overflow, progress line, canonical copy only, nothing forbidden
+//                            (voltage, values, meters, schematic symbols, electrons), screenshots of every screen
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
+};
+const HOST = arg("host", "localhost:5183");
+const OUT = arg("out", "/tmp/owl-gates");
+const JOBS = Math.max(1, Number(arg("jobs", "4")));
+const ONLY = arg("only", "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+const PW = process.env.OWL_PLAYWRIGHT_CORE ?? "/home/luigi/ohmie-trio/node_modules/playwright-core/index.mjs";
+const CHROME = process.env.OWL_CHROME ?? "/home/luigi/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome";
+const ROUTE = "/qa/section1-l3";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const contractSrc = readFileSync(join(here, "../../lib/lesson/oneWayLight/contract.ts"), "utf8");
+/** The generated copy contract, key for key (values are one-line JSON strings). */
+const L3 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l3\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
+const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
+const COPY_KEYS = Object.keys(L3).length;
+if (COPY_KEYS !== 234) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 234`);
+const L = (key) => {
+  if (!(key in L3)) throw new Error(`missing contract key ${key}`);
+  return L3[key];
+};
+const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? `{${k}}`);
+
+const SIDES = ["left", "right", "top", "bottom"];
+const OPPOSITE = { left: "right", right: "left", top: "bottom", bottom: "top" };
+const POS = Object.fromEntries(SIDES.map((s) => [s, L(`l3.pos.${s}`)]));
+const CLIPS = ["plus", "minus"];
+const S4_CLIP = { plus: L("l3.s4.clipPlusAria"), minus: L("l3.s4.clipMinusAria") };
+const S5_CLIP = { plus: L("l3.s5.clipPlusAria"), minus: L("l3.s5.clipMinusAria") };
+const s5ClipLabel = (clip, connected) => fill(L(connected ? "l3.s5.clipStateConnected" : "l3.s5.clipStateOpen"), { clip: S5_CLIP[clip] });
+const batteryLine = (plus) => fill(L("l3.s5.batteryPosAria"), { plusPos: POS[plus], minusPos: POS[OPPOSITE[plus]] });
+const clampLine = (plus) => fill(L("l3.s5.clampPosAria"), { plusPos: POS[plus], minusPos: POS[OPPOSITE[plus]] });
+const legValues = (long) => ({ longPos: POS[long], shortPos: POS[OPPOSITE[long]] });
+const ledLine = (long) => fill(L("l3.s5.ledPosAria"), legValues(long));
+const SCREEN_OF = (n) => fill(L("l3.runner.progressAria"), { current: String(n), total: "5" });
+const HINT_TEXTS = ["l3.s5.hint1", "l3.s5.hint2Switch", "l3.s5.hint2Reversed", "l3.s5.hint2Clip", "l3.s5.hint2Both"].map(L);
+const PREDICT_KEY = 2;
+const WHY_KEY = 1;
+const UNSURE = 3;
+const pairKey = (predict, why) => {
+  const whyKey = why === WHY_KEY;
+  if (predict === PREDICT_KEY) return whyKey ? "l3.s2.fb.bothMatched" : why === UNSURE ? "l3.s2.fb.outcomeUncertainWhy" : "l3.s2.fb.outcomeOnly";
+  if (predict === UNSURE) return whyKey ? "l3.s2.fb.uncertainWithReason" : "l3.s2.fb.uncertainExplored";
+  return whyKey ? "l3.s2.fb.reasonOnly" : "l3.s2.fb.neitherMatched";
+};
+/** Screen 5's four layouts as the page shows them: where battery plus sits, and whether a clip starts open. */
+const VARIANT_OF = (plus, openClips) => (plus === "right" ? (openClips.length ? "rightClip" : "rightReversed") : plus === "bottom" ? "bottomReversed" : plus === "top" ? "topReversed" : `unknown-${plus}`);
+const VARIANTS = ["rightReversed", "bottomReversed", "rightClip", "topReversed"];
+const MIN_LABEL_PX = 10.5;
+/** Words that would tell a Screen 5 learner what is wrong before they ask. */
+const CUE_WORDS = /revers|backward|wrong|correct|properly|right way|faces|toward|instead|forward|should|fix/i;
+/** Never in this lesson. */
+const FORBIDDEN_SRC = String.raw`\bvolts?\b|voltage|\b\d+(\.\d+)?\s?(V|mA|A|Ω|ohms?|k)\b|\bohms?\b|Ω|resist|\bmeters?\b|multimeter|ammeter|schematic|\belectrons?\b|\bdrift|\bsliders?\b|adjustable`;
+/** Every string the lesson can show that is a filled template rather than a contract value. */
+const FILLED = [
+  ...SIDES.flatMap((s) => [batteryLine(s), clampLine(s), ledLine(s)]),
+  ...CLIPS.flatMap((c) => [s5ClipLabel(c, true), s5ClipLabel(c, false)]),
+  ...[1, 2, 3, 4, 5].map(SCREEN_OF),
+];
+
+// ── Harness ───────────────────────────────────────────────────────────────────
+
+const GATES = [];
+function gate(name, opts, fn) {
+  GATES.push({ name, opts, fn });
+}
+
+class Tally {
+  constructor(name) {
+    this.name = name;
+    this.lines = [];
+    this.fails = 0;
+    this.passes = 0;
+    this.record = {};
+  }
+  log(line) {
+    this.lines.push(line);
+  }
+  ok(cond, label, detail = "") {
+    if (cond) this.passes += 1;
+    else this.fails += 1;
+    this.log(`${cond ? "PASS" : "FAIL"} ${label}${!cond && detail ? ` [${detail}]` : ""}`);
+    return !!cond;
+  }
+  eq(actual, expected, label) {
+    const same = JSON.stringify(actual) === JSON.stringify(expected);
+    return this.ok(same, label, `got ${JSON.stringify(actual)?.slice(0, 300)} want ${JSON.stringify(expected)?.slice(0, 300)}`);
+  }
+  has(text, needle, label) {
+    return this.ok((text ?? "").includes(needle), label, `"${needle.slice(0, 70)}" not in "${(text ?? "").slice(0, 240)}"`);
+  }
+  lacks(text, needles, label) {
+    const leaked = needles.filter((n) => n && (text ?? "").includes(n));
+    return this.ok(leaked.length === 0, label, `leaked: ${leaked.map((s) => s.slice(0, 60)).join(" | ")}`);
+  }
+  none(list, label) {
+    return this.ok(list.length === 0, label, list.slice(0, 8).join(" | ").slice(0, 500));
+  }
+  note(key, value) {
+    this.record[key] = value;
+    this.log(`NOTE ${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
+  }
+}
+
+const MULBERRY = (seed) => {
+  let a = seed >>> 0;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
+
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    reducedMotion: reduced ? "reduce" : "no-preference",
+    forcedColors: forced ? "active" : "none",
+  });
+  const blocked = [];
+  const writes = [];
+  // By hostname, never by URL substring: a substring match would also stop the dev server's own modules.
+  await ctx.route(
+    (url) => url.host !== HOST,
+    (route) => {
+      blocked.push(new URL(route.request().url()).host);
+      return route.abort();
+    },
+  );
+  await ctx.addInitScript(MULBERRY, seed);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/net::ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text());
+  });
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && new URL(r.url()).host === HOST && !/\/(_next|__nextjs|cdn-cgi)/.test(new URL(r.url()).pathname)) writes.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+  await page.goto(`http://${HOST}${ROUTE}${query}`, { waitUntil: "networkidle" });
+  await page.waitForSelector(".owl-root", { timeout: 90000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(250);
+  const storage = await storageSnapshot(page);
+  return { ctx, page, errors, blocked, writes, storage };
+}
+
+/** Lesson driver: one state snapshot, real pointer clicks, and the standard way through each screen. */
+function driver(page, { reduced = false } = {}) {
+  const settle = (ms = 50) => page.waitForTimeout(ms);
+  const snap = () =>
+    page.evaluate(() => {
+      const q = (s) => document.querySelector(s);
+      const all = (s) => [...document.querySelectorAll(s)];
+      const txt = (s) => q(s)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+      const primary = q('[data-primary="true"]');
+      const a = document.activeElement;
+      const hintEl = q("[data-hint]");
+      const solvedEl = q("[data-solved]");
+      const led = q(".owl-loop .owl-led");
+      const station = q(".owl-bulb-station");
+      const coming = q('[data-action="coming-soon"]');
+      return {
+        screen: q(".owl-root").dataset.screen,
+        ended: q(".owl-root").dataset.ended === "true",
+        step: q(".il5-step")?.dataset.step ?? null,
+        pill: txt(".il-pill"),
+        pills: Object.fromEntries(all(".il-pill[data-pill]").map((e) => [e.dataset.pill, { text: e.textContent.replace(/\s+/g, " ").trim(), lit: e.dataset.lit === "true" }])),
+        lit: led?.dataset.lit === "true",
+        way: led?.dataset.way ?? null,
+        rays: all(".owl-loop .owl-ray").length,
+        bulb: station ? { lit: station.dataset.lit === "true", flipped: station.dataset.flipped === "true" } : null,
+        live: txt('[data-live="true"]'),
+        heading: txt(".il5-heading .sr-only"),
+        mode: txt(".il5-heading .il-phase"),
+        progress: q(".sio-progress")?.getAttribute("aria-label") ?? null,
+        segs: all(".sio-seg").map((e) => e.dataset.state[0]).join(""),
+        primary: primary ? { label: primary.textContent.trim(), ready: primary.getAttribute("aria-disabled") !== "true" } : null,
+        lock: txt(".il-lock-line"),
+        sw: q('[data-control="switch"], [data-control="led-switch"]')?.getAttribute("aria-checked") === "true",
+        swName: q('[data-control="switch"], [data-control="led-switch"]')?.getAttribute("aria-label") ?? null,
+        lampSw: q('[data-control="bulb-switch"]')?.getAttribute("aria-checked") === "true",
+        flipControls: all('[data-control="flip-led"]').length,
+        flipLocked: q('[data-control="flip-led"]')?.getAttribute("aria-disabled") === "true",
+        open: all(".il-hit-clip[data-open]").map((e) => e.dataset.clip),
+        clipNames: Object.fromEntries(all(".il-hit-clip").map((e) => [e.dataset.clip, e.getAttribute("aria-label")])),
+        clipChecked: Object.fromEntries(all(".il-hit-clip").map((e) => [e.dataset.clip, e.getAttribute("aria-checked")])),
+        lockedChip: !!q(".il-chip-lock"),
+        chips: Object.fromEntries(all(".il-chip[data-chip]").map((e) => [e.dataset.chip, e.dataset.state])),
+        clues: Object.fromEntries(all(".owl-clue").map((e) => [e.dataset.clue, e.getAttribute("aria-pressed") === "true"])),
+        caption: q("[data-caption]") ? { id: q("[data-caption]").dataset.caption, text: txt("[data-caption]") } : null,
+        rail: q(".sio-rail").innerText.replace(/\s+/g, " ").trim(),
+        text: txt(".il-card-body .il-text"),
+        prof: txt(".il-prof-text"),
+        nudge: txt('[data-nudge="true"]'),
+        s4line: txt('[data-s4-line="true"]'),
+        profSteps: all(".il5-prof-steps li").map((e) => e.dataset.state),
+        profBtn: !!q('[data-action="prof-trace"]'),
+        rings: all(".owl-ring").map((e) => `${e.dataset.ring}:${e.dataset.part}`).sort(),
+        sweep: !!q(".owl-sweep"),
+        hint: hintEl ? { level: hintEl.dataset.hint, text: hintEl.textContent.trim() } : null,
+        hintBtn: txt('[data-action="hint"]'),
+        solved: solvedEl ? { outcome: solvedEl.dataset.solved, line: solvedEl.textContent.trim() } : null,
+        observation: txt(".il-observation"),
+        results: all(".il-result").map((e) => e.textContent.trim()),
+        deal: txt('[data-action="deal"]'),
+        restart: !!q('[data-action="restart"]'),
+        comingSoon: coming ? { disabled: coming.getAttribute("aria-disabled"), text: coming.textContent.trim(), description: coming.getAttribute("aria-description") } : null,
+        upnext: txt(".sio-upnext-text"),
+        doorway: q(".owl-doorway") ? q(".owl-doorway").dataset.lit === "true" : null,
+        teaser: !!q(".owl-teaser"),
+        depthToggle: !!q(".il-depth-toggle"),
+        depthLocked: !!q(".il-depth-locked"),
+        depthText: txt(".il-depth-text"),
+        reconcileBtns: all("[data-reconcile]").length,
+        evidence: all(".il-evidence").map((e) => ({ picked: e.dataset.picked === "true", fits: e.dataset.fits === "true", badge: e.querySelector(".il-badge").textContent.trim() })),
+        pair: q(".il5-pair")?.dataset.pair ?? null,
+        pairText: txt(".il5-pair"),
+        promptDone: q(".il-prompt")?.dataset.done ?? null,
+        guessChip: txt(".il-guess-chip"),
+        guess: txt(".il-guess p"),
+        prompt: q(".il-prompt") ? [...q(".il-prompt").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() : null,
+        caption2: q(".il-caption") ? { text: txt(".il-caption"), hidden: q(".il-caption").getAttribute("aria-hidden") === "true" } : null,
+        h1: all("h1").map((e) => e.textContent.trim()),
+        skip: !!q('[data-action="skip"]'),
+        radios: all('.il-options input[type="radio"]').map((e) => e.checked),
+        stageLabel: q("svg.il-art")?.getAttribute("aria-label") ?? null,
+        ledPos: txt('[data-led-pos="true"]'),
+        ledDescribedBy: q('[data-control="flip-led"]')?.getAttribute("aria-describedby") ?? null,
+        flipName: q('[data-control="flip-led"]')?.getAttribute("aria-label") ?? q('[data-control="flip-led"]')?.textContent.trim() ?? null,
+        switchLabel: all("svg.il-art .il-callout").map((e) => e.textContent.trim()).find((s) => s.startsWith("Switch")) ?? null,
+        capsules: all('.owl-loop [data-asset="protection-capsule"]').map((e) => {
+          const r = e.getBoundingClientRect();
+          return [Math.round(r.width), Math.round(r.height)];
+        }),
+        profImg: all(".il-prof-head img").map((e) => ({ alt: e.getAttribute("alt"), w: Math.round(e.getBoundingClientRect().width), src: e.getAttribute("src") })),
+        stageImgs: all("svg.il-art image").map((e) => e.getAttribute("href")),
+        focus: !a || a === document.body ? "body" : a.id || a.dataset.action || a.dataset.clip || a.dataset.clue || a.dataset.control || (a.dataset.primary ? "primary" : "") || (a.dataset.step ? "step" : "") || a.dataset.reconcile || a.name || a.className || a.tagName,
+      };
+    });
+  /** A real pointer click on the element's centre. No actionability wait, so locked (aria-disabled) controls get it too. */
+  const poke = async (selector) => {
+    const loc = page.locator(selector).first();
+    let box = await loc.boundingBox();
+    if (box && box.y + box.height > page.viewportSize().height) {
+      await loc.scrollIntoViewIfNeeded();
+      box = await loc.boundingBox();
+    }
+    if (!box) throw new Error(`no box for ${selector}`);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await settle();
+  };
+  const waitScreen = (s) => page.waitForFunction((s) => document.querySelector(".owl-root")?.dataset.screen === s, s, { timeout: 8000 });
+  const sw = () => poke('[data-control="switch"], [data-control="led-switch"]');
+  const lamp = () => poke('[data-control="bulb-switch"]');
+  const flipBulb = () => poke('[data-control="flip-bulb"]');
+  const flip = () => poke('[data-control="flip-led"]');
+  const clip = (id) => poke(`.il-hit-clip[data-clip="${id}"]`);
+  const clue = (id) => poke(`.owl-clue[data-clue="${id}"]`);
+  const primary = () => poke('[data-primary="true"]');
+  const act = (name) => poke(`[data-action="${name}"]`);
+  const pick = async (group, index) => {
+    await page.locator(`input[name="owl-${group}"]`).nth(index).check();
+    await settle();
+  };
+  /** Several elements clicked inside one task, in order. */
+  const sameTick = (selectors) =>
+    page.evaluate((selectors) => {
+      const els = selectors.map((s) => document.querySelector(s));
+      els.forEach((el) => el?.click());
+      return els.map((el) => !!el);
+    }, selectors);
+
+  const passS1 = async () => {
+    await flipBulb();
+    await sw();
+    await primary();
+    await waitScreen("s2");
+    await settle(80);
+  };
+  const toS2Test = async ({ predict = 2, why = 1 } = {}) => {
+    await pick("predict", predict);
+    await primary();
+    await pick("why", why);
+    await primary();
+  };
+  const passS2 = async ({ predict = 2, why = 1, reconcile = 0 } = {}) => {
+    await toS2Test({ predict, why });
+    if (!(await snap()).sw) await sw();
+    await flip();
+    await flip();
+    await primary();
+    await poke(`[data-reconcile="${reconcile}"]`);
+    await primary();
+    await waitScreen("s3");
+    await settle(80);
+  };
+  const passS3 = async () => {
+    for (const id of ["long", "short", "flat"]) await clue(id);
+    await flip();
+    await primary();
+    await waitScreen("s4");
+    await settle(80);
+  };
+  const profCheck = async () => {
+    await act("prof-trace");
+    if (reduced) await act("prof-trace");
+    await page.waitForSelector('.owl-ring[data-ring="guide"]', { timeout: 6000 });
+    await settle(80);
+  };
+  const passS4 = async () => {
+    await profCheck();
+    await flip();
+    await primary();
+    await waitScreen("s5");
+    await settle(80);
+  };
+  /** A fresh lesson in the same browser context. */
+  const reload = async () => {
+    await page.goto(page.url(), { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('.owl-root[data-screen="s1"] [data-control="led-switch"]', { timeout: 60000 });
+    await settle(200);
+  };
+  const toS2 = () => passS1();
+  const toS3 = async (o) => {
+    await passS1();
+    await passS2(o);
+  };
+  const toS4 = async () => {
+    await toS3();
+    await passS3();
+  };
+  const toS5 = async () => {
+    await toS4();
+    await passS4();
+  };
+  /** Light Screen 5's marker from where it stands: switch on, clips closed, LED forward. */
+  const solve = async () => {
+    const before = await snap();
+    if (!before.sw) await sw();
+    for (const id of before.open) await clip(id);
+    if (before.way === "reversed") await flip();
+    return before;
+  };
+  const tabTo = async (selector, max = 70) => {
+    for (let i = 0; i < max; i += 1) {
+      await page.keyboard.press("Tab");
+      if (await page.evaluate((s) => !!document.activeElement?.matches(s), selector)) return true;
+    }
+    return false;
+  };
+  return { settle, snap, poke, waitScreen, reload, sw, lamp, flipBulb, flip, clip, clue, primary, act, pick, sameTick, passS1, toS2Test, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, solve, tabTo };
+}
+
+async function runGate(browser, g) {
+  const t = new Tally(g.name);
+  const started = Date.now();
+  let session = null;
+  const shotDir = join(OUT, "shots", g.name);
+  try {
+    session = await openPage(browser, g.opts);
+    const { page, errors } = session;
+    const d = driver(page, g.opts);
+    let n = 0;
+    const shot = async (name) => {
+      mkdirSync(shotDir, { recursive: true });
+      await page.waitForTimeout(g.opts.reduced ? 120 : 420);
+      n += 1;
+      await page.screenshot({ path: join(shotDir, `${String(n).padStart(2, "0")}-${name}.png`) });
+    };
+    const work = g.fn({ t, page, d, shot, opts: g.opts, errors });
+    let timer;
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`gate timed out after ${g.opts.timeout ?? 240000} ms`)), g.opts.timeout ?? 240000);
+    });
+    await Promise.race([work, limit]).finally(() => clearTimeout(timer));
+    t.ok(errors.length === 0, "no console or page errors", errors.join(" | ").slice(0, 400));
+    // The QA route saves nothing and sends nothing: storage as it was after load, no write requests.
+    t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
+    t.none(session.writes, "no write requests to the app");
+    if (session.blocked.length) t.note("blockedHosts", [...new Set(session.blocked)]);
+  } catch (error) {
+    t.ok(false, "gate ran to the end", String(error?.stack ?? error).split("\n").slice(0, 4).join(" / "));
+    if (session) {
+      mkdirSync(shotDir, { recursive: true });
+      await session.page.screenshot({ path: join(shotDir, "error.png") }).catch(() => {});
+    }
+  } finally {
+    await session?.ctx.close().catch(() => {});
+  }
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+  mkdirSync(join(OUT, "logs"), { recursive: true });
+  mkdirSync(join(OUT, "records"), { recursive: true });
+  writeFileSync(join(OUT, "logs", `${g.name}.txt`), `${t.lines.join("\n")}\n${t.fails ? `${t.fails} FAIL` : "ALL PASS"} (${t.passes} pass, ${secs} s)\n`);
+  writeFileSync(join(OUT, "records", `${g.name}.json`), `${JSON.stringify(t.record, null, 2)}\n`);
+  return { name: g.name, passes: t.passes, fails: t.fails, secs: Number(secs), failed: t.lines.filter((l) => l.startsWith("FAIL")) };
+}
+
+// ── In-page measurements ──────────────────────────────────────────────────────
+
+/** Where things are drawn on the tester: battery marks, clamp marks, the LED's legs and flat edge, each clip. */
+function rendered(page) {
+  return page.evaluate(() => {
+    const mid = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+    };
+    /** The side of the screen `a` is on, seen from `b`. */
+    const side = (a, b) => {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "top" : "bottom";
+    };
+    const g = (id) => document.querySelector(`.owl-loop [data-glyph="${id}"]`);
+    const loop = document.querySelector(".owl-loop");
+    const long = mid(loop.querySelector('[data-leg="long"]'));
+    const short = mid(loop.querySelector('[data-leg="short"]'));
+    const flat = mid(loop.querySelector("[data-flat]"));
+    // Legs stand upright or lie flat: compare them across their own width.
+    const upright = long.w < long.h;
+    const across = (a, b) => (upright ? (a.x < b.x ? "left" : "right") : a.y < b.y ? "top" : "bottom");
+    const axis = { x: (long.x + short.x) / 2, y: (long.y + short.y) / 2 };
+    const clips = {};
+    for (const btn of document.querySelectorAll(".il-hit-clip")) {
+      const art = loop.querySelector(`.il-clip[data-clip="${btn.dataset.clip}"]`);
+      const b = mid(btn);
+      const a = art ? mid(art) : null;
+      clips[btn.dataset.clip] = { artSide: art?.dataset.side ?? null, artOpen: art ? art.hasAttribute("data-open") : null, off: a ? Math.round(Math.hypot(a.x - b.x, a.y - b.y)) : null };
+    }
+    return {
+      plusAttr: loop.dataset.plus,
+      battery: side(mid(g("battery-plus")), mid(g("battery-minus"))),
+      clamp: side(mid(g("clamp-plus")), mid(g("clamp-minus"))),
+      post: side(mid(g("post-plus")), mid(g("post-minus"))),
+      long: across(long, short),
+      flat: across(flat, axis),
+      legGap: Math.round(upright ? Math.abs(long.h - short.h) : Math.abs(long.w - short.w)),
+      glyphs: [...loop.querySelectorAll("[data-glyph]")].map((e) => e.textContent.trim()).join(""),
+      clips,
+    };
+  });
+}
+
+/**
+ * Stage geometry as rendered: every control's centre, edges and corners hit itself, controls keep 8 px between
+ * them, no raised jaw sits on another control, no label box sits on a control, a jaw or another label, and everything
+ * is inside the stage and the viewport.
+ */
+function geoProbe(page) {
+  return page.evaluate(() => {
+    const name = (el) => el.dataset.clip ?? el.dataset.clue ?? el.dataset.control ?? "hit";
+    const isControl = ".il-stage .il-hit, .il-stage .owl-stage-btn";
+    const hits = [...document.querySelectorAll(isControl)].map((el) => ({ el, r: el.getBoundingClientRect(), name: name(el), owner: name(el) }));
+    const jaws = [...document.querySelectorAll(".il-hit-jaw")].map((el) => ({ el, r: el.getBoundingClientRect(), name: `${name(el.parentElement)}.jaw`, owner: name(el.parentElement) }));
+    const callouts = [...document.querySelectorAll("svg.il-art .il-callout > rect")].map((el) => ({ r: el.getBoundingClientRect(), name: `label "${el.parentNode.textContent.slice(0, 24)}"`, owner: null }));
+    const frames = [...document.querySelectorAll(".owl-doorway > rect, .owl-teaser > svg, .owl-underside > rect")].map((el) => ({ r: el.getBoundingClientRect(), name: el.parentNode.getAttribute("class").split(" ")[0], owner: null }));
+    const cut = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    /** Clear space between two boxes (negative when they overlap). */
+    const gap = (a, b) => Math.max(Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+
+    const misses = [];
+    for (const { el, r, name: n } of hits) {
+      const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      const k = Math.max(3, rad * 0.3 + 2);
+      const pts = [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2], [r.left + k, r.top + k], [r.right - k, r.top + k], [r.left + k, r.bottom - k], [r.right - k, r.bottom - k], [r.left + r.width / 2, r.top + r.height / 2]];
+      for (const [x, y] of pts) {
+        const got = document.elementFromPoint(x, y)?.closest(isControl);
+        if (got !== el) misses.push(`${n}@${x.toFixed(0)},${y.toFixed(0)}`);
+      }
+    }
+    const tight = [];
+    let minGap = Infinity;
+    for (let i = 0; i < hits.length; i += 1)
+      for (let j = i + 1; j < hits.length; j += 1) {
+        const space = gap(hits[i].r, hits[j].r);
+        minGap = Math.min(minGap, space);
+        if (space < 7.9) tight.push(`${hits[i].name} x ${hits[j].name} ${space.toFixed(1)} px`);
+      }
+    const overlaps = [];
+    for (const jaw of jaws) for (const h of hits) if (jaw.owner !== h.owner && cut(jaw.r, h.r)) overlaps.push(`${jaw.name} x ${h.name}`);
+    const labelHits = [];
+    for (const c of callouts) {
+      for (const o of [...hits, ...jaws, ...frames]) if (cut(c.r, o.r)) labelHits.push(`${c.name} x ${o.name}`);
+      for (const o of callouts) if (o !== c && cut(c.r, o.r) && c.name < o.name) labelHits.push(`${c.name} x ${o.name}`);
+    }
+    const frameHits = [];
+    for (const f of frames) for (const o of [...hits, ...jaws]) if (cut(f.r, o.r)) frameHits.push(`${f.name} x ${o.name}`);
+    const stage = document.querySelector(".il-stage").getBoundingClientRect();
+    const out = (r) => r.left < stage.left - 0.5 || r.top < stage.top - 0.5 || r.right > stage.right + 0.5 || r.bottom > stage.bottom + 0.5 || r.right > innerWidth || r.bottom > innerHeight;
+    const outside = [...hits, ...jaws, ...callouts, ...frames].filter(({ r }) => out(r)).map((o) => o.name);
+    let minLabel = { px: Infinity, text: "" };
+    for (const tEl of document.querySelectorAll("svg.il-art text")) {
+      if (!tEl.textContent.trim()) continue;
+      const m = tEl.getScreenCTM();
+      if (!m) continue;
+      const px = parseFloat(getComputedStyle(tEl).fontSize) * Math.hypot(m.a, m.b);
+      if (px < minLabel.px) minLabel = { px: +px.toFixed(2), text: tEl.textContent.trim().slice(0, 30) };
+    }
+    const min = (list) => (list.length ? +Math.min(...list.map(({ r }) => Math.min(r.width, r.height))).toFixed(1) : null);
+    const big = hits.filter((h) => h.el.dataset.control !== undefined);
+    const small = hits.filter((h) => h.el.dataset.control === undefined);
+    const dome = document.querySelector(".owl-loop .owl-dome");
+    return {
+      controls: hits.length,
+      minBig: min(big),
+      minSmall: min(small),
+      minGap: Number.isFinite(minGap) ? +minGap.toFixed(1) : null,
+      borders: [...new Set(hits.map((h) => getComputedStyle(h.el).borderTopStyle))],
+      misses,
+      tight,
+      overlaps,
+      labelHits,
+      frameHits,
+      outside,
+      minLabel,
+      domeFill: dome ? getComputedStyle(dome).fill : null,
+      scale: document.querySelector(".il-stage")?.dataset.scale,
+    };
+  });
+}
+
+function geoChecks(t, g, where, { forced = false, ended = false } = {}) {
+  t.none(g.misses, `${where}: every control's centre, edges and corners hit itself (${g.controls} controls)`);
+  t.none(g.tight, `${where}: controls keep 8 px between their boxes (least ${g.minGap})`);
+  t.none(g.overlaps, `${where}: no raised jaw on another control`);
+  t.none(g.labelHits, `${where}: no label box on a control, a jaw, an inset or another label`);
+  t.none(g.frameHits, `${where}: no inset on a control`);
+  t.none(g.outside, `${where}: controls, labels and insets inside the stage and the viewport`);
+  if (g.minBig !== null) t.ok(g.minBig >= 47.9, `${where}: switch and flip targets at least 48 px`, `min ${g.minBig}`);
+  if (g.minSmall !== null) t.ok(g.minSmall >= 43.9, `${where}: clip and clue targets at least 44 px`, `min ${g.minSmall}`);
+  t.ok(g.minLabel.px >= MIN_LABEL_PX, `${where}: smallest art text at least ${MIN_LABEL_PX} px`, `${g.minLabel.px} px "${g.minLabel.text}" at scale ${g.scale}`);
+  if (forced && !ended) t.ok(g.borders.every((b) => b === "solid" || b === "dashed"), `${where}: forced colours draw a border on every control`, g.borders.join(","));
+}
+
+function railState(page) {
+  return page.evaluate(() => {
+    const body = document.querySelector(".il-card-body");
+    const buttons = [...document.querySelectorAll(".il-primary button")].map((b) => b.getBoundingClientRect());
+    const stage = document.querySelector(".il-stage").getBoundingClientRect();
+    const se = document.scrollingElement;
+    return {
+      overflow: Math.round(body.scrollHeight - body.clientHeight),
+      cue: body.dataset.more === "true",
+      buttonsInView: buttons.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth),
+      pageScroll: [Math.max(0, se.scrollWidth - innerWidth), Math.max(0, se.scrollHeight - innerHeight)],
+      stageInView: stage.top >= 0 && stage.left >= 0 && stage.bottom <= innerHeight + 0.5 && stage.right <= innerWidth + 0.5,
+      stage: [Math.round(stage.width), Math.round(stage.height)],
+    };
+  });
+}
+
+function railChecks(t, r, where) {
+  t.ok(r.overflow <= 0, `${where}: the rail fits without scrolling`, `overflow ${r.overflow} px`);
+  t.ok(r.buttonsInView, `${where}: footer buttons in view`);
+  t.eq(r.pageScroll, [0, 0], `${where}: the page does not scroll`);
+  t.ok(r.stageInView, `${where}: the stage is in view`, r.stage.join("x"));
+}
+
+/** Every text and accessible label inside the lesson is canonical copy (or a number, a mark, or canonical lines
+ * joined), and nothing forbidden is anywhere in the words, the names or the markup. */
+function copyAudit(page) {
+  return page.evaluate(
+    ({ values, forbidden }) => {
+      const known = new Set(values);
+      const root = document.querySelector(".owl-root");
+      const marks = /^[\s✕🔒︎▸▾✓→○🔇🔊·?]+$/u;
+      const okText = (s) => known.has(s) || marks.test(s) || /^[1-5]( \/ 5)?$/.test(s);
+      const joined = (v) => {
+        const parts = v.split(/(?<=\.) /);
+        return parts.length > 1 && parts.every((p) => known.has(p) || known.has(p.replace(/\.$/, "")));
+      };
+      const strange = [];
+      const said = [];
+      for (const el of root.querySelectorAll("*")) {
+        if (el.tagName === "STYLE" || el.tagName === "SCRIPT") continue;
+        const live = !!el.closest('[data-live="true"]');
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").replace(/\s+/g, " ").trim();
+        if (own) said.push(own);
+        if (own && !live && !okText(own)) strange.push(`text "${own.slice(0, 80)}"`);
+        for (const attr of ["aria-label", "aria-description", "title", "alt", "placeholder"]) {
+          const v = el.getAttribute(attr);
+          if (!v) continue;
+          said.push(v);
+          if (!okText(v) && !joined(v)) strange.push(`${attr} "${v.slice(0, 80)}"`);
+        }
+      }
+      const re = new RegExp(forbidden, "i");
+      const words = [...new Set(said.filter((s) => re.test(s)).map((s) => s.slice(0, 60)))];
+      const banned = root.querySelectorAll('[class*="electron"], input[type="range"], [role="slider"], [role="meter"], meter, [class*="slider"], [class*="meter"], [class*="drift"], [class*="schematic"], [class*="resistor"], [class*="volt"], video, canvas').length;
+      return { strange: [...new Set(strange)], banned, words };
+    },
+    { values: [...Object.values(L3), ...FILLED], forbidden: FORBIDDEN_SRC },
+  );
+}
+
+function auditChecks(t, a, where) {
+  t.none(a.strange, `${where}: every word and accessible name is canonical copy`);
+  t.none(a.words, `${where}: no voltage, value, meter, schematic or electron in words or names`);
+  t.eq(a.banned, 0, `${where}: no meter, slider, electron or schematic element`);
+}
+
+/** The protection capsule is drawn on the tester, at a real size. */
+function capsuleCheck(t, s, where) {
+  t.ok(s.capsules.length >= 1 && s.capsules.every(([w, h]) => w >= 6 && h >= 6), `${where}: protection capsule drawn (${s.way ?? "bulb"}, ${s.lit ? "lit" : "dark"})`, JSON.stringify(s.capsules));
+}
+
+/** Lit and dark differ by shape: seven rays when lit, none when dark. */
+function rayCheck(t, s, where) {
+  t.eq(s.rays, s.lit ? 7 : 0, `${where}: ${s.lit ? "seven rays on the lit LED" : "no rays on the dark LED"}`);
+}
+
+/** Screen 5 while unsolved and unhinted: nothing on the page says what is wrong. */
+function noCue(t, s, where) {
+  t.eq(s.rings, [], `${where}: no ring on the stage`);
+  t.eq([s.hint, s.sweep], [null, false], `${where}: no hint line and no sweep`);
+  t.lacks(s.rail, HINT_TEXTS, `${where}: no hint text in the rail`);
+  const names = [s.stageLabel, s.ledPos, s.flipName, s.swName, ...Object.values(s.clipNames), s.live].filter(Boolean);
+  t.none(names.filter((n) => CUE_WORDS.test(n)), `${where}: no name or live line says what is wrong`);
+  t.eq(s.doorway, false, `${where}: the doorway is dark`);
+  t.eq(s.teaser, false, `${where}: no teaser before the marker is lit`);
+}
+
+/** Screen 5: names and the position lines agree with what is drawn. */
+async function positionChecks(t, page, d, where) {
+  const s = await d.snap();
+  const r = await rendered(page);
+  t.eq([r.battery, r.clamp, r.post], [r.plusAttr, r.plusAttr, r.plusAttr], `${where}: battery, clamp and post plus marks all drawn on the ${r.plusAttr}`);
+  t.has(s.stageLabel, batteryLine(r.battery), `${where}: stage name gives the battery marks where they are drawn`);
+  t.has(s.stageLabel, clampLine(r.clamp), `${where}: stage name gives the clamp marks where they are drawn`);
+  t.eq(s.ledPos, ledLine(r.long), `${where}: LED line gives the longer leg on the ${r.long}, as drawn`);
+  t.eq(r.flat, OPPOSITE[r.long], `${where}: flat rim edge drawn on the shorter leg's side`);
+  t.eq(s.ledDescribedBy, "owl-led-pos", `${where}: the LED control is described by that line`);
+  t.eq(s.flipName, L("l3.s5.flipLedAria"), `${where}: LED control name`);
+  t.eq(s.swName, L("l3.s5.switchAria"), `${where}: switch name`);
+  t.eq(s.way === "forward", r.long === r.clamp, `${where}: forward means the longer leg is on the plus clamp's side`);
+  t.ok(r.legGap >= 12, `${where}: longer leg at least 12 px longer`, `${r.legGap} px`);
+  for (const id of CLIPS) {
+    const open = s.open.includes(id);
+    t.eq(s.clipNames[id], s5ClipLabel(id, !open), `${where}: ${id} clip named with its state (${open ? "open" : "connected"})`);
+    t.eq([r.clips[id].artSide, r.clips[id].artOpen], [id, open], `${where}: ${id} clip button sits on the ${id}-side clip, drawn ${open ? "open" : "closed"}`);
+    t.ok(r.clips[id].off <= 30, `${where}: ${id} clip button over its art`, `${r.clips[id].off} px`);
+  }
+  t.eq(s.switchLabel, s.sw ? L("l3.canvas.switchOn") : L("l3.canvas.switchOff"), `${where}: switch label matches the switch`);
+  return { s, r };
+}
+
+// ── Screens 1 to 4: nothing earns credit by accident ──────────────────────────
+
+gate("s1-no-credit", {}, async ({ t, d, shot }) => {
+  let s = await d.snap();
+  t.eq([s.screen, s.primary?.ready, s.lock], ["s1", false, L("l3.s1.lockContinue")], "Screen 1 opens with Continue locked");
+  t.eq([s.pills.bulb, s.pills.led], [{ text: L("l3.s1.bulbStatusOn"), lit: true }, { text: L("l3.s1.ledStatusOff"), lit: false }], "bulb starts lit, LED tester starts off");
+  t.eq(s.flipControls, 0, "no LED flip control on Screen 1");
+  t.eq(s.swName, L("l3.s1.ledSwitchAria"), "tester switch name");
+  capsuleCheck(t, s, "s1 start");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s1", "locked Continue does nothing");
+  // A flip of an unlit bulb shows nothing.
+  await d.lamp();
+  s = await d.snap();
+  t.eq([s.pills.bulb.text, s.live], [L("l3.s1.bulbStatusOff"), L("l3.s1.liveBulbOff")], "bulb switched off: status and live line");
+  await d.flipBulb();
+  s = await d.snap();
+  t.eq([s.chips.bulb, s.live, s.bulb.flipped], ["todo", L("l3.s1.liveBulbFlippedOff"), true], "flipping the unlit bulb earns nothing and says so");
+  await d.lamp();
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.chips.bulb, s.chips.led, s.primary.ready, s.lit], ["todo", "done", false, true], "LED alone leaves Continue locked");
+  t.eq(s.live, L("l3.s1.liveLedLit"), "LED lit live line");
+  rayCheck(t, s, "s1 LED lit");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.live, s.pills.led.text, s.chips.led], [L("l3.s1.liveLedOff"), L("l3.s1.ledStatusOff"), "done"], "LED switched off: went dark, test stays logged");
+  await d.flipBulb();
+  s = await d.snap();
+  t.eq([s.chips.bulb, s.live, s.primary.ready, s.bulb.lit], ["done", L("l3.s1.liveBulbFlipped"), true, true], "flipping the lit bulb finishes Screen 1");
+  t.eq(s.text, L("l3.s1.afterBothOff"), "both logged with the tester off: the off wording");
+  await d.sw();
+  t.eq((await d.snap()).text, L("l3.s1.afterBoth"), "both on: the after line");
+  await shot("s1-done");
+});
+
+gate("s2-no-credit", {}, async ({ t, d, page, shot }) => {
+  await d.toS2();
+  let s = await d.snap();
+  t.eq([s.step, s.lockedChip, s.primary.ready, s.lock, s.live], ["predict", true, false, L("l3.s2.lockPredict"), L("l3.s2.entryLive")], "Screen 2 opens on Predict, controls locked");
+  t.eq([s.swName, s.flipName], [L("l3.s2.switchAria"), L("l3.s2.flipLedBtn")], "switch and flip names");
+  t.eq(s.caption2?.hidden, true, "the sim note is held back until Test");
+  await d.flip();
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.way, s.sw, s.lit], ["forward", true, true], "locked switch and flip take no input before Test");
+  await d.primary();
+  t.eq((await d.snap()).step, "predict", "Next without a pick does nothing");
+  // Arrow keys move the pick and never commit.
+  await page.locator('input[name="owl-predict"]').nth(0).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  s = await d.snap();
+  t.eq([s.step, s.radios], ["predict", [false, false, true, false]], "arrow keys move the prediction and do not commit it");
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.primary.label, s.primary.ready, s.lock], ["why", L("l3.s2.commitTest"), false, L("l3.s2.lockWhy")], "Why? opens only on the step button");
+  await page.locator('input[name="owl-why"]').nth(0).focus();
+  await page.keyboard.press("ArrowDown");
+  t.eq((await d.snap()).step, "why", "arrow keys do not commit the reason");
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.lockedChip, s.primary.ready, s.lock, s.caption2], ["test", false, false, L("l3.s2.test.lockContinue"), { text: L("l3.s2.test.simNote"), hidden: false }], "Test opens with the sim note");
+  t.has(s.live, L("l3.s2.test.simNote"), "the sim note is announced");
+  // Forward and lit is the starting point, not an observation.
+  await d.primary();
+  t.eq((await d.snap()).step, "test", "a lit forward LED alone does not finish Test");
+  // Nothing counts with the switch off.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.pill, s.prompt, s.nudge], [L("l3.status.lightOff"), L("l3.s2.test.promptSwitchOn"), L("l3.s2.test.nudgeSwitchOn")], "switch off: prompt and nudge ask for power");
+  await d.flip();
+  s = await d.snap();
+  t.eq(s.live, `${L("l3.s2.liveFlippedSwitchOff")} ${L("l3.s2.test.nudgeSwitchOn")}`, "flip with the switch off: is dark, not went dark");
+  await d.flip();
+  await d.flip();
+  await d.flip();
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.primary.ready, s.way], ["test", false, "forward"], "four flips with the switch off count nothing");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.live, s.primary.ready], [L("l3.s2.liveForwardLit"), false], "switch on with a forward LED: lit, still not both directions");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.live, s.lit, s.pill, s.nudge], [`${L("l3.s2.liveReversedWentDark")} ${L("l3.s2.test.nudgeFlipBack")}`, false, L("l3.status.lightDarkSwitchOn"), L("l3.s2.test.nudgeFlipBack")], "powered flip to reversed: the lit LED went dark");
+  capsuleCheck(t, s, "s2 reversed");
+  rayCheck(t, s, "s2 reversed");
+  await shot("s2-reversed-dark");
+  await d.primary();
+  t.eq((await d.snap()).step, "test", "reversed alone does not finish Test");
+  // Off and on again with the LED reversed: it was dark already.
+  await d.sw();
+  await d.sw();
+  t.eq((await d.snap()).live, `${L("l3.s2.liveReversedDark")} ${L("l3.s2.test.nudgeFlipBack")}`, "switch on with a reversed LED: stays dark, never went dark");
+  // Flip forward with the switch off, then on: forward counts only when seen under power.
+  await d.sw();
+  await d.flip();
+  await d.primary();
+  t.eq((await d.snap()).step, "test", "forward with the switch off does not count");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.primary.ready, s.promptDone, s.live], [true, true, "true", L("l3.s2.liveForwardLit")], "forward and lit under power finishes Test");
+  rayCheck(t, s, "s2 forward");
+  capsuleCheck(t, s, "s2 forward");
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.primary.ready, s.lock, s.depthLocked, s.reconcileBtns], ["explain", false, L("l3.s2.lockReconcile"), true, 2], "Explain: Continue and depth locked until the reconcile pick");
+  t.has(s.live, L("l3.s2.studentDidNotHold"), "Student Ohmie's guess did not hold is announced");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s2", "locked Continue does nothing");
+  await d.poke('[data-reconcile="1"]');
+  s = await d.snap();
+  t.eq([s.primary.ready, s.depthToggle, s.prof, s.evidence], [true, true, L("l3.s2.reconcile.explain"), [{ picked: false, fits: true, badge: L("l3.s2.badgeFits") }, { picked: true, fits: false, badge: L("l3.s2.badgeCheck") }]], "the other reconcile pick also opens Continue, with both badges");
+  t.eq(s.profImg, [{ alt: "", w: 36, src: "/lesson/instant-loop/professor-ohmie-72.png" }], "Professor portrait: decorative, 36 px, the Instant Loop export");
+  t.none(s.stageImgs.filter((src) => /professor/.test(src)), "no Professor art on the stage");
+  await d.poke(".il-depth-toggle");
+  t.eq((await d.snap()).depthText, L("l3.s2.eng"), "Engineering depth opens");
+  await shot("s2-explained");
+  await d.primary();
+  await d.waitScreen("s3");
+  t.eq((await d.snap()).screen, "s3", "Continue moves to Screen 3");
+});
+
+gate("s2-pairs", { timeout: 420000 }, async ({ t, d, page }) => {
+  const worst = { overflow: -Infinity, at: "" };
+  for (let predict = 0; predict < 4; predict += 1)
+    for (let why = 0; why < 4; why += 1) {
+      const reconcile = (predict + why) % 2;
+      const where = `predict ${predict} why ${why}`;
+      await d.toS2();
+      await d.toS2Test({ predict, why });
+      await d.flip();
+      await d.flip();
+      await d.primary();
+      let s = await d.snap();
+      const key = pairKey(predict, why);
+      t.eq([s.pair, s.pairText], [key, L(key)], `${where}: feedback ${key.split(".").at(-1)}`);
+      t.eq([s.guessChip, s.guess], [L("l3.s2.studentChipDidNotHold"), L("l3.s2.studentDidNotHold")], `${where}: Student Ohmie's guess did not hold`);
+      let r = await railState(page);
+      if (r.overflow > worst.overflow) Object.assign(worst, { overflow: r.overflow, at: `${where} before the pick` });
+      railChecks(t, r, `${where} before the pick`);
+      await d.poke(`[data-reconcile="${reconcile}"]`);
+      s = await d.snap();
+      t.eq([s.primary.ready, s.evidence.find((e) => e.picked)?.fits], [true, reconcile === 0], `${where}: reconcile pick ${reconcile} opens Continue`);
+      r = await railState(page);
+      if (r.overflow > worst.overflow) Object.assign(worst, { overflow: r.overflow, at: `${where} after the pick` });
+      railChecks(t, r, `${where} after the pick`);
+      await d.reload();
+    }
+  t.note("worstRailOverflow", worst);
+});
+
+gate("s3-no-credit", {}, async ({ t, d, page, shot }) => {
+  await d.toS3();
+  let s = await d.snap();
+  t.eq([s.screen, s.primary.ready, s.lock, s.chips, s.lit, s.live], ["s3", false, L("l3.s3.lockContinue"), { clues: "todo", align: "todo" }, false, L("l3.s3.entryLive")], "Screen 3 opens locked, LED reversed and dark");
+  capsuleCheck(t, s, "s3 start");
+  // The same clue three times is one clue.
+  for (let i = 0; i < 3; i += 1) await d.clue("long");
+  s = await d.snap();
+  t.eq([s.clues, s.chips.clues, s.caption], [{ long: true, short: false, flat: false }, "todo", { id: "long", text: L("l3.s3.clueLongCaption") }], "pressing one clue three times counts once");
+  // Align only.
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.lit, s.chips, s.primary.ready, s.nudge], [true, { clues: "todo", align: "done" }, false, L("l3.s3.nudgeClues")], "aligned without all clues: locked, with the clue nudge");
+  t.eq(s.live, `${L("l3.s3.liveFlippedLit")} ${L("l3.s3.nudgeClues")}`, "flip to forward: lit");
+  const r = await rendered(page);
+  t.eq([r.long, r.flat], [r.clamp, OPPOSITE[r.clamp]], "forward as drawn: longer leg at the plus clamp, flat edge at minus");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.live, s.lit], [L("l3.s3.liveFlippedWentDark"), false], "flip to reversed: the lit tester went dark");
+  // Clues only.
+  await d.clue("short");
+  await d.clue("flat");
+  s = await d.snap();
+  t.eq([s.chips, s.primary.ready, s.nudge, s.caption.id], [{ clues: "done", align: "todo" }, false, L("l3.s3.nudgeAlign"), "flat"], "all clues with a reversed LED: locked, with the align nudge");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s3", "locked Continue does nothing");
+  await shot("s3-clues-only");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.primary.ready, s.prof, s.depthToggle, s.live], [true, L("l3.s3.explain"), true, `${L("l3.s3.liveFlippedLit")} ${L("l3.s3.explain")}`], "clues and align: Continue opens with Professor's line");
+  // Continue needs the LED forward now, not earlier.
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.primary.ready, s.chips.align], [false, "todo"], "flipping back to reversed locks Continue again");
+  await d.flip();
+  await d.primary();
+  await d.waitScreen("s4");
+  t.eq((await d.snap()).screen, "s4", "Continue moves to Screen 4");
+});
+
+gate("s4-no-credit", {}, async ({ t, d, page, shot }) => {
+  await d.toS4();
+  let s = await d.snap();
+  t.eq([s.screen, s.lockedChip, s.primary.ready, s.lock, s.profBtn, s.live], ["s4", true, false, L("l3.s4.lockContinue"), true, L("l3.s4.entryLive")], "Screen 4 opens locked on Professor's check");
+  t.eq([s.way, s.sw, s.open, s.lit, s.doorway], ["reversed", true, [], false, false], "the doorway LED is reversed and dark, switch on, clips closed");
+  t.eq([s.swName, s.flipName, s.clipNames, s.clipChecked], [L("l3.s4.switchAria"), L("l3.s4.flipLedAria"), S4_CLIP, { plus: "true", minus: "true" }], "switch, LED and clip names; clips are switches");
+  t.eq(s.rings, [], "no ring before the check");
+  capsuleCheck(t, s, "s4 start");
+  // Nothing moves before both checks.
+  await d.flip();
+  await d.sw();
+  await d.clip("plus");
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.way, s.sw, s.open], ["reversed", true, []], "locked LED, switch and clips take no input before the check");
+  // The check runs on timers and cannot be rushed.
+  const t0 = Date.now();
+  await d.act("prof-trace");
+  s = await d.snap();
+  t.eq([s.profSteps, s.rings, s.live], [["current", "todo"], ["prof:minusClip", "prof:plusClip", "prof:switch"], `${L("l3.s4.step1Label")}.`], "step 1 rings the switch and both clips");
+  for (let i = 0; i < 4; i += 1) {
+    await d.act("prof-trace");
+    await d.flip();
+  }
+  s = await d.snap();
+  t.eq([s.profSteps[0], s.way, s.lockedChip], ["current", "reversed", true], "pressing again during step 1 skips nothing and opens nothing");
+  await page.waitForFunction(() => document.querySelector(".il5-prof-steps li:nth-child(2)")?.dataset.state === "current", null, { timeout: 4000 });
+  const step2At = Date.now() - t0;
+  s = await d.snap();
+  t.eq([s.sweep, s.rings, s.lockedChip], [true, ["prof:led"], true], "step 2 sweeps battery plus to the plus clamp and rings the LED");
+  await shot("s4-step2");
+  await d.act("prof-trace");
+  await d.flip();
+  t.eq((await d.snap()).way, "reversed", "the LED stays locked during step 2");
+  await page.waitForSelector('.owl-ring[data-ring="guide"]', { timeout: 4000 });
+  const openAt = Date.now() - t0;
+  t.ok(step2At >= 1200 && openAt >= 2300, "the check takes its full time (1300 ms, then 1100 ms)", `step 2 at ${step2At} ms, repair at ${openAt} ms`);
+  t.note("checkTiming", { step2At, openAt });
+  s = await d.snap();
+  t.eq([s.profSteps, s.lockedChip, s.prompt, s.s4line, s.rings, s.lock, s.prof], [["done", "done"], false, L("l3.s4.prompt"), null, ["guide:led"], L("l3.s4.lockFixLed"), L("l3.s4.textRepair")], "the repair opens with the LED ringed");
+  // The full partition of a dark tester.
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.rings, s.clipChecked.minus], [L("l3.s4.wrongOpenClipAndReversed"), L("l3.s4.promptFlipAndClip"), ["guide:led", "guide:minusClip"], "false"], "open clip and reversed LED");
+  t.eq(s.live, `${fill(L("l3.clip.liveOpenedStillDark"), { clip: S4_CLIP.minus })} ${L("l3.s4.wrongOpenClipAndReversed")}`, "opening a clip on a dark LED: remains dark, never went dark");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.rings, s.lit], [L("l3.s4.wrongOpenClip"), L("l3.s4.promptCloseClip"), ["guide:minusClip"], false], "forward LED with an open clip stays dark");
+  t.eq(s.live, `${L("l3.s4.liveFlippedDark")} ${L("l3.s4.wrongOpenClip")}`, "flip that leaves it dark: is dark, never went dark");
+  capsuleCheck(t, s, "s4 forward dark");
+  await shot("s4-open-clip");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.rings, s.pill], [L("l3.s4.wrongSwitchAndFault"), L("l3.s4.promptSwitchAndFix"), ["guide:minusClip", "guide:switch"], L("l3.status.lightOff")], "switch off with a fault left");
+  t.eq(s.live, `${L("l3.s4.liveSwitchOff")} ${L("l3.s4.wrongSwitchAndFault")}`, "switch off live line");
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.rings], [L("l3.s4.wrongSwitchOff"), L("l3.s4.promptSwitchOn"), ["guide:switch"]], "everything right but the switch");
+  t.eq(s.live, `${fill(L("l3.clip.liveConnectedDark"), { clip: S4_CLIP.minus })} ${L("l3.s4.wrongSwitchOff")}`, "clip reconnected with the switch off: stays dark");
+  t.eq(s.primary.ready, false, "Continue stays locked while the LED is dark");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.doorway, s.s4line, s.prompt, s.primary.ready, s.rings], [true, true, L("l3.s4.successRestored"), L("l3.s4.promptSolved"), true, []], "switch on: lit, doorway lit, the restored line");
+  t.eq(s.live, `${L("l3.s4.liveSwitchOn")} ${L("l3.s4.successRestored")}`, "switch on live line");
+  rayCheck(t, s, "s4 lit");
+  capsuleCheck(t, s, "s4 lit");
+  // The solved bench locks.
+  await d.flip();
+  await d.clip("plus");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.way, s.open, s.sw], [true, "forward", [], true], "the solved bench takes no more input");
+  await shot("s4-done");
+});
+
+gate("s4-flip-only", {}, async ({ t, d }) => {
+  await d.toS4();
+  await d.profCheck();
+  await d.flip();
+  const s = await d.snap();
+  t.eq([s.lit, s.s4line, s.live], [true, L("l3.s4.success"), `${L("l3.s4.liveFlippedLit")} ${L("l3.s4.success")}`], "a plain flip: lit, the success line, no detour");
+  t.eq([s.rings, s.sweep], [[], false], "no ring and no sweep once the doorway LED is lit");
+});
+
+gate("s4-reduced", { reduced: true }, async ({ t, d, page, shot }) => {
+  await d.toS4();
+  await d.act("prof-trace");
+  let s = await d.snap();
+  t.eq([s.profSteps, s.rings], [["current", "todo"], ["prof:minusClip", "prof:plusClip", "prof:switch"]], "reduced motion: one press shows step 1");
+  await page.waitForTimeout(2800);
+  s = await d.snap();
+  t.eq([s.profSteps, s.lockedChip, s.profBtn], [["current", "todo"], true, true], "nothing advances by itself");
+  await d.flip();
+  t.eq((await d.snap()).way, "reversed", "the LED stays locked on step 1");
+  await shot("s4-step1-static");
+  await d.act("prof-trace");
+  s = await d.snap();
+  t.eq([s.profSteps, s.lockedChip, s.rings, s.prompt], [["done", "done"], false, ["guide:led"], L("l3.s4.prompt")], "the second press finishes the check and opens the repair");
+  t.eq(s.live, `${L("l3.s4.step2Label")}. ${L("l3.s4.liveModelDone")} ${L("l3.s4.prompt")}`, "reduced motion live line");
+  await d.flip();
+  t.eq((await d.snap()).lit, true, "the repair works");
+});
+
+// ── Screen 5 ──────────────────────────────────────────────────────────────────
+
+gate("s5-positions", { timeout: 420000 }, async ({ t, d, page, shot }) => {
+  await d.toS5();
+  const seen = new Set();
+  let s = await d.snap();
+  t.eq(s.live, L("l3.s5.entryLive"), "Screen 5 entry line");
+  for (let deals = 0; deals < 40 && seen.size < VARIANTS.length; deals += 1) {
+    s = await d.snap();
+    const first = await rendered(page);
+    const variant = VARIANT_OF(first.battery, s.open);
+    if (!seen.has(variant)) {
+      seen.add(variant);
+      const where = variant;
+      noCue(t, s, `${where} on entry`);
+      t.eq([s.sw, s.lit, s.pill, s.observation], [true, false, L("l3.status.lightDarkSwitchOn"), L("l3.s5.neutralInitial")], `${where}: switch on, dark, the neutral line`);
+      t.eq(first.glyphs.replace(/AA/g, ""), "+−+−+−", `${where}: only + and − marks, and AA on the cells`);
+      capsuleCheck(t, s, where);
+      await positionChecks(t, page, d, `${where} as dealt`);
+      await shot(`${variant}-dealt`);
+      // Switch off, so no flip can light it: flip twice and read every line against the drawing.
+      await d.sw();
+      s = await d.snap();
+      t.eq([s.live, s.pill], [L("l3.s5.liveSwitchOff"), L("l3.status.lightOff")], `${where}: switch off`);
+      for (let i = 0; i < 2; i += 1) {
+        await d.flip();
+        const { s: after, r } = await positionChecks(t, page, d, `${where} after flip ${i + 1} (switch off)`);
+        t.eq(after.live, fill(L("l3.s5.liveFlippedDark"), legValues(r.long)), `${where} flip ${i + 1}: live line gives the legs as drawn, and remains dark`);
+        noCue(t, after, `${where} after flip ${i + 1}`);
+        capsuleCheck(t, after, `${where} flip ${i + 1}`);
+      }
+      await d.sw();
+      s = await d.snap();
+      t.eq([s.live, s.lit, s.observation], [L("l3.s5.liveSwitchOnDark"), false, L("l3.s5.neutralStillDark")], `${where}: switch on again, still dark`);
+      if (variant === "rightClip") {
+        t.eq([s.open, s.way], [["minus"], "forward"], "rightClip: the minus-side clip is open and the LED is forward");
+        // A blind flip makes it worse, and no line says so.
+        await d.flip();
+        const { s: flipped, r } = await positionChecks(t, page, d, "rightClip after a blind flip");
+        t.eq([flipped.lit, flipped.solved, flipped.live], [false, null, fill(L("l3.s5.liveFlippedDark"), legValues(r.long))], "rightClip: a blind flip fails, and remains dark");
+        noCue(t, flipped, "rightClip after a blind flip");
+        await d.clip("minus");
+        s = await d.snap();
+        t.eq([s.lit, s.live, s.clipNames.minus], [false, fill(L("l3.clip.liveConnectedDark"), { clip: S5_CLIP.minus }), s5ClipLabel("minus", true)], "rightClip: clip closed with the LED turned round stays dark");
+        await d.clip("plus");
+        s = await d.snap();
+        t.eq([s.live, s.clipNames.plus], [fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP.plus }), s5ClipLabel("plus", false)], "rightClip: opening a clip on a dark LED remains dark");
+        await positionChecks(t, page, d, "rightClip with the plus clip open");
+        await shot("rightClip-plus-open");
+        await d.clip("plus");
+        await d.sw();
+        await d.flip();
+        s = await d.snap();
+        t.eq([s.lit, s.way], [false, "forward"], "rightClip: forward again with the switch off stays dark");
+        await d.sw();
+        s = await d.snap();
+        t.eq([s.lit, s.live.startsWith(L("l3.s5.liveSwitchOnLit"))], [true, true], "rightClip: switch on with clips closed and the LED forward lights it");
+      } else {
+        t.eq([s.open, s.way], [[], "reversed"], `${where}: clips closed and the LED reversed`);
+        // Opening a clip does not help, and says nothing about the LED.
+        await d.clip("minus");
+        s = await d.snap();
+        t.eq(s.live, fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP.minus }), `${where}: opening a clip on a dark LED remains dark`);
+        await positionChecks(t, page, d, `${where} with the minus clip open`);
+        noCue(t, s, `${where} with the minus clip open`);
+        await d.clip("minus");
+        await d.flip();
+        const r = await rendered(page);
+        s = await d.snap();
+        t.eq([s.lit, s.live.startsWith(fill(L("l3.s5.liveFlippedLit"), legValues(r.long))), r.long], [true, true, r.clamp], `${where}: the flip lights it, and the line gives the legs as drawn`);
+      }
+      s = await d.snap();
+      t.eq([s.doorway, s.teaser, s.rays, s.upnext], [true, true, 7, L("l3.s5.nextMystery")], `${where}: lit doorway, the loose-clip teaser and the breadboard line`);
+      capsuleCheck(t, s, `${where} lit`);
+      t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: L("l3.runner.nextLockedAria") }, `${where}: the next lesson is locked, and says so`);
+      await shot(`${variant}-lit`);
+    } else {
+      await d.solve();
+    }
+    s = await d.snap();
+    if (!s.deal) break;
+    await d.act("deal");
+    await d.settle(80);
+  }
+  t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts appeared");
+});
+
+gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
+  await d.toS5();
+  let s = await d.snap();
+  t.eq([s.text, s.hintBtn, s.focus], [L("l3.s5.text"), L("l3.s5.showHintBtn"), "owl-heading"], "first layout: the first-visit line, focus on the heading");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn"), true], "no hint on an unseen layout: unaided, +30");
+  t.eq(s.focus, "owl-heading", "the solve moves focus to the heading");
+  // The solved bench locks.
+  await d.flip();
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.way, s.sw], [true, "forward", true], "the solved bench takes no more input");
+  await shot("s5-unaided");
+  await d.act("deal");
+  s = await d.snap();
+  t.eq([s.text, s.solved], [L("l3.s5.replayTextPracticeMastered"), null], "after mastery every deal is practice");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredNoHint") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice without hints: no new XP, best kept");
+  await d.act("deal");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredAssisted") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice with a hint: still practice, best not lowered");
+  // Replay from start keeps the session's mastery: the next Screen 5 is practice.
+  await d.act("restart");
+  s = await d.snap();
+  t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1");
+  await d.toS5();
+  s = await d.snap();
+  t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the layout is practice");
+  await d.solve();
+  t.eq((await d.snap()).solved?.outcome, "practice", "a repeat after mastery never pays again");
+});
+
+gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
+  await d.toS5();
+  await d.act("hint");
+  let s = await d.snap();
+  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "1", text: L("l3.s5.hint1") }, ["hint:batteryPlus", "hint:switch"], L("l3.s5.moreHelpBtn")], "hint 1 frames battery plus and the switch");
+  await shot("s5-hint1");
+  await d.act("hint");
+  s = await d.snap();
+  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "2", text: L("l3.s5.hint2Reversed") }, ["hint:led"], null], "hint 2 names the reversed LED and frames it");
+  await shot("s5-hint2");
+  // Switch off: hint 2 follows the bench.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Switch"), ["hint:switch"]], "hint 2 with the switch off asks for the switch");
+  await d.sw();
+  await d.clip("plus");
+  s = await d.snap();
+  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Both"), ["hint:led", "hint:plusClip"]], "hint 2 with an open clip and a reversed LED");
+  await d.clip("plus");
+  // The latch survives a skip and Replay from start.
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results, s.deal], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null], "skip: the recap, 0 XP, no next layout");
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([s.way, s.open, s.sw], ["reversed", [], true], "the same layout comes back as dealt");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.deal], ["assisted", [L("l3.s5.xpAssisted")], L("l3.s5.tryFreshBtn")], "the hint still counts after skip and replay: assisted, +25");
+  await d.act("deal");
+  s = await d.snap();
+  t.eq([s.text, s.hint, s.rings], [L("l3.s5.replayTextFresh"), null, []], "a fresh layout starts with no hint and no ring");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the fresh layout without hints: unaided, +30");
+});
+
+gate("s5-skipped", { query: "?review=1" }, async ({ t, d, shot }) => {
+  let s = await d.snap();
+  t.eq(s.skip, true, "?review=1 offers Next page");
+  for (const next of ["s2", "s3", "s4", "s5"]) {
+    await d.act("skip");
+    await d.waitScreen(next);
+  }
+  s = await d.snap();
+  noCue(t, s, "skipped run on entry");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart, s.skip], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolved") }, [L("l3.s5.xpSkipped")], null, true, false], "a solve after skipped screens: 0 XP, replay only");
+  await shot("s5-skipped-solved");
+  await d.act("restart");
+  await d.toS5();
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run after the skipped one still earns unaided +30");
+});
+
+gate("no-skip-without-review", {}, async ({ t, d }) => {
+  t.eq((await d.snap()).skip, false, "no Next page without ?review=1");
+});
+
+// ── Two actions in one tick ───────────────────────────────────────────────────
+
+gate("tick-double", {}, async ({ t, d }) => {
+  await d.toS4();
+  await d.profCheck();
+  const flipSel = '[data-control="flip-led"]';
+  await d.sameTick([flipSel, flipSel]);
+  await d.settle(120);
+  let s = await d.snap();
+  t.eq([s.way, s.lit, s.primary.ready], ["forward", true, true], "two flips in one tick: the first lights and locks the bench, the second does nothing");
+  await d.primary();
+  await d.waitScreen("s5");
+  await d.settle(80);
+  await d.sameTick(['[data-action="hint"]', flipSel]);
+  await d.settle(120);
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "a hint and the fix in one tick: assisted, never unaided");
+});
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+
+gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
+  const press = async (selector, key = "Enter") => {
+    const found = await d.tabTo(selector);
+    if (!found) throw new Error(`Tab never reached ${selector}`);
+    await page.keyboard.press(key);
+    await d.settle(80);
+  };
+  const PRIMARY = '[data-primary="true"]';
+  await press('[data-control="flip-bulb"]', "Space");
+  await press('[data-control="led-switch"]', "Space");
+  await press(PRIMARY);
+  await d.waitScreen("s2");
+  t.eq((await d.snap()).focus, "owl-heading", "a new screen puts focus on its heading");
+  await d.tabTo('input[name="owl-predict"]');
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await press(PRIMARY);
+  t.eq((await d.snap()).focus, "step", "a new Screen 2 step puts focus on its prompt");
+  await d.tabTo('input[name="owl-why"]');
+  await page.keyboard.press("ArrowDown");
+  await press(PRIMARY);
+  await press('[data-control="flip-led"]', "Space");
+  await page.keyboard.press("Enter");
+  await d.settle(80);
+  let s = await d.snap();
+  t.eq([s.lit, s.primary.ready], [true, true], "Space then Enter on the flip button: both directions seen");
+  await press(PRIMARY);
+  await press('[data-reconcile="0"]');
+  t.ok((await d.snap()).focus !== "body", "focus stays in the lesson after the reconcile buttons leave");
+  await press(PRIMARY);
+  await d.waitScreen("s3");
+  for (const id of ["long", "short", "flat"]) await press(`.owl-clue[data-clue="${id}"]`, "Space");
+  await press('[data-control="flip-led"]');
+  await press(PRIMARY);
+  await d.waitScreen("s4");
+  await press('[data-action="prof-trace"]');
+  await page.waitForSelector('.owl-ring[data-ring="guide"]', { timeout: 6000 });
+  t.ok((await d.snap()).focus !== "body", "focus stays in the lesson after the check button leaves");
+  await press('.il-hit-clip[data-clip="plus"]', "Space");
+  t.eq((await d.snap()).open, ["plus"], "Space opens a clip");
+  await page.keyboard.press("Enter");
+  await d.settle(80);
+  t.eq((await d.snap()).open, [], "Enter closes it");
+  await press('[data-control="flip-led"]', "Space");
+  await press(PRIMARY);
+  await d.waitScreen("s5");
+  await press('[data-control="flip-led"]', "Space");
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.focus], ["unaided", [L("l3.s5.xpUnaided")], "owl-heading"], "the whole lesson by keyboard: unaided, +30, focus on the heading");
+  const order = [];
+  for (let i = 0; i < 8; i += 1) {
+    await page.keyboard.press("Tab");
+    order.push((await d.snap()).focus);
+  }
+  t.ok(order.includes("deal") && order.includes("restart"), "the solved screen's buttons are in the Tab order", order.join(","));
+  t.note("solvedTabOrder", order);
+});
+
+// ── Geometry at 1280x640 in four modes ────────────────────────────────────────
+
+const MODES = [
+  { id: "normal", reduced: false, forced: false },
+  { id: "reduced", reduced: true, forced: false },
+  { id: "forced", reduced: false, forced: true },
+  { id: "forced-reduced", reduced: true, forced: true },
+];
+
+for (const mode of MODES) {
+  gate(`geo-${mode.id}`, { width: 1280, height: 640, reduced: mode.reduced, forced: mode.forced, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const fills = {};
+    const look = async (where, { ended = false } = {}) => {
+      await d.settle(mode.reduced ? 60 : 420);
+      const g = await geoProbe(page);
+      geoChecks(t, g, where, { forced: mode.forced, ended });
+      const s = await d.snap();
+      capsuleCheck(t, s, where);
+      if (s.way) rayCheck(t, s, where);
+      if (g.domeFill) fills[s.lit ? "lit" : "dark"] = g.domeFill;
+      return s;
+    };
+    await look("s1 start");
+    await d.flipBulb();
+    await d.sw();
+    await look("s1 both on");
+    await shot("s1");
+    await d.primary();
+    await d.waitScreen("s2");
+    await look("s2 predict");
+    await d.toS2Test();
+    await look("s2 test forward lit");
+    await d.flip();
+    await look("s2 test reversed dark");
+    await shot("s2-reversed");
+    await d.sw();
+    await look("s2 test switch off");
+    await d.sw();
+    await d.flip();
+    await d.primary();
+    await d.poke('[data-reconcile="0"]');
+    await look("s2 explained");
+    await d.primary();
+    await d.waitScreen("s3");
+    await look("s3 start");
+    for (const id of ["long", "short", "flat"]) await d.clue(id);
+    await look("s3 clues");
+    await d.flip();
+    await look("s3 aligned");
+    await shot("s3");
+    await d.primary();
+    await d.waitScreen("s4");
+    await look("s4 start");
+    await d.profCheck();
+    await look("s4 repair");
+    await d.clip("plus");
+    await d.clip("minus");
+    await look("s4 both clips open");
+    await shot("s4-clips-open");
+    await d.sw();
+    await look("s4 switch off, clips open");
+    await d.sw();
+    await d.clip("plus");
+    await d.clip("minus");
+    await d.flip();
+    await look("s4 lit");
+    await d.primary();
+    await d.waitScreen("s5");
+    const seen = new Set();
+    for (let deals = 0; deals < 40 && seen.size < VARIANTS.length; deals += 1) {
+      let s = await d.snap();
+      const variant = VARIANT_OF((await rendered(page)).battery, s.open);
+      if (!seen.has(variant)) {
+        seen.add(variant);
+        await look(`s5 ${variant} dealt`);
+        await shot(`s5-${variant}`);
+        for (const id of CLIPS) if (!s.open.includes(id)) await d.clip(id);
+        await look(`s5 ${variant} both clips open`);
+        await d.flip();
+        await look(`s5 ${variant} both clips open, flipped`);
+        await d.flip();
+        for (const id of CLIPS) if (!s.open.includes(id)) await d.clip(id);
+        await d.act("hint");
+        await look(`s5 ${variant} hint 1`);
+        await d.act("hint");
+        await look(`s5 ${variant} hint 2`);
+        await d.solve();
+        await look(`s5 ${variant} lit`, { ended: true });
+        await shot(`s5-${variant}-lit`);
+      } else await d.solve();
+      s = await d.snap();
+      if (!s.deal) break;
+      await d.act("deal");
+    }
+    t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts measured");
+    if (mode.forced) t.ok(fills.lit && fills.dark && fills.lit !== fills.dark, "forced colours: a lit dome and a dark dome are filled differently", JSON.stringify(fills));
+    t.note("domeFills", fills);
+  });
+}
+
+// ── Full playthroughs ─────────────────────────────────────────────────────────
+
+const PLAYS = [
+  { id: "1280x640", width: 1280, height: 640 },
+  { id: "1280x640-reduced", width: 1280, height: 640, reduced: true },
+  { id: "1280x640-forced", width: 1280, height: 640, forced: true },
+  { id: "1280x640-forced-reduced", width: 1280, height: 640, reduced: true, forced: true },
+  { id: "1024x768", width: 1024, height: 768 },
+  { id: "1280x800", width: 1280, height: 800 },
+  { id: "1440x900", width: 1440, height: 900 },
+];
+
+for (const play of PLAYS) {
+  gate(`play-${play.id}`, { ...play, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const sizes = {};
+    const stop = async (name, n) => {
+      await d.settle(play.reduced ? 60 : 420);
+      const s = await d.snap();
+      t.eq([s.progress, s.heading, s.h1], [SCREEN_OF(n), SCREEN_OF(n), [L("l3.meta.title")]], `${name}: progress line, heading and one h1`);
+      railChecks(t, await railState(page), name);
+      auditChecks(t, await copyAudit(page), name);
+      const g = await geoProbe(page);
+      geoChecks(t, g, name, { forced: !!play.forced, ended: s.ended });
+      capsuleCheck(t, s, name);
+      sizes[name] = { scale: g.scale, minBig: g.minBig, minSmall: g.minSmall, minGap: g.minGap, minLabel: g.minLabel.px };
+      await shot(name);
+      return s;
+    };
+    await stop("s1-start", 1);
+    await d.flipBulb();
+    await d.sw();
+    await stop("s1-done", 1);
+    await d.primary();
+    await d.waitScreen("s2");
+    await stop("s2-predict", 2);
+    await d.pick("predict", 0);
+    await d.primary();
+    await stop("s2-why", 2);
+    await d.pick("why", 0);
+    await d.primary();
+    await stop("s2-test", 2);
+    await d.flip();
+    await stop("s2-test-reversed", 2);
+    await d.flip();
+    await d.primary();
+    await stop("s2-explain", 2);
+    await d.poke('[data-reconcile="0"]');
+    await stop("s2-explained", 2);
+    await d.poke(".il-depth-toggle");
+    await stop("s2-depth", 2);
+    await d.primary();
+    await d.waitScreen("s3");
+    await stop("s3-start", 3);
+    for (const id of ["long", "short", "flat"]) await d.clue(id);
+    await stop("s3-clues", 3);
+    await d.flip();
+    await stop("s3-done", 3);
+    await d.poke(".il-depth-toggle");
+    await stop("s3-depth", 3);
+    await d.primary();
+    await d.waitScreen("s4");
+    await stop("s4-start", 4);
+    await d.profCheck();
+    await stop("s4-repair", 4);
+    await d.clip("minus");
+    await stop("s4-clip-open", 4);
+    await d.sw();
+    await stop("s4-switch-off", 4);
+    await d.sw();
+    await d.clip("minus");
+    await d.flip();
+    await stop("s4-fixed", 4);
+    await d.primary();
+    await d.waitScreen("s5");
+    let s = await stop("s5-entry", 5);
+    noCue(t, s, "s5-entry");
+    await d.act("hint");
+    await stop("s5-hint1", 5);
+    await d.act("hint");
+    await stop("s5-hint2", 5);
+    await d.solve();
+    s = await stop("s5-solved-assisted", 5);
+    t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "playthrough with hints: assisted, +25");
+    // Every later layout, until all four have been on screen.
+    const seen = new Set(["rightReversed"]);
+    for (let deals = 0; deals < 40 && seen.size < VARIANTS.length && s.deal; deals += 1) {
+      await d.act("deal");
+      await d.settle(80);
+      s = await d.snap();
+      const variant = VARIANT_OF((await rendered(page)).battery, s.open);
+      if (!seen.has(variant)) {
+        seen.add(variant);
+        s = await stop(`s5-${variant}`, 5);
+        if (!s.hint) noCue(t, s, `s5-${variant}`);
+        await d.solve();
+        s = await stop(`s5-${variant}-solved`, 5);
+      } else {
+        await d.solve();
+        s = await d.snap();
+      }
+    }
+    t.eq([...seen].sort(), [...VARIANTS].sort(), "all four layouts shown");
+    await d.act("restart");
+    s = await stop("s1-after-replay", 1);
+    t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1 with the tester off");
+    t.note("sizes", sizes);
+  });
+}
+
+// ── Run ───────────────────────────────────────────────────────────────────────
+
+const match = (name) => ONLY.length === 0 || ONLY.some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
+const selected = GATES.filter((g) => match(g.name));
+if (argv.includes("--list")) {
+  for (const g of selected) console.log(g.name);
+  process.exit(0);
+}
+mkdirSync(OUT, { recursive: true });
+const { chromium } = await import(PW);
+const browser = await chromium.launch({ executablePath: CHROME });
+const results = [];
+const queue = [...selected];
+const started = Date.now();
+console.log(`The One-Way Light gates: ${selected.length} gates, ${JOBS} at a time, host ${HOST}, copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`);
+await Promise.all(
+  Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
+    while (queue.length) {
+      const g = queue.shift();
+      const r = await runGate(browser, g);
+      results.push(r);
+      console.log(`${r.fails ? "FAIL" : "PASS"} ${r.name.padEnd(28)} ${String(r.passes).padStart(4)} pass ${String(r.fails).padStart(3)} fail ${r.secs.toFixed(1).padStart(6)} s`);
+      for (const line of r.failed.slice(0, 12)) console.log(`     ${line.slice(0, 420)}`);
+      if (r.failed.length > 12) console.log(`     ... ${r.failed.length - 12} more in logs/${r.name}.txt`);
+    }
+  }),
+);
+await browser.close();
+results.sort((a, b) => selected.findIndex((g) => g.name === a.name) - selected.findIndex((g) => g.name === b.name));
+const total = results.reduce((n, r) => n + r.passes, 0);
+const failed = results.reduce((n, r) => n + r.fails, 0);
+const summary = [
+  `The One-Way Light gates ${new Date().toISOString()} host ${HOST} copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`,
+  ...results.map((r) => `${r.fails ? "FAIL" : "PASS"} ${r.name.padEnd(28)} ${r.passes} pass ${r.fails} fail ${r.secs} s`),
+  `${failed ? "FAILED" : "ALL PASS"}: ${results.length} gates, ${total} checks passed, ${failed} failed, ${((Date.now() - started) / 1000).toFixed(0)} s`,
+].join("\n");
+writeFileSync(join(OUT, "summary.txt"), `${summary}\n`);
+writeFileSync(join(OUT, "summary.json"), `${JSON.stringify({ host: HOST, copySha: COPY_SHA, copyKeys: COPY_KEYS, results }, null, 2)}\n`);
+console.log(summary.split("\n").at(-1));
+process.exit(failed ? 1 : 0);

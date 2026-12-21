@@ -250,6 +250,11 @@
           "new": "{clip} disconnected. The red LED went dark."
         },
         {
+          "id": "l3.clip.liveOpenedStillDark",
+          "role": "bench_explanation",
+          "new": "{clip} disconnected. The red LED remains dark."
+        },
+        {
           "id": "l3.s1.paneAria",
           "role": "option",
           "new": "Fort bulb and LED tester bench"
@@ -373,6 +378,11 @@
           "id": "l3.s2.paneAria",
           "role": "option",
           "new": "Protected LED direction test bench"
+        },
+        {
+          "id": "l3.s2.switchAria",
+          "role": "option",
+          "new": "Protected LED tester switch"
         },
         {
           "id": "l3.s2.entryLive",
@@ -545,6 +555,16 @@
           "new": "LED reversed in the tester. Even with a closed loop, the red LED stays dark."
         },
         {
+          "id": "l3.s2.liveReversedWentDark",
+          "role": "bench_explanation",
+          "new": "LED flipped around in the tester. With the switch on, the red LED went dark."
+        },
+        {
+          "id": "l3.s2.liveFlippedSwitchOff",
+          "role": "bench_explanation",
+          "new": "LED flipped around while the switch is off. The red LED is dark."
+        },
+        {
           "id": "l3.s2.liveForwardLit",
           "role": "bench_explanation",
           "new": "LED placed forward in the tester. The red LED lights up right away."
@@ -715,9 +735,14 @@
           "new": "LED flipped. Longer leg meets plus and flat rim edge meets minus, lighting the tester."
         },
         {
+          "id": "l3.s3.liveFlippedWentDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Shorter leg and flat rim edge face plus, so the tester went dark."
+        },
+        {
           "id": "l3.s3.liveFlippedDark",
           "role": "bench_explanation",
-          "new": "LED flipped. Shorter leg and flat rim edge face plus, so the tester stays dark."
+          "new": "LED flipped. Shorter leg and flat rim edge face plus, and the tester is dark."
         },
         {
           "id": "l3.s3.lockContinue",
@@ -738,6 +763,11 @@
           "id": "l3.s4.paneAria",
           "role": "option",
           "new": "Guided reversed LED repair bench"
+        },
+        {
+          "id": "l3.s4.switchAria",
+          "role": "option",
+          "new": "Doorway LED switch"
         },
         {
           "id": "l3.s4.entryLive",
@@ -800,9 +830,14 @@
           "new": "Doorway LED flipped. Longer leg faces plus and the doorway light lit up."
         },
         {
+          "id": "l3.s4.liveFlippedWentDark",
+          "role": "bench_explanation",
+          "new": "Doorway LED flipped. The doorway LED went dark."
+        },
+        {
           "id": "l3.s4.liveFlippedDark",
           "role": "bench_explanation",
-          "new": "Doorway LED flipped. The red LED stays dark."
+          "new": "Doorway LED flipped. The doorway LED is dark."
         },
         {
           "id": "l3.s4.liveSwitchOn",
@@ -890,6 +925,11 @@
           "new": "Independent protected LED repair bench"
         },
         {
+          "id": "l3.s5.switchAria",
+          "role": "option",
+          "new": "Fort marker LED switch"
+        },
+        {
           "id": "l3.s5.flipLedAria",
           "role": "option",
           "new": "Flip marker LED around"
@@ -935,9 +975,14 @@
           "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED lit up."
         },
         {
+          "id": "l3.s5.liveFlippedWentDark",
+          "role": "bench_explanation",
+          "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED went dark."
+        },
+        {
           "id": "l3.s5.liveFlippedDark",
           "role": "bench_explanation",
-          "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED stays dark."
+          "new": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED remains dark."
         },
         {
           "id": "l3.s5.liveSwitchOnLit",

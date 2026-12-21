@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 47fa4234). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy de7a6e55). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -209,7 +209,11 @@ describe("Screen 2: predict, give a reason, flip the LED, explain", () => {
     expect(isLit(dark)).toBe(false);
     expect(dark.s2).toMatchObject({ sawReversed: true, sawForward: false });
     expect(s2Nudge(dark)).toBe(L3["l3.s2.test.nudgeFlipBack"]);
-    expect(dark.live).toBe(`${L3["l3.s2.liveReversedDark"]} ${L3["l3.s2.test.nudgeFlipBack"]}`);
+    // The flip turned a lit LED dark, and the line says so.
+    expect(dark.live).toBe(`${L3["l3.s2.liveReversedWentDark"]} ${L3["l3.s2.test.nudgeFlipBack"]}`);
+    // Off and on again with the LED still reversed: it was dark already, so nothing "went" dark.
+    const again = run(dark, [A.sw, A.sw]);
+    expect(again.live).toBe(`${L3["l3.s2.liveReversedDark"]} ${L3["l3.s2.test.nudgeFlipBack"]}`);
     expect(step(dark, A.advance)).toBe(dark);
     const lit = step(dark, A.flip);
     expect(isLit(lit)).toBe(true);
@@ -225,7 +229,7 @@ describe("Screen 2: predict, give a reason, flip the LED, explain", () => {
       const s = run(off, Array.from({ length: flips }, () => A.flip));
       expect(s.s2, `${flips} flips`).toMatchObject({ sawReversed: false, sawForward: false });
       expect(s2Nudge(s)).toBe(L3["l3.s2.test.nudgeSwitchOn"]);
-      expect(s.live).toBe(L3["l3.s2.test.nudgeSwitchOn"]);
+      expect(s.live).toBe(`${L3["l3.s2.liveFlippedSwitchOff"]} ${L3["l3.s2.test.nudgeSwitchOn"]}`);
       expect(step(s, A.advance)).toBe(s);
     }
     // Reversed seen under power, then flipped forward with the switch off: forward is still unseen.
@@ -682,7 +686,7 @@ describe("announcements follow what actually changed", () => {
     expect(lit.live.startsWith(L3["l3.s3.liveFlippedLit"])).toBe(true);
     expect(isLit(lit)).toBe(true);
     const dark = step(lit, A.flip);
-    expect(dark.live).toBe(L3["l3.s3.liveFlippedDark"]);
+    expect(dark.live).toBe(L3["l3.s3.liveFlippedWentDark"]);
     expect(isLit(dark)).toBe(false);
     const done = run(toS3(), S3_WORK);
     expect(done.live).toBe(`${L3["l3.s3.liveFlippedLit"]} ${L3["l3.s3.explain"]}`);
@@ -693,7 +697,7 @@ describe("announcements follow what actually changed", () => {
     const name = CLIP_NAMES.minus;
     const open = step(start, A.clip("minus"));
     // The LED was already dark: the clip line does not say it went dark.
-    expect(open.live).toBe(`${fill(L3["l3.clip.liveOpened"], { clip: name })} ${L3["l3.s4.wrongOpenClipAndReversed"]}`);
+    expect(open.live).toBe(`${fill(L3["l3.clip.liveOpenedStillDark"], { clip: name })} ${L3["l3.s4.wrongOpenClipAndReversed"]}`);
     // Flipped forward with a clip open: it stays dark, and the line after says why (the clip, not the LED).
     const flipped = step(open, A.flip);
     expect(flipped.tester.led).toBe("forward");
@@ -734,7 +738,7 @@ describe("announcements follow what actually changed", () => {
         s = step(s, A.flip);
         check(s);
         const long = longLegSide(plus, s.tester.led);
-        expect(s.live).toBe(`LED flipped. Longer leg on ${POS_WORDS[long]}, flat rim edge on ${POS_WORDS[OPPOSITE[long]]}. The marker LED stays dark.`);
+        expect(s.live).toBe(`LED flipped. Longer leg on ${POS_WORDS[long]}, flat rim edge on ${POS_WORDS[OPPOSITE[long]]}. The marker LED remains dark.`);
       }
       expect(s.tester).toEqual({ ...start.tester, on: false });
       const on = step(s, A.sw);
@@ -755,7 +759,7 @@ describe("announcements follow what actually changed", () => {
     expect(s5Positions(start).led).toBe("LED longer leg on right, shorter leg and flat rim edge on left.");
     // A blind flip: positions swap, the LED stays dark, and no line calls either way round right or wrong.
     const flipped = step(start, A.flip);
-    expect(flipped.live).toBe("LED flipped. Longer leg on left, flat rim edge on right. The marker LED stays dark.");
+    expect(flipped.live).toBe("LED flipped. Longer leg on left, flat rim edge on right. The marker LED remains dark.");
     expect(flipped.attempt?.solved).toBe(false);
     // Closing the clip now: connected, still dark (the LED is the wrong way round, which no line says).
     const closed = step(flipped, A.clip("minus"));
@@ -769,7 +773,28 @@ describe("announcements follow what actually changed", () => {
     expect(on.live.startsWith(L3["l3.s5.liveSwitchOnLit"])).toBe(true);
     expect(on.attempt?.solved).toBe(true);
     const reopened = run(start, [A.clip("plus")]);
-    expect(reopened.live).toBe(fill(L3["l3.clip.liveOpened"], { clip: S5_CLIP_NAMES.plus }));
+    expect(reopened.live).toBe(fill(L3["l3.clip.liveOpenedStillDark"], { clip: S5_CLIP_NAMES.plus }));
+  });
+
+  it("flip and clip lines say went dark only for a lit LED, and is or remains dark for one that was dark already", () => {
+    // Screen 4: light it, flip it (lit to dark), then flip twice more with the switch off (dark to dark).
+    const lit4 = step(toRepair(), A.flip);
+    expect(isLit(lit4)).toBe(true);
+    // Solved locks Screen 4's bench, so the lit-to-dark cases come from an unsolved bench: open a clip, flip forward.
+    const open4 = run(toRepair(), [A.clip("plus"), A.flip]);
+    expect(open4.live.startsWith(L3["l3.s4.liveFlippedDark"])).toBe(true);
+    const off4 = run(toRepair(), [A.sw, A.flip]);
+    expect(off4.live.startsWith(L3["l3.s4.liveFlippedDark"])).toBe(true);
+    expect(step(off4, A.clip("minus")).live.startsWith(fill(L3["l3.clip.liveOpenedStillDark"], { clip: CLIP_NAMES.minus }))).toBe(true);
+    // Screen 5, every layout: a flip of a dark LED that leaves it dark "remains dark", with the legs' new places.
+    for (const variant of VARIANT_IDS) {
+      const start = s5On(variant);
+      const off = step(start, A.sw);
+      const flipped = step(off, A.flip);
+      const long = longLegSide(VARIANTS[variant].plus, flipped.tester.led);
+      expect(flipped.live, variant).toBe(fill(L3["l3.s5.liveFlippedDark"], { longPos: POS_WORDS[long], shortPos: POS_WORDS[OPPOSITE[long]] }));
+      expect(step(flipped, A.clip("plus")).live, variant).toBe(fill(L3["l3.clip.liveOpenedStillDark"], { clip: S5_CLIP_NAMES.plus }));
+    }
   });
 
   it("never says the LED went dark unless it was lit a moment before", () => {
@@ -781,9 +806,12 @@ describe("announcements follow what actually changed", () => {
         const before = s;
         const action = actions[Math.floor(random() * actions.length)];
         s = step(s, action, random);
-        if (s === before || !/went dark/.test(s.live)) continue;
+        if (s === before) continue;
         const wasLit = action.type === "toggleLamp" ? lampLit(before.lamp) : isLit(before);
-        expect(wasLit, `${action.type} on ${before.screen}: ${s.live}`).toBe(true);
+        if (/went dark/.test(s.live)) expect(wasLit, `${action.type} on ${before.screen}: ${s.live}`).toBe(true);
+        // And the other way round: a flip or a clip that turns a lit LED dark always says it went dark.
+        if ((action.type === "flipLed" || action.type === "toggleClip") && s.screen === before.screen && wasLit && !isLit(s)) expect(s.live, `${action.type} on ${before.screen}`).toMatch(/went dark/);
+        if ((action.type === "flipLed" || action.type === "toggleClip") && !wasLit) expect(s.live, `${action.type} on ${before.screen}`).not.toMatch(/went dark/);
       }
     }
   });
