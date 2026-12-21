@@ -1,0 +1,951 @@
+{
+  "lessons": [
+    {
+      "id": 5,
+      "title": "Opening Night (Five-Screen Canonical Teaching Contract)",
+      "pieces": [
+        {
+          "id": "l5.meta.chapter",
+          "role": "option",
+          "new": "Electronics · Path & Loop"
+        },
+        {
+          "id": "l5.meta.title",
+          "role": "option",
+          "new": "Opening Night"
+        },
+        {
+          "id": "l5.char.student",
+          "role": "option",
+          "new": "Student Ohmie"
+        },
+        {
+          "id": "l5.char.professor",
+          "role": "option",
+          "new": "Professor Ohmie"
+        },
+        {
+          "id": "l5.runner.continue",
+          "role": "option",
+          "new": "Continue"
+        },
+        {
+          "id": "l5.runner.nextStep",
+          "role": "option",
+          "new": "Next"
+        },
+        {
+          "id": "l5.runner.depthToggle",
+          "role": "option",
+          "new": "Engineering depth"
+        },
+        {
+          "id": "l5.runner.depthLocked",
+          "role": "bench_prompt",
+          "new": "Finish this screen for Engineering depth."
+        },
+        {
+          "id": "l5.runner.upNext",
+          "role": "option",
+          "new": "Up next"
+        },
+        {
+          "id": "l5.runner.nextTitle",
+          "role": "option",
+          "new": "Why Brightness Changes"
+        },
+        {
+          "id": "l5.runner.nextComingSoon",
+          "role": "bench_prompt",
+          "new": "Continue: Why Brightness Changes · Coming soon"
+        },
+        {
+          "id": "l5.runner.replayStart",
+          "role": "option",
+          "new": "Replay from start"
+        },
+        {
+          "id": "l5.runner.nextPage",
+          "role": "option",
+          "new": "Next page"
+        },
+        {
+          "id": "l5.runner.exitAria",
+          "role": "option",
+          "new": "Exit to Home"
+        },
+        {
+          "id": "l5.runner.qaBadge",
+          "role": "option",
+          "new": "Private QA preview"
+        },
+        {
+          "id": "l5.runner.soundOnAria",
+          "role": "option",
+          "new": "Turn sound on"
+        },
+        {
+          "id": "l5.runner.soundOffAria",
+          "role": "option",
+          "new": "Turn sound off"
+        },
+        {
+          "id": "l5.runner.progressAria",
+          "role": "option",
+          "new": "Screen {current} of {total}"
+        },
+        {
+          "id": "l5.mode.explore",
+          "role": "option",
+          "new": "Explore"
+        },
+        {
+          "id": "l5.mode.discover",
+          "role": "option",
+          "new": "Discover"
+        },
+        {
+          "id": "l5.mode.model",
+          "role": "option",
+          "new": "Model"
+        },
+        {
+          "id": "l5.mode.guided",
+          "role": "option",
+          "new": "Guided practice"
+        },
+        {
+          "id": "l5.mode.check",
+          "role": "option",
+          "new": "Check"
+        },
+        {
+          "id": "l5.status.beaconLit",
+          "role": "option",
+          "new": "Switch on · Beacon lit"
+        },
+        {
+          "id": "l5.status.beaconDark",
+          "role": "option",
+          "new": "Switch on · Beacon dark"
+        },
+        {
+          "id": "l5.status.beaconOff",
+          "role": "option",
+          "new": "Switch off · Beacon off"
+        },
+        {
+          "id": "l5.status.cutoffTripped",
+          "role": "option",
+          "new": "Safety cutoff · Check wiring"
+        },
+        {
+          "id": "l5.status.controlsLocked",
+          "role": "option",
+          "new": "Controls locked"
+        },
+        {
+          "id": "l5.canvas.batteryPack",
+          "role": "option",
+          "new": "Two AA cells"
+        },
+        {
+          "id": "l5.canvas.symbolPlus",
+          "role": "option",
+          "new": "+"
+        },
+        {
+          "id": "l5.canvas.symbolMinus",
+          "role": "option",
+          "new": "−"
+        },
+        {
+          "id": "l5.canvas.switchOff",
+          "role": "option",
+          "new": "Switch: off"
+        },
+        {
+          "id": "l5.canvas.switchOn",
+          "role": "option",
+          "new": "Switch: on"
+        },
+        {
+          "id": "l5.canvas.seriesResistor",
+          "role": "option",
+          "new": "Protective series resistor"
+        },
+        {
+          "id": "l5.canvas.redLed",
+          "role": "option",
+          "new": "Red LED"
+        },
+        {
+          "id": "l5.canvas.bareCopper",
+          "role": "option",
+          "new": "Bare copper tip"
+        },
+        {
+          "id": "l5.canvas.plasticJacket",
+          "role": "option",
+          "new": "Plastic jacket"
+        },
+        {
+          "id": "l5.s1.paneAria",
+          "role": "option",
+          "new": "Dark blanket fort entrance scene"
+        },
+        {
+          "id": "l5.s1.switchAria",
+          "role": "option",
+          "new": "Entrance beacon switch"
+        },
+        {
+          "id": "l5.s1.inspectBtn",
+          "role": "option",
+          "new": "Inspect bumped board"
+        },
+        {
+          "id": "l5.s1.text",
+          "role": "first_page",
+          "new": "Friends are arriving for fort opening night, and the bumped entrance beacon went dark. Check the switch and inspect the board."
+        },
+        {
+          "id": "l5.s1.prompt",
+          "role": "bench_prompt",
+          "new": "Confirm switch on and inspect board."
+        },
+        {
+          "id": "l5.s1.chipSwitchNeeded",
+          "role": "option",
+          "new": "Switch check: needed"
+        },
+        {
+          "id": "l5.s1.chipSwitchDone",
+          "role": "option",
+          "new": "Switch check: on"
+        },
+        {
+          "id": "l5.s1.chipInspectNeeded",
+          "role": "option",
+          "new": "Board check: needed"
+        },
+        {
+          "id": "l5.s1.chipInspectDone",
+          "role": "option",
+          "new": "Board check: done"
+        },
+        {
+          "id": "l5.s1.liveSwitchOnDark",
+          "role": "bench_explanation",
+          "new": "Entrance beacon switch is on, yet the beacon stays dark. Inspect the bumped breadboard next."
+        },
+        {
+          "id": "l5.s1.liveInspected",
+          "role": "bench_explanation",
+          "new": "Close-up shows shifted wires and parts on the bumped breadboard. Student Ohmie wants to tear everything out, so test systematically instead."
+        },
+        {
+          "id": "l5.s1.afterBoth",
+          "role": "teaching_page",
+          "new": "The switch is on, yet the bumped beacon stays dark. Test what happens when a dark circuit has more than one fault."
+        },
+        {
+          "id": "l5.s1.lockContinue",
+          "role": "bench_prompt",
+          "new": "Check switch and inspect board first."
+        },
+        {
+          "id": "l5.s2.paneAria",
+          "role": "option",
+          "new": "Two-fault breadboard beacon discovery bench"
+        },
+        {
+          "id": "l5.s2.entryLive",
+          "role": "bench_explanation",
+          "new": "Two faults sit on this bumped beacon: a reversed LED and an off-row jumper. Pick a prediction first."
+        },
+        {
+          "id": "l5.s2.studentGuessLabel",
+          "role": "option",
+          "new": "Student Ohmie's guess"
+        },
+        {
+          "id": "l5.s2.studentChipUntested",
+          "role": "option",
+          "new": "Untested"
+        },
+        {
+          "id": "l5.s2.studentChipDidNotHold",
+          "role": "option",
+          "new": "Didn't hold"
+        },
+        {
+          "id": "l5.s2.studentBet",
+          "role": "bench_explanation",
+          "new": "Student Ohmie thinks flipping the reversed LED alone will make the beacon glow right away, even with the off-row jumper."
+        },
+        {
+          "id": "l5.s2.studentDidNotHold",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's guess did not hold. Flipping only the LED left the beacon dark until the off-row jumper was fixed too."
+        },
+        {
+          "id": "l5.s2.stepPredict",
+          "role": "option",
+          "new": "Predict"
+        },
+        {
+          "id": "l5.s2.stepWhy",
+          "role": "option",
+          "new": "Why?"
+        },
+        {
+          "id": "l5.s2.stepTest",
+          "role": "option",
+          "new": "Test"
+        },
+        {
+          "id": "l5.s2.stepExplain",
+          "role": "option",
+          "new": "Explain"
+        },
+        {
+          "id": "l5.s2.yourPrediction",
+          "role": "option",
+          "new": "Your prediction"
+        },
+        {
+          "id": "l5.s2.yourReason",
+          "role": "option",
+          "new": "Your reason"
+        },
+        {
+          "id": "l5.s2.predict.stem",
+          "role": "stem",
+          "new": "This beacon has a reversed LED and an off-row jumper. If you flip only the LED, what happens?"
+        },
+        {
+          "id": "l5.s2.predict.opt0",
+          "role": "option",
+          "new": "The beacon lights brightly"
+        },
+        {
+          "id": "l5.s2.predict.opt1",
+          "role": "option",
+          "new": "The beacon glows dimly"
+        },
+        {
+          "id": "l5.s2.predict.opt2",
+          "role": "option",
+          "new": "The beacon stays dark"
+        },
+        {
+          "id": "l5.s2.predict.opt3",
+          "role": "option",
+          "new": "I am not sure yet"
+        },
+        {
+          "id": "l5.s2.lockPredict",
+          "role": "bench_prompt",
+          "new": "Pick a prediction to continue."
+        },
+        {
+          "id": "l5.s2.why.stem",
+          "role": "stem",
+          "new": "Why do you think that happens?"
+        },
+        {
+          "id": "l5.s2.why.opt0",
+          "role": "option",
+          "new": "Fixing polarity starts current moving"
+        },
+        {
+          "id": "l5.s2.why.opt1",
+          "role": "option",
+          "new": "The off-row jumper breaks the loop"
+        },
+        {
+          "id": "l5.s2.why.opt2",
+          "role": "option",
+          "new": "One fix lets partial current pass"
+        },
+        {
+          "id": "l5.s2.why.opt3",
+          "role": "option",
+          "new": "I want to test and see"
+        },
+        {
+          "id": "l5.s2.commitTest",
+          "role": "option",
+          "new": "Test fixing one fault"
+        },
+        {
+          "id": "l5.s2.lockWhy",
+          "role": "bench_prompt",
+          "new": "Pick a reason to test repairs."
+        },
+        {
+          "id": "l5.s2.test.text",
+          "role": "teaching_page",
+          "new": "Flip the reversed LED first while the switch is on, watch what happens, then move the off-row jumper to close the loop."
+        },
+        {
+          "id": "l5.s2.test.prompt",
+          "role": "bench_prompt",
+          "new": "Flip the LED, then fix the jumper."
+        },
+        {
+          "id": "l5.s2.test.promptJumper",
+          "role": "bench_prompt",
+          "new": "Keep the LED fix and move jumper."
+        },
+        {
+          "id": "l5.s2.test.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Switch on, then test the repairs."
+        },
+        {
+          "id": "l5.s2.test.nudgeSwitchOn",
+          "role": "bench_explanation",
+          "new": "Flip the beacon switch on first so you can observe the effect of each repair under power."
+        },
+        {
+          "id": "l5.s2.test.nudgeSecondFault",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way now, yet the beacon stayed dark because the jumper sits in the wrong row. Fix the jumper next."
+        },
+        {
+          "id": "l5.s2.test.lockContinue",
+          "role": "bench_prompt",
+          "new": "Test fixing both faults first."
+        },
+        {
+          "id": "l5.s2.liveOneFixedDark",
+          "role": "bench_explanation",
+          "new": "First fault fixed, yet the beacon stays dark. A second fault still blocks the loop."
+        },
+        {
+          "id": "l5.s2.liveBothFixedLit",
+          "role": "bench_explanation",
+          "new": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon."
+        },
+        {
+          "id": "l5.s2.fb.bothMatched",
+          "role": "bench_explanation",
+          "new": "Your prediction and reason matched the board. The off-row jumper kept the loop open until both faults were fixed."
+        },
+        {
+          "id": "l5.s2.fb.outcomeOnly",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the dark beacon, though the reason was the off-row jumper still breaking the loop."
+        },
+        {
+          "id": "l5.s2.fb.outcomeUncertainWhy",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the board, and testing both repairs showed why one fix alone stayed dark."
+        },
+        {
+          "id": "l5.s2.fb.reasonOnly",
+          "role": "bench_explanation",
+          "new": "Your reason was on track, though the beacon stayed completely dark after the first fix."
+        },
+        {
+          "id": "l5.s2.fb.uncertainWithReason",
+          "role": "bench_explanation",
+          "new": "Testing settled your open guess, and your reason matched why the second open gap kept it dark."
+        },
+        {
+          "id": "l5.s2.fb.uncertainExplored",
+          "role": "bench_explanation",
+          "new": "Testing both fixes settled the guess. Fixing one fault leaves a two-fault circuit dark until the second fault is fixed too."
+        },
+        {
+          "id": "l5.s2.fb.neitherMatched",
+          "role": "bench_explanation",
+          "new": "Fixing only the LED left the beacon completely dark, surprising both your guess and Student Ohmie."
+        },
+        {
+          "id": "l5.s2.reconcile.stem",
+          "role": "stem",
+          "new": "You fix a reversed LED on a dark board and it stays dark. What should you do next?"
+        },
+        {
+          "id": "l5.s2.reconcile.opt0",
+          "role": "option",
+          "new": "Keep the flip and check further"
+        },
+        {
+          "id": "l5.s2.reconcile.opt1",
+          "role": "option",
+          "new": "Undo the flip and swap parts"
+        },
+        {
+          "id": "l5.s2.badgeFits",
+          "role": "option",
+          "new": "Fits evidence"
+        },
+        {
+          "id": "l5.s2.badgeCheck",
+          "role": "option",
+          "new": "Check evidence"
+        },
+        {
+          "id": "l5.s2.lockReconcile",
+          "role": "bench_prompt",
+          "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "l5.s2.reconcile.explain",
+          "role": "bench_explanation",
+          "new": "When a board has two faults, fixing the first one does not light the LED yet. Keep verified fixes and finish checking the loop."
+        },
+        {
+          "id": "l5.s2.eng",
+          "role": "bench_explanation",
+          "new": "Multiple series faults mask each other because any single open break or reverse diode stops current. Systematic verification prevents undoing valid repairs."
+        },
+        {
+          "id": "l5.s3.paneAria",
+          "role": "option",
+          "new": "Four-point systematic circuit check model"
+        },
+        {
+          "id": "l5.s3.entryLive",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie's four-point check. Walk through all four checkpoints around the breadboard beacon in order."
+        },
+        {
+          "id": "l5.s3.text",
+          "role": "teaching_page",
+          "new": "Random guessing wastes time when two faults hide together. Step through Professor Ohmie's four-point check around the exact same beacon."
+        },
+        {
+          "id": "l5.s3.prompt",
+          "role": "bench_prompt",
+          "new": "Step through all four check points."
+        },
+        {
+          "id": "l5.s3.stepBtn",
+          "role": "option",
+          "new": "Check next point"
+        },
+        {
+          "id": "l5.s3.check1Btn",
+          "role": "option",
+          "new": "1. Switch on"
+        },
+        {
+          "id": "l5.s3.check2Btn",
+          "role": "option",
+          "new": "2. Bare copper contact"
+        },
+        {
+          "id": "l5.s3.check3Btn",
+          "role": "option",
+          "new": "3. Shared breadboard strips"
+        },
+        {
+          "id": "l5.s3.check4Btn",
+          "role": "option",
+          "new": "4. LED clues and resistor"
+        },
+        {
+          "id": "l5.s3.check1Caption",
+          "role": "bench_explanation",
+          "new": "Check 1: Confirm the power switch is on and the two AA cells sit seated in the holder."
+        },
+        {
+          "id": "l5.s3.check2Caption",
+          "role": "bench_explanation",
+          "new": "Check 2: Confirm every clip and jumper touches bare copper, never the outer plastic jacket."
+        },
+        {
+          "id": "l5.s3.check3Caption",
+          "role": "bench_explanation",
+          "new": "Check 3: Trace each shared five-hole strip and make sure no leg sits off by a row or across the trench."
+        },
+        {
+          "id": "l5.s3.check4Caption",
+          "role": "bench_explanation",
+          "new": "Check 4: Confirm the series resistor is in line and the LED longer leg faces plus while its flat edge faces minus."
+        },
+        {
+          "id": "l5.s3.chipChecksNeeded",
+          "role": "option",
+          "new": "Four checks: needed"
+        },
+        {
+          "id": "l5.s3.chipChecksDone",
+          "role": "option",
+          "new": "Four checks: complete"
+        },
+        {
+          "id": "l5.s3.lockContinue",
+          "role": "bench_prompt",
+          "new": "Walk through all four checkpoints first."
+        },
+        {
+          "id": "l5.s3.explain",
+          "role": "bench_explanation",
+          "new": "Checking switch, bare metal contact, shared strips, and LED orientation in order catches every fault without undoing good wiring."
+        },
+        {
+          "id": "l5.s3.eng",
+          "role": "bench_explanation",
+          "new": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable root-cause routine used on real prototypes."
+        },
+        {
+          "id": "l5.s4.paneAria",
+          "role": "option",
+          "new": "Guided three-fault practice bench"
+        },
+        {
+          "id": "l5.s4.entryLive",
+          "role": "bench_explanation",
+          "new": "Guided practice. Fix a clip on plastic, a wrong breadboard row, and a reversed LED one by one."
+        },
+        {
+          "id": "l5.s4.textModel",
+          "role": "teaching_page",
+          "new": "Practice the checklist on three single faults before the two-fault rescue. Watch Professor Ohmie spot the first fault, then fix all three."
+        },
+        {
+          "id": "l5.s4.traceBtn",
+          "role": "option",
+          "new": "Watch Professor check"
+        },
+        {
+          "id": "l5.s4.traceBtnAria",
+          "role": "bench_prompt",
+          "new": "Watch Professor Ohmie run the four-point check"
+        },
+        {
+          "id": "l5.s4.liveModelDone",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie checked the switch and spotted the power clip gripping plastic insulation on Round 1. Fix each practice fault in turn."
+        },
+        {
+          "id": "l5.s4.chipRound1Needed",
+          "role": "option",
+          "new": "1. Insulation: needed"
+        },
+        {
+          "id": "l5.s4.chipRound1Done",
+          "role": "option",
+          "new": "1. Insulation: fixed"
+        },
+        {
+          "id": "l5.s4.chipRound2Needed",
+          "role": "option",
+          "new": "2. Wrong row: needed"
+        },
+        {
+          "id": "l5.s4.chipRound2Done",
+          "role": "option",
+          "new": "2. Wrong row: fixed"
+        },
+        {
+          "id": "l5.s4.chipRound3Needed",
+          "role": "option",
+          "new": "3. LED direction: needed"
+        },
+        {
+          "id": "l5.s4.chipRound3Done",
+          "role": "option",
+          "new": "3. LED direction: fixed"
+        },
+        {
+          "id": "l5.s4.round1Text",
+          "role": "teaching_page",
+          "new": "First fault: Check 2 spots a clip gripping the plastic jacket. Move that clip onto the bare copper tip."
+        },
+        {
+          "id": "l5.s4.round1Prompt",
+          "role": "bench_prompt",
+          "new": "Move the clip onto bare copper."
+        },
+        {
+          "id": "l5.s4.round1Success",
+          "role": "bench_explanation",
+          "new": "Clip moved onto bare copper and beacon lit. Next practice round: check the breadboard rows."
+        },
+        {
+          "id": "l5.s4.round2Text",
+          "role": "teaching_page",
+          "new": "Second fault: Bare copper and LED clues look fine. Move the off-row jumper into the shared five-hole strip."
+        },
+        {
+          "id": "l5.s4.round2Prompt",
+          "role": "bench_prompt",
+          "new": "Move the jumper into the shared row."
+        },
+        {
+          "id": "l5.s4.round2Success",
+          "role": "bench_explanation",
+          "new": "Wrong breadboard row fixed and beacon lit. Final practice round: inspect LED orientation."
+        },
+        {
+          "id": "l5.s4.round3Text",
+          "role": "teaching_page",
+          "new": "Third fault: Switch, copper contacts, and rows all match. Flip the reversed LED so its longer leg faces plus."
+        },
+        {
+          "id": "l5.s4.round3Prompt",
+          "role": "bench_prompt",
+          "new": "Flip the reversed LED to light it."
+        },
+        {
+          "id": "l5.s4.round3Success",
+          "role": "bench_explanation",
+          "new": "LED orientation fixed. All three fault types are practiced and you are ready for the two-fault opening night rescue."
+        },
+        {
+          "id": "l5.s4.wrongSwitchOff",
+          "role": "bench_explanation",
+          "new": "The power switch is off. Flip the switch on so you can verify your guided repair."
+        },
+        {
+          "id": "l5.s4.wrongUnprotected",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED."
+        },
+        {
+          "id": "l5.s4.wrongOtherPart",
+          "role": "bench_explanation",
+          "new": "That part was already correct. Restore it and focus on the failing checkpoint for this practice round."
+        },
+        {
+          "id": "l5.s4.lockContinue",
+          "role": "bench_prompt",
+          "new": "Finish all three guided repairs first."
+        },
+        {
+          "id": "l5.s5.paneAria",
+          "role": "option",
+          "new": "Independent two-fault opening night bench"
+        },
+        {
+          "id": "l5.s5.entryLive",
+          "role": "bench_explanation",
+          "new": "Opening night rescue. Two faults keep this changed entrance beacon dark. Run the four-point check and restore the light."
+        },
+        {
+          "id": "l5.s5.text",
+          "role": "teaching_page",
+          "new": "Friends are at the fort door and two faults keep the beacon dark. Run the four-point check and fix both faults."
+        },
+        {
+          "id": "l5.s5.prompt",
+          "role": "bench_prompt",
+          "new": "Find and fix both beacon faults."
+        },
+        {
+          "id": "l5.s5.neutralInitial",
+          "role": "bench_explanation",
+          "new": "The entrance beacon is dark. Check switch, bare copper contacts, shared breadboard strips, and LED orientation in order."
+        },
+        {
+          "id": "l5.s5.neutralStillDark",
+          "role": "bench_explanation",
+          "new": "The entrance beacon is still dark. Keep any verified fix and continue through the four-point check."
+        },
+        {
+          "id": "l5.s5.rejectUnprotected",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Keep the supplied protective series resistor in line with the red LED."
+        },
+        {
+          "id": "l5.s5.rejectShort",
+          "role": "bench_explanation",
+          "new": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails."
+        },
+        {
+          "id": "l5.s5.showHintBtn",
+          "role": "option",
+          "new": "Show hint"
+        },
+        {
+          "id": "l5.s5.moreHelpBtn",
+          "role": "option",
+          "new": "More help"
+        },
+        {
+          "id": "l5.s5.hint1",
+          "role": "bench_explanation",
+          "new": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes."
+        },
+        {
+          "id": "l5.s5.hint2Switch",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 1 first. Flip the power switch on so you can verify repairs."
+        },
+        {
+          "id": "l5.s5.hint2Insulation",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 2 fails. One wire clip grips the plastic jacket instead of bare copper. Fix it, then keep checking."
+        },
+        {
+          "id": "l5.s5.hint2Row",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 3 fails. One lead sits in the wrong row or across the center trench from its partner strip."
+        },
+        {
+          "id": "l5.s5.hint2Led",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 4 fails. Verify the series resistor stays in line and match the LED longer leg toward battery plus."
+        },
+        {
+          "id": "l5.s5.solvedUnaided",
+          "role": "bench_explanation",
+          "new": "Fort entrance lit unaided. You diagnosed and repaired both faults systematically without hints."
+        },
+        {
+          "id": "l5.s5.solvedAssisted",
+          "role": "bench_explanation",
+          "new": "Fort entrance lit with hints. Try a fresh two-fault board without hints to prove unaided mastery."
+        },
+        {
+          "id": "l5.s5.solvedAssistedExhausted",
+          "role": "bench_explanation",
+          "new": "Fort entrance lit with hints. Every two-fault board appeared this session, so further rounds stay practice and keep your +25 XP score."
+        },
+        {
+          "id": "l5.s5.solvedPracticeNoHint",
+          "role": "bench_explanation",
+          "new": "Practice rescue passed without hints. Because every two-fault board already appeared this session, this repeat stays practice and keeps your prior score."
+        },
+        {
+          "id": "l5.s5.solvedPracticeAssisted",
+          "role": "bench_explanation",
+          "new": "Practice rescue passed with hints. Your earlier session score stays kept, and you can practice another board anytime."
+        },
+        {
+          "id": "l5.s5.solvedPracticeMasteredNoHint",
+          "role": "bench_explanation",
+          "new": "Practice rescue passed without hints. Your +30 XP unaided mastery score stays saved."
+        },
+        {
+          "id": "l5.s5.solvedPracticeMasteredAssisted",
+          "role": "bench_explanation",
+          "new": "Practice rescue passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+        },
+        {
+          "id": "l5.s5.xpUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided mastery"
+        },
+        {
+          "id": "l5.s5.xpAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l5.s5.xpPracticeOnly",
+          "role": "bench_prompt",
+          "new": "This run: Practice repeat · Prior score kept"
+        },
+        {
+          "id": "l5.s5.xpPracticeMastered",
+          "role": "bench_prompt",
+          "new": "This run: Extra practice · Prior score kept"
+        },
+        {
+          "id": "l5.s5.xpSkipped",
+          "role": "bench_prompt",
+          "new": "This run: Preview skip · 0 XP"
+        },
+        {
+          "id": "l5.s5.bestUnaided",
+          "role": "option",
+          "new": "Session best: +30 XP (unaided)"
+        },
+        {
+          "id": "l5.s5.bestAssisted",
+          "role": "option",
+          "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l5.s5.skippedRecap",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: two complete lamps with different brightness."
+        },
+        {
+          "id": "l5.s5.skippedPriorSolved",
+          "role": "bench_explanation",
+          "new": "Entrance beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l5.s5.tryFreshBtn",
+          "role": "option",
+          "new": "Try a fresh two-fault board"
+        },
+        {
+          "id": "l5.s5.practiceAnotherBtn",
+          "role": "option",
+          "new": "Practice another two-fault board"
+        },
+        {
+          "id": "l5.s5.replayTextFresh",
+          "role": "teaching_page",
+          "new": "A fresh bumped entrance beacon sits dark with two new faults. Run the four-point check and restore light without hints."
+        },
+        {
+          "id": "l5.s5.replayTextPractice",
+          "role": "teaching_page",
+          "new": "Practice round: every two-fault board already appeared this session. Restore the beacon while keeping your earlier score."
+        },
+        {
+          "id": "l5.s5.replayTextPracticeMastered",
+          "role": "teaching_page",
+          "new": "Extra practice: diagnose both faults and relight the entrance beacon while keeping your unaided mastery score."
+        },
+        {
+          "id": "l5.s5.nextMystery",
+          "role": "teaching_page",
+          "new": "Inside the lit fort, two complete lamps turn on side by side. Both loops are closed, yet one glows bright and one stays dim."
+        },
+        {
+          "id": "l5.s5.fortRelitLive",
+          "role": "bench_explanation",
+          "new": "The entrance beacon lit up and welcomed Student Ohmie's friends into the blanket fort for opening night."
+        }
+      ],
+      "questions": [
+        {
+          "id": "L5_S2_Predict",
+          "kind": "multipleChoice",
+          "stem": "This beacon has a reversed LED and an off-row jumper. If you flip only the LED, what happens?",
+          "options": [
+            "The beacon lights brightly",
+            "The beacon glows dimly",
+            "The beacon stays dark",
+            "I am not sure yet"
+          ],
+          "correctIndex": 2
+        },
+        {
+          "id": "L5_S2_Why",
+          "kind": "multipleChoice",
+          "stem": "Why do you think that happens?",
+          "options": [
+            "Fixing polarity starts current moving",
+            "The off-row jumper breaks the loop",
+            "One fix lets partial current pass",
+            "I want to test and see"
+          ],
+          "correctIndex": 1
+        },
+        {
+          "id": "L5_S2_Reconcile",
+          "kind": "multipleChoice",
+          "stem": "You fix a reversed LED on a dark board and it stays dark. What should you do next?",
+          "options": [
+            "Keep the flip and check further",
+            "Undo the flip and swap parts"
+          ],
+          "correctIndex": 0
+        }
+      ]
+    }
+  ]
+}
