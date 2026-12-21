@@ -405,19 +405,26 @@ export type InstantLoopVariant = "fort" | "lamp";
 
 /** Deck D overrides by card id (exact Neon High strings). */
 const LAMP_OVERRIDES: Record<string, Record<string, unknown>> = {
+  // Card 1 blanket fort opening (Leo msg_7063c3c8b10f, Luigi's sequence): light the fort first, observe, and only
+  // follow the cord into the on-screen model on Continue. No loop reveal on Card 1, visibly or accessibly.
   "switch-on": {
     character: "student",
-    text: "Student Ohmie bets this battery lamp's cord starts empty and needs time to fill. Flip the cord switch to test it.",
-    prompt: "Flip the lamp cord switch on.",
+    text: "Student Ohmie is trying to read inside a dark blanket fort. Flip the cord switch to light the fort lamp.",
+    prompt: "Flip the fort lamp switch on.",
+    // l1.c1.bridge: Professor Ohmie, after the light, inviting a prediction without spoiling Card 2.
     actionFeedback:
-      "The bulb lit right away. The lamp shell opens to show the battery loop inside. Glow alone cannot show what fills the cord.",
+      "The lamp lit the same instant, though glow alone cannot prove what sits inside its cord. Predict what fills the cord before peeking inside.",
+    // l1.c1.eng names electron drift throughout the loop, which answers Card 2's question before the cutaway. Collin
+    // msg_94b031b1c52d: no premature reveal through Engineering detail, so this card has no Engineering line here.
+    engineering: null,
   },
   "inside-the-cord": {
     showCharacter: true,
-    text: "Professor Ohmie opens the copper cutaway. Switch the lamp off first to test Student Ohmie's empty-cord guess, then switch it back on.",
-    prompt: "Switch the lamp off, then back on.",
+    // l1.c2.text corrected in msg_02a4495eb3de (an on-screen cord model; never an instruction to cut a real cord).
+    text: "Look inside the on-screen cord model and switch the lamp off, then on. Check whether the copper sits empty or holds countless tiny charges.",
+    prompt: "Switch the lamp off, then on.",
     actionFeedback:
-      "Off, the copper stayed packed with charges moving randomly and going nowhere overall. On, they drifted together. That shared drift is electric current.",
+      "The copper was never empty. Off, charges move randomly with no net drift. On, their shared drift in one direction is electric current.",
     nudgeOffObserved:
       "Even off, the copper stays packed with charges moving randomly, with no steady drift. Switch it back on.",
   },
@@ -483,23 +490,26 @@ export const BENCH_COPY = {
   simCueTag: "Idealized lamp: glows whenever current flows.",
   fortAria: "Fort lamp circuit bench",
   fortSwitchAria: "Fort lamp switch",
-  lampSceneAria: "Battery lamp on table with cord switch",
   lampAria: "Battery lamp circuit bench",
   lampCordSwitchAria: "Battery lamp cord switch",
   lampSwitchAria: "Battery lamp switch",
 } as const;
 
-/** Card 1 and 2 opener and character words (supplement group 1, Deck D2). */
+/** Card 1 and 2 opener and character words (supplement group 1, Deck D2, fort opener msg_7063c3c8b10f). */
 export const OPENER_COPY = {
   betUntested: "Untested",
   betHeld: "Held",
   betDidNotHold: "Didn't hold",
   sketchCaption: "Student Ohmie's guess",
-  viewToggleAria: "Switch bench view",
-  viewLamp: "Lamp",
-  viewInside: "Inside",
+  // l1.viewToggle.* (Lamp | Inside) are not used: Luigi's fort sequence (msg_4f5bbfcfc408) replaced the toggle.
   c2ReducedMotionOff: "Off: random motion, no net drift",
   railObserve: "Observe",
   railResult: "What you saw",
-  c1Revealed: "Switch on. Lamp lit. The battery loop inside the lamp is now visible.",
+  // l1.c1.* fort opener (Leo msg_7063c3c8b10f; sceneAriaLit and liveRevealed corrected in msg_02a4495eb3de).
+  c1SceneAriaOff:
+    "Student Ohmie sits inside a dim blanket fort holding a book beside an unlit battery lamp with a cord switch.",
+  c1SceneAriaLit: "The blanket fort lights up right away as the battery lamp glows, illuminating Student Ohmie's book.",
+  c1LiveRevealed: "Switch on. The fort lamp lights up right away, brightening the blanket fort.",
+  c1StudentBet:
+    "Student Ohmie guesses the cord started empty and charges raced from the battery to reach the bulb right away.",
 } as const;

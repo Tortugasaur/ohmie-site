@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
 import type { LessonRunnerProps } from "@/components/lesson/LessonRunner";
-import { CircuitBench } from "@/components/lesson/switchItOn/CircuitBench";
+import { CircuitBench, type ShellState } from "@/components/lesson/switchItOn/CircuitBench";
 import { OhmieAvatar, type OhmieMood } from "@/components/mascot/OhmieAvatar";
 import { trackInteraction } from "@/lib/analytics/posthog";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
+import { engineeringNeutral, mayRecordCompletion, reviewSkipAllowed } from "@/lib/lesson/lessonGates";
 import {
   attemptBench,
-  hasUnaidedMastery,
+  earnsUnaidedMastery,
   hintFor,
   neutralLine,
   noteBenchChange,
@@ -29,16 +30,36 @@ import {
   statusPill,
   type BenchAction,
   type BenchState,
-  type FaultVariant,
 } from "@/lib/lesson/switchItOn/circuit";
-import { startGoal, trackGoal, twoGapsNudge, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
+import { startGoal, trackGoal, type GoalProgress } from "@/lib/lesson/switchItOn/goals";
 import {
+  FRESH_REPLAY,
+  bestOf,
+  benchLocked,
+  betChipLabel,
+  cardCaveat,
+  cardNudge,
+  liveLine,
+  recapResultLines,
+  recapReturnLine,
+  studentBet,
+  type ReplayState,
+  type RunResult,
+  type StudentBet,
+} from "@/lib/lesson/switchItOn/run";
+import {
+  BENCH_COPY,
   CHARACTER_NAMES,
+  LAMP_REPLAY_FAULT_COPY,
+  LAMP_UNAIDED_CHECK_COPY,
   LESSON_CHAPTER_LABEL,
+  OPENER_COPY,
   REPLAY_FAULT_COPY,
-  SWITCH_IT_ON_CARDS,
   UNAIDED_CHECK_COPY,
+  instantLoopCards,
+  type InstantLoopVariant,
   type LessonCard,
+  type UnaidedCheckCopy,
 } from "@/lib/lesson/switchItOn/script";
 import { desktopPreviewStore } from "@/lib/readiness/desktopPreviewStore";
 import { desktopEntryForSource, nextDesktopEntry } from "@/lib/readiness/desktopChapter1";
@@ -62,6 +83,12 @@ const SOUNDS = {
 export interface SwitchItOnLessonProps extends LessonRunnerProps {
   /** Private QA route: nothing is saved, and the exit goes Home. */
   qa?: boolean;
+  /**
+   * "fort": the existing preview (/learn, /try, /qa/switch-it-on). "lamp": the battery lamp candidate on
+   * /qa/instant-loop (Darren synthesis msg_228d83d61209, Neon Deck D). Behavior is shared; words, the Card 1 lamp
+   * scene and the character rail differ.
+   */
+  variant?: InstantLoopVariant;
 }
 
 function useReducedMotion(): boolean {
@@ -77,15 +104,11 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-type ReplayState = { active: boolean; previous: FaultVariant | null; count: number };
-
-interface CompletionInfo {
-  xp: number;
-  unaided: boolean;
-}
-
-export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItOnLessonProps) {
-  const cards = SWITCH_IT_ON_CARDS;
+export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "fort" }: SwitchItOnLessonProps) {
+  const cards = useMemo(() => instantLoopCards(variant), [variant]);
+  const lamp = variant === "lamp";
+  const checkCopy: UnaidedCheckCopy = lamp ? LAMP_UNAIDED_CHECK_COPY : UNAIDED_CHECK_COPY;
+  const replayCopy = lamp ? LAMP_REPLAY_FAULT_COPY : REPLAY_FAULT_COPY;
   const progress = useProgress();
   const [sfxMuted] = useSfxMuted();
   const reducedMotion = useReducedMotion();
@@ -100,17 +123,27 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   const [attempt, setAttempt] = useState<FaultAttempt | null>(null);
   const [card7Solved, setCard7Solved] = useState(false);
   const [mastery, setMastery] = useState(false);
-  const [replay, setReplay] = useState<ReplayState>({ active: false, previous: null, count: 0 });
+  const [replay, setReplay] = useState<ReplayState>(FRESH_REPLAY);
   const [engineering, setEngineering] = useState(false);
   const [live, setLive] = useState("");
-  const [completion, setCompletion] = useState<CompletionInfo | null>(null);
+  const [completion, setCompletion] = useState<RunResult | null>(null);
+  /** Best result on record (the preview store, or this session on the QA route), shown only when it beats this run. */
+  const [best, setBest] = useState<RunResult | null>(null);
   const [reviewMode, setReviewMode] = useState(false);
 
   const attemptIdRef = useRef(1);
   const startedAtRef = useRef(Date.now());
   const helpCountRef = useRef(0);
   const wrongCountRef = useRef(0);
+  /** A card was passed with the review button in this run: no completion may be recorded (lessonGates). */
+  const skippedRef = useRef(false);
+  /** QA route only: the best result in this session, since the QA route stores nothing. */
+  const sessionBestRef = useRef<RunResult | null>(null);
+  /** Card 1, battery lamp: the first switch-on was announced as the lit fort (once per run). */
+  const fortLitAnnouncedRef = useRef(false);
   const railHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const coreRef = useRef<HTMLButtonElement | null>(null);
+  const engRef = useRef<HTMLButtonElement | null>(null);
 
   const card: LessonCard = cards[cardIndex];
   // Desktop Section 1 (preview only): this bench is "Instant Loop", built from Electronics lesson 0. Its result lives
@@ -125,15 +158,19 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    setReviewMode(params.get("review") === "1" && isPreviewBuild());
+    // "Next page" only on the private QA route in a preview build (Astra P1): never on /learn or /try.
+    setReviewMode(reviewSkipAllowed({ qa, previewBuild: isPreviewBuild(), reviewParam: params.get("review") }));
     setFromHome(params.get("from") === "home");
-  }, []);
+  }, [qa]);
 
   const sound = useCallback((file: string) => playSoundFile(file, 0.6), []);
 
+  /** Card 1 of the battery lamp candidate: the blanket fort covers the bench until Continue (Luigi, msg_4f5bbfcfc408). */
+  const fortScene = lamp && card.id === "switch-on";
+
   // ── Card entry ───────────────────────────────────────────────────────────────
   const enterCard = useCallback(
-    (index: number, current: BenchState) => {
+    (index: number, current: BenchState, liveText = "") => {
       const next = cards[index];
       const nextBench = next.setup ? next.setup(current) : current;
       setCardIndex(index);
@@ -154,21 +191,25 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
         setAttempt(keep);
         setBench(attemptBench(keep));
       }
-      setLive(`Card ${index + 1} of ${cards.length}.`);
-      trackInteraction("switch_it_on", "card_enter", { lessonId: lesson.id, card: next.id, qa });
+      // The focused heading already says "Mode · Card n of 8"; the live region only carries what the heading does not.
+      setLive(liveText);
+      trackInteraction("switch_it_on", "card_enter", { lessonId: lesson.id, card: next.id, qa, variant });
       requestAnimationFrame(() => railHeadingRef.current?.focus());
     },
-    [attempt, cards, lesson.id, qa],
+    [attempt, cards, lesson.id, qa, variant],
   );
 
   // ── Completion: isolated desktop preview store only ─────────────────────────────────
   // No progress.completeLesson, guest preview slot or lesson-session log: the desktop preview lessons share nothing
   // with iOS progress (no XP totals, completion inheritance or migration). The QA route saves nothing at all.
+  // A completion needs Card 7 actually passed in this run, with nothing skipped by the review button (lessonGates).
   const recordCompletion = useCallback(
-    (unaided: boolean) => {
-      if (completion) return;
+    (unaided: boolean): { thisRun: RunResult; best: RunResult | null } | null => {
+      if (completion) return { thisRun: completion, best };
+      if (!mayRecordCompletion({ checkPassed: card7Solved, skipped: skippedRef.current })) return null;
       const xp = unaided ? UNAIDED_XP : ASSISTED_XP;
-      setCompletion({ xp, unaided });
+      const result: RunResult = { xp, unaided };
+      setCompletion(result);
       playSfx("complete");
       const seconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
       trackInteraction("switch_it_on", "lesson_complete", {
@@ -182,73 +223,130 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
         wrongCount: wrongCountRef.current,
         seconds,
         qa,
+        variant,
       });
-      if (qa) return;
-      desktopPreviewStore.recordCompletion(desktopKey, { xpEarned: xp, unaided });
+      let stored: RunResult | null;
+      if (qa) {
+        stored = bestOf(sessionBestRef.current, result);
+        sessionBestRef.current = stored;
+      } else {
+        const record = desktopPreviewStore.recordCompletion(desktopKey, { xpEarned: xp, unaided });
+        stored = { xp: record.xpEarned, unaided: record.unaided };
+      }
+      setBest(stored);
+      return { thisRun: result, best: stored };
     },
-    [completion, course.subjectID, desktopKey, lesson.id, mode, qa],
+    [best, card7Solved, completion, course.subjectID, desktopKey, lesson.id, mode, qa, variant],
   );
 
   /**
-   * An unaided solve after an assisted pass (a replay from Card 7 or the recap) upgrades the result to unaided mastery:
-   * the same preview record goes up, once; never a second completion, never a downgrade.
+   * An unaided compound solve after an assisted pass (a replay from Card 7 or the recap) upgrades this run to unaided
+   * mastery: the same preview record goes up, once; never a second completion, never a downgrade.
    */
   const upgradeCompletion = useCallback(() => {
     if (!completion || completion.unaided) return;
-    const delta = UNAIDED_XP - completion.xp;
-    setCompletion({ xp: UNAIDED_XP, unaided: true });
-    trackInteraction("switch_it_on", "mastery_upgrade", { lessonId: lesson.id, desktopKey, delta, qa });
-    if (qa) return;
-    desktopPreviewStore.upgradeToUnaided(desktopKey, UNAIDED_XP);
+    const upgraded: RunResult = { xp: UNAIDED_XP, unaided: true };
+    setCompletion(upgraded);
+    trackInteraction("switch_it_on", "mastery_upgrade", { lessonId: lesson.id, desktopKey, delta: UNAIDED_XP - completion.xp, qa });
+    if (qa) {
+      sessionBestRef.current = bestOf(sessionBestRef.current, upgraded);
+      setBest(sessionBestRef.current);
+      return;
+    }
+    const record = desktopPreviewStore.upgradeToUnaided(desktopKey, UNAIDED_XP);
+    if (record) setBest({ xp: record.xpEarned, unaided: record.unaided });
   }, [completion, desktopKey, lesson.id, qa]);
+
+  const recapLine = (result: { thisRun: RunResult; best: RunResult | null } | null): string => {
+    const lines = recapResultLines(result?.thisRun ?? null, result?.best ?? null);
+    return liveLine(lines.thisRun, lines.best);
+  };
 
   const goNext = useCallback(() => {
     const nextIndex = cardIndex + 1;
     if (nextIndex >= cards.length) return;
-    if (cards[nextIndex].kind === "recap") recordCompletion(mastery);
-    enterCard(nextIndex, bench);
+    let text = "";
+    if (cards[nextIndex].kind === "recap") text = recapLine(recordCompletion(mastery));
+    enterCard(nextIndex, bench, text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bench, cardIndex, cards, enterCard, mastery, recordCompletion]);
+
+  const skipPage = useCallback(() => {
+    skippedRef.current = true;
+    goNext();
+  }, [goNext]);
 
   // ── Replay ───────────────────────────────────────────────────────────────────
   const dealFresh = useCallback(() => {
-    // Never repeats the last variant dealt, counting Card 7's compound fault as the first.
-    const previous = replay.previous ?? (attempt ? attempt.setup.variant : null);
-    const setup = dealReplayFault(previous);
+    // While mastery is open every deal is compound and never the setup dealt last (Card 7's counts); after mastery,
+    // single-fault practice deals that never repeat the last variant (Fable IL-E1).
+    const previous = replay.previous ?? attempt?.setup ?? null;
+    const setup = dealReplayFault(previous, Math.random, { mastery: !mastery });
     const fresh = startAttempt(setup, attemptIdRef.current++);
     setAttempt(fresh);
     setBench(attemptBench(fresh));
-    setReplay({ active: true, previous: setup.variant, count: replay.count + 1 });
-    setLive(`${REPLAY_FAULT_COPY.text} ${UNAIDED_CHECK_COPY.neutralInitial}`);
-    trackInteraction("switch_it_on", "replay_deal", { lessonId: lesson.id, variant: setup.variant, layout: setup.layout });
+    setReplay({ active: true, previous: setup, count: replay.count + 1 });
+    setLive(`${replayCopy.text} ${checkCopy.neutralInitial}`);
+    trackInteraction("switch_it_on", "replay_deal", {
+      lessonId: lesson.id,
+      variant: setup.variant,
+      layout: setup.layout,
+      masteryDeal: !mastery,
+    });
     requestAnimationFrame(() => railHeadingRef.current?.focus());
-  }, [attempt, lesson.id, replay.count, replay.previous]);
+  }, [attempt, checkCopy.neutralInitial, lesson.id, mastery, replay.count, replay.previous, replayCopy.text]);
 
   const backToRecap = useCallback(() => {
     setReplay((r) => ({ ...r, active: false }));
     const recapIndex = cards.findIndex((c) => c.kind === "recap");
     if (cardIndex !== recapIndex) {
-      recordCompletion(mastery);
-      enterCard(recapIndex, bench);
+      enterCard(recapIndex, bench, recapLine(recordCompletion(mastery)));
     } else {
       // Leaving a replay, solved or not, returns to the recap as it was: the working lit lamp, the result unchanged.
       const recap = cards[recapIndex];
-      setBench(recap.setup ? recap.setup(bench) : bench);
+      const restored = recap.setup ? recap.setup(bench) : bench;
+      setBench(restored);
+      setLive(recapReturnLine(recapIndex + 1, cards.length, restored));
       requestAnimationFrame(() => railHeadingRef.current?.focus());
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bench, cardIndex, cards, enterCard, mastery, recordCompletion]);
+
+  /** A full restart: a fresh run with its own result. The stored best stays, shown apart from this run. */
+  const replayLesson = useCallback(() => {
+    setAttempt(null);
+    setCard7Solved(false);
+    setMastery(false);
+    setCompletion(null);
+    setReplay(FRESH_REPLAY);
+    fortLitAnnouncedRef.current = false;
+    skippedRef.current = false;
+    helpCountRef.current = 0;
+    wrongCountRef.current = 0;
+    startedAtRef.current = Date.now();
+    enterCard(0, bench);
+  }, [bench, enterCard]);
 
   // ── Bench actions ──────────────────────────────────────────────────────────────
   const unaidedActive = replay.active || (card.kind === "fault" && !card.guided);
   const predictLocked = card.kind === "predict" && !predictSolved;
+  const goalDone = goal?.done ?? false;
+  const locked = benchLocked({
+    predictLocked,
+    unaidedActive,
+    attempt,
+    guidedDone: !replay.active && card.kind === "fault" && card.guided && goalDone,
+  });
 
   const onAction = useCallback(
     (action: BenchAction) => {
-      if (predictLocked) return;
+      if (locked) return;
       const before = bench;
       const after = applyBenchAction(before, action);
+      const isSwitch = action.type === "toggleSwitch" || action.type === "setSwitch";
 
       // Sounds carry what changed, never why.
-      if (action.type === "toggleSwitch" || action.type === "setSwitch") {
+      if (isSwitch) {
         sound(after.switchClosed && !isLampLit(after) ? SOUNDS.switchDark : SOUNDS.switch);
       } else if (action.type === "toggleClip" || action.type === "setClip") {
         sound(after.clips[action.id] ? SOUNDS.clipOn : SOUNDS.clipOff);
@@ -256,14 +354,25 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
         sound(SOUNDS.battery);
       }
 
-      let message = describeChange(before, after, action);
+      const message = describeChange(before, after, action, { engineering });
+      const extras: Array<string | null | undefined> = [];
+
+      // Card 1, battery lamp: the first switch-on announces only the lit fort, once (Collin msg_06899e7ff5b7). The
+      // rail then shows Student Ohmie's bet and Professor Ohmie's bridge without announcing them.
+      if (fortScene && !fortLitAnnouncedRef.current && isSwitch && after.switchClosed && isLampLit(after)) {
+        fortLitAnnouncedRef.current = true;
+        if (goal) setGoal(trackGoal(goal, before, after, action));
+        setBench(after);
+        setLive(OPENER_COPY.c1LiveRevealed);
+        return;
+      }
 
       if (unaidedActive && attempt) {
         const nextAttempt = noteBenchChange(attempt, after);
         if (nextAttempt.solved && !attempt.solved) {
           sound(SOUNDS.fixed);
-          message += ` ${solvedLine(nextAttempt)}`;
-          if (hasUnaidedMastery(nextAttempt)) {
+          extras.push(solvedLine(nextAttempt, checkCopy));
+          if (earnsUnaidedMastery(nextAttempt)) {
             setMastery(true);
             upgradeCompletion();
           }
@@ -281,9 +390,23 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
         if (nextGoal.done && !goal.done) {
           if (card.kind === "fault") {
             sound(SOUNDS.fixed);
-            message += ` ${card.success}`;
+            extras.push(card.success);
           } else if (card.kind === "action") {
-            message += ` ${card.actionFeedback}`;
+            extras.push(card.actionFeedback);
+          }
+        } else {
+          // A guidance line is announced when it appears or changes, never repeated while it stays.
+          const nudgeBefore = cardNudge(card, goal, before);
+          const nudgeAfter = cardNudge(card, nextGoal, after);
+          if (nudgeAfter && nudgeAfter !== nudgeBefore) extras.push(nudgeAfter);
+        }
+        const caveat = cardCaveat(card, nextGoal);
+        if (caveat && !cardCaveat(card, goal)) extras.push(caveat);
+        if (lamp) {
+          const betBefore = studentBet(card, goal);
+          const betAfter = studentBet(card, nextGoal);
+          if (betBefore && betAfter && betBefore.chip !== betAfter.chip) {
+            extras.push(`${OPENER_COPY.sketchCaption}: ${betChipLabel(betAfter.chip)}.`);
           }
         }
         if (card.kind === "fault" && nextGoal.wrongCount > goal.wrongCount) wrongCountRef.current += 1;
@@ -291,27 +414,42 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
       }
 
       if (after !== before) setBench(after);
-      setLive(message);
+      setLive(liveLine(message, ...extras));
     },
-    [attempt, bench, card, goal, lesson.id, predictLocked, replay.active, sound, unaidedActive, upgradeCompletion],
+    [
+      attempt,
+      bench,
+      card,
+      checkCopy,
+      engineering,
+      goal,
+      fortScene,
+      lamp,
+      lesson.id,
+      locked,
+      replay.active,
+      sound,
+      unaidedActive,
+      upgradeCompletion,
+    ],
   );
 
   const onHelp = useCallback(() => {
-    if (!attempt) return;
+    if (!attempt || attempt.solved) return;
     helpCountRef.current += 1;
     const next = requestHelp(attempt);
     setAttempt(next);
-    setLive(hintFor(bench) ?? "");
+    setLive(hintFor(bench, checkCopy) ?? "");
     trackInteraction("switch_it_on", "help_open", { lessonId: lesson.id, replay: replay.active });
-  }, [attempt, bench, lesson.id, replay.active]);
+  }, [attempt, bench, checkCopy, lesson.id, replay.active]);
 
   const onResetFault = useCallback(() => {
     if (!attempt || attempt.solved) return;
     const next = resetAttempt(attempt);
     setAttempt(next);
     setBench(attemptBench(next));
-    setLive(`Bench reset. ${UNAIDED_CHECK_COPY.neutralInitial}`);
-  }, [attempt]);
+    setLive(`Bench reset. ${checkCopy.neutralInitial}`);
+  }, [attempt, checkCopy.neutralInitial]);
 
   const onPick = useCallback(
     (index: number) => {
@@ -335,8 +473,18 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
     progress.toggleSound();
   }, [progress]);
 
+  // Detail level: a radio group with roving focus (Astra P1: arrow keys move between Core and Engineering depth).
+  const onDepthKey = useCallback((event: ReactKeyboardEvent) => {
+    let next: boolean | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "End") next = true;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "Home") next = false;
+    if (next === null) return;
+    event.preventDefault();
+    setEngineering(next);
+    (next ? engRef : coreRef).current?.focus();
+  }, []);
+
   // ── Derived view state ─────────────────────────────────────────────────────────
-  const goalDone = goal?.done ?? false;
   const canContinue =
     card.kind === "action"
       ? goalDone
@@ -348,11 +496,21 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
             : card7Solved
           : false;
 
-  const revealLoop = unaidedActive ? false : card.revealLoop;
+  // Battery lamp candidate: the blanket fort covers the bench on Card 1 (dark, then lit by the learner) and fades into
+  // the cutaway at the same coordinates on Card 2. Card 1 never names the loop: the pill says only switch and lamp.
+  const shell: ShellState | null = fortScene
+    ? { state: isLampLit(bench) ? "lit" : "dark" }
+    : lamp && card.id === "inside-the-cord" && !replay.active
+      ? { state: "leaving" }
+      : null;
+  const revealLoop = unaidedActive || fortScene ? false : card.revealLoop;
   const statusText = statusPill(bench, revealLoop);
-  const guidedTrace = card.kind === "fault" && card.guided && !goalDone && (goal?.wrongCount ?? 0) > 0;
+  const guidedTrace = !replay.active && card.kind === "fault" && card.guided && !goalDone && (goal?.wrongCount ?? 0) > 0;
   const clipsEnabled =
     replay.active || card.kind === "fault" || card.kind === "recap" || (card.kind === "action" && card.goal === "twoGaps");
+  // Neutral Engineering depth during an unaided check (no schematic gap marks, no loop resistance) until Help or the
+  // solve; also on the fort scene, where Engineering keeps the same scene with no instruments at all.
+  const neutral = engineeringNeutral({ unaidedActive, attempt }) || fortScene;
 
   // Up next is the following desktop Section 1 lesson; it opens only once readiness lists its source lesson.
   const nextEntry = nextDesktopEntry(desktopKey);
@@ -365,7 +523,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
   const segments = cards.map((c, i) => (i < cardIndex ? "done" : i === cardIndex ? "current" : "todo"));
 
   return (
-    <div className="sio-root sio-shell" data-reduced-motion={reducedMotion ? "true" : "false"}>
+    <div className="sio-root sio-shell" data-reduced-motion={reducedMotion ? "true" : "false"} data-variant={variant}>
       <header className="sio-chrome">
         <Link href={courseHref} className="sio-exit" aria-label={qa || fromHome ? "Exit lesson to Home" : `Exit lesson to ${course.subjectName}`}>
           <span aria-hidden="true">✕</span>
@@ -380,11 +538,25 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
           ))}
         </ol>
         {qa ? <span className="sio-qa-tag">Private QA preview</span> : null}
-        <div className="sio-depth" role="radiogroup" aria-label="Detail level">
-          <button type="button" role="radio" aria-checked={!engineering} onClick={() => setEngineering(false)}>
+        <div className="sio-depth" role="radiogroup" aria-label="Detail level" onKeyDown={onDepthKey}>
+          <button
+            ref={coreRef}
+            type="button"
+            role="radio"
+            aria-checked={!engineering}
+            tabIndex={engineering ? -1 : 0}
+            onClick={() => setEngineering(false)}
+          >
             Core
           </button>
-          <button type="button" role="radio" aria-checked={engineering} onClick={() => setEngineering(true)}>
+          <button
+            ref={engRef}
+            type="button"
+            role="radio"
+            aria-checked={engineering}
+            tabIndex={engineering ? 0 : -1}
+            onClick={() => setEngineering(true)}
+          >
             Engineering depth
           </button>
         </div>
@@ -407,12 +579,31 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
             cutaway={card.cutaway || replay.active}
             pushControl={card.pushControl || replay.active}
             clipsEnabled={clipsEnabled}
-            locked={predictLocked}
+            locked={locked}
             engineering={engineering}
             continuity={engineering && revealLoop}
             guidedTrace={guidedTrace}
+            neutral={neutral}
             reducedMotion={reducedMotion}
             statusText={statusText}
+            benchLabel={
+              lamp
+                ? fortScene
+                  ? isLampLit(bench)
+                    ? OPENER_COPY.c1SceneAriaLit
+                    : OPENER_COPY.c1SceneAriaOff
+                  : BENCH_COPY.lampAria
+                : BENCH_COPY.fortAria
+            }
+            switchLabel={lamp ? (fortScene ? BENCH_COPY.lampCordSwitchAria : BENCH_COPY.lampSwitchAria) : BENCH_COPY.fortSwitchAria}
+            cells={2}
+            electronLegend={BENCH_COPY.electronLegend}
+            simCue={BENCH_COPY.simCueTag}
+            offIndicator={card.id === "inside-the-cord" && !replay.active ? OPENER_COPY.c2ReducedMotionOff : undefined}
+            tracer={lamp && card.id === "inside-the-cord" && !replay.active}
+            shell={shell}
+            instruments={!fortScene}
+            batteryInteractive={!fortScene}
           />
           <p className="sr-only" aria-live="polite">
             {live}
@@ -424,10 +615,11 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
             {replay.active && attempt ? (
               <FaultCheckBody
                 heading="Troubleshoot another fault"
-                text={REPLAY_FAULT_COPY.text}
-                prompt={REPLAY_FAULT_COPY.prompt}
+                text={replayCopy.text}
+                prompt={replayCopy.prompt}
                 attempt={attempt}
                 bench={bench}
+                copy={checkCopy}
                 headingRef={railHeadingRef}
                 onHelp={onHelp}
                 onReset={onResetFault}
@@ -435,7 +627,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
                   <div className="sio-actions">
                     {attempt.solved ? (
                       <button type="button" className="sio-btn sio-btn-primary" onClick={dealFresh}>
-                        {attempt.solvedAssisted ? UNAIDED_CHECK_COPY.replayUnaidedLabel : "Another fault"}
+                        {attempt.solvedAssisted ? checkCopy.replayUnaidedLabel : "Another fault"}
                       </button>
                     ) : null}
                     <button type="button" className="sio-btn sio-btn-quiet" onClick={backToRecap}>
@@ -447,6 +639,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
             ) : (
               <CardBody
                 card={card}
+                variant={variant}
                 cardIndex={cardIndex}
                 total={cards.length}
                 headingRef={railHeadingRef}
@@ -458,20 +651,17 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
                 onPick={onPick}
                 attempt={attempt}
                 bench={bench}
+                copy={checkCopy}
                 onHelp={onHelp}
                 onReset={onResetFault}
-                card7Solved={card7Solved}
                 onReplayFresh={dealFresh}
                 completion={completion}
+                best={best}
                 nextOpen={nextOpen}
                 nextHref={nextLesson ? `/learn/${nextLesson.id}${fromHome ? "?from=home" : ""}` : courseHref}
                 nextTitle={nextEntry?.title ?? null}
                 nextTeaser={nextEntry?.teaser ?? null}
-                onReplayLesson={() => {
-                  setAttempt(null);
-                  setCard7Solved(false);
-                  enterCard(0, bench);
-                }}
+                onReplayLesson={replayLesson}
               />
             )}
 
@@ -481,12 +671,14 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
                   type="button"
                   className="sio-btn sio-btn-primary sio-continue"
                   aria-disabled={!canContinue}
+                  // A disabled Continue is not a Tab stop (Astra P1): Tab from the card heading never parks on it.
+                  tabIndex={canContinue ? 0 : -1}
                   onClick={() => canContinue && goNext()}
                 >
                   Continue
                 </button>
                 {reviewMode ? (
-                  <button type="button" className="sio-btn sio-btn-quiet" onClick={goNext}>
+                  <button type="button" className="sio-btn sio-btn-quiet" onClick={skipPage}>
                     Next page
                   </button>
                 ) : null}
@@ -501,6 +693,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false }: SwitchItO
 
 // ── Card bodies ───────────────────────────────────────────────────────────────────
 
+/** Existing preview: a small strip with the shared mascot and the speaker's name. */
 function CharacterStrip({ card, mood }: { card: LessonCard; mood: OhmieMood }) {
   if (!card.showCharacter) return null;
   return (
@@ -511,27 +704,87 @@ function CharacterStrip({ card, mood }: { card: LessonCard; mood: OhmieMood }) {
   );
 }
 
+/** Student Ohmie's empty-cord guess: a short cord section, empty, or redrawn with charges once disproved. */
+function CordSketch({ filled }: { filled: boolean }) {
+  return (
+    <svg width={132} height={34} viewBox="0 0 132 34" aria-hidden="true" className="sio-sketch-svg">
+      <path d="M 4 9 Q 66 5 128 9 M 4 25 Q 66 29 128 25" fill="none" stroke="#8A5A00" strokeWidth={1.8} strokeLinecap="round" />
+      <path d="M 4 9 Q 1 17 4 25 M 128 9 Q 131 17 128 25" fill="none" stroke="#8A5A00" strokeWidth={1.4} strokeDasharray="3 3" />
+      {filled
+        ? [16, 34, 52, 70, 88, 106, 120].map((x, i) => (
+            <g key={x} transform={`translate(${x} ${i % 2 ? 19 : 15})`}>
+              <circle r={4.6} fill="#2EA8E6" stroke="#FFFFFF" strokeWidth={1} />
+              <line x1={-2.2} x2={2.2} y1={0} y2={0} stroke="#0B2A3A" strokeWidth={1.4} strokeLinecap="round" />
+            </g>
+          ))
+        : null}
+    </svg>
+  );
+}
+
+/**
+ * Battery lamp candidate: Student Ohmie as a bench bet note (Darren 1C). The chip is driven by the bench only; with no
+ * bet (Card 7) the note is neutral: no chip, no sketch, no reaction until the solve. On Cards 1 and 2 it carries the
+ * empty-cord guess (l1.c1.studentBet) beside the sketch.
+ */
+function StudentNote({ bet, mood, text }: { bet: StudentBet | null; mood: OhmieMood; text?: string }) {
+  return (
+    <div className="sio-student-note" data-neutral={bet ? "false" : "true"}>
+      <div className="sio-student-row">
+        <OhmieAvatar mood={mood} size={36} alt="" />
+        <span className="sio-student-name">{CHARACTER_NAMES.student}</span>
+        {bet ? (
+          <span className="sio-bet-chip" data-state={bet.chip}>
+            {betChipLabel(bet.chip)}
+          </span>
+        ) : null}
+      </div>
+      {bet && text ? <p className="sio-student-bet">{text}</p> : null}
+      {bet?.sketch ? (
+        <figure className="sio-sketch">
+          <CordSketch filled={bet.sketch === "filled"} />
+          <figcaption>{OPENER_COPY.sketchCaption}</figcaption>
+        </figure>
+      ) : null}
+    </div>
+  );
+}
+
+function ProfessorTag({ mood }: { mood: OhmieMood }) {
+  return (
+    <span className="sio-prof-tag">
+      <OhmieAvatar mood={mood} size={30} alt="" />
+      <span className="sio-prof-name">{CHARACTER_NAMES.professor}</span>
+    </span>
+  );
+}
+
+/** Professor Ohmie's rail sections: Observe frames what to watch; What you saw appears only after the evidence. */
+function RailLabel({ label, professor }: { label: string; professor?: OhmieMood }) {
+  return (
+    <div className="sio-rail-head">
+      {professor ? <ProfessorTag mood={professor} /> : null}
+      <h3 className="sio-rail-label">{label}</h3>
+    </div>
+  );
+}
+
 function CardHeader({
   mode,
   position,
   headingRef,
-  children,
 }: {
   mode: string;
   position: string;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
-  children: React.ReactNode;
 }) {
+  // A short heading ("Explore · Card 2 of 8"); the teaching text follows in a paragraph (Darren 1D).
   return (
-    <>
-      <div className="sio-card-meta">
-        <span className="sio-mode">{mode}</span>
-        <span className="sio-position">{position}</span>
-      </div>
-      <h2 className="sio-card-text" ref={headingRef} tabIndex={-1}>
-        {children}
-      </h2>
-    </>
+    <h2 className="sio-card-meta" ref={headingRef} tabIndex={-1}>
+      <span className="sio-mode">{mode}</span>
+      <span className="sr-only"> · </span>
+      <span className="sio-position">{position}</span>
+    </h2>
   );
 }
 
@@ -555,6 +808,7 @@ function FaultCheckBody({
   prompt,
   attempt,
   bench,
+  copy,
   headingRef,
   onHelp,
   onReset,
@@ -566,27 +820,27 @@ function FaultCheckBody({
   prompt: string;
   attempt: FaultAttempt;
   bench: BenchState;
+  copy: UnaidedCheckCopy;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   onHelp: () => void;
   onReset: () => void;
   footer?: React.ReactNode;
   character?: React.ReactNode;
 }) {
-  const hint = attempt.helpOpen ? hintFor(bench) : null;
-  const solved = solvedLine(attempt);
+  const hint = attempt.helpOpen ? hintFor(bench, copy) : null;
+  const solved = solvedLine(attempt, copy);
   return (
     <>
-      <CardHeader mode="Check" position={heading} headingRef={headingRef}>
-        {text}
-      </CardHeader>
+      <CardHeader mode="Check" position={heading} headingRef={headingRef} />
       {character}
+      <p className="sio-card-text">{text}</p>
       <Prompt text={prompt} done={attempt.solved} />
       {solved ? (
-        <p className="sio-feedback" data-tone={attempt.solvedAssisted ? "warn" : "ok"} role="status">
+        <p className="sio-feedback" data-tone={attempt.solvedAssisted ? "warn" : "ok"}>
           {solved}
         </p>
       ) : (
-        <p className="sio-observation">{neutralLine(attempt)}</p>
+        <p className="sio-observation">{neutralLine(attempt, copy)}</p>
       )}
       {hint ? (
         <p className="sio-feedback" data-tone="hint">
@@ -596,7 +850,7 @@ function FaultCheckBody({
       {!attempt.solved ? (
         <div className="sio-help-row">
           <button type="button" className="sio-btn sio-btn-quiet sio-btn-small" onClick={onHelp} aria-expanded={attempt.helpOpen}>
-            {UNAIDED_CHECK_COPY.showHintLabel}
+            {copy.showHintLabel}
           </button>
           <button type="button" className="sio-btn sio-btn-quiet sio-btn-small" onClick={onReset}>
             Reset bench
@@ -611,6 +865,7 @@ function FaultCheckBody({
 
 interface CardBodyProps {
   card: LessonCard;
+  variant: InstantLoopVariant;
   cardIndex: number;
   total: number;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -622,11 +877,12 @@ interface CardBodyProps {
   onPick: (index: number) => void;
   attempt: FaultAttempt | null;
   bench: BenchState;
+  copy: UnaidedCheckCopy;
   onHelp: () => void;
   onReset: () => void;
-  card7Solved: boolean;
   onReplayFresh: () => void;
-  completion: CompletionInfo | null;
+  completion: RunResult | null;
+  best: RunResult | null;
   nextOpen: boolean;
   nextHref: string;
   /** Desktop Section 1 title of the next lesson; replaces the script's up-next title and continue label. */
@@ -636,35 +892,76 @@ interface CardBodyProps {
 }
 
 function CardBody(props: CardBodyProps) {
-  const { card, cardIndex, total, headingRef, goal, goalDone, engineering } = props;
+  const { card, variant, cardIndex, total, headingRef, goal, goalDone, engineering, bench } = props;
+  const lamp = variant === "lamp";
   const position = `Card ${cardIndex + 1} of ${total}`;
+  const nudge = cardNudge(card, goal, bench);
 
   if (card.kind === "action") {
-    const which = goal && card.nudge ? twoGapsNudge(goal, props.bench) : null;
-    const nudge = which && card.nudge ? card.nudge[which] : null;
-    return (
+    const caveat = cardCaveat(card, goal);
+    const engineeringLine =
+      goalDone && engineering && card.engineering ? (
+        <p className="sio-engineering">
+          <span className="sio-engineering-label">Engineering depth</span>
+          {card.engineering}
+        </p>
+      ) : null;
+    const guidance = (
       <>
-        <CardHeader mode={card.mode} position={position} headingRef={headingRef}>
-          {card.text}
-        </CardHeader>
-        <CharacterStrip card={card} mood={goalDone ? "thumbsup" : "idle"} />
         <Prompt text={card.prompt} done={goalDone} />
         {nudge ? (
           <p className="sio-feedback" data-tone="hint">
             {nudge}
           </p>
         ) : null}
+        {caveat ? <p className="sio-caveat">{caveat}</p> : null}
+      </>
+    );
+
+    if (lamp) {
+      // Battery lamp candidate: Student's bet note on Cards 1 and 2, Professor's Observe / What you saw split. On Card 1
+      // the note appears only after the press, below the prompt, so nothing above it moves.
+      const bet = studentBet(card, goal);
+      const studentLeads = card.character === "student";
+      const note = bet ? <StudentNote bet={bet} mood="idle" text={OPENER_COPY.c1StudentBet} /> : null;
+      const noteBelow = card.id === "switch-on";
+      return (
+        <>
+          <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+          {noteBelow ? null : note}
+          <section className="sio-observe">
+            {studentLeads ? null : (
+              <RailLabel label={OPENER_COPY.railObserve} professor={card.showCharacter ? "idle" : undefined} />
+            )}
+            <p className="sio-card-text">{card.text}</p>
+            {guidance}
+          </section>
+          {noteBelow ? note : null}
+          {goalDone ? (
+            <section className="sio-result">
+              <RailLabel label={OPENER_COPY.railResult} professor={studentLeads ? "thumbsup" : undefined} />
+              <p className="sio-feedback" data-tone="ok">
+                {card.actionFeedback}
+              </p>
+              {engineeringLine}
+            </section>
+          ) : null}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+        <p className="sio-card-text">{card.text}</p>
+        <CharacterStrip card={card} mood={goalDone ? "thumbsup" : "idle"} />
+        {guidance}
         {goalDone ? (
-          <p className="sio-feedback" data-tone="ok" role="status">
+          <p className="sio-feedback" data-tone="ok">
             {card.actionFeedback}
           </p>
         ) : null}
-        {goalDone && engineering && card.engineering ? (
-          <p className="sio-engineering">
-            <span className="sio-engineering-label">Engineering depth</span>
-            {card.engineering}
-          </p>
-        ) : null}
+        {engineeringLine}
       </>
     );
   }
@@ -674,9 +971,8 @@ function CardBody(props: CardBodyProps) {
     const pickedOption = picked !== null ? card.options[picked] : null;
     return (
       <>
-        <CardHeader mode={card.mode} position={position} headingRef={headingRef}>
-          {card.stem}
-        </CardHeader>
+        <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+        <p className="sio-card-text">{card.stem}</p>
         <div className="sio-options" role="group" aria-label="Answer choices">
           {card.options.map((option, index) => {
             const state =
@@ -702,7 +998,7 @@ function CardBody(props: CardBodyProps) {
           })}
         </div>
         {pickedOption ? (
-          <p className="sio-feedback" data-tone={pickedOption.correct ? "ok" : "bad"} role="status">
+          <p className="sio-feedback" data-tone={pickedOption.correct ? "ok" : "bad"}>
             {pickedOption.feedback}
           </p>
         ) : (
@@ -713,22 +1009,25 @@ function CardBody(props: CardBodyProps) {
   }
 
   if (card.kind === "fault" && card.guided) {
-    const lastWrong = goal?.lastWrong ?? null;
-    const wrongLine = lastWrong === "battery" ? card.wrongBattery : lastWrong === "switchOnly" ? card.wrongSwitchOnly : null;
+    const character = lamp ? (
+      <StudentNote bet={studentBet(card, goal)} mood="idle" />
+    ) : (
+      <CharacterStrip card={card} mood={goalDone ? "thumbsup" : "idle"} />
+    );
     return (
       <>
-        <CardHeader mode={card.mode} position={position} headingRef={headingRef}>
-          {card.text}
-        </CardHeader>
-        <CharacterStrip card={card} mood={goalDone ? "celebrate" : "sad"} />
+        <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+        {lamp ? character : null}
+        <p className="sio-card-text">{card.text}</p>
+        {lamp ? null : character}
         <Prompt text={card.prompt} done={goalDone} />
         {goalDone ? (
-          <p className="sio-feedback" data-tone="ok" role="status">
+          <p className="sio-feedback" data-tone="ok">
             {card.success}
           </p>
-        ) : wrongLine ? (
-          <p className="sio-feedback" data-tone="hint" role="status">
-            {wrongLine}
+        ) : nudge ? (
+          <p className="sio-feedback" data-tone="hint">
+            {nudge}
           </p>
         ) : null}
       </>
@@ -736,8 +1035,10 @@ function CardBody(props: CardBodyProps) {
   }
 
   if (card.kind === "fault") {
-    const { attempt, bench, onHelp, onReset, onReplayFresh } = props;
+    const { attempt, copy, onHelp, onReset, onReplayFresh } = props;
     if (!attempt) return null;
+    // Unaided check: Student stays neutral (no bet, no reaction) until the solve; Professor does not appear.
+    const mood: OhmieMood = attempt.solved ? "thumbsup" : "idle";
     return (
       <FaultCheckBody
         heading={position}
@@ -745,15 +1046,16 @@ function CardBody(props: CardBodyProps) {
         prompt={card.prompt}
         attempt={attempt}
         bench={bench}
+        copy={copy}
         headingRef={headingRef}
         onHelp={onHelp}
         onReset={onReset}
-        character={<CharacterStrip card={card} mood={attempt.solved ? "celebrate" : "sad"} />}
+        character={lamp ? <StudentNote bet={null} mood={mood} /> : <CharacterStrip card={card} mood={mood} />}
         footer={
           attempt.solved && attempt.solvedAssisted ? (
             <div className="sio-actions">
               <button type="button" className="sio-btn sio-btn-quiet" onClick={onReplayFresh}>
-                {UNAIDED_CHECK_COPY.replayUnaidedLabel}
+                {copy.replayUnaidedLabel}
               </button>
             </div>
           ) : null
@@ -763,19 +1065,20 @@ function CardBody(props: CardBodyProps) {
   }
 
   // Recap
-  const { completion, nextOpen, nextHref, nextTitle, nextTeaser, onReplayFresh, onReplayLesson } = props;
+  const { completion, best, nextOpen, nextHref, nextTitle, nextTeaser, onReplayFresh, onReplayLesson } = props;
   const nextLabel = nextTitle ? `Continue: ${nextTitle}` : card.nextLabel;
+  const result = recapResultLines(completion, best);
   return (
     <>
-      <CardHeader mode={card.mode} position={position} headingRef={headingRef}>
-        {card.text}
-      </CardHeader>
-      <CharacterStrip card={card} mood="celebrate" />
-      {completion ? (
-        <p className="sio-complete" role="status">
-          <span className="sio-complete-xp">+{completion.xp} XP</span>
-          <span>{completion.unaided ? "Unaided fault check passed" : "Fault check passed with help"}</span>
-        </p>
+      <CardHeader mode={card.mode} position={position} headingRef={headingRef} />
+      {lamp ? <ProfessorTag mood="celebrate" /> : null}
+      <p className="sio-card-text">{card.text}</p>
+      {lamp ? null : <CharacterStrip card={card} mood="celebrate" />}
+      {result.thisRun ? (
+        <div className="sio-results">
+          <p className="sio-complete">{result.thisRun}</p>
+          {result.best ? <p className="sio-best">{result.best}</p> : null}
+        </div>
       ) : null}
       <div className="sio-upnext">
         <span className="sio-upnext-label">Up next</span>

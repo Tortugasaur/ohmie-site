@@ -67,6 +67,35 @@ export interface CircuitBenchProps {
   center?: (box: CenterBox) => ReactNode;
   /** Bench controls below the drawing (e.g. the clip close-up actions). */
   toolbar?: ReactNode;
+  // ── Instant Loop options (item 564). Every default keeps the bench exactly as Inside Copper draws it. ──
+  /** Accessible name of the bench drawing. */
+  benchLabel?: string;
+  /** Accessible name of the lamp switch. */
+  switchLabel?: string;
+  /** Cells in the battery pack, drawn and in the schematic symbol (Fable IL-E8: one two-cell 3.0 V pack). */
+  cells?: 1 | 2;
+  /** Under the drawing while current flows in the cutaway (Collin msg_9719a929bf42): what the blue dots are. */
+  electronLegend?: string;
+  /** Under the drawing while the lamp glows below "Bright" (Collin msg_bf8d2816649e): the idealized-lamp cue. */
+  simCue?: string;
+  /** Reduced motion only, switch off with the cutaway open: the static words for zero net drift (Card 2). */
+  offIndicator?: string;
+  /** One ringed tracer electron, with a range bracket while the switch is off (Darren 1B, Card 2). */
+  tracer?: boolean;
+  /** Card 1 fort scene over the bench (battery lamp candidate), or its fade into the cutaway on Card 2. */
+  shell?: ShellState | null;
+  /** Engineering readouts, the Idealized tag and the pack volts. Off on Card 1 of the battery lamp candidate. */
+  instruments?: boolean;
+  /** The battery can be pressed to check its push. */
+  batteryInteractive?: boolean;
+}
+
+/**
+ * Card 1 of the battery lamp candidate (Luigi via Collin msg_94b031b1c52d): "dark" and "lit" cover the bench with the
+ * blanket fort; "leaving" fades it (cord last) into the cutaway drawn at the same coordinates on Card 2.
+ */
+export interface ShellState {
+  state: "dark" | "lit" | "leaving";
 }
 
 /** The free middle of the bench, clear of every lead, the switch, the battery and the lamp in both layouts. */
@@ -117,11 +146,13 @@ function Electrons({
   bench,
   electrical,
   reducedMotion,
+  tracer = false,
 }: {
   geometry: BenchGeometry;
   bench: BenchState;
   electrical: BenchState;
   reducedMotion: boolean;
+  tracer?: boolean;
 }) {
   const path = useMemo(() => geometry.electronPath.filter((segment) => segment.kind !== "battery"), [geometry]);
   const total = useMemo(() => pathLength(path), [path]);
@@ -131,6 +162,16 @@ function Electrons({
   const drift = driftLevel(electrical);
   const driftRef = useRef(drift);
   driftRef.current = drift;
+  // Tracer (Darren 1B): the ring rides one charge. It is re-picked near the middle of the bottom return run whenever
+  // the drift stops, so the off observation always rings a visible charge; the bracket marks its range while off.
+  const ringRef = useRef<SVGGElement | null>(null);
+  const bracketRef = useRef<SVGGElement | null>(null);
+  const tracerIndexRef = useRef(-1);
+  const lastDriftRef = useRef<number | null>(null);
+  const anchor = useMemo(() => {
+    const ret = geometry.leads.find((lead) => lead.id === "return")?.points ?? [];
+    return ret.length >= 4 ? { x: (ret[2].x + ret[3].x) / 2, y: ret[2].y } : { x: 0, y: 0 };
+  }, [geometry]);
 
   const openPosts = useMemo(
     () => CLIP_IDS.filter((id) => !bench.clips[id]).map((id) => geometry.clips[id]),
@@ -147,6 +188,22 @@ function Electrons({
       last = now;
       if (!reducedMotion) offsetRef.current += driftRef.current * DRIFT_SPEED * dt;
       const t = now / 1000;
+      const stopped = driftRef.current <= 0;
+      if (tracer && (tracerIndexRef.current < 0 || (stopped && (lastDriftRef.current ?? 0) > 0))) {
+        let best = -1;
+        let bestDistance = Infinity;
+        for (let i = 0; i < count; i += 1) {
+          const sample = samplePath(path, i * ELECTRON_SPACING + offsetRef.current);
+          if (sample.segment.kind === "lamp") continue;
+          const distance = Math.hypot(sample.point.x - anchor.x, sample.point.y - anchor.y);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = i;
+          }
+        }
+        tracerIndexRef.current = best;
+      }
+      lastDriftRef.current = driftRef.current;
       for (let i = 0; i < count; i += 1) {
         const node = refs.current[i];
         if (!node) continue;
@@ -157,15 +214,36 @@ function Electrons({
         // Thermal jostle never stops: small random-looking motion around each charge's place.
         const jx = reducedMotion ? 0 : Math.sin(t * (5.1 + (i % 7)) + i * 1.7) * 2.6;
         const jy = reducedMotion ? 0 : Math.cos(t * (4.3 + (i % 5)) + i * 2.3) * 2.6;
-        node.setAttribute("transform", `translate(${(sample.point.x + jx).toFixed(1)} ${(sample.point.y + jy).toFixed(1)})`);
+        const at = `translate(${(sample.point.x + jx).toFixed(1)} ${(sample.point.y + jy).toFixed(1)})`;
+        node.setAttribute("transform", at);
         // Inside the lamp the path runs through the socket and glass: keep the cutaway to the cord.
-        node.style.opacity = near || sample.segment.kind === "lamp" ? "0" : "1";
+        const hidden = near || sample.segment.kind === "lamp";
+        node.style.opacity = hidden ? "0" : "1";
+        if (tracer && i === tracerIndexRef.current) {
+          const ring = ringRef.current;
+          const bracket = bracketRef.current;
+          if (ring) {
+            ring.setAttribute("transform", at);
+            ring.style.opacity = hidden ? "0" : "1";
+          }
+          if (bracket) {
+            // Along the wire, kept on the upper side of it whichever way the charges drift.
+            let angle = (Math.atan2(sample.direction.y, sample.direction.x) * 180) / Math.PI;
+            if (angle > 90) angle -= 180;
+            if (angle <= -90) angle += 180;
+            bracket.setAttribute(
+              "transform",
+              `translate(${sample.point.x.toFixed(1)} ${sample.point.y.toFixed(1)}) rotate(${angle.toFixed(1)})`,
+            );
+            bracket.style.opacity = stopped && !hidden ? "1" : "0";
+          }
+        }
       }
       if (!reducedMotion) frame = requestAnimationFrame(place);
     };
     place(performance.now());
     return () => cancelAnimationFrame(frame);
-  }, [count, path, reducedMotion, bench]);
+  }, [anchor, count, path, reducedMotion, bench, tracer]);
 
   // Reduced motion: drift is shown as static arrows along the wires instead of moving charges.
   const arrows = useMemo(() => {
@@ -215,6 +293,18 @@ function Electrons({
           transform={`translate(${arrow.at.x} ${arrow.at.y - 16}) rotate(${arrow.angle})`}
         />
       ))}
+      {tracer ? (
+        <>
+          <g ref={ringRef} style={{ opacity: 0 }}>
+            <circle r={12.5} fill="none" stroke="#FFFFFF" strokeWidth={2.5} />
+            <circle r={10} fill="none" stroke={COLORS.ink} strokeWidth={2.5} />
+          </g>
+          <g ref={bracketRef} style={{ opacity: 0 }}>
+            <path d="M -18 -15 L -18 -22 L 18 -22 L 18 -15" fill="none" stroke="#FFFFFF" strokeWidth={5} strokeLinejoin="round" />
+            <path d="M -18 -15 L -18 -22 L 18 -22 L 18 -15" fill="none" stroke={COLORS.ink} strokeWidth={2.2} strokeLinejoin="round" />
+          </g>
+        </>
+      ) : null}
     </g>
   );
 }
@@ -244,7 +334,7 @@ function SchematicGap({ terminal, wireEnd }: { terminal: Point; wireEnd: Point }
   );
 }
 
-function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchState }) {
+function Schematic({ geometry, bench, cells = 1 }: { geometry: BenchGeometry; bench: BenchState; cells?: 1 | 2 }) {
   const { left, right, top, bottom } = geometry.schematic;
   const w = right - left;
   const h = bottom - top;
@@ -255,15 +345,18 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
   const midY = top + h / 2 + 10;
   const topY = top + 44;
   const botY = bottom - 22;
+  // The battery symbol's top (+) and bottom (−) plates: one cell, or two cells in series (long-short, long-short).
+  const batTop = cells === 2 ? midY - 24 : midY - 16;
+  const batBottom = cells === 2 ? midY + 12 : midY + 10;
   const swA = left + w * 0.38;
   const swB = left + w * 0.62;
   const contactX = m ? swA : swB;
   // The three wire runs, each between two clips, so an open clip is drawn as a real gap at that end of its run.
   const runs: Array<{ pts: Point[]; from: ClipId; to: ClipId }> = [
-    { pts: [p2(batX, midY - 16), p2(batX, topY), p2(m ? swB : swA, topY)], from: "batteryPlus", to: "switchIn" },
+    { pts: [p2(batX, batTop), p2(batX, topY), p2(m ? swB : swA, topY)], from: "batteryPlus", to: "switchIn" },
     { pts: [p2(contactX, topY), p2(lampX, topY), p2(lampX, midY - 18)], from: "switchOut", to: "lampIn" },
     {
-      pts: [p2(lampX, midY + 18), p2(lampX, botY), p2(batX, botY), p2(batX, midY + 10)],
+      pts: [p2(lampX, midY + 18), p2(lampX, botY), p2(batX, botY), p2(batX, batBottom)],
       from: "lampOut",
       to: "batteryMinus",
     },
@@ -303,15 +396,34 @@ function Schematic({ geometry, bench }: { geometry: BenchGeometry; bench: BenchS
       <circle cx={lampX} cy={midY} r={18} fill={isLampLit(bench) ? "#FFF1B8" : "#FFFFFF"} stroke={COLORS.ink} strokeWidth={3} />
       <line x1={lampX - 12} y1={midY - 12} x2={lampX + 12} y2={midY + 12} stroke={COLORS.ink} strokeWidth={2.5} />
       <line x1={lampX - 12} y1={midY + 12} x2={lampX + 12} y2={midY - 12} stroke={COLORS.ink} strokeWidth={2.5} />
-      {/* cell: long plate + on top, short plate − below */}
-      <line x1={batX - 20} y1={midY - 16} x2={batX + 20} y2={midY - 16} stroke={COLORS.ink} strokeWidth={3} />
-      <line x1={batX - 11} y1={midY + 10} x2={batX + 11} y2={midY + 10} stroke={COLORS.ink} strokeWidth={6} />
-      <text x={batX + (m ? -28 : 28)} y={midY - 10} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
-        +
-      </text>
-      <text x={batX + (m ? -28 : 28)} y={midY + 20} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
-        −
-      </text>
+      {cells === 2 ? (
+        <>
+          {/* two cells in series: long plate + on top, short plate, a link, long plate, short plate − below */}
+          <line x1={batX - 20} y1={midY - 24} x2={batX + 20} y2={midY - 24} stroke={COLORS.ink} strokeWidth={3} />
+          <line x1={batX - 11} y1={midY - 14} x2={batX + 11} y2={midY - 14} stroke={COLORS.ink} strokeWidth={6} />
+          <line x1={batX} y1={midY - 14} x2={batX} y2={midY + 2} stroke={COLORS.ink} strokeWidth={3} />
+          <line x1={batX - 20} y1={midY + 2} x2={batX + 20} y2={midY + 2} stroke={COLORS.ink} strokeWidth={3} />
+          <line x1={batX - 11} y1={midY + 12} x2={batX + 11} y2={midY + 12} stroke={COLORS.ink} strokeWidth={6} />
+          <text x={batX + (m ? -28 : 28)} y={midY - 18} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
+            +
+          </text>
+          <text x={batX + (m ? -28 : 28)} y={midY + 24} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
+            −
+          </text>
+        </>
+      ) : (
+        <>
+          {/* cell: long plate + on top, short plate − below */}
+          <line x1={batX - 20} y1={midY - 16} x2={batX + 20} y2={midY - 16} stroke={COLORS.ink} strokeWidth={3} />
+          <line x1={batX - 11} y1={midY + 10} x2={batX + 11} y2={midY + 10} stroke={COLORS.ink} strokeWidth={6} />
+          <text x={batX + (m ? -28 : 28)} y={midY - 10} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
+            +
+          </text>
+          <text x={batX + (m ? -28 : 28)} y={midY + 20} fontSize={16} fontWeight={700} fill={COLORS.ink} textAnchor="middle">
+            −
+          </text>
+        </>
+      )}
     </g>
   );
 }
@@ -345,6 +457,169 @@ function JumperEnd({ tip, inward, jacket, insulation }: { tip: Point; inward: Po
   );
 }
 
+const FORT = {
+  wall: "#7A4E3A",
+  wallStripe: "#8E5E46",
+  wallStripeDark: "#68412F",
+  roof: "#5C3A2B",
+  drapeLeft: "#3F6E8C",
+  drapeLeftFold: "#335C76",
+  drapeRight: "#B5543C",
+  drapeRightFold: "#994431",
+  pole: "#A07B4E",
+  poleEdge: "#6E5232",
+  rug: "#C99A4B",
+  rugStripe: "#B0823A",
+  crate: "#C8955A",
+  crateEdge: "#8E6538",
+  cord: "#EDE6D6",
+  cordGroove: "#A89F8C",
+  veil: "#0B0F1C",
+};
+
+/**
+ * Card 1 of the battery lamp candidate (Luigi via Collin msg_94b031b1c52d, Leo msg_7063c3c8b10f): Student Ohmie tries to
+ * read in a dim blanket fort beside the battery lamp. Everything a later card shows sits where the bench draws it: the
+ * two-cell pack on the battery spot, the bulb under its shade on the bench bulb, and the paired cord along the bench
+ * leads (supply along the ridge pole, return along the rug), so the fade on Card 2 lands on the same places. Pure
+ * decoration: the scene is aria-hidden and the bench group carries the accessible description.
+ */
+function FortScene({ geometry, state, lit }: { geometry: BenchGeometry; state: ShellState["state"]; lit: boolean }) {
+  const { battery, lamp } = geometry;
+  const supply = [
+    ...(geometry.leads.find((lead) => lead.id === "supplyA")?.points ?? []),
+    ...(geometry.leads.find((lead) => lead.id === "supplyB")?.points ?? []),
+  ];
+  const ret = geometry.leads.find((lead) => lead.id === "return")?.points ?? [];
+  const bulb = { x: lamp.bulb.x, y: lamp.bulb.y + 10 };
+  const bulbR = 30;
+  const shadeTop = bulb.y - 112;
+  const shadeBottom = bulb.y - 22;
+  const baseTop = lamp.inTerminal.y - 14;
+  const crateTop = baseTop + 40;
+  const cord = (points: Point[], key: string) => (
+    <g key={key}>
+      <path d={polylineD(points)} fill="none" stroke="#3A2A20" strokeOpacity={0.35} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={polylineD(points)} fill="none" stroke={FORT.cord} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={polylineD(points)} fill="none" stroke={FORT.cordGroove} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+  const cellX = battery.center.x - battery.width / 2 + 10;
+  const cellW = battery.width - 20;
+  return (
+    <g className="sio-fort" data-state={state} data-lit={lit ? "true" : "false"} aria-hidden="true" pointerEvents="none">
+      <defs>
+        <clipPath id="sio-fort-clip">
+          <rect x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} rx={18} />
+        </clipPath>
+        <radialGradient id="sio-fort-light" cx={bulb.x} cy={bulb.y} r={760} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE7A3" stopOpacity={0.7} />
+          <stop offset="30%" stopColor="#FFD27A" stopOpacity={0.32} />
+          <stop offset="100%" stopColor="#FFC75A" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <g clipPath="url(#sio-fort-clip)">
+        <g className="sio-fort-scene">
+          {/* back blanket, a plaid quilt hanging from the ridge pole */}
+          <rect x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill={FORT.wall} />
+          {[140, 300, 460, 620, 780, 940].map((x) => (
+            <rect key={`v${x}`} x={x} y={92} width={22} height={470} fill={FORT.wallStripe} opacity={0.7} />
+          ))}
+          {[180, 330, 480].map((y) => (
+            <rect key={`h${y}`} x={0} y={y} width={BENCH_WIDTH} height={16} fill={FORT.wallStripeDark} opacity={0.55} />
+          ))}
+          <path d={`M 0 0 L ${BENCH_WIDTH} 0 L ${BENCH_WIDTH} 96 Q 500 78 0 96 Z`} fill={FORT.roof} />
+          {/* side drapes */}
+          <path d="M 0 60 Q 118 92 104 330 Q 92 470 132 620 L 0 620 Z" fill={FORT.drapeLeft} />
+          <path d="M 0 60 Q 62 160 52 360 Q 46 500 70 620 L 0 620 Z" fill={FORT.drapeLeftFold} />
+          <path d={`M ${BENCH_WIDTH} 60 Q 900 96 922 320 Q 934 470 900 620 L ${BENCH_WIDTH} 620 Z`} fill={FORT.drapeRight} />
+          <path d={`M ${BENCH_WIDTH} 60 Q 950 170 962 360 Q 968 500 952 620 L ${BENCH_WIDTH} 620 Z`} fill={FORT.drapeRightFold} />
+          {/* rug */}
+          <rect x={0} y={548} width={BENCH_WIDTH} height={72} fill={FORT.rug} />
+          {[566, 592].map((y) => (
+            <rect key={y} x={0} y={y} width={BENCH_WIDTH} height={6} fill={FORT.rugStripe} />
+          ))}
+          {/* ridge pole and the side pole the cord runs down */}
+          <rect x={0} y={84} width={BENCH_WIDTH} height={14} rx={7} fill={FORT.pole} stroke={FORT.poleEdge} strokeWidth={2} />
+          <rect x={718} y={92} width={12} height={460} rx={6} fill={FORT.pole} stroke={FORT.poleEdge} strokeWidth={2} />
+          {/* crate under the lamp */}
+          <rect x={lamp.bulb.x - 84} y={crateTop} width={168} height={556 - crateTop} rx={6} fill={FORT.crate} stroke={FORT.crateEdge} strokeWidth={2} />
+          {[1, 2].map((i) => (
+            <line
+              key={i}
+              x1={lamp.bulb.x - 84}
+              x2={lamp.bulb.x + 84}
+              y1={crateTop + ((556 - crateTop) * i) / 3}
+              y2={crateTop + ((556 - crateTop) * i) / 3}
+              stroke={FORT.crateEdge}
+              strokeWidth={2}
+            />
+          ))}
+          {/* battery lamp: pedestal base, stem, bulb, shade */}
+          <rect x={lamp.bulb.x - 50} y={baseTop} width={100} height={40} rx={12} fill="#6B5B4A" stroke="#4A3E33" strokeWidth={2} />
+          <rect x={lamp.bulb.x - 6} y={bulb.y + bulbR - 4} width={12} height={baseTop - bulb.y - bulbR + 6} fill="#8A7A66" />
+          <rect x={lamp.bulb.x - 14} y={bulb.y + bulbR - 10} width={28} height={16} rx={4} fill="#9AA0A8" stroke="#6B7178" strokeWidth={1.5} />
+          {lit ? <circle cx={bulb.x} cy={bulb.y} r={bulbR * 4} fill="url(#sio-glow)" /> : null}
+          <circle cx={bulb.x} cy={bulb.y} r={bulbR} fill={lit ? "#FFF4C2" : "#E4E1D8"} stroke={lit ? "#E8A400" : "#8A9099"} strokeWidth={3} />
+          <path
+            d={`M ${bulb.x - 10} ${bulb.y + 4} q 3.3 -8 6.6 0 q 3.3 8 6.6 0 q 3.3 -8 6.6 0`}
+            fill="none"
+            stroke={lit ? "#E8A400" : "#6B7178"}
+            strokeWidth={lit ? 3.5 : 2.5}
+          />
+          <path
+            d={`M ${bulb.x - 50} ${shadeTop} L ${bulb.x + 50} ${shadeTop} L ${bulb.x + 86} ${shadeBottom} L ${bulb.x - 86} ${shadeBottom} Z`}
+            fill={lit ? "#FFE6A6" : "#D9C9A3"}
+            stroke={lit ? "#E8A400" : "#A8946C"}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+          />
+          {/* two-cell battery pack on the bench battery spot */}
+          <rect
+            x={battery.center.x - battery.width / 2 - 6}
+            y={battery.plus.y - 6}
+            width={battery.width + 12}
+            height={battery.minus.y - battery.plus.y + 12}
+            rx={16}
+            fill="#3A3F47"
+            stroke="#22262C"
+            strokeWidth={2}
+          />
+          {[0, 1].map((i) => {
+            const top = i === 0 ? battery.plus.y + 14 : battery.center.y + 6;
+            const bottom = i === 0 ? battery.center.y - 6 : battery.minus.y - 14;
+            return (
+              <g key={i}>
+                <rect x={cellX} y={top} width={cellW} height={bottom - top} rx={10} fill="#1F2329" />
+                <rect x={cellX} y={top} width={cellW} height={16} rx={8} fill={COLORS.copper} />
+              </g>
+            );
+          })}
+          {/* Student Ohmie with a book */}
+          <ellipse cx={482} cy={540} rx={120} ry={14} fill="#000000" opacity={0.18} />
+          <image href="/brand/ohmie-neutral.webp" x={372} y={316} width={220} height={213} preserveAspectRatio="xMidYMid meet" />
+          <g>
+            <path d="M 404 468 L 482 482 L 560 468 L 560 528 L 482 542 L 404 528 Z" fill="#B3261E" />
+            <path d="M 410 466 L 480 478 L 480 534 L 410 522 Z" fill={lit ? "#FFF8E7" : "#D8D2C2"} />
+            <path d="M 484 478 L 554 466 L 554 522 L 484 534 Z" fill={lit ? "#FFF8E7" : "#D8D2C2"} />
+            {[0, 1, 2, 3].map((i) => (
+              <g key={i} stroke="#B8AE98" strokeWidth={2} strokeLinecap="round">
+                <line x1={420} y1={482 + i * 11} x2={470} y2={490 + i * 11} />
+                <line x1={494} y1={490 + i * 11} x2={544} y2={482 + i * 11} />
+              </g>
+            ))}
+          </g>
+          {/* the dark: a veil that lifts the moment the lamp lights; then the warm light pool */}
+          <rect className="sio-fort-veil" x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill={FORT.veil} />
+          <rect className="sio-fort-light" x={0} y={0} width={BENCH_WIDTH} height={BENCH_HEIGHT} fill="url(#sio-fort-light)" />
+        </g>
+        {/* the paired cord, last to fade: supply along the ridge pole, return along the rug */}
+        <g className="sio-fort-cord">{[cord(supply, "supply"), cord(ret, "return")]}</g>
+      </g>
+    </g>
+  );
+}
+
 export function CircuitBench({
   bench,
   onAction,
@@ -364,6 +639,16 @@ export function CircuitBench({
   selectedClip = null,
   center,
   toolbar,
+  benchLabel = "Fort lamp circuit bench",
+  switchLabel = "Fort lamp switch",
+  cells = 1,
+  electronLegend,
+  simCue,
+  offIndicator,
+  tracer = false,
+  shell = null,
+  instruments = true,
+  batteryInteractive = true,
 }: CircuitBenchProps) {
   const elec = electrical ?? bench;
   const geometry = useMemo(() => benchGeometry(bench.layout), [bench.layout]);
@@ -373,6 +658,17 @@ export function CircuitBench({
   const centerContent = center ? center(CENTER_BOX) : null;
   const pushTrackRef = useRef<SVGRectElement | null>(null);
   const draggingRef = useRef(false);
+  // Card 1 fort scene: drawn over the bench, which is then hidden from assistive tech. Its fade on Card 2 is skipped
+  // under reduced motion (an instant swap to the cutaway).
+  const shellState = shell && !(shell.state === "leaving" && reducedMotion) ? shell.state : null;
+  const shellCovers = shellState === "dark" || shellState === "lit";
+  const showInstruments = instruments && engineering;
+  const batteryOn = !locked && batteryInteractive;
+  // One quiet line under the drawing, each note only while it is true (never on the fort scene).
+  const notes = Boolean(electronLegend || simCue || offIndicator);
+  const showOff = Boolean(offIndicator) && reducedMotion && cutaway && !bench.switchClosed && !shellCovers;
+  const showLegend = Boolean(electronLegend) && cutaway && lit && !shellCovers;
+  const showSimCue = Boolean(simCue) && glow > 0 && glow < 0.6 && !shellCovers;
 
   const { battery, switchGeo, lamp, push } = geometry;
   const m = geometry.mirrored;
@@ -409,6 +705,86 @@ export function CircuitBench({
     }
   };
 
+  const switchCenter = {
+    x: (switchGeo.hinge.x + switchGeo.contact.x) / 2,
+    y: switchGeo.hinge.y,
+  };
+  const switchHit = {
+    x: Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 38,
+    y: switchGeo.hinge.y - 64,
+    width: Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 76,
+    height: 116,
+  };
+  // Knife switch: base plate, contact, hinged blade. Angle and gap carry the state, not color. On the fort scene the
+  // same switch is drawn as the lamp cord's rocker at the same spot, and crossfades back to the knife on Card 2.
+  const switchNode = (
+    <g
+      role="switch"
+      aria-checked={bench.switchClosed}
+      aria-label={switchLabel}
+      aria-disabled={interactive ? undefined : true}
+      tabIndex={interactive ? 0 : -1}
+      className="sio-bench-target sio-switch"
+      data-shell={shellState ?? undefined}
+      onClick={() => interactive && onAction({ type: "toggleSwitch" })}
+      onKeyDown={(event) => interactive && activate(event, () => onAction({ type: "toggleSwitch" }))}
+      style={{ cursor: interactive ? "pointer" : "default" }}
+    >
+      {/* Hit area over the whole switch, the raised blade included, so the open switch has no dead middle. */}
+      <rect x={switchHit.x} y={switchHit.y} width={switchHit.width} height={switchHit.height} fill="transparent" pointerEvents="all" />
+      <g className={shellState ? "sio-knife" : undefined}>
+        <rect
+          x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 34}
+          y={switchGeo.hinge.y - 8}
+          width={Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 68}
+          height={56}
+          rx={12}
+          fill="#E1D7C3"
+          stroke={COLORS.stroke}
+          strokeWidth={2}
+        />
+        <rect x={switchGeo.contact.x - 9} y={switchGeo.contact.y - 16} width={18} height={30} rx={4} fill={COLORS.steel} />
+        <line
+          x1={switchGeo.hinge.x}
+          y1={switchGeo.hinge.y}
+          x2={bladeTip.x}
+          y2={bladeTip.y}
+          stroke={COLORS.steelDark}
+          strokeWidth={10}
+          strokeLinecap="round"
+          className="sio-blade"
+        />
+        <circle cx={bladeTip.x} cy={bladeTip.y} r={11} fill={COLORS.ink} />
+        <circle cx={switchGeo.hinge.x} cy={switchGeo.hinge.y} r={10} fill={COLORS.steel} stroke={COLORS.steelDark} strokeWidth={2} />
+        <text x={switchCenter.x} y={switchGeo.hinge.y + 38} textAnchor="middle" fontSize={16} fontWeight={700} fill={COLORS.ink} aria-hidden="true">
+          {bench.switchClosed ? "ON" : "OFF"}
+        </text>
+      </g>
+      {shellState ? (
+        <g className="sio-rocker" aria-hidden="true">
+          {/* inline cord rocker: housing, a paddle that tips toward the pressed side, and the state in words */}
+          <rect x={switchCenter.x - 48} y={switchCenter.y - 20} width={96} height={40} rx={12} fill="#F4EFE4" stroke="#6B7178" strokeWidth={2.5} />
+          <g
+            className="sio-rocker-paddle"
+            style={{ transform: `rotate(${bench.switchClosed ? -9 : 9}deg)` }}
+          >
+            <rect x={switchCenter.x - 30} y={switchCenter.y - 11} width={60} height={22} rx={6} fill={COLORS.ink} />
+            <line x1={switchCenter.x - 18} x2={switchCenter.x - 18} y1={switchCenter.y - 6} y2={switchCenter.y + 6} stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
+            <circle cx={switchCenter.x + 18} cy={switchCenter.y} r={5} fill="none" stroke="#FFFFFF" strokeWidth={2.2} />
+          </g>
+          <rect x={switchCenter.x - 32} y={switchCenter.y + 26} width={64} height={26} rx={13} fill="#FFFFFF" stroke="#6B7178" strokeWidth={1.5} />
+          <text x={switchCenter.x} y={switchCenter.y + 45} textAnchor="middle" fontSize={16} fontWeight={700} fill={COLORS.ink}>
+            {bench.switchClosed ? "ON" : "OFF"}
+          </text>
+        </g>
+      ) : null}
+      {shellState ? (
+        <rect {...switchHit} rx={14} fill="transparent" className="sio-focus-ring sio-focus-halo" />
+      ) : null}
+      <rect {...switchHit} rx={14} fill="transparent" className="sio-focus-ring" />
+    </g>
+  );
+
   return (
     <div className="sio-bench-wrap">
       <div className="sio-bench-top">
@@ -416,7 +792,7 @@ export function CircuitBench({
           <span aria-hidden="true" className="sio-pill-dot" />
           {statusText}
         </span>
-        {engineering ? <span className="sio-idealized">Idealized values</span> : null}
+        {showInstruments ? <span className="sio-idealized">Idealized values</span> : null}
       </div>
 
       <svg
@@ -424,7 +800,7 @@ export function CircuitBench({
         viewBox={`0 0 ${BENCH_WIDTH} ${BENCH_HEIGHT}`}
         preserveAspectRatio="xMidYMid meet"
         role="group"
-        aria-label="Fort lamp circuit bench"
+        aria-label={benchLabel}
       >
         <defs>
           <radialGradient id="sio-glow">
@@ -434,7 +810,8 @@ export function CircuitBench({
           </radialGradient>
         </defs>
 
-        {engineering && !neutral && !centerContent ? <Schematic geometry={geometry} bench={elec} /> : null}
+        <g aria-hidden={shellCovers ? true : undefined}>
+        {engineering && !neutral && !centerContent ? <Schematic geometry={geometry} bench={elec} cells={cells} /> : null}
 
         {/* Engineering continuity, under the leads: the stretch joined to + has a solid ink outline, the stretch joined
             to − a dashed one, and an open gap stays visibly unbridged between them. */}
@@ -643,18 +1020,20 @@ export function CircuitBench({
           </g>
         </g>
 
-        {cutaway ? <Electrons geometry={geometry} bench={bench} electrical={elec} reducedMotion={reducedMotion} /> : null}
+        {cutaway ? (
+          <Electrons geometry={geometry} bench={bench} electrical={elec} reducedMotion={reducedMotion} tracer={tracer} />
+        ) : null}
 
         {/* Battery: a cell in its holder. Pressing it checks the push. */}
         <g
           role="button"
-          tabIndex={interactive ? 0 : -1}
-          aria-disabled={interactive ? undefined : true}
+          tabIndex={batteryOn ? 0 : -1}
+          aria-disabled={batteryOn ? undefined : true}
           aria-label={`Battery, push ${formatPushPercent(bench.push)}. Check the battery`}
           className="sio-bench-target"
-          onClick={() => interactive && onAction({ type: "inspectBattery" })}
-          onKeyDown={(event) => interactive && activate(event, () => onAction({ type: "inspectBattery" }))}
-          style={{ cursor: interactive ? "pointer" : "default" }}
+          onClick={() => batteryOn && onAction({ type: "inspectBattery" })}
+          onKeyDown={(event) => batteryOn && activate(event, () => onAction({ type: "inspectBattery" }))}
+          style={{ cursor: batteryOn ? "pointer" : "default" }}
         >
           <rect
             x={battery.center.x - battery.width / 2 - 10}
@@ -666,37 +1045,88 @@ export function CircuitBench({
             stroke={COLORS.stroke}
             strokeWidth={2}
           />
-          <rect
-            x={battery.center.x - battery.width / 2 + 8}
-            y={battery.plus.y + 22}
-            width={battery.width - 16}
-            height={battery.minus.y - battery.plus.y - 44}
-            rx={12}
-            fill="#2F343B"
-          />
-          <rect x={battery.center.x - 16} y={battery.plus.y + 10} width={32} height={14} rx={4} fill={COLORS.steel} />
-          <text x={battery.center.x} y={battery.plus.y + 62} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
-            +
-          </text>
-          <text x={battery.center.x} y={battery.minus.y - 32} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
-            −
-          </text>
-          <text
-            x={battery.center.x}
-            y={battery.center.y + 6}
-            textAnchor="middle"
-            fontSize={16}
-            fontWeight={700}
-            fill="#E9EDF2"
-            letterSpacing={1}
-          >
-            CELL
-          </text>
-          {engineering ? (
-            <text x={battery.center.x} y={battery.center.y + 30} textAnchor="middle" fontSize={15} fontWeight={600} fill="#C9D3DD">
-              {formatVolts(values.supplyVolts)}
-            </text>
-          ) : null}
+          {cells === 2 ? (
+            <>
+              {/* Two cells in series, + end up: the same pack as the fort scene and the schematic symbol. */}
+              {[0, 1].map((i) => {
+                const top = i === 0 ? battery.plus.y + 22 : battery.center.y + 8;
+                const bottom = i === 0 ? battery.center.y - 8 : battery.minus.y - 22;
+                return (
+                  <g key={i}>
+                    <rect
+                      x={battery.center.x - battery.width / 2 + 8}
+                      y={top}
+                      width={battery.width - 16}
+                      height={bottom - top}
+                      rx={12}
+                      fill="#2F343B"
+                    />
+                    <text
+                      x={battery.center.x}
+                      y={i === 0 ? bottom - 18 : top + 30}
+                      textAnchor="middle"
+                      fontSize={13}
+                      fontWeight={700}
+                      fill="#E9EDF2"
+                      letterSpacing={1}
+                    >
+                      CELL
+                    </text>
+                  </g>
+                );
+              })}
+              <rect x={battery.center.x - 16} y={battery.plus.y + 10} width={32} height={14} rx={4} fill={COLORS.steel} />
+              <rect x={battery.center.x - 12} y={battery.center.y - 4} width={24} height={10} rx={3} fill={COLORS.steel} />
+              <text x={battery.center.x} y={battery.plus.y + 62} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
+                +
+              </text>
+              <text x={battery.center.x} y={battery.minus.y - 32} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
+                −
+              </text>
+              {showInstruments ? (
+                <g>
+                  <rect x={battery.center.x - 32} y={battery.center.y - 13} width={64} height={26} rx={9} fill="#FFFFFF" stroke={COLORS.stroke} />
+                  <text x={battery.center.x} y={battery.center.y + 6} textAnchor="middle" fontSize={15} fontWeight={700} fill={COLORS.ink}>
+                    {formatVolts(values.supplyVolts)}
+                  </text>
+                </g>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <rect
+                x={battery.center.x - battery.width / 2 + 8}
+                y={battery.plus.y + 22}
+                width={battery.width - 16}
+                height={battery.minus.y - battery.plus.y - 44}
+                rx={12}
+                fill="#2F343B"
+              />
+              <rect x={battery.center.x - 16} y={battery.plus.y + 10} width={32} height={14} rx={4} fill={COLORS.steel} />
+              <text x={battery.center.x} y={battery.plus.y + 62} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
+                +
+              </text>
+              <text x={battery.center.x} y={battery.minus.y - 32} textAnchor="middle" fontSize={34} fontWeight={700} fill="#FFFFFF">
+                −
+              </text>
+              <text
+                x={battery.center.x}
+                y={battery.center.y + 6}
+                textAnchor="middle"
+                fontSize={16}
+                fontWeight={700}
+                fill="#E9EDF2"
+                letterSpacing={1}
+              >
+                CELL
+              </text>
+              {showInstruments ? (
+                <text x={battery.center.x} y={battery.center.y + 30} textAnchor="middle" fontSize={15} fontWeight={600} fill="#C9D3DD">
+                  {formatVolts(values.supplyVolts)}
+                </text>
+              ) : null}
+            </>
+          )}
           <rect
             x={battery.center.x - battery.width / 2 - 14}
             y={battery.plus.y - 10}
@@ -724,6 +1154,7 @@ export function CircuitBench({
             </text>
             <rect
               ref={pushTrackRef}
+              className="sio-push-track"
               x={push.x - 9}
               y={push.top}
               width={18}
@@ -805,71 +1236,7 @@ export function CircuitBench({
           </g>
         ) : null}
 
-        {/* Knife switch: base plate, contact, hinged blade. Angle and gap carry the state, not color. */}
-        <g
-          role="switch"
-          aria-checked={bench.switchClosed}
-          aria-label="Fort lamp switch"
-          aria-disabled={interactive ? undefined : true}
-          tabIndex={interactive ? 0 : -1}
-          className="sio-bench-target"
-          onClick={() => interactive && onAction({ type: "toggleSwitch" })}
-          onKeyDown={(event) => interactive && activate(event, () => onAction({ type: "toggleSwitch" }))}
-          style={{ cursor: interactive ? "pointer" : "default" }}
-        >
-          {/* Hit area over the whole switch, the raised blade included, so the open switch has no dead middle. */}
-          <rect
-            x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 38}
-            y={switchGeo.hinge.y - 64}
-            width={Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 76}
-            height={116}
-            fill="transparent"
-            pointerEvents="all"
-          />
-          <rect
-            x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 34}
-            y={switchGeo.hinge.y - 8}
-            width={Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 68}
-            height={56}
-            rx={12}
-            fill="#E1D7C3"
-            stroke={COLORS.stroke}
-            strokeWidth={2}
-          />
-          <rect x={switchGeo.contact.x - 9} y={switchGeo.contact.y - 16} width={18} height={30} rx={4} fill={COLORS.steel} />
-          <line
-            x1={switchGeo.hinge.x}
-            y1={switchGeo.hinge.y}
-            x2={bladeTip.x}
-            y2={bladeTip.y}
-            stroke={COLORS.steelDark}
-            strokeWidth={10}
-            strokeLinecap="round"
-            className="sio-blade"
-          />
-          <circle cx={bladeTip.x} cy={bladeTip.y} r={11} fill={COLORS.ink} />
-          <circle cx={switchGeo.hinge.x} cy={switchGeo.hinge.y} r={10} fill={COLORS.steel} stroke={COLORS.steelDark} strokeWidth={2} />
-          <text
-            x={(switchGeo.hinge.x + switchGeo.contact.x) / 2}
-            y={switchGeo.hinge.y + 38}
-            textAnchor="middle"
-            fontSize={16}
-            fontWeight={700}
-            fill={COLORS.ink}
-            aria-hidden="true"
-          >
-            {bench.switchClosed ? "ON" : "OFF"}
-          </text>
-          <rect
-            x={Math.min(switchGeo.hinge.x, switchGeo.contact.x) - 38}
-            y={switchGeo.hinge.y - 64}
-            width={Math.abs(switchGeo.contact.x - switchGeo.hinge.x) + 76}
-            height={116}
-            rx={14}
-            fill="transparent"
-            className="sio-focus-ring"
-          />
-        </g>
+        {shellState ? null : switchNode}
 
         {/* Clips: posts with a clip on, or the bare post with the lead's tip pulled back. */}
         {geometry.leads.flatMap((lead) =>
@@ -938,12 +1305,33 @@ export function CircuitBench({
           }),
         )}
 
+        </g>
+
+        {shellState ? <FortScene geometry={geometry} state={shellState} lit={lit} /> : null}
+        {shellState ? switchNode : null}
+
         {centerContent}
       </svg>
 
+      {notes ? (
+        <div className="sio-bench-notes">
+          {showOff ? <span className="sio-bench-note sio-bench-note-strong">{offIndicator}</span> : null}
+          {showLegend ? (
+            <span className="sio-bench-note">
+              <svg width={14} height={14} viewBox="-7 -7 14 14" aria-hidden="true">
+                <circle r={5.6} fill={COLORS.electron} stroke="#FFFFFF" strokeWidth={1} />
+                <line x1={-2.6} x2={2.6} y1={0} y2={0} stroke="#0B2A3A" strokeWidth={1.6} strokeLinecap="round" />
+              </svg>
+              {electronLegend}
+            </span>
+          ) : null}
+          {showSimCue ? <span className="sio-bench-note">{simCue}</span> : null}
+        </div>
+      ) : null}
+
       {toolbar}
 
-      {engineering ? (
+      {showInstruments ? (
         <dl className="sio-readouts" aria-label="Idealized readouts">
           <div>
             <dt>Supply</dt>

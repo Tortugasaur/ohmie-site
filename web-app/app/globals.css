@@ -431,6 +431,63 @@ body {
 .sio-guest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--sio-ink-2); }
 .sio-link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--sio-cta-text); text-decoration: underline; cursor: pointer; }
 
+/* Instant Loop (item 564): bench notes, the Card 1 blanket fort and its fade into the cutaway, and the battery lamp
+   rail (Student Ohmie's bet note, Professor Ohmie's Observe / What you saw). Text pairs >= 4.5:1: #7A4B00 and #5C3D00
+   on #FEF3C7, #B3261E and #7A4B00 on #FFFFFF, #105A80 on #E3F1F9, #5E646D on #FAF9F5. */
+.sio-card-meta { margin: 0; }
+h2.sio-card-meta:focus { outline: none; }
+.sio-bench-notes {
+  flex: none; min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px;
+  font-size: 13px; font-weight: 600; color: var(--sio-ink-2);
+}
+.sio-bench-note { display: inline-flex; align-items: center; gap: 6px; }
+.sio-bench-note-strong { color: var(--sio-ink); background: var(--sio-card); border: 1px solid var(--sio-stroke); border-radius: 999px; padding: 1px 10px; }
+.sio-fort-veil { opacity: 0; transition: opacity 140ms ease-out; }
+.sio-fort[data-lit="false"] .sio-fort-veil { opacity: 0.62; }
+.sio-fort-light { opacity: 0; transition: opacity 140ms ease-out; }
+.sio-fort[data-lit="true"] .sio-fort-light { opacity: 1; }
+.sio-fort-cord { transition: opacity 140ms ease-out; }
+.sio-fort[data-lit="false"] .sio-fort-cord { opacity: 0.6; }
+@keyframes sio-shell-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sio-shell-in { from { opacity: 0; } to { opacity: 1; } }
+.sio-fort[data-state="leaving"] .sio-fort-scene { animation: sio-shell-out 380ms ease-out forwards; }
+.sio-fort[data-state="leaving"] .sio-fort-cord { animation: sio-shell-out 320ms ease-in 320ms both; }
+.sio-switch[data-shell="dark"] .sio-knife, .sio-switch[data-shell="lit"] .sio-knife { opacity: 0; }
+.sio-switch[data-shell="leaving"] .sio-knife { animation: sio-shell-in 320ms ease-out 320ms both; }
+.sio-switch[data-shell="leaving"] .sio-rocker { animation: sio-shell-out 320ms ease-in 320ms both; }
+.sio-rocker-paddle { transform-box: fill-box; transform-origin: center; transition: transform 120ms ease-out; }
+.sio-bench-svg .sio-bench-target:focus-visible .sio-focus-ring.sio-focus-halo { stroke: #FFFFFF; stroke-width: 9; }
+
+.sio-student-note { position: relative; isolation: isolate; margin: 0; padding: 10px 12px 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.sio-student-note::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 12px; background: #FEF3C7;
+  border-left: 4px solid var(--sio-warn-line); transform: rotate(-1.2deg);
+}
+.sio-student-note[data-neutral="true"]::before { transform: none; background: var(--sio-paper); border-left-color: var(--sio-stroke); }
+.sio-student-row { display: flex; align-items: center; gap: 8px; }
+.sio-student-name { font-size: 13px; font-weight: 700; color: #7A4B00; }
+.sio-student-note[data-neutral="true"] .sio-student-name { color: var(--sio-ink-2); }
+.sio-bet-chip { margin-left: auto; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid; background: #FFFFFF; }
+.sio-bet-chip[data-state="untested"] { color: #7A4B00; border-color: var(--sio-warn-line); }
+.sio-bet-chip[data-state="didNotHold"] { color: var(--sio-bad-ink); border-color: var(--sio-bad-line); }
+.sio-student-bet { margin: 0; font-size: 14px; line-height: 1.45; color: #5C3D00; }
+.sio-sketch { display: flex; align-items: center; gap: 10px; margin: 0; }
+.sio-sketch figcaption { font-size: 12px; font-weight: 600; color: #7A4B00; }
+.sio-prof-tag { display: inline-flex; align-items: center; gap: 6px; }
+.sio-prof-name { font-size: 12px; font-weight: 700; color: #105A80; background: #E3F1F9; border-radius: 999px; padding: 2px 9px; }
+.sio-rail-head { display: flex; align-items: center; gap: 8px; }
+.sio-rail-label { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sio-ink-2); }
+.sio-observe, .sio-result { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.sio-result { border-top: 1px solid var(--sio-stroke); padding-top: 12px; }
+.sio-caveat { margin: 0; font-size: 13px; line-height: 1.45; color: var(--sio-ink-2); background: var(--sio-paper); border-radius: 10px; padding: 8px 10px; }
+.sio-results { display: flex; flex-direction: column; gap: 4px; }
+.sio-best { margin: 0; font-size: 13px; font-weight: 600; color: var(--sio-ink-2); }
+@media (prefers-reduced-motion: reduce) {
+  .sio-fort-veil, .sio-fort-light, .sio-fort-cord, .sio-rocker-paddle { transition: none; }
+  .sio-fort[data-state="leaving"] .sio-fort-scene, .sio-fort[data-state="leaving"] .sio-fort-cord,
+  .sio-switch[data-shell="leaving"] .sio-knife, .sio-switch[data-shell="leaving"] .sio-rocker { animation: none; }
+}
+
 @media (max-width: 1100px) {
   .sio-main { padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) 360px; }
   .sio-card { padding: 18px; gap: 12px; }
