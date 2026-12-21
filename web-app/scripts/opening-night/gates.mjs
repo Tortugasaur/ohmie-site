@@ -292,6 +292,11 @@ async function playS3(t) {
   await audit(t, "s3-three");
   await click(page, '[data-action="check-next"]');
   await audit(t, "s3-done");
+  // The finished button is gone, and the rail holds the wrap-up with Engineering depth open, with no scroll.
+  t.eq(await page.locator('[data-action="check-next"]').count(), 0, "s3 Check next point shown after the fourth check");
+  await click(page, ".il-depth-toggle");
+  t.eq(await page.locator(".il-depth-text").innerText(), L("l5.s3.eng"), "s3 Engineering depth text");
+  await audit(t, "s3-done-depth");
   await primary(page).click({ force: true });
 }
 
