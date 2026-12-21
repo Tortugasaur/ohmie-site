@@ -10,7 +10,7 @@ Five screens, one blanket fort story, on the private route. Nothing is public an
 
 | What | Where |
 | --- | --- |
-| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `f2f216c083cb9aa81c2070603172442772d8655ddfc11e92282074b2f95c9cc0` (review e6069), 245 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `0bac8f283bcbfde8719593b13e1364e24138524818a7bfc76708c51838fbac1a` (review e6113), 248 keys `l5.*`, 3 questions (keys 2, 1, 0) |
 | Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
 | Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
 | Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
@@ -28,9 +28,12 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (104 tests: lesson, geometry, copy contract)
-3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (64 gates; evidence in
-   `/tmp/on5-gates`: `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset.
+2. `npx vitest run lib/lesson/openingNight5` (112 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 25 s)
+3. `node scripts/opening-night/build-copy.mjs --check` (copy contract matches the source JSON)
+4. `npx vite dev --host 127.0.0.1 --port 5195 --strictPort`, then
+   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (86 gates; evidence in `/tmp/on5-gates`:
+   `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset. A worker's processes are
+   stopped when the worker exits, so a preview that must outlive it runs in `orca terminal create --keep-open`.
 
 Gates: the whole lesson at 1280x640 (normal, reduced motion, forced colors, both, forced colors in the dark
 scheme), stacked 1024x768 (normal, both, forced colors dark), 1280x720, 1280x800, 1280x970, 1366x768 and
@@ -48,7 +51,15 @@ with Hint 2 (`s5-rail-short-hint-<window>`), focus kept under hover in normal an
 (`focus-hover-<mode>`), and the same refusal announced each time (`refusal-repeat`). Every audit now also measures
 the status pill and the lock chip against every target (8 px), the holder, the board face and the wires, and in
 forced colors the contrast of the rocker's I on its key (4.5:1 at least). The run's smallest measured values are
-the last line of `summary.txt`. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and
+the last line of `summary.txt`. Review 7580d5c regressions: the whole lesson again at 1024x640 (normal, reduced
+motion, forced colors, both, forced dark), 1263x640 (normal, both, forced dark), the breakpoint edges 1225x640,
+1226x640, 1264x640, 1024x763, 1024x764, 1280x681 and 1226x800; Screen 4's one diagnosis in every round
+(`s4-diagnosis-<window>`: short, cutoff, switch off, extra clip faults, same-net moves, equivalent fixes, round 2
+c7 to L+1 and L-6 to R-6, round 3 plus clip on plastic then flip); Screen 2's row blame (`s2-row-blame-<window>`:
+flip, then L-6 to R-6, then c7 to c6 and c7 to f6); a feed hole pressed with no leg lifted, twice (`feed-fixed`);
+one focus box in the short stacked window (`compact-focus-1024x640-<mode>`). Every audit also checks the stage mode
+for the window, that the page never scrolls, and in short stacked windows takes a second `--dock` shot with the bench
+scrolled to the dock. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and
 8 px clearance, page and rail overflow (Screen 3 with Engineering depth open included), forbidden content, unfilled
 templates, accessible names (power feed holes with their wire), the Professor portrait, reduced-motion animations,
 the hardware as drawn (feed tips on the board face, a clip on plastic clear of the copper, LED leg lengths, the
@@ -66,28 +77,53 @@ wait for images to decode and animations to finish.
   stays assisted (+25) across reset and navigation. Session XP is the best single result, so retries never add.
   Practice and skipped runs pay 0.
 - **Screen 2** locks everything but the switch and the LED flip until the dark first fix was seen under power.
-- **Stage:** wide (880 x 560) from 1264 px window width; narrower windows stack the dock under the board, so tiles
-  never render under 44 px.
+- **Stage:** wide (880 x 560) from 1226 px window width (`WIDE_QUERY`), with the rail clamped
+  `clamp(316px, 100vw - 910px, 352px)`; narrower windows stack the dock under the board. Tiles never render under
+  44 px: a stacked window under 763 px tall keeps the stage at full size and scrolls the bench (`.on5-bench`)
+  vertically, never the page (at 763 px the stage fits to the pixel and nothing scrolls); the scroll resets on each
+  screen and view. Rail text is tightened in short narrow
+  windows and, at any width, from 681 to 701 px tall (the shared shell compacts its cards only up to 680 px). In
+  those windows Screen 2 Explain before the pick is the fullest rail (it ran 54 px over at the 316 px rail): its
+  question is set at 13 px there and its gaps close up; options stay 44 px.
 - **Names and live lines** all come from the copy (keys `l5.canvas.*`, `l5.clip.*`, `l5.part.*`, `l5.led.*`,
   `l5.live.*`, `l5.s*.switchAria`). `changeLine(before, after)` builds the announcement from the board before and
   after a change: what moved, where it is now, and whether the beacon lit up, went dark or stayed dark. It never says
   whether the move was a fix. One thing is said once: a guided round's success line is said alone, a Screen 5
   partial repair is the hardware action alone (`l5.s5.neutralStillDark` is on screen only), a solve says lit once,
   and the status pill is never echoed.
-- **Screen 2 diagnosis** comes from the board's connections (`s2Need`), never from the order the learner took.
-  After the dark flip it checks in order: switch off, safety cutoff, copper alone would light it (clip), exactly
-  the original jumper-only fault (jumper: nothing but the jumper differs from the good board and seating it home
-  would light it), otherwise the neutral `l5.s2.test.promptStillOpen` and `nudgeStillOpen`. A part is named only
-  when the circuit says it is the one thing left. Once both repairs were tested the prompt is removed and lit is
+- **One diagnosis** (`diagnose(board, good)`) reads the board's connections and feeds Screens 2 and 4; the order
+  the learner took never matters. In order: switch off, lit, safety cutoff (unprotected, shorted), a clip on plastic
+  (clip if copper alone would light it, otherwise open), row, LED (turning it around alone would light it), open.
+  **Row is blamed only when** one jumper end sits in the powered minus rail, the other in a strip on the built side,
+  and moving that strip end alone into the built row lights the beacon. A part is named only when the circuit says
+  it is the one thing left.
+- **Screen 2** (`s2Need`) uses it after the dark flip: switch off, safety cutoff, clip, row, otherwise the neutral
+  `l5.s2.test.promptStillOpen` and `nudgeStillOpen`. With L-6 moved to R-6 the row is not blamed (no single strip
+  end restores light) until the rail end is back. Once both repairs were tested the prompt is removed and lit is
   said once: `l5.s2.liveBothFixedLit` only when the board equals the built one (LED flipped back, nothing else
   moved), otherwise `l5.s2.liveEquivalentLit`.
-- **Screen 4 lines** (`s4LineKey`) come from connectivity too, in this order: switch off, unprotected, rail short,
-  copper alone would light it (round 1: no extra line, its prompt already asks for copper; rounds 2 and 3:
-  `l5.s4.wrongClipPlastic`), a part outside the round's own set moved (`l5.s4.wrongOtherPart`, neutral). A round's
-  own set is never blamed: the plus clip (round 1), either jumper end (round 2), the LED and both its legs (round
-  3). Round 3 lit with the LED and its legs left as dealt says `l5.s4.round3SuccessEquivalent`.
+- **Screen 4** (`s4Diagnosis`, `s4View`): Professor's text, the prompt, the framed region, the feedback line and
+  the live line all come from that one diagnosis, in every round (`data-s4-diagnosis` on Professor's card):
+
+  | Diagnosis | Text | Prompt | Frame | Line |
+  | --- | --- | --- | --- | --- |
+  | clean (the round's own fault is the one thing left) | the round's | the round's | the round's point | none |
+  | switch | `l5.s4.textChanged` | `l5.s4.promptSwitchOn` | switch | `l5.s4.wrongSwitchOff` |
+  | unprotected | `textChanged` | `l5.s2.test.promptCutoff` | LED | `l5.s4.wrongUnprotected` |
+  | shorted | `textChanged` | `l5.s2.test.promptCutoff` | whole board with rails | `l5.s5.rejectShort` |
+  | clip | `textChanged` | `l5.s4.round1Prompt` | clip | `l5.s4.wrongClipPlastic` |
+  | other | `textChanged` | `l5.s2.test.promptStillOpen` | none | `l5.s4.wrongOtherPart` |
+
+  Clean is: round 1, the plus clip alone on plastic; round 2, `row`; round 3, `led`. The cutoff and still-open
+  prompts are Screen 2's keys because the copy has no Screen 4 ones. This replaces the old rule that a round's own
+  parts are never blamed: a round's guidance now stays only while its own fault is the one thing left, so round 3
+  with the LED legs swapped by hand halfway, or round 1 with the minus clip on plastic, shows the neutral or clip
+  line where 7580d5c showed none. Round 3 lit with the LED's legs in the strips they were dealt in says
+  `l5.s4.round3SuccessEquivalent`.
 - **Skipped and practice runs:** a layout solved in a skipped run stays in `seen` and never returns as a fresh
-  beacon. A direct Screen 5 skip of an unsolved fresh layout gives it back. With nothing unseen the lines are
+  beacon. A direct Screen 5 skip of an unsolved fresh layout gives it back as dealt. The hint credit is kept: a
+  layout a hint was shown on stays assisted (+25) when it returns; only the hint text and level and any partial
+  repair are dropped. With nothing unseen the lines are
   `skippedPriorSolvedExhausted` and (skipped practice beacon) `skippedRecapExhausted`. An unaided best comes
   before all of that, whatever is unseen: a direct skip says `skippedRecapMastered`, a solve after an earlier skip
   says `skippedPriorSolvedMastered`. The session best is hidden
@@ -97,12 +133,14 @@ wait for images to decode and animations to finish.
   already holds a leg or a power feed wire refuses a second one; the leg stays lifted. The refusal is one
   `l5.part.occupiedLive` line (hole and part once), said in the live region and shown as a feedback line in the
   rail (`data-bench-note`), never on the stage, until the next move. Each announcement is a new node (keyed by a
-  counter), so the same refusal twice changes the live region twice and the rail line arrives again.
+  counter), so the same refusal twice changes the live region twice and the rail line arrives again. A power feed
+  hole pressed with no leg lifted says and shows `l5.part.powerFeedFixedLive` the same way, a new node each press.
 - **Screen 5 Hint 2 for rows** outlines every hole a lead can sit in, both pairs of rails included, so a lead
   shorting the rails is inside it.
 - **Status pill and lock chip:** wide stage, the pill sits at the top of the dock and the holder and switch sit
   24 and 14 units lower, so Screen 3's first checkpoint stands clear under the pill. Stacked stage, the lock chip
-  stands beside the pill, right of the minus feed wire (`DOCK.stacked.lock`).
+  stands beside the pill, right of the minus feed wire (`DOCK.stacked.lock`), and checkpoint 1 sits 38 units lower.
+- **Focus:** a focused target shows one focus box (the hit area's own outline is off; the drawn ring is the box).
 - **Forced colors:** the rocker's I is HighlightText on its Highlight key; a hovered hole's ring is CanvasText and
   never replaces the focus ring (the hover rule excludes `:focus-visible` in every palette).
 - **Flip LED:** `l5.led.flipLabel` is the visible label under the tile and the hover title; the accessible name
@@ -137,8 +175,8 @@ wait for images to decode and animations to finish.
   - **Rounds 1 and 2 have no equivalent success line.** Screen 2 and round 3 now have one. Round 1 can only be
     lit by copper. Round 2 lit by another row (short leg e6 to e7) says `round2Success` ("Wrong breadboard row
     fixed"), which is still true of the board.
-  - A hole that holds a power feed wire says nothing when pressed with no leg lifted (its name already says what
-    is in it; there is no line for it).
+  - The Student portrait keeps its `alt` (`l5.char.student`): it is the only use of that key and the contract test
+    requires every key to be used. Say if it should be decorative and the key retired.
 - **Not built:** drag for clips and leads (never required by the design; click and keyboard cover every move). The
   600 to 900 ms stillness beat after the dark first fix is a CSS delay on the nudge line only; the live region
   announces at once.
@@ -154,4 +192,6 @@ wait for images to decode and animations to finish.
 - **Session-only scoring, reload limitation:** seen layouts, hints and the session best live in memory only. A
   page reload forgets them (hint 2 on a layout, reload, the same layout pays +30). Fine for the QA route; needs
   persistence before any public unlock. Scoring rules were not changed in this pass.
-- A direct Screen 5 skip gives the layout back unhinted even after one fault was fixed on it (QA skip only).
+- A direct Screen 5 skip gives the layout back as dealt even after one fault was fixed on it (QA skip only). A
+  returned hinted layout shows no sign that it is already assisted until the result.
+- Under reduced motion a repeated refusal does not pulse again; the line is still a new node and is said again.

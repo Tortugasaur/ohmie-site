@@ -52,6 +52,8 @@ const WINDOWS = Object.fromEntries(
 const modeOf = (window) => (WINDOWS[window][0] >= 1226 ? "wide" : "stacked");
 /** A stacked window too short for the 672 x 696 stage: the bench scrolls and the stage keeps its size. */
 const shortStacked = (window) => modeOf(window) === "stacked" && WINDOWS[window][1] <= 763;
+/** At 763 px the bench is exactly as tall as the stage (699 px): it fits, to the pixel, and has nothing to scroll. */
+const benchMustScroll = (window) => shortStacked(window) && WINDOWS[window][1] < 763;
 const MODES = {
   normal: {},
   reduced: { reducedMotion: "reduce" },
@@ -329,7 +331,7 @@ async function audit(t, label) {
   t.eq(m.mode, modeOf(win), `${label}: stage mode`);
   t.ok(m.bench.sw <= m.bench.cw + 1, `${label}: the bench scrolls sideways (${m.bench.sw} in ${m.bench.cw})`);
   if (shortStacked(win)) {
-    t.ok(m.bench.sh > m.bench.ch && m.stageBox.h <= m.bench.sh + 0.5 && m.stageBox.w >= 672, `${label}: short stacked bench ${m.bench.cw}x${m.bench.ch} scrolls ${m.bench.sh}, stage ${m.stageBox.w.toFixed(1)}x${m.stageBox.h.toFixed(1)}`);
+    t.ok((benchMustScroll(win) ? m.bench.sh > m.bench.ch : m.bench.sh <= m.bench.ch + 1) && m.stageBox.h <= m.bench.sh + 0.5 && m.stageBox.w >= 672, `${label}: short stacked bench ${m.bench.cw}x${m.bench.ch} scrolls ${m.bench.sh}, stage ${m.stageBox.w.toFixed(1)}x${m.stageBox.h.toFixed(1)}`);
     // Evidence of the part below the fold: the same screen with the bench scrolled to its end, then put back.
     await page.evaluate(() => document.querySelector(".on5-bench").scrollTo(0, 1e4));
     await t.shot(`${label}--dock`);

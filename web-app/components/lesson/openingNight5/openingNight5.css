@@ -185,6 +185,18 @@
   .on5-root .il-card-body .il-guess { padding: 4px 10px 5px; }
   .on5-root .il-card-body .il-guess p { font-size: 13px; line-height: 1.3; }
   .on5-root .il-card-body .il-stem { font-size: 14px; line-height: 1.3; }
+  /* Screen 2 Explain before the pick carries the guess, the echo, the note, the stem and both options: at the 316 px
+     rail it ran 54 px over. The guess header stays on one line and the step's gaps close up. */
+  .on5-root .il5-step[data-step="explain"] { gap: 5px; }
+  .on5-root .il5-step[data-step="explain"] .il-reconcile { gap: 4px; }
+  .on5-root .il5-step[data-step="explain"] .il-guess-head { gap: 6px; }
+  .on5-root .il5-step[data-step="explain"] .il-guess-head img { width: 24px; height: 24px; }
+  .on5-root .il5-step[data-step="explain"] .il-guess-name { font-size: 13px; white-space: nowrap; }
+  .on5-root .il5-step[data-step="explain"] .il5-echo p { font-size: 13px; line-height: 1.3; }
+  .on5-root .il5-step[data-step="explain"] .il-stem { font-size: 13px; }
+  .on5-root .il5-step[data-step="explain"] .il-guess { padding: 3px 10px 4px; gap: 2px; }
+  .on5-root .il5-step[data-step="explain"] .il-note { padding: 3px 9px; }
+  .on5-root .il5-step[data-step="explain"] ~ .il-depth-locked { padding-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"], .on5-root .on5-refusal { animation: none; }
