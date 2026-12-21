@@ -50,6 +50,12 @@
 //   geo-*                    1280x640 in normal, reduced, forced and forced+reduced: hit sizes (48 px switches and
 //                            flips, 44 px clips and clues), 8 px clearance, hit tests on every control, label overlap,
 //                            the protection capsule in every LED state, lit and dark told apart without colour
+//   clearance-forced-*       forced colours, light and dark, at 1024x768 to 1440x900: every control outline (the LED's
+//                            is a circle in the art) keeps 1 px from every ring, ray, clamp plate, clamp mark and the
+//                            LED's dome and rim, measured as geometry; no locked outline on a lit bench
+//   layout-sweep-*           Screen 2 Predict, Explain (depth closed and open) and Screen 3 with depth open at 10
+//                            widths x 9 heights (960 to 1440 by 681 to 740), normal and forced light and dark: no
+//                            rail overflow, with a control that proves the measure
 //   play-*                   full playthroughs at 1024x768, 1280x720, 1366x768, 1280x800, 1440x900 and 1280x640 (plus reduced, forced and
 //                            forced+reduced): rail overflow, progress line, canonical copy only, nothing forbidden
 //                            (voltage, values, meters, schematic symbols, electrons), screenshots of every screen
@@ -3385,6 +3391,125 @@ for (const scheme of ["light", "dark"]) {
     await d.solve();
     await look("s5 solved", { outlines: [], lit: true });
     t.note("leastClearancePx", least);
+  });
+}
+
+// ── Layout sweep: the fullest rail states at every intermediate desktop size ────────────────────────────────────
+
+/** Neon's and Darren's windows (e6172, e6180): 960 to 1440 px wide, 681 to 740 px tall, where the short-desktop sizes
+ * hand over. One page is resized through all 90 cells in each rail state. */
+const SWEEP_W = [960, 1024, 1100, 1101, 1180, 1225, 1280, 1320, 1366, 1440];
+const SWEEP_H = [681, 690, 700, 710, 720, 725, 729, 730, 740];
+
+for (const mode of [
+  { id: "normal", forced: false },
+  { id: "forced-light", forced: true, scheme: "light" },
+  { id: "forced-dark", forced: true, scheme: "dark" },
+]) {
+  gate(`layout-sweep-${mode.id}`, { width: 1280, height: 720, forced: mode.forced, scheme: mode.scheme ?? "light", reduced: true, timeout: 900000 }, async ({ t, d, page, shot }) => {
+    const worst = {};
+    let cells = 0;
+    /** One rail state at every cell: nothing scrolls, the footer buttons and the stage stay in view. */
+    const sweep = async (where, want) => {
+      const state = await page.evaluate(() => ({
+        step: document.querySelector(".il5-step")?.dataset.step ?? null,
+        screen: document.querySelector(".owl-root")?.dataset.screen ?? null,
+        depthLocked: !!document.querySelector(".il-depth-locked"),
+        depthOpen: !!document.querySelector(".il-depth-toggle[aria-expanded=\"true\"]"),
+      }));
+      t.eq([state.screen, state.step, state.depthLocked, state.depthOpen], want, `${where}: the rail state under test`);
+      const over = [];
+      const hidden = [];
+      const scrolls = [];
+      let most = { overflow: -Infinity, at: "" };
+      let least = { slack: Infinity, at: "" };
+      for (const width of SWEEP_W)
+        for (const height of SWEEP_H) {
+          await page.setViewportSize({ width, height });
+          await d.settle(70);
+          const r = await railState(page);
+          // Room left under the last thing in the rail's body, inside its padding.
+          const slack = await page.evaluate(() => {
+            const body = document.querySelector(".il-card-body");
+            const last = [...body.children].filter((el) => el.getBoundingClientRect().height > 0).at(-1);
+            return Math.round(body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - last.getBoundingClientRect().bottom);
+          });
+          cells += 1;
+          const at = `${width}x${height}`;
+          if (slack < least.slack) least = { slack, at };
+          if (r.overflow > most.overflow) most = { overflow: r.overflow, at };
+          if (r.overflow > 0) over.push(`${at} +${r.overflow}`);
+          if (!r.buttonsInView || !r.stageInView) hidden.push(at);
+          if (r.pageScroll[0] || r.pageScroll[1]) scrolls.push(`${at} ${r.pageScroll.join(",")}`);
+        }
+      worst[where] = { ...most, leastSlackPx: least.slack, leastSlackAt: least.at };
+      t.none(over, `${where}: the rail fits without scrolling at all ${SWEEP_W.length * SWEEP_H.length} sizes (least room left ${least.slack} px at ${least.at})`);
+      t.none(hidden, `${where}: footer buttons and the stage stay in view at every size`);
+      t.none(scrolls, `${where}: the page never scrolls`);
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await d.settle(120);
+    };
+    const explain = async (predict, why, name) => {
+      await d.toS2Test({ predict, why });
+      if (!(await d.snap()).sw) await d.sw();
+      await d.flip();
+      await d.flip();
+      await d.primary();
+      await d.settle(200);
+      await sweep(`s2 Explain before the pick (${name})`, ["s2", "explain", true, false]);
+      await d.poke(`[data-reconcile="${(predict + why) % 2}"]`);
+      await d.settle(300);
+      await sweep(`s2 Explain after the pick, depth closed (${name})`, ["s2", "explain", false, false]);
+      await d.poke(".il-depth-toggle");
+      await d.settle(200);
+      await sweep(`s2 Explain, depth open (${name})`, ["s2", "explain", false, true]);
+    };
+    await d.toS2();
+    await sweep("s2 Predict", ["s2", "predict", true, false]);
+    await page.setViewportSize({ width: 1280, height: 681 });
+    await shot("s2-predict-1280x681");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await d.pick("predict", 3);
+    await sweep("s2 Predict, an answer picked", ["s2", "predict", true, false]);
+    await d.reload();
+    await d.toS2();
+    await explain(3, 3, "not sure, not sure");
+    await page.setViewportSize({ width: 1101, height: 700 });
+    await shot("s2-explain-depth-open-1101x700");
+    await d.reload();
+    await d.toS2();
+    await explain(0, 0, "first answers");
+    await page.setViewportSize({ width: 960, height: 681 });
+    await shot("s2-explain-depth-open-960x681");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await d.primary();
+    await d.waitScreen("s3");
+    for (const id of ["long", "short", "flat"]) await d.clue(id);
+    await d.flip();
+    await d.poke(".il-depth-toggle");
+    await d.settle(200);
+    await sweep("s3 aligned, depth open", ["s3", null, false, true]);
+    await page.setViewportSize({ width: 1225, height: 690 });
+    await shot("s3-depth-open-1225x690");
+    // The measurement is live: the same rail with 40 px more in it than it has room for reports an overflow.
+    await page.setViewportSize({ width: 1280, height: 681 });
+    await d.settle(120);
+    const added = await page.evaluate(() => {
+      const body = document.querySelector(".il-card-body");
+      const last = [...body.children].filter((el) => el.getBoundingClientRect().height > 0).at(-1);
+      const room = Math.max(0, Math.round(body.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom));
+      const pad = document.createElement("div");
+      pad.id = "owl-sweep-control";
+      pad.style.cssText = `height:${room + 40}px;flex:none`;
+      body.appendChild(pad);
+      return room + 40;
+    });
+    await d.settle(120);
+    const control = await railState(page);
+    t.ok(control.overflow > 0, `control: ${added} px added to the rail at 1280x681, 40 px more than its room, is reported as overflow`, `overflow ${control.overflow} px`);
+    await page.evaluate(() => document.getElementById("owl-sweep-control")?.remove());
+    t.note("cells", cells);
+    t.note("mostOverflow", worst);
   });
 }
 
