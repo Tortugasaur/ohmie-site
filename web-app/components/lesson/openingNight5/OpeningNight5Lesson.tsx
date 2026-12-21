@@ -1,0 +1,647 @@
+"use client";
+
+// Opening Night, five screens: the private desktop lesson on /qa/section1-l5 (Section 1 lesson 5, item 644).
+//   1 Explore   the dark fort entrance: switch the beacon on, inspect the bumped board
+//   2 Discover  a reversed LED and an off-row jumper: Predict, Why?, Test (the first fix stays dark), Explain
+//   3 Model     Professor Ohmie's four-point check on the same beacon
+//   4 Guided    Professor's worked check, then three single-fault rounds
+//   5 Check     a changed two-fault beacon, no cues; opt-in hints; the fort relit and the two-lamp tease
+// Every rule lives in the pure model (lib/lesson/openingNight5/lesson.ts). This component keeps the latest state in a
+// ref and applies each action to it at once, so two actions in one tick both count in order. All learner-facing words
+// come from the copy contract. The QA route saves nothing. Lesson styles are local (openingNight5.css).
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
+import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
+import { reviewSkipAllowed } from "@/lib/lesson/lessonGates";
+import { L5 } from "@/lib/lesson/openingNight5/contract";
+import { DOCK, MAX_SCALE, STAGE, checkZone, type StageMode } from "@/lib/lesson/openingNight5/geometry";
+import {
+  BENCH_BOARD,
+  CHECK_CAPTIONS,
+  CHECK_IDS,
+  MODE_NAMES,
+  PREDICT_OPTIONS,
+  RECONCILE_KEY,
+  RECONCILE_OPTIONS,
+  ROUNDS,
+  SCREENS,
+  UNSURE,
+  WHY_OPTIONS,
+  canAdvance,
+  controls,
+  depthOpen as depthUnlocked,
+  fill,
+  isLit,
+  s2FeedbackKey,
+  s2LineKey,
+  s2Prompt,
+  s3Done,
+  s4Chips,
+  s4View,
+  s5EntryText,
+  s5Hint,
+  s5ObservationKey,
+  s5Result,
+  screenDone,
+  startLesson,
+  statusPill,
+  step,
+  type Action,
+  type CheckId,
+  type Lesson,
+  type S2Step,
+} from "@/lib/lesson/openingNight5/lesson";
+import { isPreviewBuild } from "@/lib/readiness/webReadiness";
+import { useProgress } from "@/lib/sync/progressContext";
+import { BoardStage } from "./BoardStage";
+import { FortEntrance, TwoLampTease } from "./FortEntrance";
+import "./openingNight5.css";
+
+const SOUNDS = { switch: "ff_mode.wav", switchDark: "ff_probe_dead.wav", part: "ff_fix.wav", look: "ff_look.wav", fixed: "ff_found.wav", right: "answer_right.wav" } as const;
+const PORTRAIT = { student: "/lesson/instant-loop/student-ohmie-rest-72.png", professor: "/lesson/instant-loop/professor-ohmie-72.png" } as const;
+
+/** Screen 4: how long Professor's check rests on step 1, then on step 2, before the rounds open. */
+const PROF_STEP_MS = 1300;
+const PROF_FIND_MS = 1100;
+/** Screen 5: the lit beacon holds this long before the view pulls back to the fort. */
+const RELIT_HOLD_MS = 500;
+const ROUND_CHECK: readonly CheckId[] = ["insulation", "row", "led"];
+/** The wide stage needs 880 px beside a 352 px rail; narrower windows stack the dock under the board. */
+const WIDE_QUERY = "(min-width: 1264px)";
+
+function useMedia(query: string, fallback: boolean): boolean {
+  const [matches, setMatches] = useState(fallback);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, [query]);
+  return matches;
+}
+
+const S2_STEPS: Array<{ id: S2Step; label: string }> = [
+  { id: "predict", label: L5["l5.s2.stepPredict"] },
+  { id: "why", label: L5["l5.s2.stepWhy"] },
+  { id: "test", label: L5["l5.s2.stepTest"] },
+  { id: "explain", label: L5["l5.s2.stepExplain"] },
+];
+
+export function OpeningNight5Lesson() {
+  const progress = useProgress();
+  const [sfxMuted] = useSfxMuted();
+  const reduced = useMedia("(prefers-reduced-motion: reduce)", false);
+  const mode: StageMode = useMedia(WIDE_QUERY, true) ? "wide" : "stacked";
+
+  const [state, setState] = useState<Lesson>(startLesson);
+  /** The latest state, ahead of React's render: every action steps from here. */
+  const latest = useRef(state);
+  const [depthOpen, setDepthOpen] = useState(false);
+  const [reviewMode, setReviewMode] = useState(false);
+  /** Screen 5: the attempt whose fort view is showing (after the lit beacon has held). */
+  const [fortFor, setFortFor] = useState(0);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const stepRef = useRef<HTMLDivElement | null>(null);
+  const focusHeading = useRef(false);
+  const focusStep = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const hadFocus = useRef(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReviewMode(reviewSkipAllowed({ qa: true, previewBuild: isPreviewBuild(), reviewParam: params.get("review") }));
+  }, []);
+
+  const dispatch = useCallback((action: Action): Lesson => {
+    const before = latest.current;
+    const after = step(before, action);
+    if (after === before) return before;
+    latest.current = after;
+    setState(after);
+    hadFocus.current = !!rootRef.current?.contains(document.activeElement);
+
+    // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
+    // A Screen 5 solve locks the bench, so focus leaves the pressed part for the heading above the result.
+    const s5Solved = after.screen === "s5" && !!after.attempt?.solved && !before.attempt?.solved;
+    if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0)) {
+      focusHeading.current = true;
+      setDepthOpen(false);
+    } else if (after.s2.step !== before.s2.step) focusStep.current = true;
+    else if (s5Solved && hadFocus.current) focusHeading.current = true;
+
+    // Sound. A fix that leaves the beacon dark makes the same plain part sound as any other move: no praise.
+    const play = (file: string) => playSoundFile(file, 0.6);
+    const solvedNow = (after.screen === "s4" && after.s4.roundDone && !before.s4.roundDone) || (after.screen === "s2" && after.s2.tested && !before.s2.tested) || s5Solved;
+    if (solvedNow) {
+      play(SOUNDS.fixed);
+      if (s5Solved && (after.result?.xp ?? 0) > 0) playSfx("complete");
+    } else if (action.type === "toggleSwitch") play(isLit(after) ? SOUNDS.switch : SOUNDS.switchDark);
+    else if (action.type === "toggleClip" || action.type === "moveEnd" || action.type === "flipLed") play(SOUNDS.part);
+    else if (action.type === "check" || action.type === "checkNext" || action.type === "profCheck" || action.type === "hint" || action.type === "inspect") play(SOUNDS.look);
+    else if (action.type === "reconcile" && action.index === RECONCILE_KEY) play(SOUNDS.right);
+    return after;
+  }, []);
+  const act = dispatch;
+
+  // Screen 4: the animated check moves from step 1 to step 2 by itself, and the rounds open only when step 2 has been
+  // shown. No press can shorten either wait (the model ignores it). Under reduced motion each step is a static
+  // highlight and the learner presses the button again.
+  const modelStep = state.screen === "s4" ? state.s4.modelStep : 0;
+  const modelWaiting = state.screen === "s4" && !state.s4.instant && !state.s4.modelDone;
+  useEffect(() => {
+    if (!modelWaiting || modelStep === 0) return;
+    const timer = window.setTimeout(() => dispatch({ type: modelStep === 1 ? "profCheckAuto" : "profCheckDone" }), modelStep === 1 ? PROF_STEP_MS : PROF_FIND_MS);
+    return () => window.clearTimeout(timer);
+  }, [dispatch, modelStep, modelWaiting]);
+
+  // Screen 5: the solved beacon holds lit, then the view pulls back to the relit fort. Nothing waits on it.
+  const attemptId = state.attempt?.id ?? 0;
+  const solved = state.screen === "s5" && !!state.attempt?.solved;
+  useEffect(() => {
+    if (!solved) return;
+    const timer = window.setTimeout(() => setFortFor(attemptId), reduced ? 0 : RELIT_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [attemptId, reduced, solved]);
+
+  useLayoutEffect(() => {
+    if (focusHeading.current) {
+      focusHeading.current = false;
+      focusStep.current = false;
+      headingRef.current?.focus();
+    } else if (focusStep.current) {
+      focusStep.current = false;
+      stepRef.current?.focus();
+    } else if (hadFocus.current && document.activeElement === document.body) {
+      (stepRef.current ?? headingRef.current)?.focus();
+    }
+    hadFocus.current = false;
+  });
+
+  useLayoutEffect(() => {
+    if (!depthOpen) return;
+    railRef.current?.querySelector<HTMLElement>(".il-depth-text")?.scrollIntoView({ block: "nearest" });
+  }, [depthOpen]);
+
+  // ── View ───────────────────────────────────────────────────────────────────────
+  const { screen } = state;
+  const index = SCREENS.indexOf(screen);
+  const live = controls(state);
+  const lit = isLit(state);
+  const pill = statusPill(state);
+  const done = screenDone(state);
+  const progressLabel = fill(L5["l5.runner.progressAria"], { current: index + 1, total: SCREENS.length });
+  const paneAria = screen === "s1" ? L5["l5.s1.paneAria"] : screen === "s2" ? L5["l5.s2.paneAria"] : screen === "s3" ? L5["l5.s3.paneAria"] : screen === "s4" ? L5["l5.s4.paneAria"] : L5["l5.s5.paneAria"];
+  const hint = s5Hint(state);
+  const result = s5Result(state);
+  const fortView = screen === "s1" ? !state.s1.closeUp : solved && fortFor === attemptId;
+  const locked = (screen === "s2" || screen === "s4") && live === "none" && !done && !(screen === "s2" && state.s2.tested) && !(screen === "s4" && state.s4.roundDone);
+
+  const bench = screen === "s1" ? { ...state.board, switchOn: state.s1.switchOn } : state.board;
+  let zone: { box: ReturnType<typeof checkZone>; tone: "model" | "soft" } | null = null;
+  if (screen === "s3" && state.s3.visited > 0) zone = { box: checkZone(mode, BENCH_BOARD, CHECK_IDS[state.s3.visited - 1], true), tone: "model" };
+  else if (screen === "s4" && !state.s4.modelDone && state.s4.modelStep > 0) zone = { box: checkZone(mode, bench, CHECK_IDS[state.s4.modelStep - 1], true), tone: "model" };
+  else if (screen === "s4" && state.s4.modelDone && !state.s4.roundDone) zone = { box: checkZone(mode, state.start, ROUND_CHECK[state.s4.round], true), tone: "soft" };
+  else if (screen === "s5" && hint?.check) zone = { box: checkZone(mode, bench, hint.check, false), tone: "soft" };
+
+  const board = (inert: boolean) => (
+    <BoardStage
+      key={`${screen}-${attemptId}-${state.s4.round}`}
+      mode={mode}
+      board={bench}
+      lit={lit}
+      live={inert ? "none" : live}
+      label={`${paneAria}. ${pill}.`}
+      inert={inert}
+      zone={inert ? null : zone}
+      checks={screen === "s3" && !inert ? { visited: state.s3.visited, board: BENCH_BOARD, onCheck: (i) => act({ type: "check", index: i }) } : null}
+      onSwitch={() => act({ type: "toggleSwitch" })}
+      onClip={(lead) => act({ type: "toggleClip", lead })}
+      onFlip={() => act({ type: "flipLed" })}
+      onMove={(end, hole) => act({ type: "moveEnd", end, hole })}
+    />
+  );
+  const stage = STAGE[mode];
+  const stageStyle = { "--on5-w": stage.w, "--on5-h": stage.h, "--on5-max": MAX_SCALE } as CSSProperties;
+  const pillAt = fortView ? { left: "1.4%", top: "1.8%" } : { left: `${(DOCK[mode].pill.x / stage.w) * 100}%`, top: `${(DOCK[mode].pill.y / stage.h) * 100}%` };
+
+  const benchPane = (
+    <div className="on5-bench" data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
+      <div className="on5-stage" style={stageStyle} data-mode={mode}>
+        <div className="on5-view" key={fortView ? "fort" : "board"}>
+          {fortView ? <FortEntrance lit={lit} switchOn={state.s1.switchOn} onSwitch={screen === "s1" ? () => act({ type: "toggleSwitch" }) : undefined} label={`${paneAria}. ${pill}.`} /> : board(false)}
+        </div>
+        {fortView && screen === "s5" ? <div className="on5-inset">{board(true)}</div> : null}
+        <div className="on5-top" style={pillAt}>
+          <span className="il-pill" data-lit={lit ? "true" : "false"} data-cutoff={pill === L5["l5.status.cutoffTripped"] ? "true" : undefined}>
+            <span className="il-pill-dot" aria-hidden="true" />
+            {pill}
+          </span>
+          {locked ? (
+            <span className="il-chip il-chip-lock">
+              <span aria-hidden="true">🔒︎</span>
+              {L5["l5.status.controlsLocked"]}
+            </span>
+          ) : null}
+        </div>
+        {screen === "s1" ? (
+          <button type="button" className="sio-btn sio-btn-quiet on5-inspect" data-action="inspect" aria-pressed={state.s1.closeUp} onClick={() => act({ type: "inspect" })}>
+            {L5["l5.s1.inspectBtn"]}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  // ── Rail ───────────────────────────────────────────────────────────────────────
+  const heading = (
+    <div className="il-meta">
+      <h2 className="il-position il5-heading" id="on5-heading" tabIndex={-1} ref={headingRef}>
+        <span className="il-phase" data-state="current">
+          {MODE_NAMES[screen]}
+        </span>
+        <span aria-hidden="true" className="il5-count">
+          {index + 1} / {SCREENS.length}
+        </span>
+        <span className="sr-only">{progressLabel}</span>
+      </h2>
+    </div>
+  );
+
+  const depth = (text: string) =>
+    depthUnlocked(state) ? (
+      <div className="il-depth">
+        <button type="button" className="il-depth-toggle" aria-expanded={depthOpen} onClick={() => setDepthOpen((o) => !o)}>
+          <span aria-hidden="true">{depthOpen ? "▾ " : "▸ "}</span>
+          {L5["l5.runner.depthToggle"]}
+        </button>
+        {depthOpen ? <p className="il-depth-text">{text}</p> : null}
+      </div>
+    ) : (
+      <p className="il-depth-locked">
+        <span aria-hidden="true">🔒︎ </span>
+        {L5["l5.runner.depthLocked"]}
+      </p>
+    );
+
+  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void) => (
+    <div className="il-primary">
+      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" aria-disabled={!ready} aria-describedby={!ready && lock ? "on5-lock-line" : undefined} onClick={() => ready && onPress()}>
+        {label}
+      </button>
+      {!ready && lock ? (
+        <p className="il-lock-line" id="on5-lock-line">
+          {lock}
+        </p>
+      ) : null}
+    </div>
+  );
+  const goNext = () => act({ type: "continue" });
+  const advance = () => act({ type: "advance" });
+  const chip = (key: string, text: string, isDone: boolean) => (
+    <span key={key} className="il-chip" data-chip={key} data-state={isDone ? "done" : "todo"}>
+      {text}
+    </span>
+  );
+  const line = (text: string, tone: "ok" | "hint", attrs: Record<string, string> = {}) => (
+    <p className="il-feedback" data-tone={tone} {...attrs}>
+      {text}
+    </p>
+  );
+
+  let rail: ReactNode;
+  let primary: ReactNode;
+
+  if (screen === "s1") {
+    const { s1 } = state;
+    rail = (
+      <>
+        {heading}
+        <p className="il-text">{done ? L5["l5.s1.afterBoth"] : L5["l5.s1.text"]}</p>
+        <Prompt text={L5["l5.s1.prompt"]} done={done} />
+        <div className="on5-chips">
+          {chip("switch", s1.switchOn ? L5["l5.s1.chipSwitchDone"] : L5["l5.s1.chipSwitchNeeded"], s1.switchOn)}
+          {chip("inspect", s1.inspected ? L5["l5.s1.chipInspectDone"] : L5["l5.s1.chipInspectNeeded"], s1.inspected)}
+        </div>
+        {s1.inspected && s1.closeUp ? line(L5["l5.s1.liveInspected"], "hint", { "data-s1-line": "inspected" }) : s1.switchOn && !done ? line(L5["l5.s1.liveSwitchOnDark"], "hint", { "data-s1-line": "switch" }) : null}
+      </>
+    );
+    primary = footer(L5["l5.runner.continue"], done, L5["l5.s1.lockContinue"], goNext);
+  } else if (screen === "s2") {
+    const { s2 } = state;
+    const stepIndex = S2_STEPS.findIndex((s) => s.id === s2.step);
+    const summary = (withReason: boolean) => (
+      <div className="il-summary il5-echo">
+        <p>
+          <strong>{L5["l5.s2.yourPrediction"]}</strong>
+          <span>{PREDICT_OPTIONS[s2.predict ?? UNSURE]}</span>
+        </p>
+        {withReason ? (
+          <p>
+            <strong>{L5["l5.s2.yourReason"]}</strong>
+            <span>{WHY_OPTIONS[s2.why ?? UNSURE]}</span>
+          </p>
+        ) : null}
+      </div>
+    );
+    let body: ReactNode;
+    if (s2.step === "predict") {
+      body = (
+        <>
+          <StudentGuess chip={L5["l5.s2.studentChipUntested"]} text={L5["l5.s2.studentBet"]} held />
+          <p className="il-stem" id="on5-predict-stem">
+            {L5["l5.s2.predict.stem"]}
+          </p>
+          <Choice name="on5-predict" options={PREDICT_OPTIONS} value={s2.predict} labelledBy="on5-predict-stem" onPick={(i) => act({ type: "pickPredict", index: i })} />
+        </>
+      );
+      primary = footer(L5["l5.runner.nextStep"], canAdvance(state), L5["l5.s2.lockPredict"], advance);
+    } else if (s2.step === "why") {
+      body = (
+        <>
+          {summary(false)}
+          <p className="il-stem" id="on5-why-stem">
+            {L5["l5.s2.why.stem"]}
+          </p>
+          <Choice name="on5-why" options={WHY_OPTIONS} value={s2.why} labelledBy="on5-why-stem" onPick={(i) => act({ type: "pickWhy", index: i })} />
+        </>
+      );
+      primary = footer(L5["l5.s2.commitTest"], canAdvance(state), L5["l5.s2.lockWhy"], advance);
+    } else if (s2.step === "test") {
+      const key = s2LineKey(state);
+      body = (
+        <>
+          {summary(true)}
+          <p className="il-text">{L5["l5.s2.test.text"]}</p>
+          <Prompt text={s2Prompt(state)} done={s2.tested} />
+          {/* The dark first fix is held still for a beat before its line arrives (openingNight5.css on5-still). */}
+          {key ? line(L5[key], s2.tested ? "ok" : "hint", { "data-nudge": key, "data-still": key === "l5.s2.test.nudgeSecondFault" ? "true" : "false" }) : null}
+        </>
+      );
+      primary = footer(L5["l5.runner.nextStep"], canAdvance(state), L5["l5.s2.test.lockContinue"], advance);
+    } else {
+      const picked = s2.reconcile !== null;
+      const fb = s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE);
+      body = (
+        <>
+          <StudentGuess chip={L5["l5.s2.studentChipDidNotHold"]} text={L5["l5.s2.studentDidNotHold"]} held={false} />
+          {summary(true)}
+          <p className="il-note il5-pair" data-pair={fb}>
+            {L5[fb]}
+          </p>
+          <p className="il-stem" id="on5-reconcile-stem">
+            {L5["l5.s2.reconcile.stem"]}
+          </p>
+          <div className="il-reconcile" role={picked ? "list" : "group"} aria-labelledby={picked ? undefined : "on5-reconcile-stem"}>
+            {RECONCILE_OPTIONS.map((option, i) => {
+              const fits = i === RECONCILE_KEY;
+              return picked ? (
+                <div key={option} role="listitem" className="il-evidence" data-fits={fits ? "true" : "false"} data-picked={s2.reconcile === i ? "true" : "false"}>
+                  <span className="il-evidence-mark" aria-hidden="true" />
+                  <span className="il-evidence-text">{option}</span>
+                  <span className="il-badge" data-tone={fits ? "ok" : "bad"}>
+                    {fits ? L5["l5.s2.badgeFits"] : L5["l5.s2.badgeCheck"]}
+                  </span>
+                </div>
+              ) : (
+                <button key={option} type="button" className="il-option il-option-btn" data-reconcile={i} onClick={() => act({ type: "reconcile", index: i })}>
+                  <span className="il-radio-ring" aria-hidden="true" />
+                  <span>{option}</span>
+                </button>
+              );
+            })}
+          </div>
+          {picked ? <Professor text={L5["l5.s2.reconcile.explain"]} /> : null}
+        </>
+      );
+      primary = footer(L5["l5.runner.continue"], done, L5["l5.s2.lockReconcile"], goNext);
+    }
+    rail = (
+      <>
+        {heading}
+        <ol className="il-phases il5-steps" aria-label={MODE_NAMES.s2}>
+          {S2_STEPS.map((s, i) => (
+            <li key={s.id} className="il-phase" data-state={i < stepIndex || (i === stepIndex && done) ? "done" : i === stepIndex ? "current" : "todo"} aria-current={i === stepIndex ? "step" : undefined}>
+              {s.label}
+            </li>
+          ))}
+        </ol>
+        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} tabIndex={-1} ref={stepRef}>
+          {body}
+        </div>
+        {depth(L5["l5.s2.eng"])}
+      </>
+    );
+  } else if (screen === "s3") {
+    const all = s3Done(state.s3);
+    rail = (
+      <>
+        {heading}
+        <p className="il-text">{L5["l5.s3.text"]}</p>
+        <Prompt text={L5["l5.s3.prompt"]} done={all} />
+        <div className="on5-chips">{chip("checks", all ? L5["l5.s3.chipChecksDone"] : L5["l5.s3.chipChecksNeeded"], all)}</div>
+        {state.s3.visited > 0 ? (
+          <p className="il-note" data-caption={state.s3.visited}>
+            {CHECK_CAPTIONS[state.s3.visited - 1]}
+          </p>
+        ) : null}
+        <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" data-action="check-next" aria-disabled={all || undefined} onClick={() => !all && act({ type: "checkNext" })}>
+          {L5["l5.s3.stepBtn"]}
+        </button>
+        {all ? <Professor text={L5["l5.s3.explain"]} /> : null}
+        {depth(L5["l5.s3.eng"])}
+      </>
+    );
+    primary = footer(L5["l5.runner.continue"], done, L5["l5.s3.lockContinue"], goNext);
+  } else if (screen === "s4") {
+    const { s4 } = state;
+    const view = s4View(state);
+    rail = (
+      <>
+        {heading}
+        <Professor text={view.text} />
+        <div className="on5-chips">{s4Chips(state).map((c, i) => chip(`round${i + 1}`, c.text, c.done))}</div>
+        {!s4.modelDone ? (
+          <>
+            {s4.modelStep > 0 ? (
+              <p className="il-note" data-caption={s4.modelStep}>
+                {CHECK_CAPTIONS[s4.modelStep - 1]}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="sio-btn sio-btn-quiet il-btn-secondary"
+              data-action="prof-check"
+              aria-label={L5["l5.s4.traceBtnAria"]}
+              aria-disabled={(s4.modelStep > 0 && !s4.instant) || undefined}
+              onClick={() => act({ type: "profCheck", instant: reduced })}
+            >
+              {L5["l5.s4.traceBtn"]}
+            </button>
+          </>
+        ) : view.prompt ? (
+          <Prompt text={view.prompt} />
+        ) : null}
+        {view.line ? line(view.line.text, view.line.tone, { "data-s4-line": "true" }) : null}
+      </>
+    );
+    primary = s4.roundDone && s4.round < ROUNDS - 1 ? footer(L5["l5.runner.nextStep"], true, null, advance) : footer(L5["l5.runner.continue"], done, L5["l5.s4.lockContinue"], goNext);
+  } else {
+    const attempt = state.attempt;
+    rail = result ? (
+      <>
+        {heading}
+        {line(result.line, result.tone, { "data-solved": state.result?.outcome ?? "" })}
+        <div className="il-results">
+          <p className="il-result">{result.thisRun}</p>
+          {result.best ? <p className="il-result il-result-best">{result.best}</p> : null}
+        </div>
+        {result.solved ? (
+          <div className="sio-upnext on5-upnext">
+            <span className="sio-upnext-label">{L5["l5.runner.upNext"]}</span>
+            <span className="sio-upnext-title">{L5["l5.runner.nextTitle"]}</span>
+            <TwoLampTease />
+            <span className="sio-upnext-text">{L5["l5.s5.nextMystery"]}</span>
+          </div>
+        ) : null}
+      </>
+    ) : (
+      <>
+        {heading}
+        <p className="il-text">{s5EntryText(state)}</p>
+        <Prompt text={L5["l5.s5.prompt"]} />
+        <p className="il-observation" data-observation={s5ObservationKey(state)}>
+          {L5[s5ObservationKey(state)]}
+        </p>
+        {hint ? line(hint.text, "hint", { "data-hint": String(hint.level) }) : null}
+        {attempt && attempt.hintLevel < 2 ? (
+          <div className="il-help-row">
+            <button type="button" className="sio-btn sio-btn-quiet il5-hint-btn" data-action="hint" onClick={() => act({ type: "hint" })}>
+              {attempt.hintLevel === 0 ? L5["l5.s5.showHintBtn"] : L5["l5.s5.moreHelpBtn"]}
+            </button>
+          </div>
+        ) : null}
+      </>
+    );
+    primary = result ? (
+      <div className="il-primary il-primary-stack">
+        {result.dealLabel ? (
+          <button type="button" className="sio-btn sio-btn-primary" data-action="deal" onClick={() => act({ type: "deal" })}>
+            {result.dealLabel}
+          </button>
+        ) : null}
+        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true">
+          {L5["l5.runner.nextComingSoon"]}
+        </button>
+        <button type="button" className="sio-btn sio-btn-quiet" data-action="restart" onClick={() => act({ type: "restart" })}>
+          {L5["l5.runner.replayStart"]}
+        </button>
+      </div>
+    ) : null;
+  }
+
+  // QA-only skip (?review=1), in the top bar: every screen until Screen 5 has a result. Skipping voids this run's XP.
+  const skipButton =
+    reviewMode && !(screen === "s5" && state.result) ? (
+      <button type="button" className="sio-btn sio-btn-quiet il-skip" data-action="skip" onClick={() => act({ type: "skip" })}>
+        {L5["l5.runner.nextPage"]}
+      </button>
+    ) : null;
+
+  return (
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-ended={screen === "s5" && state.result ? "true" : undefined}>
+      <header className="sio-chrome">
+        <Link href="/" className="sio-exit" aria-label={L5["l5.runner.exitAria"]}>
+          <span aria-hidden="true">✕</span>
+        </Link>
+        <div className="sio-title">
+          <span className="sio-chapter">{L5["l5.meta.chapter"]}</span>
+          <h1 className="sio-lesson-name">{L5["l5.meta.title"]}</h1>
+        </div>
+        <div className="sio-progress" role="img" aria-label={progressLabel}>
+          {SCREENS.map((id, i) => (
+            <span key={id} className="sio-seg" data-state={i < index ? "done" : i === index ? "current" : "todo"} />
+          ))}
+        </div>
+        <span className="sio-qa-tag">{L5["l5.runner.qaBadge"]}</span>
+        {skipButton}
+        <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? L5["l5.runner.soundOnAria"] : L5["l5.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
+          <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
+        </button>
+      </header>
+      <main className="sio-main il-main">
+        <section className="sio-bench-pane" aria-label={paneAria}>
+          {benchPane}
+          <p className="sr-only" aria-live="polite" data-live="true">
+            {state.live}
+          </p>
+        </section>
+        <aside className="sio-rail" aria-labelledby="on5-heading">
+          <div className="sio-card il-card" key={`${screen}-${attemptId}`}>
+            <div className="il-card-body" ref={railRef}>
+              {rail}
+            </div>
+            {primary}
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+// ── Rail pieces ─────────────────────────────────────────────────────────────────
+
+function Prompt({ text, done = false }: { text: string; done?: boolean }) {
+  return (
+    <p className="il-prompt" data-done={done ? "true" : "false"}>
+      <span aria-hidden="true" className="il-prompt-mark">
+        {done ? "✓" : "→"}
+      </span>
+      {text}
+    </p>
+  );
+}
+
+function StudentGuess({ chip, text, held }: { chip: string; text: string; held: boolean }) {
+  return (
+    <div className="il-guess" data-chip={held ? "untested" : "didNotHold"}>
+      <div className="il-guess-head">
+        <img src={PORTRAIT.student} alt={L5["l5.char.student"]} width={28} height={28} />
+        <span className="il-guess-name">{L5["l5.s2.studentGuessLabel"]}</span>
+        <span className="il-guess-chip">{chip}</span>
+      </div>
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function Professor({ text }: { text: string }) {
+  return (
+    <div className="il-prof">
+      <div className="il-prof-head">
+        <img src={PORTRAIT.professor} alt="" width={30} height={30} />
+        <span>{L5["l5.char.professor"]}</span>
+      </div>
+      <p className="il-prof-text">{text}</p>
+    </div>
+  );
+}
+
+/** A radio group. Arrow keys move the pick and nothing else: only the rail's step button commits. */
+function Choice({ name, options, value, onPick, labelledBy }: { name: string; options: readonly string[]; value: number | null; onPick: (index: number) => void; labelledBy: string }) {
+  return (
+    <div className="il-options" role="radiogroup" aria-labelledby={labelledBy}>
+      {options.map((option, index) => (
+        <label key={option} className="il-option" data-checked={value === index ? "true" : "false"}>
+          <input type="radio" name={name} checked={value === index} onChange={() => onPick(index)} />
+          <span>{option}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export default OpeningNight5Lesson;

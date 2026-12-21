@@ -1,0 +1,154 @@
+/* Opening Night (Section 1 lesson 5): lesson-local styles, scoped under .on5-root. The shell, rail and chip classes
+   (sio-*, il-*, il5-*) come from the shared stylesheet and are only used here, never changed. */
+
+.on5-root .sio-main { padding: 8px 10px; gap: 10px; grid-template-columns: minmax(0, 1fr) 352px; }
+.on5-root[data-mode="stacked"] .sio-main { grid-template-columns: minmax(0, 1fr) 316px; }
+@media (min-width: 1440px) { .on5-root .sio-main { grid-template-columns: minmax(0, 1fr) 360px; } }
+.on5-root .sio-bench-pane { position: relative; }
+.on5-root .il-card-body { padding: 10px 12px 8px; gap: 7px; }
+.on5-root .il-primary .sio-btn, .on5-root .il-card-body .il-btn-secondary { min-height: 44px; padding: 9px 16px; font-size: 15px; }
+
+.on5-bench { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+.on5-stage {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--on5-w) / var(--on5-h)), calc(var(--on5-w) * var(--on5-max) * 1px));
+  aspect-ratio: var(--on5-w) / var(--on5-h);
+  border-radius: 14px;
+  border: 1.5px solid #E5E2DA;
+  background-color: #F3EFE6;
+  background-image: linear-gradient(#E9E4D8 1px, transparent 1px), linear-gradient(90deg, #E9E4D8 1px, transparent 1px);
+  background-size: 22px 22px;
+  overflow: hidden;
+}
+.on5-view { position: absolute; inset: 0; animation: on5-fade 450ms ease-out; }
+.on5-svg { display: block; width: 100%; height: 100%; }
+.on5-top { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.on5-top .il-pill[data-cutoff="true"] { border-color: #B4541A; }
+.on5-inspect { position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 9px 18px; font-size: 15px; white-space: nowrap; }
+.on5-inset { position: absolute; z-index: 1; left: 12px; bottom: 12px; width: 30%; border-radius: 10px; border: 1.5px solid #E5E2DA; background: #F3EFE6; overflow: hidden; pointer-events: none; }
+.on5-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.on5-upnext { display: flex; flex-direction: column; gap: 4px; }
+.on5-tease { display: block; width: 100%; max-width: 300px; height: auto; }
+.on5-root .il-feedback[data-still="true"] { animation: on5-still 700ms steps(1, end); }
+
+/* Stage drawing */
+.on5-label { font: 600 11px/1 system-ui, sans-serif; fill: #3C3C3C; }
+.on5-holder > rect { fill: #5B616B; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-cell { fill: #FAF9F5; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-wire { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.on5-wire[data-lead="plus"], .on5-jacket[data-lead="plus"], .on5-rail-line[data-lead="plus"] { stroke: #E8902E; }
+.on5-wire[data-lead="minus"], .on5-jacket[data-lead="minus"], .on5-rail-line[data-lead="minus"] { stroke: #4A4F57; }
+/* The return side reads as a double stroke: a light core along the slate wire. */
+.on5-wire-core { fill: none; stroke: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.on5-wire-core[data-lead="minus"] { stroke: #FAF9F5; }
+.on5-jacket { stroke-width: 10; stroke-linecap: round; }
+.on5-copper { stroke: #C87D4B; stroke-width: 2; stroke-linecap: round; }
+.on5-jaw rect { fill: #AEB4BD; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-jaw path { fill: none; stroke: #3C3C3C; stroke-width: 1; }
+.on5-board { fill: #FBF8F1; stroke: #CFC8B8; stroke-width: 1.5; }
+.on5-rail-line { stroke-width: 2; }
+.on5-strip { stroke: #B9B2A3; stroke-width: 1; stroke-dasharray: 2 4; }
+.on5-hole { fill: #55514A; }
+.on5-leg { stroke: #8A9099; stroke-width: 2.5; stroke-linecap: round; }
+.on5-leg-long { stroke-width: 5; stroke: #6F757E; }
+.on5-resistor rect { fill: #E3D3B4; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-resistor path { stroke: #8D8676; stroke-width: 3; fill: none; }
+.on5-led-rim { fill: #B5433B; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-led-dome { fill: #C9544B; stroke: #7C2620; stroke-width: 1.5; }
+[data-led="lit"] .on5-led-dome, .on5-led-dome[data-led="lit"] { fill: #F0483A; stroke: #7C2620; }
+.on5-led-core { fill: #FFE9DF; }
+.on5-ray { stroke: #7C2620; stroke-width: 3; stroke-linecap: round; }
+.on5-tip { fill: #D7DADF; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-tip-ring { fill: none; stroke: #12658C; stroke-width: 2; stroke-dasharray: 3 3; }
+[data-lifted="true"] .on5-tip { fill: #FAF9F5; }
+.on5-rocker > rect:first-child { fill: #FAF9F5; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-rocker-key { fill: #C9CED6; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-rocker[data-on="true"] .on5-rocker-key { fill: #9ED8A0; }
+.on5-turn { fill: none; stroke: #3C3C3C; stroke-width: 2; stroke-linecap: round; }
+.on5-zone { fill: none; stroke: #12658C; stroke-width: 2.5; stroke-dasharray: 10 6; pointer-events: none; animation: on5-fade 200ms ease-out; }
+.on5-zone[data-tone="soft"] { stroke: #2EA8E6; }
+
+/* Controls */
+.on5-hit { cursor: pointer; outline: none; }
+.on5-hit[aria-disabled="true"] { cursor: default; }
+.on5-hit-box { fill: transparent; }
+.on5-ring { fill: none; stroke: none; pointer-events: none; }
+.on5-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
+[data-control] > .on5-hit-box { fill: #FAF9F5; stroke: #CFC8B8; stroke-width: 1.5; }
+[data-control][aria-disabled="true"] > .on5-hit-box { fill: #EFEBE2; stroke-dasharray: 4 3; }
+.on5-cell-hit:not([aria-disabled="true"]):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; }
+.on5-cell-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
+.on5-spot-disc { fill: #FAF9F5; stroke: #12658C; stroke-width: 2; }
+.on5-spot[data-state="current"] .on5-spot-disc { fill: #12658C; }
+.on5-spot[data-state="done"] .on5-spot-disc { fill: #E4F5D6; stroke: #4C8A1F; }
+.on5-spot-num { font: 700 14px/1 system-ui, sans-serif; fill: #12658C; }
+.on5-spot[data-state="current"] .on5-spot-num { fill: #FFFFFF; }
+.on5-spot[data-state="done"] .on5-spot-num { fill: #2F6410; }
+
+/* Fort entrance */
+.on5-bench[data-view="fort"] .on5-stage { background: #1E2742; border-color: #2C3860; }
+.on5-night { fill: #1E2742; }
+.on5-fort[data-lit="true"] .on5-night { fill: #2B3157; }
+.on5-star { fill: #C9D2F0; }
+.on5-blanket { fill: #39456F; stroke: #151B30; stroke-width: 2; }
+.on5-blanket-side { fill: #2F3A61; }
+.on5-flap { fill: #131829; stroke: #151B30; stroke-width: 2; }
+.on5-string { fill: none; stroke: #151B30; stroke-width: 2; }
+.on5-bulb { fill: #55608A; stroke: #151B30; stroke-width: 1.5; }
+.on5-floor { fill: #262E4D; }
+.on5-student { filter: brightness(0.5) saturate(0.6); }
+.on5-friend path, .on5-friend circle { fill: #10152A; }
+.on5-friend .on5-carry { fill: #1B2240; stroke: #10152A; stroke-width: 1.5; }
+.on5-crate { fill: #6B5137; stroke: #151B30; stroke-width: 2; }
+.on5-mini-board { fill: #FBF8F1; stroke: #151B30; stroke-width: 1.5; }
+.on5-glow { fill: #FFB199; opacity: 0.16; }
+.on5-fort[data-lit="true"] .on5-blanket { fill: #B9774A; }
+.on5-fort[data-lit="true"] .on5-blanket-side { fill: #A3663E; }
+.on5-fort[data-lit="true"] .on5-flap { fill: #F2C27A; }
+.on5-fort[data-lit="true"] .on5-bulb { fill: #FFD87A; }
+.on5-fort[data-lit="true"] .on5-floor { fill: #6B4A3A; }
+.on5-fort[data-lit="true"] .on5-student { filter: none; }
+.on5-fort[data-lit="true"] .on5-friend path, .on5-fort[data-lit="true"] .on5-friend circle { fill: #3A2A3F; stroke: #F2C27A; stroke-width: 2; }
+.on5-fort[data-lit="true"] .on5-friend .on5-carry { fill: #5A4160; stroke: #F2C27A; }
+.on5-fort .on5-ray { stroke: #FFD9CC; }
+
+/* Two-lamp tease */
+.on5-tease-wire { fill: none; stroke: #3C3C3C; stroke-width: 2; }
+.on5-tease .on5-ray { stroke: #3C3C3C; stroke-width: 2; }
+.on5-lamp-glass { fill: #FFF6D6; stroke: #3C3C3C; stroke-width: 1.5; }
+.on5-lamp-glass[data-bright="true"] { fill: #FFD54A; }
+.on5-filament { fill: none; stroke: #3C3C3C; stroke-linecap: round; stroke-linejoin: round; }
+.on5-lamp-base { fill: #AEB4BD; stroke: #3C3C3C; stroke-width: 1.5; }
+
+@keyframes on5-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes on5-still { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-height: 700px) {
+  .on5-root .il-card-body { gap: 6px; }
+  .on5-tease { max-height: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .on5-view { animation-duration: 120ms; }
+  .on5-zone, .on5-root .il-feedback[data-still="true"] { animation: none; }
+}
+@media (forced-colors: active) {
+  .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
+  .on5-stage .il-pill, .on5-stage .il-chip, .on5-inspect { forced-color-adjust: auto; }
+  .on5-label, .on5-spot-num { fill: CanvasText; }
+  .on5-board, .on5-cell, .on5-night, .on5-floor, .on5-blanket, .on5-blanket-side, .on5-flap, .on5-crate, .on5-mini-board, .on5-lamp-glass, .on5-rocker > rect:first-child, .on5-spot-disc, [data-control] > .on5-hit-box { fill: Canvas; stroke: CanvasText; }
+  .on5-holder > rect, .on5-jaw rect, .on5-resistor rect, .on5-lamp-base, .on5-tip, .on5-rocker-key, .on5-led-rim, .on5-led-dome, .on5-friend path, .on5-friend circle, .on5-carry, .on5-bulb { fill: Canvas; stroke: CanvasText; stroke-width: 1.5; }
+  .on5-wire, .on5-jacket, .on5-leg, .on5-copper, .on5-rail-line, .on5-string, .on5-tease-wire, .on5-turn, .on5-filament, .on5-resistor path, .on5-jaw path { stroke: CanvasText; }
+  .on5-wire-core[data-lead="minus"] { stroke: Canvas; }
+  .on5-copper { stroke-width: 1; }
+  .on5-strip { stroke: ButtonText; }
+  .on5-hole { fill: CanvasText; }
+  .on5-rocker[data-on="true"] .on5-rocker-key, [data-led="lit"] .on5-led-dome, .on5-led-dome[data-led="lit"], .on5-lamp-glass[data-bright="true"], .on5-spot[data-state="current"] .on5-spot-disc { fill: Highlight; }
+  .on5-spot[data-state="current"] .on5-spot-num { fill: HighlightText; }
+  .on5-led-core { fill: Canvas; }
+  .on5-ray, .on5-fort .on5-ray, .on5-tease .on5-ray { stroke: CanvasText; }
+  .on5-glow, .on5-star { display: none; }
+  .on5-student, .on5-fort[data-lit="true"] .on5-student { filter: none; }
+  .on5-zone, .on5-zone[data-tone="soft"], .on5-tip-ring { stroke: Highlight; }
+  .on5-hit:focus-visible > .on5-ring, .on5-cell-hit:focus-visible > .on5-ring { stroke: Highlight; stroke-width: 3; }
+  .on5-bench[data-view="fort"] .on5-stage { background: Canvas; border-color: CanvasText; }
+}

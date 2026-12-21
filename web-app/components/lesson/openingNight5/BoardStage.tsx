@@ -1,0 +1,360 @@
+"use client";
+
+// The Opening Night bench: the power dock (two AA cells, rocker switch, two clips, LED flip) and the shared 654 x 472
+// breadboard, drawn from lib/lesson/openingNight5/geometry. Every screen shows the same controls in the same places
+// with the same styling, so nothing on the bench says which part is at fault. The hole grid is one roving-focus
+// control: Enter or Space lifts the end in a hole, arrows travel, Enter or Space sets it down, Escape puts it back.
+
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { L5 } from "@/lib/lesson/openingNight5/contract";
+import { ALL_HOLES, CHECK_IDS, CHECK_LABELS, COLS, END_IDS, LEAD_IDS, ROW_COUNT, endAt, parseHole, powerHole, type Board, type CheckId, type EndId, type Hole, type LeadId } from "@/lib/lesson/openingNight5/lesson";
+import { BOARD, CELL, DOCK, STAGE, boardBox, center, checkHotspot, holeBox, holeCenter, nextHole, powerPath, type Box, type Point, type StageMode } from "@/lib/lesson/openingNight5/geometry";
+
+/** Names for assistive technology only. They state what is where and never whether it is right. Leo's copy has no
+ * keys for these controls yet, so the wording follows Darren's geometry-only examples (flagged in the handoff). */
+export const ARIA = {
+  clip: { plus: "Plus clip", minus: "Minus clip" } as Record<LeadId, string>,
+  end: { resA: "resistor leg", resB: "resistor leg", ledA: "leg", ledB: "leg", jmpA: "Return jumper end", jmpB: "Return jumper end" } as Record<EndId, string>,
+  longLeg: "long leg",
+  shortLeg: "short leg, flat rim edge",
+  flip: "Turn around",
+  lifted: "lifted",
+  grid: "Breadboard holes",
+} as const;
+
+const AMBER = "#E8902E";
+const SLATE = "#4A4F57";
+const pts = (p: Point[]) => p.map((q) => `${q.x},${q.y}`).join(" ");
+const holeName = (h: Hole) => {
+  const p = parseHole(h);
+  return p ? `${p.col} ${p.row}` : h;
+};
+
+export interface BoardStageProps {
+  mode: StageMode;
+  board: Board;
+  lit: boolean;
+  /** Which controls take input: none, the switch only, the switch and the LED flip, or everything. */
+  live: "none" | "switch" | "led" | "all";
+  label: string;
+  onSwitch?: () => void;
+  onClip?: (lead: LeadId) => void;
+  onFlip?: () => void;
+  onMove?: (end: EndId, hole: Hole) => void;
+  /** A framed region: Screen 3 and Professor's check ("model"), a guided round or a Screen 5 hint ("soft"). */
+  zone?: { box: Box; tone: "model" | "soft" } | null;
+  /** Screen 3: the numbered checkpoint hotspots. */
+  checks?: { visited: number; board: Board; onCheck: (index: number) => void } | null;
+  /** A picture only (the Screen 5 inset): nothing is focusable or announced. */
+  inert?: boolean;
+}
+
+export function BoardStage({ mode, board, lit, live, label, onSwitch, onClip, onFlip, onMove, zone, checks, inert }: BoardStageProps) {
+  const stage = STAGE[mode];
+  const dock = DOCK[mode];
+  const bb = boardBox(mode);
+  const [lifted, setLifted] = useState<EndId | null>(null);
+  const [focusHole, setFocusHole] = useState<Hole>(board.ends.ledA);
+  const gridRef = useRef<SVGGElement | null>(null);
+  const gridLive = live === "all" && !inert;
+  const held = gridLive ? lifted : null;
+  const tabHole = parseHole(focusHole) ? focusHole : board.ends.ledA;
+
+  const press = (h: Hole) => {
+    if (!gridLive) return;
+    setFocusHole(h);
+    const here = endAt(board, h);
+    if (held === null) {
+      if (here) setLifted(here);
+      return;
+    }
+    if (here === held) setLifted(null);
+    else if (here) setLifted(here);
+    else if (h !== powerHole(board.side, "plus") && h !== powerHole(board.side, "minus")) {
+      onMove?.(held, h);
+      setLifted(null);
+    }
+  };
+  const onGridKey = (e: KeyboardEvent<SVGGElement>, h: Hole) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const next = nextHole(h, e.key);
+      setFocusHole(next);
+      gridRef.current?.querySelector<SVGGElement>(`[data-hole="${next}"]`)?.focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      press(h);
+    } else if (e.key === "Escape" && held) {
+      e.preventDefault();
+      setLifted(null);
+    }
+  };
+  const keyPress = (fn?: () => void) => (e: KeyboardEvent<SVGGElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fn?.();
+    }
+  };
+
+  const at = (id: EndId) => holeCenter(mode, board.ends[id]);
+  const longEnd: EndId = board.ledFlipped ? "ledB" : "ledA";
+  const shortEnd: EndId = board.ledFlipped ? "ledA" : "ledB";
+  const endLabel = (id: EndId): string => {
+    const where = holeName(board.ends[id]);
+    if (id === "ledA" || id === "ledB") return `${L5["l5.canvas.redLed"]}, ${id === longEnd ? ARIA.longLeg : ARIA.shortLeg}, ${where}`;
+    if (id === "resA" || id === "resB") return `${L5["l5.canvas.seriesResistor"]}, ${ARIA.end[id]}, ${where}`;
+    return `${ARIA.end[id]}, ${where}`;
+  };
+
+  // ── Parts ─────────────────────────────────────────────────────────────────────
+  const rA = at("resA");
+  const rB = at("resB");
+  const rMid = { x: (rA.x + rB.x) / 2, y: (rA.y + rB.y) / 2 };
+  const rAngle = (Math.atan2(rB.y - rA.y, rB.x - rA.x) * 180) / Math.PI;
+  const jA = at("jmpA");
+  const jB = at("jmpB");
+  const jBow = { x: (jA.x + jB.x) / 2, y: (jA.y + jB.y) / 2 - 20 };
+  const jPath = `M${jA.x} ${jA.y} Q${jBow.x} ${jBow.y} ${jB.x} ${jB.y}`;
+  const lLong = at(longEnd);
+  const lShort = at(shortEnd);
+  const lMid = { x: (lLong.x + lShort.x) / 2, y: (lLong.y + lShort.y) / 2 };
+  const lAngle = (Math.atan2(lShort.y - lLong.y, lShort.x - lLong.x) * 180) / Math.PI;
+  const tip = (id: EndId) => {
+    const p = at(id);
+    const up = held === id;
+    return (
+      <g key={id} data-tip={id} data-lifted={up ? "true" : undefined} transform={`translate(${p.x} ${p.y - (up ? 9 : 0)})`}>
+        <circle r={7} className="on5-tip" />
+        {up ? <circle r={12} className="on5-tip-ring" /> : null}
+      </g>
+    );
+  };
+
+  const control = (box: Box, name: string, props: Record<string, unknown>, enabled: boolean, fn: (() => void) | undefined, body: ReactNode) => (
+    <g
+      className="on5-hit"
+      data-control={name}
+      tabIndex={inert ? undefined : 0}
+      aria-disabled={enabled ? undefined : true}
+      onClick={() => enabled && fn?.()}
+      onKeyDown={keyPress(enabled ? fn : undefined)}
+      {...props}
+    >
+      <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={10} className="on5-hit-box" />
+      {body}
+      <rect x={box.x - 3} y={box.y - 3} width={box.w + 6} height={box.h + 6} rx={12} className="on5-ring" />
+    </g>
+  );
+
+  const sw = center(dock.switch);
+  const flip = center(dock.flip);
+  const hTop = { x: dock.holder.x + dock.holder.w / 2, y: dock.holder.y + dock.holder.h };
+  const clipDir = mode === "wide" ? 1 : -1;
+  const plus = center(dock.clip.plus);
+  const minus = center(dock.clip.minus);
+  const batteryLeads =
+    mode === "wide"
+      ? { plus: [{ x: hTop.x - 40, y: hTop.y }, { x: hTop.x - 40, y: sw.y }, { x: sw.x - 28, y: sw.y }], plus2: [{ x: sw.x, y: sw.y + 28 }, { x: sw.x, y: plus.y - 40 }, { x: plus.x, y: plus.y - 40 }, { x: plus.x, y: plus.y - 20 }], minus: [{ x: hTop.x + 60, y: hTop.y }, { x: minus.x, y: hTop.y + 20 }, { x: minus.x, y: minus.y - 20 }] }
+      : { plus: [{ x: dock.holder.x + dock.holder.w, y: sw.y }, { x: sw.x - 28, y: sw.y }], plus2: [{ x: sw.x + 28, y: sw.y }, { x: plus.x - 20, y: sw.y + 30 }, { x: plus.x, y: plus.y + 34 }, { x: plus.x, y: plus.y + 20 }], minus: [{ x: dock.holder.x + dock.holder.w, y: sw.y + 40 }, { x: minus.x, y: sw.y + 40 }, { x: minus.x, y: minus.y + 20 }] };
+
+  const clipArt = (lead: LeadId) => {
+    const c = center(dock.clip[lead]);
+    const grip = board.clips[lead];
+    // The jumper's end runs through the clip box: plastic jacket toward the board, fanned bare copper at the tip.
+    const jacketFrom = c.y + clipDir * 24;
+    const jacketTo = c.y + clipDir * 2;
+    const tipTo = c.y - clipDir * 18;
+    const jawY = grip === "copper" ? c.y - clipDir * 9 : c.y + clipDir * 13;
+    return (
+      <g data-grip={grip}>
+        <line x1={c.x} y1={jacketFrom} x2={c.x} y2={jacketTo} className="on5-jacket" data-lead={lead} />
+        {[-3, 0, 3].map((dx) => (
+          <line key={dx} x1={c.x} y1={jacketTo} x2={c.x + dx} y2={tipTo} className="on5-copper" />
+        ))}
+        <g transform={`translate(${c.x} ${jawY})`} className="on5-jaw">
+          <rect x={-16} y={-7} width={32} height={14} rx={3} />
+          <path d="M-16 0h32M-10 -7v14M0 -7v14M10 -7v14" />
+        </g>
+      </g>
+    );
+  };
+
+  return (
+    <svg className="on5-svg" viewBox={`0 0 ${stage.w} ${stage.h}`} role={inert ? undefined : "group"} aria-label={inert ? undefined : label} aria-hidden={inert ? true : undefined} data-stage="board" data-mode={mode} data-lit={lit ? "true" : "false"} data-side={board.side}>
+      {/* Dock */}
+      <g className="on5-holder" aria-hidden="true">
+        <rect x={dock.holder.x} y={dock.holder.y} width={dock.holder.w} height={dock.holder.h} rx={10} />
+        {[0, 1].map((i) => (
+          <g key={i} transform={`translate(${dock.holder.x + 12} ${dock.holder.y + 10 + i * 40})`}>
+            <rect width={dock.holder.w - 24} height={34} rx={8} className="on5-cell" />
+            <text x={(dock.holder.w - 24) / 2} y={22} textAnchor="middle" className="on5-label">
+              AA
+            </text>
+            <text x={i === 0 ? dock.holder.w - 38 : 14} y={22} textAnchor="middle" className="on5-label">
+              {L5["l5.canvas.symbolPlus"]}
+            </text>
+            <text x={i === 0 ? 14 : dock.holder.w - 38} y={22} textAnchor="middle" className="on5-label">
+              {L5["l5.canvas.symbolMinus"]}
+            </text>
+          </g>
+        ))}
+        <title>{L5["l5.canvas.batteryPack"]}</title>
+      </g>
+      <g aria-hidden="true">
+        <polyline points={pts(batteryLeads.plus)} className="on5-wire" data-lead="plus" />
+        <polyline points={pts(batteryLeads.plus2)} className="on5-wire" data-lead="plus" />
+        <polyline points={pts(batteryLeads.minus)} className="on5-wire" data-lead="minus" />
+        {LEAD_IDS.map((lead) => (
+          <polyline key={lead} points={pts(powerPath(mode, board.side, lead))} className="on5-wire on5-jumper" data-lead={lead} />
+        ))}
+        {LEAD_IDS.map((lead) => (
+          <polyline key={lead} points={pts(powerPath(mode, board.side, lead))} className="on5-wire-core" data-lead={lead} />
+        ))}
+      </g>
+
+      {/* Board */}
+      <g aria-hidden="true">
+        <rect x={bb.x} y={bb.y} width={bb.w} height={bb.h} rx={12} className="on5-board" />
+        {COLS.map((col) => {
+          const b = holeBox(mode, `${col}1`);
+          const rail = col.length === 2;
+          return (
+            <g key={col}>
+              {rail ? <line x1={b.x + 5} y1={b.y + 8} x2={b.x + 5} y2={b.y + ROW_COUNT * CELL - 8} className="on5-rail-line" data-lead={col[1] === "+" ? "plus" : "minus"} /> : null}
+              <text x={b.x + CELL / 2} y={bb.y + BOARD.padY - 4} textAnchor="middle" className="on5-label">
+                {rail ? (col[1] === "+" ? L5["l5.canvas.symbolPlus"] : L5["l5.canvas.symbolMinus"]) : col}
+              </text>
+            </g>
+          );
+        })}
+        {Array.from({ length: ROW_COUNT }, (_, r) => {
+          const e = holeBox(mode, `e${r + 1}`);
+          const a = holeCenter(mode, `a${r + 1}`);
+          const f = holeCenter(mode, `f${r + 1}`);
+          return (
+            <g key={r}>
+              <line x1={a.x} y1={a.y} x2={a.x + 4 * CELL} y2={a.y} className="on5-strip" />
+              <line x1={f.x} y1={f.y} x2={f.x + 4 * CELL} y2={f.y} className="on5-strip" />
+              <text x={e.x + CELL + 13} y={a.y + 4} textAnchor="middle" className="on5-label">
+                {r + 1}
+              </text>
+            </g>
+          );
+        })}
+        {ALL_HOLES.map((h) => {
+          const c = holeCenter(mode, h);
+          return <rect key={h} x={c.x - 5} y={c.y - 5} width={10} height={10} rx={2.5} className="on5-hole" />;
+        })}
+      </g>
+
+      {/* Parts */}
+      <g aria-hidden="true" data-parts="true">
+        <line x1={rA.x} y1={rA.y} x2={rB.x} y2={rB.y} className="on5-leg" />
+        <g transform={`translate(${rMid.x} ${rMid.y}) rotate(${rAngle})`} className="on5-resistor">
+          <rect x={-24} y={-9} width={48} height={18} rx={8} />
+          <path d="M-12 -9v18M-4 -9v18M4 -9v18M13 -9v18" />
+          <title>{L5["l5.canvas.seriesResistor"]}</title>
+        </g>
+        <path d={jPath} className="on5-wire on5-jumper" data-lead="minus" />
+        <path d={jPath} className="on5-wire-core" data-lead="minus" />
+        <line x1={lLong.x} y1={lLong.y} x2={lMid.x} y2={lMid.y} className="on5-leg on5-leg-long" />
+        <line x1={lShort.x} y1={lShort.y} x2={lMid.x} y2={lMid.y} className="on5-leg" />
+        <g transform={`translate(${lMid.x} ${lMid.y})`} className="on5-led" data-led={lit ? "lit" : "dark"} data-flipped={board.ledFlipped ? "true" : "false"}>
+          {lit
+            ? Array.from({ length: 8 }, (_, i) => <line key={i} x1={0} y1={-22} x2={0} y2={-33} transform={`rotate(${i * 45 + 22.5})`} className="on5-ray" />)
+            : null}
+          {/* The rim is cut flat on the short leg's side. */}
+          <g transform={`rotate(${lAngle})`}>
+            <path d="M12.5 -11.6A17 17 0 1 0 12.5 11.6Z" className="on5-led-rim" />
+            <circle r={10} className="on5-led-dome" />
+            {lit ? <circle r={5} className="on5-led-core" /> : null}
+          </g>
+          <title>{L5["l5.canvas.redLed"]}</title>
+        </g>
+        {END_IDS.map(tip)}
+      </g>
+
+      {zone ? <rect x={zone.box.x} y={zone.box.y} width={zone.box.w} height={zone.box.h} rx={10} className="on5-zone" data-tone={zone.tone} aria-hidden="true" /> : null}
+
+      {/* Controls: the same set, in the same places, on every screen. */}
+      {inert ? null : (
+        <>
+          {control(dock.switch, "switch", { role: "switch", "aria-checked": board.switchOn, "aria-label": L5["l5.s1.switchAria"] }, live !== "none", onSwitch, (
+            <g transform={`translate(${sw.x} ${sw.y})`} className="on5-rocker" data-on={board.switchOn ? "true" : "false"}>
+              <rect x={-22} y={-15} width={44} height={30} rx={7} />
+              <rect x={board.switchOn ? 0 : -20} y={-13} width={20} height={26} rx={5} className="on5-rocker-key" />
+              <text x={-10} y={4} textAnchor="middle" className="on5-label">
+                O
+              </text>
+              <text x={10} y={4} textAnchor="middle" className="on5-label">
+                I
+              </text>
+              <title>{board.switchOn ? L5["l5.canvas.switchOn"] : L5["l5.canvas.switchOff"]}</title>
+            </g>
+          ))}
+          {LEAD_IDS.map((lead) => (
+            <g key={lead}>
+              {control(
+                dock.clip[lead],
+                `clip-${lead}`,
+                { role: "button", "aria-label": `${ARIA.clip[lead]}: ${board.clips[lead] === "copper" ? L5["l5.canvas.bareCopper"] : L5["l5.canvas.plasticJacket"]}` },
+                live === "all",
+                () => onClip?.(lead),
+                clipArt(lead),
+              )}
+            </g>
+          ))}
+          {control(dock.flip, "flip", { role: "button", "aria-label": `${L5["l5.canvas.redLed"]}: ${ARIA.flip}. ${endLabel(longEnd)}; ${endLabel(shortEnd)}` }, live === "all" || live === "led", onFlip, (
+            <g transform={`translate(${flip.x} ${flip.y})`} className="on5-flip-art">
+              <path d="M7 -6.5A9.5 9.5 0 1 0 7 6.5Z" className="on5-led-rim" />
+              <path d="M-16 -13a20 20 0 0 1 30 -2M14 -15l1 -7M14 -15l-7 -1M16 13a20 20 0 0 1 -30 2M-14 15l-1 7M-14 15l7 1" className="on5-turn" />
+            </g>
+          ))}
+          <g ref={gridRef} role="group" aria-label={ARIA.grid} data-grid="true" data-grid-live={gridLive ? "true" : "false"}>
+            {ALL_HOLES.map((h) => {
+              const b = holeBox(mode, h);
+              const here = endAt(board, h);
+              const name = here ? `${endLabel(here)}${held === here ? `, ${ARIA.lifted}` : ""}` : holeName(h);
+              return (
+                <g
+                  key={h}
+                  className="on5-hit on5-cell-hit"
+                  role="button"
+                  data-hole={h}
+                  data-end={here ?? undefined}
+                  aria-label={name}
+                  aria-pressed={here ? held === here : undefined}
+                  aria-disabled={gridLive ? undefined : true}
+                  tabIndex={gridLive && h === tabHole ? 0 : -1}
+                  onClick={() => press(h)}
+                  onKeyDown={(e) => onGridKey(e, h)}
+                  onFocus={() => setFocusHole(h)}
+                >
+                  <rect x={b.x} y={b.y} width={b.w} height={b.h} className="on5-hit-box" />
+                  <rect x={b.x + 2} y={b.y + 2} width={b.w - 4} height={b.h - 4} rx={8} className="on5-ring" />
+                </g>
+              );
+            })}
+          </g>
+          {checks
+            ? CHECK_IDS.map((id: CheckId, i) => {
+                const b = checkHotspot(mode, checks.board, id);
+                const c = center(b);
+                const state = i < checks.visited ? "done" : i === checks.visited ? "current" : "todo";
+                return (
+                  <g key={id} className="on5-hit on5-spot" role="button" data-check={i} data-state={state} tabIndex={0} aria-label={CHECK_LABELS[i]} aria-disabled={state === "current" ? undefined : true} onClick={() => checks.onCheck(i)} onKeyDown={keyPress(() => checks.onCheck(i))}>
+                    <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={22} className="on5-hit-box" />
+                    <circle cx={c.x} cy={c.y} r={15} className="on5-spot-disc" />
+                    <text x={c.x} y={c.y + 5} textAnchor="middle" className="on5-spot-num">
+                      {state === "done" ? "✓" : i + 1}
+                    </text>
+                    <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={22} className="on5-ring" />
+                  </g>
+                );
+              })
+            : null}
+        </>
+      )}
+    </svg>
+  );
+}
