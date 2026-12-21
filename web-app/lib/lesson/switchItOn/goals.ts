@@ -7,7 +7,6 @@ import {
   isRestored,
   isReturnSideClip,
   openClips,
-  openings,
   partialFixState,
   type BenchAction,
   type BenchState,
@@ -36,8 +35,6 @@ export interface GoalProgress {
   pushMoves: number;
   /** pushHighAndZero: a low push (above zero, below the bright band) has lit the lamp, so the caveat is relevant. */
   sawLowGlow: boolean;
-  /** twoGaps: the latest clip was opened while the lamp was dark from zero push or the switch off. */
-  unlitOpen: boolean;
 }
 
 /** Below this the lamp badge reads Dim glow (CircuitBench), where the idealized-lamp caveat becomes relevant. */
@@ -60,7 +57,6 @@ export function startGoal(goal: BenchGoal, bench: BenchState): GoalProgress {
     touched: false,
     pushMoves: 0,
     sawLowGlow: false,
-    unlitOpen: false,
   };
 }
 
@@ -111,19 +107,13 @@ export function trackGoal(
         if (!after.clips[id] && before.clips[id]) {
           // One clip at a time (msg_aa64cf4ba68d): a second opening voids the cycle of any clip still open.
           if (openClips(before).length > 0) next.opened = next.opened.filter((item) => before.clips[item]);
-          if (isLampLit(before)) {
-            next.opened = uniquePush(next.opened, id);
-            next.unlitOpen = false;
-          } else {
-            next.unlitOpen = !before.switchClosed || before.push === 0;
-          }
+          if (isLampLit(before)) next.opened = uniquePush(next.opened, id);
         }
         if (after.clips[id] && !before.clips[id] && next.opened.includes(id)) {
           if (isLampLit(after)) next.reclosed = uniquePush(next.reclosed, id);
           else next.opened = next.opened.filter((item) => item !== id);
         }
       }
-      if (isLampLit(after)) next.unlitOpen = false;
       next.done = twoGapsMet(next) && isLampLit(after);
       return next;
     }
@@ -193,28 +183,44 @@ export function twoGapsMet(progress: Pick<GoalProgress, "reclosed">): boolean {
   return plus && minus;
 }
 
-export type TwoGapsNudge = "litFirst" | "oneAtATime" | "closeToRestore" | "countedPlus" | "countedMinus";
+export type TwoGapsNudge =
+  | "recloseMany"
+  | "recloseManyKeepPlus"
+  | "recloseManyKeepMinus"
+  | "closeToRestore"
+  | "recloseOne"
+  | "recloseOneKeepPlus"
+  | "recloseOneKeepMinus"
+  | "litFirst"
+  | "litBeforeMinus"
+  | "litBeforePlus"
+  | "countedPlus"
+  | "countedMinus";
 
 /**
- * Card 5's state-dependent nudge (Leo, 2026-12-20 review; msg_88f1cd07ffe2 with msg_aa64cf4ba68d), read from the bench
- * as it is now:
- * - "litFirst" while the latest clip was opened on a dark lamp and the lamp still cannot light;
- * - "oneAtATime" while two or more clips are open (a second clip opened before the first was reclosed);
- * - "closeToRestore" while the only opening is a clip opened during this card whose reclose would finish the card;
- * - "countedPlus" / "countedMinus" once one side's cycle counts and the other side still needs one.
+ * Card 5's recovery nudge (Leo P2 Finding 1, Gemini Neon High), read from the bench as it is now. A side already
+ * counted is always kept, and the next side is never suggested while a clip is open or the lamp is dark:
+ * 1. two or more clips open: "recloseMany", or its KeepPlus / KeepMinus form once a side counts;
+ * 2. one clip open: "closeToRestore" (l1.c5.nudge.closeClip) while it is a valid powered test of an uncounted side,
+ *    that is opened on a lit lamp, not voided by an overlap, and the switch on with push up; otherwise "recloseOne"
+ *    or its Keep form;
+ * 3. every clip on and the lamp dark (switch off or push 0%): "litFirst", or "litBeforeMinus" / "litBeforePlus";
+ * 4. every clip on and the lamp lit with one side counted: "countedPlus" / "countedMinus".
  */
 export function twoGapsNudge(progress: GoalProgress, bench: BenchState): TwoGapsNudge | null {
   if (progress.goal !== "twoGaps" || progress.done) return null;
-  if (progress.unlitOpen && (!bench.switchClosed || bench.push === 0)) return "litFirst";
-  const open = openings(bench);
-  if (open.filter((o) => o.kind === "clip").length >= 2) return "oneAtATime";
-  if (open.length === 1 && open[0].kind === "clip" && bench.push > 0) {
-    const id = open[0].id;
-    if (progress.opened.includes(id) && twoGapsMet({ reclosed: uniquePush(progress.reclosed, id) })) {
-      return "closeToRestore";
-    }
-  }
   const { plus, minus } = sideCycles(progress);
+  const keep = plus && !minus ? "KeepPlus" : minus && !plus ? "KeepMinus" : "";
+  const open = openClips(bench);
+  if (open.length >= 2) return `recloseMany${keep}` as TwoGapsNudge;
+  if (open.length === 1) {
+    const id = open[0];
+    const sideCounted = isReturnSideClip(id) ? minus : plus;
+    const powered = bench.switchClosed && bench.push > 0;
+    if (progress.opened.includes(id) && powered && !sideCounted) return "closeToRestore";
+    return `recloseOne${keep}` as TwoGapsNudge;
+  }
+  if (!isLampLit(bench)) return plus && !minus ? "litBeforeMinus" : minus && !plus ? "litBeforePlus" : "litFirst";
   if (plus && !minus) return "countedPlus";
   if (minus && !plus) return "countedMinus";
   return null;

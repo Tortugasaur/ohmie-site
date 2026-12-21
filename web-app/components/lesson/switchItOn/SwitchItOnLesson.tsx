@@ -38,6 +38,7 @@ import {
   benchLocked,
   betChipLabel,
   cardCaveat,
+  cardLiveDone,
   cardNudge,
   liveLine,
   recapResultLines,
@@ -354,6 +355,8 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
 
       const message = describeChange(before, after, action, { engineering });
       const extras: Array<string | null | undefined> = [];
+      // Cards 3 and 5 completion (Leo P2 Finding 2): only the liveDone line is announced, never mixed with the change.
+      let doneLive: string | null = null;
 
       // Card 1, natural fort (Neon High msg_b4c8d0e9959c): each light-on announces one effect line, l1.c1.liveLit, and
       // a switch-off announces nothing, since the focused switch's aria-checked already says on or off. Clearing on off
@@ -390,6 +393,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
             sound(SOUNDS.fixed);
             extras.push(card.success);
           } else if (card.kind === "action") {
+            doneLive = cardLiveDone(card, after);
             extras.push(card.actionFeedback);
           }
         } else {
@@ -412,7 +416,7 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
       }
 
       if (after !== before) setBench(after);
-      setLive(liveLine(message, ...extras));
+      setLive(doneLive ?? liveLine(message, ...extras));
     },
     [
       attempt,
@@ -610,7 +614,11 @@ export function SwitchItOnLesson({ lesson, course, mode, qa = false, variant = "
         </section>
 
         <aside className="sio-rail" aria-label="Lesson card">
-          <div className="sio-card sio-card-enter" key={`${card.id}-${replay.active ? `r${replay.count}` : "c"}`}>
+          <div
+            className="sio-card sio-card-enter"
+            data-card={card.id}
+            key={`${card.id}-${replay.active ? `r${replay.count}` : "c"}`}
+          >
             <div className="sio-card-body">
             {replay.active && attempt ? (
               <FaultCheckBody

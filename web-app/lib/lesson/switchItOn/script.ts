@@ -58,6 +58,11 @@ export interface ActionCard extends CardBase {
   pushNudge?: { closedFirst: string; needHigh: string; needZero: string; bothThresholds: string };
   /** Card 3: the idealized-lamp caveat, shown once a low push has lit the lamp (Core included). */
   simCaveat?: string;
+  /**
+   * The one polite announcement on the completing action (Leo P2 Finding 2), replacing the change description and the
+   * visible feedback: Card 3 by the push it completes at (l1.c3.liveDoneHigh / liveDoneZero), Card 5 (l1.c5.liveDone).
+   */
+  liveDone?: string | { high: string; zero: string };
   /** Card 2 (offThenOn): shown once the learner switched off in this card, until back on. */
   nudgeOffObserved?: string;
   /**
@@ -182,6 +187,10 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
       bothThresholds: "With the switch on, slide the battery push to at least 90%, then down to 0%.",
     },
     simCaveat: "Simulation note: this idealized lamp glows whenever current flows, even at low push, to show active drift.",
+    liveDone: {
+      high: "The lamp is bright at high push. Earlier at 0%, steady drift stopped and the lamp went dark.",
+      zero: "The lamp is dark at 0% push, with no steady drift. Earlier at high push, the lamp was bright.",
+    },
   },
   {
     kind: "predict",
@@ -244,13 +253,22 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
       "After a brief change, steady current drops to zero everywhere in the loop. Charges have nowhere to keep flowing past an open break.",
     engineering:
       "After a brief field change, steady current drops to zero through every element in this series loop because opening any wire breaks continuity.",
+    // Recovery nudges l1.c5.nudge.* (Leo P2 Finding 1, Gemini Neon High): goals.ts twoGapsNudge picks one.
     nudge: {
+      recloseMany: "Close all open clips before testing one gap at a time.",
+      recloseManyKeepPlus: "Plus side stays counted. Close all open clips before starting the next test.",
+      recloseManyKeepMinus: "Minus side stays counted. Close all open clips before starting the next test.",
+      closeToRestore: "Close the clip to restore the loop.", // l1.c5.nudge.closeClip
+      recloseOne: "Close the open clip before testing one gap at a time.",
+      recloseOneKeepPlus: "Plus side stays counted. Close the open clip before starting the next test.",
+      recloseOneKeepMinus: "Minus side stays counted. Close the open clip before starting the next test.",
       litFirst: "Light the lamp first with the switch on and push up, then open a clip.",
-      oneAtATime: "Reclose the open clip first, then test one gap at a time.",
-      closeToRestore: "Close the clip to restore the loop.",
-      countedPlus: "Plus-side open and reclose counted. Test one clip on the minus side.",
-      countedMinus: "Minus-side open and reclose counted. Test one clip on the plus side.",
+      litBeforeMinus: "Plus side stays counted. Restore light with the switch on and push up, then test a minus-side clip.",
+      litBeforePlus: "Minus side stays counted. Restore light with the switch on and push up, then test a plus-side clip.",
+      countedPlus: "Plus-side open and reclose counted. Test one clip on the minus side.", // l1.c5.counted.plusSide
+      countedMinus: "Minus-side open and reclose counted. Test one clip on the plus side.", // l1.c5.counted.minusSide
     },
+    liveDone: "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.",
     sideProgress: {
       plusNeeded: "Plus-side cycle: needed",
       plusCounted: "Plus-side cycle: counted",
@@ -383,6 +401,11 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
         }
         if (card.nudge) {
           for (const [key, text] of Object.entries(card.nudge)) rows.push({ where: at(`nudge.${key}`), text, max: 25 });
+        }
+        if (typeof card.liveDone === "string") rows.push({ where: at("liveDone"), text: card.liveDone, max: 25 });
+        else if (card.liveDone) {
+          rows.push({ where: at("liveDoneHigh"), text: card.liveDone.high, max: 25 });
+          rows.push({ where: at("liveDoneZero"), text: card.liveDone.zero, max: 25 });
         }
         break;
       case "predict":

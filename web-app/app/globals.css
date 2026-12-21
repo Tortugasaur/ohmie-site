@@ -574,6 +574,19 @@ h2.sio-card-meta:focus { outline: none; }
   .sio-card-text { font-size: 17px; }
   .sio-chapter { display: none; }
 }
+/* Short viewports (1024x768, 1280x800): Cards 3-5 tighten rail spacing so the Engineering line is not cut off
+   (Leo P2 scope). Cards 1-2 keep their spacing. */
+@media (min-width: 960px) and (max-height: 820px) {
+  .sio-card:is([data-card="control-the-push"], [data-card="three-meters"], [data-card="break-the-loop"]) .sio-card-body {
+    padding-top: 14px; padding-bottom: 6px; gap: 10px;
+  }
+  .sio-card:is([data-card="control-the-push"], [data-card="three-meters"], [data-card="break-the-loop"]) :is(.sio-observe, .sio-result) {
+    gap: 8px;
+  }
+  .sio-card:is([data-card="control-the-push"], [data-card="three-meters"], [data-card="break-the-loop"]) .sio-result {
+    padding-top: 10px;
+  }
+}
 @media (max-width: 959px) {
   .sio-shell { height: auto; min-height: 100dvh; overflow: visible; }
   .sio-main { grid-template-columns: 1fr; }

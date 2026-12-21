@@ -18,6 +18,7 @@ import {
   bestOf,
   betChipLabel,
   cardCaveat,
+  cardLiveDone,
   cardNudge,
   liveLine,
   recapResultLines,
@@ -192,6 +193,44 @@ describe("benchLocked", () => {
     expect(benchLocked({ ...base, unaidedActive: true, attempt: { solved: true } })).toBe(true);
     expect(benchLocked({ ...base, guidedDone: true })).toBe(true);
   });
+});
+
+describe("completion announcements (Leo P2 Finding 2)", () => {
+  const HIGH = "The lamp is bright at high push. Earlier at 0%, steady drift stopped and the lamp went dark.";
+  const ZERO = "The lamp is dark at 0% push, with no steady drift. Earlier at high push, the lamp was bright.";
+  const C5 = "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.";
+  for (const [name, cards] of [["lamp", lampCards], ["fort", fortCards]] as const) {
+    it(`${name}: Card 3 names the push it completes at, Card 5 has one line, other cards none`, () => {
+      const c3 = byId(cards, "control-the-push");
+      const high = run(c3, lit(), [{ type: "setPush", push: 0 }, { type: "setPush", push: 1 }]);
+      expect(high.goal.done).toBe(true);
+      expect(cardLiveDone(c3, high.bench)).toBe(HIGH);
+      const zero = run(c3, lit(), [{ type: "setPush", push: 0.95 }, { type: "setPush", push: 0 }]);
+      expect(zero.goal.done).toBe(true);
+      expect(cardLiveDone(c3, zero.bench)).toBe(ZERO);
+      // Completed by closing the switch on a 0% push set while off (Fable E3).
+      const viaSwitch = run(c3, lit(), [
+        { type: "setPush", push: 1 },
+        { type: "toggleSwitch" },
+        { type: "setPush", push: 0 },
+        { type: "toggleSwitch" },
+      ]);
+      expect(viaSwitch.goal.done).toBe(true);
+      expect(cardLiveDone(c3, viaSwitch.bench)).toBe(ZERO);
+      const c5 = byId(cards, "break-the-loop");
+      const low = makeBenchState({ switchClosed: true, push: 0.05, layout: "a" });
+      const done = run(c5, low, [
+        { type: "toggleClip", id: "lampOut" },
+        { type: "toggleClip", id: "lampOut" },
+        { type: "toggleClip", id: "batteryPlus" },
+        { type: "toggleClip", id: "batteryPlus" },
+      ]);
+      expect(done.goal.done).toBe(true);
+      expect(cardLiveDone(c5, done.bench)).toBe(C5);
+      expect(cardLiveDone(byId(cards, "inside-the-cord"), lit())).toBeNull();
+      expect(cardLiveDone(byId(cards, "three-meters"), lit())).toBeNull();
+    });
+  }
 });
 
 describe("live lines", () => {

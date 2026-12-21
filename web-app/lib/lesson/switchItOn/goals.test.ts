@@ -111,7 +111,7 @@ describe("Card 5: two gaps", () => {
       { type: "toggleClip", id: "lampIn" },
       { type: "toggleClip", id: "lampOut" },
     ]);
-    expect(twoGapsNudge(both.progress, both.bench)).toBe("oneAtATime");
+    expect(twoGapsNudge(both.progress, both.bench)).toBe("recloseMany");
     const reclosed = run("twoGaps", both.bench, [
       { type: "toggleClip", id: "lampOut" },
       { type: "toggleClip", id: "lampIn" },
@@ -132,9 +132,9 @@ describe("Card 5: two gaps", () => {
     expect(twoGapsNudge(plusFirst.progress, plusFirst.bench)).toBe("countedPlus");
     const minusFirst = run("twoGaps", start, openClose("batteryMinus"));
     expect(twoGapsNudge(minusFirst.progress, minusFirst.bench)).toBe("countedMinus");
-    // Another clip on the counted side keeps the counted line: it cannot finish the card.
+    // Another clip on the counted side cannot finish the card: close it, and the plus side stays counted.
     const sameSide = run("twoGaps", start, [...openClose("batteryPlus"), { type: "toggleClip", id: "lampIn" }]);
-    expect(twoGapsNudge(sameSide.progress, sameSide.bench)).toBe("countedPlus");
+    expect(twoGapsNudge(sameSide.progress, sameSide.bench)).toBe("recloseOneKeepPlus");
     const b = run("twoGaps", start, [...openClose("batteryPlus"), { type: "toggleClip", id: "lampOut" }]);
     expect(b.progress.done).toBe(false);
     expect(twoGapsNudge(b.progress, b.bench)).toBe("closeToRestore");
@@ -147,9 +147,9 @@ describe("Card 5: two gaps", () => {
     const one = run("twoGaps", start, [...openClose("lampOut"), { type: "toggleClip", id: "switchIn" }]);
     expect(twoGapsNudge(one.progress, one.bench)).toBe("closeToRestore");
     const first = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }]);
-    expect(twoGapsNudge(first.progress, first.bench)).toBeNull();
+    expect(twoGapsNudge(first.progress, first.bench)).toBe("closeToRestore");
     const two = run("twoGaps", start, [{ type: "toggleClip", id: "lampOut" }, { type: "toggleClip", id: "switchIn" }]);
-    expect(twoGapsNudge(two.progress, two.bench)).toBe("oneAtATime");
+    expect(twoGapsNudge(two.progress, two.bench)).toBe("recloseMany");
   });
 
   it("waits until every gap is closed again", () => {
@@ -321,19 +321,24 @@ describe("Card 5 powered cycles (Astra P1, Darren 3A)", () => {
       { type: "toggleClip", id: "lampOut" },
     ]);
     expect(r.progress.done).toBe(false);
-    expect(twoGapsNudge(r.progress, r.bench)).toBe("litFirst");
-    const fixed = run("twoGaps", r.bench, [{ type: "setPush", push: 1 }]);
-    expect(twoGapsNudge({ ...r.progress, ...fixed.progress, unlitOpen: r.progress.unlitOpen }, fixed.bench)).not.toBe(
-      "litFirst",
-    );
+    // The clip opened on a dark lamp is a loose clip, not a test: close it first.
+    expect(twoGapsNudge(r.progress, r.bench)).toBe("recloseOne");
+    const pushed = applyBenchAction(r.bench, { type: "setPush", push: 1 });
+    const fixed = trackGoal(r.progress, r.bench, pushed, { type: "setPush", push: 1 });
+    expect(twoGapsNudge(fixed, pushed)).toBe("recloseOne");
+    const closed = run("twoGaps", makeBenchState({ switchClosed: true, push: 0 }), []);
+    expect(twoGapsNudge(closed.progress, closed.bench)).toBe("litFirst");
   });
 
-  it("switch off: the same, and the nudge clears once the switch is back on", () => {
+  it("switch off: a clip opened on the dark lamp stays a loose clip until it is closed", () => {
     const off = makeBenchState({ switchClosed: false, push: 1 });
     const r = run("twoGaps", off, [{ type: "toggleClip", id: "switchIn" }]);
-    expect(twoGapsNudge(r.progress, r.bench)).toBe("litFirst");
+    expect(twoGapsNudge(r.progress, r.bench)).toBe("recloseOne");
     const on = applyBenchAction(r.bench, { type: "toggleSwitch" });
-    expect(twoGapsNudge(trackGoal(r.progress, r.bench, on, { type: "toggleSwitch" }), on)).toBeNull();
+    const onProgress = trackGoal(r.progress, r.bench, on, { type: "toggleSwitch" });
+    expect(twoGapsNudge(onProgress, on)).toBe("recloseOne");
+    const closed = applyBenchAction(on, { type: "toggleClip", id: "switchIn" });
+    expect(twoGapsNudge(trackGoal(onProgress, on, closed, { type: "toggleClip", id: "switchIn" }), closed)).toBeNull();
   });
 
   it("two gaps open at once do not count as two separate interruptions", () => {
@@ -355,7 +360,71 @@ describe("Card 5 powered cycles (Astra P1, Darren 3A)", () => {
     ]);
     expect(twoGapsNudge(r.progress, r.bench)).toBe("closeToRestore");
     const noPush = applyBenchAction(r.bench, { type: "setPush", push: 0 });
-    expect(twoGapsNudge(r.progress, noPush)).toBe("countedPlus"); // not closeToRestore: reclosing cannot relight at zero push
+    // Not closeToRestore: reclosing cannot relight at zero push. The plus side stays counted.
+    expect(twoGapsNudge(r.progress, noPush)).toBe("recloseOneKeepPlus");
+  });
+});
+
+describe("Card 5 recovery nudges (Leo P2 Finding 1)", () => {
+  const lit = makeBenchState({ switchClosed: true, push: 1 });
+  const nudgeAfter = (start: BenchState, actions: BenchAction[]) => {
+    const r = run("twoGaps", start, actions);
+    return twoGapsNudge(r.progress, r.bench);
+  };
+  const cycle = (id: "batteryPlus" | "lampIn" | "lampOut" | "batteryMinus"): BenchAction[] => [
+    { type: "toggleClip", id },
+    { type: "toggleClip", id },
+  ];
+  const open = (id: "batteryPlus" | "switchIn" | "lampIn" | "lampOut" | "batteryMinus"): BenchAction => ({ type: "toggleClip", id });
+
+  it("two or more clips open: close all, keeping a counted side", () => {
+    expect(nudgeAfter(lit, [open("lampIn"), open("lampOut")])).toBe("recloseMany");
+    expect(nudgeAfter(lit, [...cycle("batteryPlus"), open("lampIn"), open("lampOut")])).toBe("recloseManyKeepPlus");
+    expect(nudgeAfter(lit, [...cycle("batteryMinus"), open("lampIn"), open("lampOut")])).toBe("recloseManyKeepMinus");
+  });
+
+  it("one clip open: close to restore only for a valid powered test of an uncounted side", () => {
+    expect(nudgeAfter(lit, [open("lampIn")])).toBe("closeToRestore");
+    expect(nudgeAfter(lit, [...cycle("batteryPlus"), open("lampOut")])).toBe("closeToRestore");
+    // Same-side retry: the counted side stays counted.
+    expect(nudgeAfter(lit, [...cycle("batteryPlus"), open("lampIn")])).toBe("recloseOneKeepPlus");
+    expect(nudgeAfter(lit, [...cycle("batteryMinus"), open("lampOut")])).toBe("recloseOneKeepMinus");
+    // Unpowered after opening: the switch turned off or the push dropped to 0%.
+    expect(nudgeAfter(lit, [open("lampIn"), { type: "toggleSwitch" }])).toBe("recloseOne");
+    expect(nudgeAfter(lit, [...cycle("batteryPlus"), open("lampOut"), { type: "setPush", push: 0 }])).toBe(
+      "recloseOneKeepPlus",
+    );
+    // Opened on a dark lamp.
+    expect(nudgeAfter(makeBenchState({ switchClosed: true, push: 0 }), [open("lampIn")])).toBe("recloseOne");
+  });
+
+  it("cleared overlap: the clip still open is loose, then the card starts clean", () => {
+    const overlap = [open("lampIn"), open("lampOut"), open("lampOut")];
+    expect(nudgeAfter(lit, overlap)).toBe("recloseOne");
+    expect(nudgeAfter(lit, [...cycle("batteryMinus"), ...overlap])).toBe("recloseOneKeepMinus");
+    const cleared = run("twoGaps", lit, [...overlap, open("lampIn")]);
+    expect(twoGapsNudge(cleared.progress, cleared.bench)).toBeNull();
+    expect(sideCycles(cleared.progress)).toEqual({ plus: false, minus: false });
+    const recovered = run("twoGaps", cleared.bench, [...cycle("lampIn"), ...cycle("lampOut")]);
+    expect(recovered.progress.done).toBe(true);
+  });
+
+  it("every clip on and the lamp dark: light it first, naming the side still needed", () => {
+    expect(nudgeAfter(lit, [{ type: "toggleSwitch" }])).toBe("litFirst");
+    expect(nudgeAfter(lit, [{ type: "setPush", push: 0 }])).toBe("litFirst");
+    expect(nudgeAfter(lit, [...cycle("batteryPlus"), { type: "toggleSwitch" }])).toBe("litBeforeMinus");
+    expect(nudgeAfter(lit, [...cycle("batteryMinus"), { type: "setPush", push: 0 }])).toBe("litBeforePlus");
+  });
+
+  it("every clip on and the lamp lit: the counted line, or nothing before any count", () => {
+    expect(nudgeAfter(lit, [])).toBeNull();
+    expect(nudgeAfter(lit, cycle("lampIn"))).toBe("countedPlus");
+    expect(nudgeAfter(lit, cycle("lampOut"))).toBe("countedMinus");
+    // Low push still lights the lamp and still counts.
+    const low = makeBenchState({ switchClosed: true, push: 0.05 });
+    const done = run("twoGaps", low, [...cycle("lampOut"), ...cycle("batteryPlus")]);
+    expect(done.progress.done).toBe(true);
+    expect(twoGapsNudge(done.progress, done.bench)).toBeNull();
   });
 });
 

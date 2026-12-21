@@ -40,6 +40,16 @@ export function cardNudge(card: LessonCard, goal: GoalProgress | null, bench: Be
   return null;
 }
 
+/**
+ * The single polite announcement when an action card completes (Leo P2 Finding 2), or null to keep the usual change
+ * description plus feedback. Card 3 completes at a threshold, so the push says which line: 0% dark, else high bright.
+ */
+export function cardLiveDone(card: LessonCard, bench: BenchState): string | null {
+  if (card.kind !== "action" || !card.liveDone) return null;
+  if (typeof card.liveDone === "string") return card.liveDone;
+  return bench.push === 0 ? card.liveDone.zero : card.liveDone.high;
+}
+
 /** Card 3's idealized-lamp caveat, from the moment a low push has lit the lamp on this card (Core included). */
 export function cardCaveat(card: LessonCard, goal: GoalProgress | null): string | null {
   if (card.kind !== "action" || !card.simCaveat || !goal) return null;
