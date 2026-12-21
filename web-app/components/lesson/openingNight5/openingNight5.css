@@ -144,8 +144,7 @@
   .on5-root .il5-step[data-step="explain"][data-picked="true"] ~ .il-depth .il-depth-text { font-size: 13px; line-height: 1.35; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .on5-view { animation-duration: 120ms; }
-  .on5-zone, .on5-root .il-feedback[data-still="true"] { animation: none; }
+  .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"] { animation: none; }
 }
 @media (forced-colors: active) {
   .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
@@ -167,4 +166,21 @@
   .on5-zone, .on5-zone[data-tone="soft"], .on5-tip-ring { stroke: Highlight; }
   .on5-hit:focus-visible > .on5-ring, .on5-cell-hit:focus-visible > .on5-ring { stroke: Highlight; stroke-width: 3; }
   .on5-bench[data-view="fort"] .on5-stage { background: Canvas; border-color: CanvasText; }
+  /* The author rules above carry attribute selectors, so each is matched here at the same weight or higher. Plus and
+     return wiring are both CanvasText: the return side keeps its double line (Canvas core) and its minus glyphs. */
+  .on5-stage .on5-wire[data-lead], .on5-stage .on5-jacket[data-lead], .on5-stage .on5-rail-line[data-lead] { stroke: CanvasText; }
+  .on5-stage .on5-wire-core[data-lead="minus"] { stroke: Canvas; }
+  .on5-fort[data-lit="true"] .on5-night, .on5-fort[data-lit="true"] .on5-blanket, .on5-fort[data-lit="true"] .on5-blanket-side, .on5-fort[data-lit="true"] .on5-flap, .on5-fort[data-lit="true"] .on5-floor { fill: Canvas; stroke: CanvasText; }
+  .on5-fort[data-lit="true"] .on5-bulb { fill: Highlight; stroke: CanvasText; }
+  .on5-fort .on5-friend path, .on5-fort .on5-friend circle, .on5-fort .on5-friend .on5-carry,
+  .on5-fort[data-lit="true"] .on5-friend path, .on5-fort[data-lit="true"] .on5-friend circle, .on5-fort[data-lit="true"] .on5-friend .on5-carry { fill: Canvas; stroke: CanvasText; stroke-width: 1.5; }
+  .on5-stage .on5-spot[data-state="done"] .on5-spot-disc { fill: Canvas; stroke: CanvasText; }
+  .on5-stage .on5-spot[data-state="done"] .on5-spot-num { fill: CanvasText; }
+  .on5-stage [data-control][aria-disabled="true"] > .on5-hit-box { fill: Canvas; stroke: GrayText; }
+  .on5-stage [data-led="lit"] .on5-led-dome, .on5-stage .on5-led-dome[data-led="lit"] { fill: Highlight; stroke: CanvasText; }
+  /* The tease sits in the rail, outside the stage: it opts out of the forced palette the same way and is drawn in
+     system colours, with the Bright filament legible on its Highlight glass. */
+  .on5-tease { forced-color-adjust: none; }
+  .on5-tease .on5-lamp-glass[data-bright="true"] { fill: Highlight; }
+  .on5-tease [data-lamp="bright"] .on5-filament { stroke: HighlightText; }
 }

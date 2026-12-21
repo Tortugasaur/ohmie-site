@@ -454,9 +454,13 @@ export function OpeningNight5Lesson() {
             {CHECK_CAPTIONS[state.s3.visited - 1]}
           </p>
         ) : null}
-        <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" data-action="check-next" aria-disabled={all || undefined} onClick={() => !all && act({ type: "checkNext" })}>
-          {L5["l5.s3.stepBtn"]}
-        </button>
+        {/* Once the fourth point is checked the button has nothing left to do: it goes, and its room goes to the
+            wrap-up and Engineering depth (focus moves to the heading). */}
+        {all ? null : (
+          <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" data-action="check-next" onClick={() => act({ type: "checkNext" })}>
+            {L5["l5.s3.stepBtn"]}
+          </button>
+        )}
         {all ? <Professor text={L5["l5.s3.explain"]} /> : null}
         {depth(L5["l5.s3.eng"])}
       </>
