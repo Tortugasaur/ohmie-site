@@ -426,9 +426,10 @@ export function SupplyBench(props: SupplyBenchProps) {
             const parts = clipParts(id);
             return (
               <g key={id} aria-hidden="true">
-                <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={place.lead} />
+                {/* Plus-side entries keep the sheet's amber coding (Sheet C C6; Fable V10). */}
+                <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} tone={isPlusSide(id) ? "plus" : "plain"} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={place.lead} />
                 <Scaled x={place.badge.x} y={place.badge.y} base={11.5}>
-                  <circle r={9} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={1.6} />
+                  <circle r={9} fill={isPlusSide(id) ? "#FBC66E" : "#FFFFFF"} stroke={isPlusSide(id) ? "#8A4B1F" : COLORS.ink} strokeWidth={1.6} />
                   <text y={4} textAnchor="middle" fontSize={11.5} fontWeight={800} fill={COLORS.ink}>
                     {i + 1}
                   </text>

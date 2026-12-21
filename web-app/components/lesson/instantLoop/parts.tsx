@@ -384,18 +384,19 @@ export function Callout({
   title: string;
   sub?: string;
   to?: Pt;
-  tone?: "plain" | "warn" | "danger" | "info";
+  /** "plus": Card 5 legend plus-side coding (Sheet C C6 amber box). */
+  tone?: "plain" | "warn" | "danger" | "info" | "plus";
   anchor?: "start" | "end";
   exit?: "edge" | "side";
 }) {
   const scale = useStageScale();
   const { k, left, bw, h, lead } = calloutGeometry({ x, y, w, sub: !!sub, to, anchor, exit }, scale);
-  const stroke = tone === "danger" ? COLORS.red : tone === "warn" ? "#D99A1E" : tone === "info" ? "#1677A8" : COLORS.labelEdge;
+  const stroke = tone === "danger" ? COLORS.red : tone === "warn" || tone === "plus" ? "#D99A1E" : tone === "info" ? "#1677A8" : COLORS.labelEdge;
   const titleFill = tone === "danger" ? COLORS.red : tone === "info" ? "#105A80" : COLORS.ink;
   return (
     <g className="il-callout" aria-hidden="true">
       {to && lead ? <path d={`M ${lead.x} ${lead.y} L ${to.x} ${to.y}`} stroke={COLORS.inkSoft} strokeWidth={1.2} strokeDasharray="3 3" fill="none" /> : null}
-      <rect x={left} y={y} width={bw} height={h} rx={7} fill="#FFFFFF" stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
+      <rect x={left} y={y} width={bw} height={h} rx={7} fill={tone === "plus" ? "#FFF4DA" : "#FFFFFF"} stroke={stroke} strokeWidth={tone === "plain" ? 1.2 : 1.6} />
       <text x={left + 9 * k} y={y + 16 * k} fontSize={12.5 * k} fontWeight={700} fill={titleFill}>
         {title}
       </text>
@@ -504,5 +505,47 @@ export function Rocker({ x, y, scale, on, dim = false, muted = false }: { x: num
       <circle cx={w / 4} cy={h / 2} r={5.6} fill="none" stroke={left.glyph} strokeWidth={2.2} />
       <line x1={(3 * w) / 4} y1={h / 2 - 6.5} x2={(3 * w) / 4} y2={h / 2 + 6.5} stroke={right.glyph} strokeWidth={2.6} strokeLinecap="round" />
     </g>
+  );
+}
+
+/**
+ * Card 4 strip mini-diagram (Sheet B v4.4 Row 2): step 1 dark bulb with random motion, step 2 dark bulb with local
+ * drift, step 3 heated filament then glow with drift. Decorative; the step title and body carry the meaning.
+ */
+export function StripGlyph({ step }: { step: 1 | 2 | 3 }) {
+  const bulb = (x: number, tone: "dark" | "hot" | "lit") => (
+    <g transform={`translate(${x} 8)`}>
+      <circle r={6} fill={tone === "lit" ? "#FFD54A" : tone === "hot" ? "#FBD3B0" : "#E4E1DA"} stroke={tone === "dark" ? "#6E685F" : "#C2410C"} strokeWidth={1.4} />
+      <path d="M -3 2 L -1.5 -2 L 0 1 L 1.5 -2 L 3 2" fill="none" stroke={tone === "dark" ? "#6E685F" : "#C2410C"} strokeWidth={1.2} strokeLinejoin="round" />
+    </g>
+  );
+  const dot = (x: number) => <circle cx={x} cy={8} r={3.6} fill={COLORS.electronFill} stroke={COLORS.electronEdge} strokeWidth={1.2} />;
+  const chevrons = (x: number) => (
+    <path d={`M ${x} 4.5 L ${x + 3.5} 8 L ${x} 11.5 M ${x + 5} 4.5 L ${x + 8.5} 8 L ${x + 5} 11.5`} fill="none" stroke="#1677A8" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+  );
+  return (
+    <svg className="il-strip-glyph" viewBox="0 0 56 16" width={56} height={16} aria-hidden="true" focusable="false">
+      {step === 1 ? (
+        <>
+          {bulb(7, "dark")}
+          <path d="M 18 8 H 29 M 20.5 5.5 L 18 8 L 20.5 10.5 M 26.5 5.5 L 29 8 L 26.5 10.5" fill="none" stroke="#3C4450" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+          {dot(38)}
+          {dot(48)}
+        </>
+      ) : step === 2 ? (
+        <>
+          {bulb(7, "dark")}
+          {dot(22)}
+          {chevrons(30)}
+        </>
+      ) : (
+        <>
+          {bulb(7, "hot")}
+          <path d="M 16 8 H 22 M 19.5 5.5 L 22 8 L 19.5 10.5" fill="none" stroke="#C2410C" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+          {bulb(31, "lit")}
+          {chevrons(42)}
+        </>
+      )}
+    </svg>
   );
 }

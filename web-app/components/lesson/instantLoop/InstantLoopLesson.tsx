@@ -87,6 +87,7 @@ import { isPreviewBuild } from "@/lib/readiness/webReadiness";
 import { useProgress } from "@/lib/sync/progressContext";
 import { FortScene } from "./FortScene";
 import { LampCutaway } from "./LampCutaway";
+import { StripGlyph } from "./parts";
 import { SupplyBench } from "./SupplyBench";
 
 const isClipId = (id: ClipId | null): id is ClipId => id !== null;
@@ -1351,7 +1352,10 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
         }
         return (
           <li key={n} className="il-strip-step" data-state={committed && n === active ? "active" : committed && n < active ? "seen" : "idle"} aria-current={committed && n === active ? "step" : undefined}>
-            <span className="il-strip-title">{step.title}</span>
+            <span className="il-strip-head">
+              <span className="il-strip-title">{step.title}</span>
+              {committed ? <StripGlyph step={n as 1 | 2 | 3} /> : null}
+            </span>
             <span className="il-strip-body">{step.body}</span>
           </li>
         );

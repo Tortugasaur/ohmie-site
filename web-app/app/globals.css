@@ -720,7 +720,11 @@ h2.sio-card-meta:focus { outline: none; }
   display: flex; flex-direction: column; gap: 2px; min-height: 52px; padding: 7px 9px; border-radius: 10px;
   border: 1.5px solid var(--sio-stroke); background: var(--sio-card); font-size: 12.5px; line-height: 1.3;
 }
-.il-strip-title { font-weight: 800; color: var(--il-info-ink); }
+.il-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.il-strip-title { font-weight: 800; color: var(--il-info-ink); min-width: 0; }
+/* Sheet B step mini-diagram, inline with the title so the strip keeps its height. */
+.il-strip-glyph { flex: none; width: 56px; height: 16px; }
+@media (max-width: 1100px) { .il-strip-glyph { width: 44px; height: 12.6px; } }
 .il-strip-body { font-weight: 600; color: #3C4450; }
 .il-strip-step[data-state="active"] { border-color: #1677A8; background: var(--il-info-tint); box-shadow: 0 0 0 1px #1677A8; }
 .il-strip-step[data-state="active"]:last-child { border-color: #E8A400; background: #FFF8E6; box-shadow: 0 0 0 1px #E8A400; }
