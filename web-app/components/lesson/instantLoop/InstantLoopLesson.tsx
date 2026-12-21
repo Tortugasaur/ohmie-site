@@ -682,7 +682,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   }
 
   const sides = card.id === "c5" && phase !== "predict" && observe ? sideCycles(observe) : null;
-  // Card 5 side pills appear at Lock; before it they only hold their row so the stage keeps one size (Fable D3).
+  // Card 5 side pills appear at Lock; before it an empty pill row (no text) holds their place so the stage keeps one
+  // size (Fable D3).
   const sidesReserved = card.id === "c5" && !sides && !replay.active;
 
   const benchPane = (
@@ -708,8 +709,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         </ul>
       ) : sidesReserved ? (
         <ul className="il-side-pills" data-reserve="true" aria-hidden="true">
-          <li data-state="todo">{IL["l1.c5.sideProgress.minusNeeded"]}</li>
-          <li data-state="todo">{IL["l1.c5.sideProgress.plusNeeded"]}</li>
+          <li>{"\u00a0"}</li>
         </ul>
       ) : null}
       {/* The swap stays true for the whole card, so the banner stays and the stage keeps one size across Lock (Fable D3). */}
@@ -1357,11 +1357,15 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
         );
       })}
     </ol>
-    {/* Before Lock the note would answer the prediction, so it only holds its place (hidden from sight and
-        assistive tech) and the stage keeps one size across Lock (Fable D3). */}
-    <p className="il-note il-strip-note" data-reserve={committed ? undefined : "true"} aria-hidden={committed ? undefined : true}>
-      {IL["l1.c4.schematicNote"]}
-    </p>
+    {/* Before Lock the note would answer the prediction, so an empty one-line note holds its place (no text in the
+        DOM) and the stage keeps one size across Lock (Fable D3). */}
+    {committed ? (
+      <p className="il-note il-strip-note">{IL["l1.c4.schematicNote"]}</p>
+    ) : (
+      <p className="il-note il-strip-note" data-reserve="true" aria-hidden="true">
+        {"\u00a0"}
+      </p>
+    )}
     </>
   );
 }
