@@ -721,7 +721,7 @@ export function OneWayLightLesson() {
   ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root owl-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={screen === "s5" && (state.attempt?.solved || state.result) ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root owl-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={screen === "s5" && (state.attempt?.solved || state.result) ? "true" : undefined} data-bench-lit={(screen === "s4" || screen === "s5") && lit ? "true" : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L3["l3.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>

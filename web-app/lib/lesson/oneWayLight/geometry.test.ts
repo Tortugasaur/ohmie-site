@@ -13,10 +13,13 @@ import {
   HIT_CLEAR_PX,
   HOLDER,
   LED,
+  LED_OUTLINE,
   LEG_DELTA,
   LOOP,
   LOOP_CLIPS,
+  OUTLINE_PX,
   PART_RING,
+  RING_STROKE,
   PLUS_PATH,
   S1,
   S2,
@@ -193,6 +196,80 @@ describe("loop scenes: controls, labels and art", () => {
       expect(place(PART_RING.switch.at, at)).toEqual(switchCenter(at));
       expect(Math.hypot(place(PART_RING.led.at, at).x - ledHitCenter(at).x, place(PART_RING.led.at, at).y - ledHitCenter(at).y)).toBeLessThan(8);
       for (const id of CLIP_IDS) expect(clipCenter(id, at)).toEqual(place(LOOP_CLIPS[id], at));
+    }
+  });
+});
+
+describe("forced colours: control outlines keep clear of the art", () => {
+  // Stage scales from 1024 x 768 (0.67) to a large desktop; frame units are stage units on Screens 4 and 5 (k = 1).
+  const SCALES = [0.67, 0.75, 0.88, 0.94, 1, 1.1, 1.2];
+  const MIN_CLEAR_PX = 1;
+  const c = PART_RING.led.at;
+  /** Distance in frame units from the LED ring's centre to a card point. */
+  const fromCentre = (x: number, y: number) => Math.hypot(onCard(x, y).x - c.x, onCard(x, y).y - c.y);
+  /** Nearest distance in frame units from the LED ring's centre to a card box. */
+  const toBox = (b: { left: number; top: number; right: number; bottom: number }) => {
+    const centre = { x: LED.axis, y: 60 };
+    const dx = Math.max(b.left - centre.x, 0, centre.x - b.right);
+    const dy = Math.max(b.top - centre.y, 0, centre.y - b.bottom);
+    return Math.hypot(dx, dy) * CARD_K;
+  };
+
+  it("the LED's outline shares the LED ring's centre", () => {
+    expect(LED_OUTLINE.at).toEqual(PART_RING.led.at);
+    expect(c).toEqual(onCard(LED.axis, 60));
+  });
+
+  it("the LED's outline holds the dome and the rim, either way round, with clear space", () => {
+    const { dome, rim, bodyBottom } = LED;
+    const edge = 0.8 * CARD_K; // half the 1.6 unit outline of the dome and rim
+    const head: number[] = [];
+    for (let deg = 180; deg <= 360; deg += 5) head.push(fromCentre(dome.cx + dome.r * Math.cos((deg * Math.PI) / 180), dome.cy + dome.r * Math.sin((deg * Math.PI) / 180)));
+    for (const side of [-1, 1]) {
+      head.push(fromCentre(dome.cx + side * dome.r, bodyBottom));
+      // The rim's step is on the longer leg's side: left when forward, right when reversed.
+      head.push(fromCentre(dome.cx + side * (dome.r + rim.step), rim.top), fromCentre(dome.cx + side * (dome.r + rim.step), rim.bottom));
+    }
+    const reach = Math.max(...head) + edge;
+    expect(reach).toBeLessThan(LED_OUTLINE.r);
+    for (const scale of SCALES) expect((LED_OUTLINE.r - reach) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+  });
+
+  it("the LED's outline sits inside the LED ring's stroke", () => {
+    for (const scale of SCALES) expect((PART_RING.led.r - RING_STROKE / 2 - LED_OUTLINE.r) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+  });
+
+  it("the LED's outline clears both clamp plates and both clamp marks", () => {
+    const m = CARD.plusMark;
+    const n = CARD.minusMark;
+    const parts = [
+      toBox(CARD.plusClamp) - 0.6 * CARD_K,
+      toBox(CARD.minusClamp) - 0.6 * CARD_K,
+      toBox({ left: m.x - m.half, top: m.y - m.half, right: m.x + m.half, bottom: m.y + m.half }) - 0.9 * CARD_K,
+      fromCentre(n.x, n.y) - (n.r + 0.9) * CARD_K,
+    ];
+    for (const d of parts) for (const scale of SCALES) expect((d - LED_OUTLINE.r) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+  });
+
+  it("a round clip button's outline sits inside the clip's ring, and the switch's square one inside its ring", () => {
+    for (const scale of SCALES) {
+      const clip = Math.max(CLIP_MIN_PX, CLIP_MIN_PX * scale) / 2;
+      for (const id of ["plusClip", "minusClip"] as const) expect((PART_RING[id].r - RING_STROKE / 2) * scale - clip).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+      const corner = (Math.max(SWITCH_MIN_PX, SWITCH_MIN_PX * scale) / 2) * Math.SQRT2;
+      // The switch button's corners are rounded (12 px), so its outline's far point is nearer than the sharp corner.
+      const rounded = corner - 12 * (Math.SQRT2 - 1);
+      expect((PART_RING.switch.r - RING_STROKE / 2) * scale - rounded).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+    }
+  });
+
+  it("rings stay on the stage at every turn", () => {
+    for (const plus of SIDES) {
+      const at = S5.loop(plus);
+      for (const ring of Object.values(PART_RING)) {
+        const p = place(ring.at, at);
+        const r = ring.r + RING_STROKE;
+        expect(p.x - r > 0 && p.x + r < STAGE_W && p.y - r > 0 && p.y + r < STAGE_H).toBe(true);
+      }
     }
   });
 });

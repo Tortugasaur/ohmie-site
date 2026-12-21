@@ -42,6 +42,9 @@
   .owl-root .il-chip { padding: 2px 8px; font-size: 12px; }
 }
 
+/* Drawn in forced colours only. */
+.owl-led-outline { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .owl-scene, .owl-seat, .owl-reseat, .owl-ring { animation: none; }
 }
@@ -69,13 +72,21 @@
   .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
-  /* The LED's own button is 44 px, about the height of the LED, so a border on it would touch the dome. Its outline
-     is drawn 7 px outside it instead; the button, and where a press lands, stay as they are. */
+  /* The LED's own button is about the height of the LED, so a border on it would cross the dome. Its outline is a
+     circle in the art instead (owl-led-outline), round the LED's head: 2 px at every stage scale, between the dome
+     and the ring that marks the LED, solid when the LED takes input and dashed when it is locked. The button, and
+     where a press lands, stay as they are. */
   .owl-root .il-hit.owl-hit-led { forced-color-adjust: none; border-color: transparent; }
-  .owl-root .il-hit.owl-hit-led::after { content: ""; position: absolute; inset: -9px; border: 2px solid ButtonText; border-radius: 16px; pointer-events: none; }
-  .owl-root .il-hit.owl-hit-led[aria-disabled="true"]::after { border: 2px dashed GrayText; }
-  .owl-root.il5-root[data-ended="true"] .il-hit.owl-hit-led[aria-disabled="true"]::after { border-color: transparent; }
-  .owl-root .il-hit.owl-hit-led:focus-visible { outline-color: Highlight; }
+  .owl-led-outline { display: inline; stroke: ButtonText; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  .owl-led-outline[data-locked="true"] { stroke: GrayText; stroke-dasharray: 5 4; }
+  .owl-root.il5-root[data-ended="true"] .owl-led-outline { display: none; }
+  /* Keyboard focus on the LED is shown on the same circle, so no second box crosses the dome. */
+  .owl-root:has(.owl-hit-led:focus-visible) .owl-led-outline { stroke: Highlight; stroke-width: 3px; stroke-dasharray: none; }
+  .owl-root .il-hit.owl-hit-led:focus-visible { outline-color: transparent; }
+  /* A lit bench takes no input and its rays reach past the controls' outlines: locked outlines step back. */
+  .owl-root[data-bench-lit="true"] .il-hit[aria-disabled="true"] { forced-color-adjust: none; border-color: transparent; }
+  /* A clip's outline is round, so it sits inside the ring drawn round the clip. */
+  .owl-root .il-hit.il-hit-clip { border-radius: 50%; }
 }
 
 /* Top bar: Exit and the sound button are 44 px in a 48 px bar that clips, so their 3 px focus ring is drawn inside them. */

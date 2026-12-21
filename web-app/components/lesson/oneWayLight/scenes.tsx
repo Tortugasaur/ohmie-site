@@ -232,7 +232,7 @@ export function LoopScene({ screen, label, at, tester, lit, locked, switchLabel,
     <Stage width={STAGE_W} height={STAGE_H} label={label} overlay={overlay} className="owl-scene">
       {doorway ? <Doorway {...doorway} lit={lit} /> : null}
       {teaser ? <Teaser {...teaser} /> : null}
-      <TesterArt at={at} tester={tester} lit={lit} over={inFrame} />
+      <TesterArt at={at} tester={tester} lit={lit} over={inFrame} ledOutline={flipLabel ? (locked ? "locked" : "live") : undefined} />
       <LoopLabel spec={labels.holder} title={L3["l3.canvas.batteryPack"]} />
       <LoopLabel spec={labels.protection} title={L3["l3.canvas.builtInProtection"]} />
       <LoopLabel spec={labels.switch} title={tester.on ? L3["l3.canvas.switchOn"] : L3["l3.canvas.switchOff"]} />

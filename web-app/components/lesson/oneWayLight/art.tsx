@@ -16,11 +16,13 @@ import {
   CARD_W,
   HOLDER,
   LED,
+  LED_OUTLINE,
   LOOP,
   LOOP_CLIPS,
   LOOP_JAW_POSE,
   PART_RING,
   PLUS_PATH,
+  RING_STROKE,
   SWITCH,
   frameTransform,
   loopGlyphs,
@@ -209,7 +211,7 @@ export function Ring({ part, kind }: { part: PartId; kind: "guide" | "hint" | "p
   return (
     <g className="owl-ring" data-ring={kind} data-part={part} aria-hidden="true">
       <circle cx={at.x} cy={at.y} r={r} fill="none" stroke="#FFFFFF" strokeWidth={6} />
-      <circle cx={at.x} cy={at.y} r={r} fill="none" stroke={color} strokeWidth={3} strokeDasharray={kind === "hint" ? "7 5" : undefined} />
+      <circle cx={at.x} cy={at.y} r={r} fill="none" stroke={color} strokeWidth={RING_STROKE} strokeDasharray={kind === "hint" ? "7 5" : undefined} />
     </g>
   );
 }
@@ -245,8 +247,10 @@ export function LoopRocker({ at, on }: { at: Placement; on: boolean }) {
 /**
  * The protected LED tester as one loop, turned as a whole: holder, wires with their two clips, switch housing and
  * the card. `over` is drawn inside the same turned frame, above the parts (rings, Professor's sweep).
+ * `ledOutline`: the LED is a control here (Screens 4 and 5); forced colours draw its outline round the LED's head,
+ * solid when it takes input and dashed when locked. A lit LED has rays where the outline would run, so it has none.
  */
-export function TesterArt({ at, tester, lit, over }: { at: Placement; tester: Tester; lit: boolean; over?: ReactNode }) {
+export function TesterArt({ at, tester, lit, over, ledOutline }: { at: Placement; tester: Tester; lit: boolean; over?: ReactNode; ledOutline?: "live" | "locked" }) {
   return (
     <g className="owl-loop" data-plus={at.plus} data-lit={lit ? "true" : "false"}>
       <g transform={frameTransform(at)}>
@@ -261,6 +265,7 @@ export function TesterArt({ at, tester, lit, over }: { at: Placement; tester: Te
         {CLIP_IDS.map((id) => (
           <ClipArt key={id} id={id} point={LOOP_CLIPS[id]} side={id} open={!tester.clips[id]} pose={LOOP_JAW_POSE[id]} dim={false} />
         ))}
+        {ledOutline && !lit ? <circle className="owl-led-outline" data-locked={ledOutline === "locked" ? "true" : "false"} cx={LED_OUTLINE.at.x} cy={LED_OUTLINE.at.y} r={LED_OUTLINE.r} fill="none" stroke="none" aria-hidden="true" /> : null}
         {over}
       </g>
       <LoopMarks at={at} />
