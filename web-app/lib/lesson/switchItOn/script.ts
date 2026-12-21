@@ -79,6 +79,10 @@ export interface PredictCard extends CardBase {
   options: PredictOption[];
   /** The bench stays locked until the right answer is picked: predict before act. */
   lockedNote: string;
+  /** Replaces lockedNote after a wrong pick, so the locked Continue's description stays mounted (l1.c4.lockedRetry). */
+  lockedRetry: string;
+  /** Visible per-option result words (l1.c4.badge.*): the state reads in forced colors, not only by tint. */
+  badge: { correct: string; retry: string };
 }
 
 export interface FaultCard extends CardBase {
@@ -201,22 +205,25 @@ export const SWITCH_IT_ON_CARDS: readonly LessonCard[] = [
         text: "Right away at the bulb",
         correct: true,
         feedback:
-          "Right away. The push travels rapidly along the cord, so charges already inside the bulb start drifting at once.",
+          "Right away. The push travels rapidly along the wire, so charges already inside the bulb start drifting almost immediately.",
       },
       {
         text: "After charges complete one loop",
         correct: false,
         feedback:
-          "Current starts everywhere around the closed loop together. Charges at the bulb do not wait for a full lap.",
+          "The rapid push reaches the whole closed loop almost immediately. Charges at the bulb do not wait for a full lap.",
       },
       {
         text: "After the bulb warms up",
         correct: false,
         feedback:
-          "Current starts before the bulb warms up. The rapid push gets charges drifting right away, and that drift heats the bulb.",
+          "Drift starts before the bulb warms up. The rapid push gets charges drifting almost immediately, and that drift warms the bulb.",
       },
     ],
     lockedNote: "Answer first, then test the bench.", // Leo, 2026-12-20 review
+    // Neon High msg_88f1cd07ffe2 (l1.c4.lockedRetry, l1.c4.badge.*); opt1.fb corrected by Leo msg_aa64cf4ba68d.
+    lockedRetry: "Pick the right answer to keep going.",
+    badge: { correct: "Correct", retry: "Try again" },
   },
   {
     kind: "action",
@@ -381,6 +388,9 @@ export function lessonCopyBudgets(): Array<{ where: string; text: string; max: n
       case "predict":
         rows.push({ where: at("stem"), text: card.stem, max: 20 });
         rows.push({ where: at("lockedNote"), text: card.lockedNote, max: 8 });
+        rows.push({ where: at("lockedRetry"), text: card.lockedRetry, max: 8 });
+        rows.push({ where: at("badge.correct"), text: card.badge.correct, max: 3 });
+        rows.push({ where: at("badge.retry"), text: card.badge.retry, max: 3 });
         card.options.forEach((option, index) => {
           rows.push({ where: at(`option${index}`), text: option.text, max: 6 });
           rows.push({ where: at(`feedback${index}`), text: option.feedback, max: 30 });

@@ -415,6 +415,13 @@ body {
 .sio-option[data-state="right"] { border-color: var(--sio-leaf); background: var(--sio-ok-tint); }
 .sio-option[data-state="wrong"] { border-color: var(--sio-bad-line); background: var(--sio-bad-tint); }
 .sio-option[aria-disabled="true"] { cursor: default; }
+/* Card 4 result words (l1.c4.badge.*): visible, so the state never rests on the tint alone. */
+.sio-option-badge {
+  margin-left: auto; flex: none; font-size: 12px; font-weight: 700; line-height: 1.3; padding: 2px 10px;
+  border-radius: 999px; border: 1.5px solid; white-space: nowrap;
+}
+.sio-option-badge[data-tone="ok"] { color: var(--sio-ok-ink); border-color: var(--sio-leaf); background: #FFFFFF; }
+.sio-option-badge[data-tone="bad"] { color: var(--sio-bad-ink); border-color: var(--sio-bad-line); background: #FFFFFF; border-style: dashed; }
 .sio-option-letter {
   width: 26px; height: 26px; flex: none; border-radius: 8px; border: 1px solid var(--sio-stroke); display: inline-flex;
   align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--sio-ink-2);
@@ -471,6 +478,17 @@ h2.sio-card-meta:focus { outline: none; }
 @media (forced-colors: active) {
   .sio-room-switch { border: 3px solid ButtonText; }
   .sio-root .sio-room-switch:focus-visible { outline: 5px solid Highlight; outline-offset: -5px; box-shadow: none; }
+  /* Astra P1 (7520feb audit): Card 4 and the rail keep their states when tints and shadows drop. */
+  .sio-root :focus-visible { outline-color: Highlight; }
+  .sio-option[data-state="right"], .sio-option[data-state="wrong"] { border-width: 3px; }
+  .sio-option[data-state="wrong"], .sio-option-badge[data-tone="bad"] { border-style: dashed; }
+  .sio-option-badge { border-color: CanvasText; color: CanvasText; }
+  .sio-btn { border: 2px solid ButtonText; }
+  .sio-btn[aria-disabled="true"], .sio-btn:disabled { color: GrayText; border: 2px dashed GrayText; }
+  .sio-depth button { border: 2px solid transparent; }
+  .sio-depth button[aria-checked="true"] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
+  }
 }
 @keyframes sio-shell-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes sio-part-trace {
@@ -544,6 +562,9 @@ h2.sio-card-meta:focus { outline: none; }
 /* Battery lamp Continue: white on #12658C (6.4:1) when it unlocks; #57534E on #E9E5DC while locked. */
 .sio-shell[data-variant="lamp"] .sio-continue:not([aria-disabled="true"]) { background: #12658C; box-shadow: 0 4px 0 #0B4A68; }
 .sio-shell[data-variant="lamp"] .sio-continue[aria-disabled="true"] { background: #E9E5DC; color: #57534E; box-shadow: 0 4px 0 #D6D0C4; }
+@media (forced-colors: active) {
+  .sio-shell[data-variant="lamp"] .sio-continue[aria-disabled="true"] { color: GrayText; }
+}
 
 @media (max-width: 1100px) {
   .sio-main { padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) 360px; }

@@ -90,7 +90,11 @@ export function trackGoal(
     }
     case "pushHighAndZero": {
       if (action.type === "setPush") next.pushMoves += 1;
-      if (action.type === "setPush" && isLoopClosed(after)) {
+      // Fable E3: a push set while the loop was open is seen the moment the loop closes, so closing the switch at
+      // 100% or 0% counts that threshold. Only a push the learner set on this card counts (pushMoves), never the
+      // value the card opened with.
+      const loopJustClosed = isLoopClosed(after) && !isLoopClosed(before) && next.pushMoves > 0;
+      if ((action.type === "setPush" && isLoopClosed(after)) || loopJustClosed) {
         if (after.push >= HIGH_PUSH) next.sawHighPush = true;
         if (after.push === 0) next.sawZeroPush = true;
       }

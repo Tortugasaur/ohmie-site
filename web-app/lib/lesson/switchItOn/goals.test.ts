@@ -248,6 +248,47 @@ describe("Card 3 threshold nudges (Neon supplement group 6)", () => {
     expect(pushThresholdNudge(done.progress, done.bench)).toBeNull();
   });
 
+  it("counts a threshold set with the switch off once the switch closes on it (Fable E3)", () => {
+    const off = makeBenchState({ switchClosed: false, push: 0.5 });
+    const high = run("pushHighAndZero", off, [{ type: "setPush", push: 1 }, { type: "toggleSwitch" }]);
+    expect(high.progress.sawHighPush).toBe(true);
+    expect(high.progress.sawZeroPush).toBe(false);
+    expect(pushThresholdNudge(high.progress, high.bench)).toBe("needZero");
+    const zero = run("pushHighAndZero", off, [{ type: "setPush", push: 0 }, { type: "toggleSwitch" }]);
+    expect(zero.progress.sawZeroPush).toBe(true);
+    expect(zero.progress.sawHighPush).toBe(false);
+    expect(pushThresholdNudge(zero.progress, zero.bench)).toBe("needHigh");
+    // Both orders finish: one threshold seen live, the other set while off and seen on closing.
+    const both = run("pushHighAndZero", off, [
+      { type: "setPush", push: 0 },
+      { type: "toggleSwitch" },
+      { type: "toggleSwitch" },
+      { type: "setPush", push: 1 },
+      { type: "toggleSwitch" },
+    ]);
+    expect(both.progress.done).toBe(true);
+    expect(pushThresholdNudge(both.progress, both.bench)).toBeNull();
+    const liveThenOff = run("pushHighAndZero", start, [
+      { type: "setPush", push: 1 },
+      { type: "toggleSwitch" },
+      { type: "setPush", push: 0 },
+      { type: "toggleSwitch" },
+    ]);
+    expect(liveThenOff.progress.done).toBe(true);
+  });
+
+  it("closing the switch counts neither threshold before the learner has moved the push on this card", () => {
+    const offHigh = makeBenchState({ switchClosed: false, push: 1 });
+    const r = run("pushHighAndZero", offHigh, [{ type: "toggleSwitch" }]);
+    expect(r.progress.sawHighPush).toBe(false);
+    expect(pushThresholdNudge(r.progress, r.bench)).toBeNull();
+    const mid = run("pushHighAndZero", makeBenchState({ switchClosed: false, push: 0.5 }), [
+      { type: "setPush", push: 0.5 + 0.2 },
+      { type: "toggleSwitch" },
+    ]);
+    expect(mid.progress.sawHighPush || mid.progress.sawZeroPush).toBe(false);
+  });
+
   it("an open switch never counts a threshold", () => {
     const off = makeBenchState({ switchClosed: false, push: 0.5 });
     const r = run("pushHighAndZero", off, [{ type: "setPush", push: 1 }, { type: "setPush", push: 0 }]);

@@ -1106,8 +1106,13 @@ function CardBody(props: CardBodyProps) {
                   {String.fromCharCode(65 + index)}
                 </span>
                 <span>{option.text}</span>
-                {state === "right" ? <span className="sr-only"> Correct.</span> : null}
-                {state === "wrong" ? <span className="sr-only"> Not quite.</span> : null}
+                {/* Visible result words (Astra P1, l1.c4.badge.*): the state survives forced colors, not only the tint. */}
+                {state !== "idle" ? (
+                  <span className="sio-option-badge" data-tone={state === "right" ? "ok" : "bad"}>
+                    <span className="sr-only">, </span>
+                    {state === "right" ? card.badge.correct : card.badge.retry}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -1116,11 +1121,13 @@ function CardBody(props: CardBodyProps) {
           <p className="sio-feedback" data-tone={pickedOption.correct ? "ok" : "bad"}>
             {pickedOption.feedback}
           </p>
-        ) : (
+        ) : null}
+        {/* Stays mounted while Continue is locked so its aria-describedby never dangles (Astra P1, l1.c4.lockedRetry). */}
+        {!predictSolved ? (
           <p className="sio-observation" id={PROMPT_ID}>
-            {card.lockedNote}
+            {picked === null ? card.lockedNote : card.lockedRetry}
           </p>
-        )}
+        ) : null}
       </>
     );
   }
