@@ -6,7 +6,7 @@
 // bench, then reconcile; either reconcile pick reveals Professor Ohmie, the evidence badges and collapsed depth.
 // Cards 6-7 are Diagnose / Check, Card 8 the recap with fresh-fault replay. The QA route saves nothing.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { LessonRunnerProps } from "@/components/lesson/LessonRunner";
 import { isLessonPlayableOnWeb } from "@/lib/curriculum/engines";
@@ -484,6 +484,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     [attempt, bench, card.id, discovery, guided, locked, observe, phase, reduced, replay.active, sound, unaided, upgradeCompletion],
   );
 
+  /** Lock moves focus to the Observe text in the same commit (layout effect), so a fast next key never loses focus. */
+  const focusObserve = useRef(false);
   const onCommit = useCallback(() => {
     if (!discovery || !canCommit(discovery, disc)) return;
     const next = commit(discovery, disc);
@@ -491,8 +493,13 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     setObserve(startObserve(discovery.id, bench));
     setEntryCaption(null);
     setLive("");
-    requestAnimationFrame(() => observeRef.current?.focus());
+    focusObserve.current = true;
   }, [bench, disc, discovery]);
+  useLayoutEffect(() => {
+    if (!focusObserve.current || !observeRef.current) return;
+    focusObserve.current = false;
+    observeRef.current.focus();
+  });
 
   const onReconcile = useCallback(
     (index: number) => {
