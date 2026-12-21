@@ -46,7 +46,13 @@ const L = (key) => {
 };
 
 const WINDOWS = { "1280x640": [1280, 640], "1024x768": [1024, 768], "1280x800": [1280, 800], "1440x900": [1440, 900] };
-const MODES = { normal: {}, reduced: { reducedMotion: "reduce" }, forced: { forcedColors: "active" }, both: { reducedMotion: "reduce", forcedColors: "active" } };
+const MODES = {
+  normal: {},
+  reduced: { reducedMotion: "reduce" },
+  forced: { forcedColors: "active" },
+  both: { reducedMotion: "reduce", forcedColors: "active" },
+  "forced-dark": { forcedColors: "active", colorScheme: "dark" },
+};
 const FIX = {
   A: [["clip", "plus"], ["flip"]],
   B: [["move", "jmpA", "h5"], ["flip"]],
@@ -93,6 +99,7 @@ async function gate(name, opts, fn) {
     name,
     opts,
     reduced: (opts.mode ?? "normal") === "reduced" || opts.mode === "both",
+    forced: /forced|both/.test(opts.mode ?? "normal"),
     ok(cond, what) {
       checks++;
       if (!cond) fails.push(what);
@@ -103,9 +110,11 @@ async function gate(name, opts, fn) {
     async shot(label) {
       const dir = join(OUT, "shots", name);
       mkdirSync(dir, { recursive: true });
+      await settle(page);
       await page.screenshot({ path: join(dir, `${label}.png`) });
     },
   };
+  CURRENT = t;
   try {
     await page.goto(`http://${HOST}/qa/section1-l5?review=1`, { waitUntil: "networkidle" });
     await page.waitForSelector(".on5-root");
@@ -121,8 +130,22 @@ async function gate(name, opts, fn) {
 }
 
 // ── Driving ──────────────────────────────────────────────────────────────────
+let CURRENT = null;
+/** Every image decoded and every finite animation finished (capped), so a screenshot is the settled screen. */
+const settle = (p) =>
+  p.evaluate(async () => {
+    const all = [...[...document.images].map((i) => i.decode().catch(() => {})), ...document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))];
+    await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, 2500))]);
+  });
 const pill = (p) => p.locator(".on5-top .il-pill").innerText();
-const liveText = (p) => p.locator("[data-live]").innerText();
+const sentences = (text) => text.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+/** The live region's text. Every read also checks that no sentence in it is said twice. */
+const liveText = async (p) => {
+  const text = await p.locator("[data-live]").innerText();
+  const parts = sentences(text);
+  CURRENT?.ok(new Set(parts).size === parts.length, `a live line repeats a sentence: ${JSON.stringify(text)}`);
+  return text;
+};
 const screenOf = (p) => p.locator(".on5-root").getAttribute("data-screen");
 const primary = (p) => p.locator('[data-primary="true"]');
 const primaryReady = async (p) => (await primary(p).getAttribute("aria-disabled")) !== "true";
@@ -138,7 +161,10 @@ const railText = (p) => p.locator(".il-card").innerText();
 /** Rendered geometry and content checks for the screen as it stands. */
 async function audit(t, label) {
   const { page } = t;
+  // Animations are read as they start: the screenshot below waits for them to finish.
+  const anims = await page.evaluate(() => document.getAnimations().map((a) => ({ d: a.effect?.getComputedTiming().duration ?? 0, n: a.effect?.getComputedTiming().iterations ?? 1 })));
   await t.shot(label);
+  await liveText(page);
   const m = await page.evaluate(() => {
     const box = (el) => {
       const r = el.getBoundingClientRect();
@@ -164,7 +190,30 @@ async function audit(t, label) {
       names: q(".on5-view svg [aria-label]").map((e) => e.getAttribute("aria-label")),
       cells: q(".on5-view .on5-holder text").map((e) => e.textContent.trim()),
       texts,
-      anims: document.getAnimations().map((a) => ({ d: a.effect?.getComputedTiming().duration ?? 0, n: a.effect?.getComputedTiming().iterations ?? 1 })),
+      side: document.querySelector(".on5-view svg")?.getAttribute("data-side") ?? null,
+      // Hardware as drawn in the main view: clips, LED legs, feed tips.
+      clips: q(".on5-view [data-grip]").map((g) => ({ grip: g.getAttribute("data-grip"), arm: box(g.querySelector("[data-arm]")), copper: box(g.querySelector("[data-copper]")), jaw: box(g.querySelector("[data-jaw] rect")) })),
+      legs: q(".on5-view .on5-leg-long").map((e) => [e.getTotalLength(), e.nextElementSibling.getTotalLength()]),
+      dome: q(".on5-view .on5-led-dome").map((e) => getComputedStyle(e).fill),
+      litAttr: document.querySelector(".on5-view svg")?.getAttribute("data-lit"),
+      feeds: q(".on5-view [data-feed-tip]").map((e) => {
+        const svg = e.ownerSVGElement;
+        const hole = svg.querySelector(`[data-hole="${svg.getAttribute("data-side")}${e.getAttribute("data-feed-tip") === "plus" ? "+" : "-"}10"] .on5-hit-box`);
+        const a = box(e);
+        const b = box(hole);
+        const face = svg.querySelector(".on5-board");
+        return { off: Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2), above: !!(face.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), fill: getComputedStyle(e).fill };
+      }),
+      friends: q(".on5-view [data-friend]").map((e) => ({ name: e.getAttribute("data-friend"), stroke: getComputedStyle(e.querySelector("path")).stroke, sw: parseFloat(getComputedStyle(e.querySelector("path")).strokeWidth), ...box(e) })),
+      crate: q(".on5-view [data-crate]").map(box),
+      stageBox: box(document.querySelector(".on5-stage")),
+      fortLit: document.querySelector(".on5-view .on5-fort")?.getAttribute("data-lit") ?? null,
+      inspectOpen: q('[data-action="inspect"][aria-pressed="true"]').map(box),
+      lanes: q(".on5-view .on5-jumper, .on5-view polyline.on5-wire").map(box),
+      holder: q(".on5-view .on5-holder > rect").map(box),
+      // Forced colours: what the wiring, rails and outlines are painted with, against the stage.
+      canvas: getComputedStyle(document.querySelector(".on5-stage")).backgroundColor,
+      strokes: q(".on5-view .on5-wire[data-lead], .on5-view .on5-jacket[data-lead], .on5-view .on5-rail-line[data-lead], .on5-view .on5-leg, .on5-view .on5-friend path, .on5-view .on5-crate, .on5-view .on5-board").map((e) => ({ what: `${e.getAttribute("class")}${e.getAttribute("data-lead") ? `[${e.getAttribute("data-lead")}]` : ""}`, c: getComputedStyle(e).stroke })),
     };
   });
   const over = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
@@ -178,7 +227,39 @@ async function audit(t, label) {
   if (m.cells.length) t.eq(m.cells.filter((c) => c === L("l5.canvas.cellGlyph")).length, 2, `${label}: AA cell labels`);
   if (m.holes.length) {
     const holeNames = await page.evaluate(() => [...document.querySelectorAll(".on5-view [data-hole]")].map((e) => [e.getAttribute("data-hole"), e.getAttribute("aria-label"), e.getAttribute("data-end")]));
-    for (const [h, name, end] of holeNames) t.ok(end ? name.startsWith(`${holeName(h)}, `) : name === holeName(h), `${label}: hole ${h} is named ${JSON.stringify(name)}`);
+    // A hole that holds a leg says so; so do the two rail holes that hold the power feed wires, each with its wire.
+    const feed = { [`${m.side}+10`]: "l5.part.powerFeedPlus", [`${m.side}-10`]: "l5.part.powerFeedMinus" };
+    for (const [h, name, end] of holeNames) {
+      if (feed[h]) t.ok(name.startsWith(F("l5.canvas.holeOccupiedAria", { hole: holeName(h), part: L(feed[h]) })), `${label}: power feed hole ${h} is named ${JSON.stringify(name)}`);
+      else t.ok(end ? name.startsWith(`${holeName(h)}, `) : name === holeName(h), `${label}: hole ${h} is named ${JSON.stringify(name)}`);
+    }
+    // The feed wires end in their rail holes on top of the board face.
+    t.eq(m.feeds.length, 2, `${label}: power feed tips drawn`);
+    for (const f of m.feeds) t.ok(f.off <= 1 && f.above, `${label}: a power feed tip is ${f.off.toFixed(1)}px off its hole, above the board face: ${f.above}`);
+  }
+  // Clips: the battery lead ends at the jaw. On the jacket it stays clear of the bare copper; on copper the jaw holds it.
+  for (const c of m.clips) {
+    if (c.grip === "plastic") t.ok(gapOf(c.arm, c.copper) >= 3 && gapOf(c.jaw, c.copper) >= 2, `${label}: a clip on plastic touches the copper (lead ${gapOf(c.arm, c.copper).toFixed(1)}px, jaw ${gapOf(c.jaw, c.copper).toFixed(1)}px)`);
+    else t.ok(over(c.jaw, c.copper) && gapOf(c.arm, c.jaw) <= 0.5, `${label}: a clip on copper does not hold it`);
+  }
+  for (const [long, short] of m.legs) t.ok(long >= short + 8, `${label}: LED legs drawn ${long.toFixed(0)} and ${short.toFixed(0)}`);
+  if (!t.forced && m.dome.length && m.litAttr) for (const fill of m.dome) t.eq(fill, m.litAttr === "true" ? "rgb(240, 72, 58)" : "rgb(143, 79, 74)", `${label}: beacon dome fill`);
+  // Fort: the three friends stand clear of the crate and of each other, inside the picture, with a rim in the dark.
+  if (m.friends.length) {
+    t.eq(m.friends.length, 3, `${label}: friends drawn`);
+    const things = [...m.friends, ...m.crate.map((b) => ({ name: "crate", ...b }))];
+    for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) t.ok(gapOf(things[i], things[j]) >= 3, `${label}: ${things[i].name} and ${things[j].name} are ${gapOf(things[i], things[j]).toFixed(1)}px apart`);
+    for (const f of m.friends) t.ok(f.x >= m.stageBox.x && f.x + f.w <= m.stageBox.x + m.stageBox.w, `${label}: friend ${f.name} is cropped`);
+    if (!t.forced && m.fortLit === "false") for (const f of m.friends) t.ok(f.stroke === "rgb(63, 78, 122)" && f.sw === 1.5, `${label}: friend ${f.name} rim ${f.stroke} ${f.sw}`);
+  }
+  // The close-up toggle sits clear of every wire and of the cell holder.
+  for (const b of m.inspectOpen) for (const w of [...m.lanes, ...m.holder]) t.ok(!over(b, w), `${label}: Inspect covers a wire or the holder`);
+  if (t.forced) {
+    const rgb = (c) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = (c) => rgb(c).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const weak = m.strokes.filter((x) => x.c !== "none" && contrast(x.c, m.canvas) < 7);
+    t.ok(weak.length === 0, `${label}: forced colours under 7:1 on ${m.canvas}: ${[...new Set(weak.map((x) => `${x.what} ${x.c} ${contrast(x.c, m.canvas).toFixed(2)}`))].join(", ")}`);
   }
   // Professor Ohmie's approved portrait: rail only, 36 to 40 px, decorative, beside the speaker label.
   t.eq(m.stageProf, 0, `${label}: Professor artwork on the stage`);
@@ -203,7 +284,7 @@ async function audit(t, label) {
   t.ok(m.labels.every((s) => s >= 10.5), `${label}: an SVG label renders under 10.5px (${Math.min(...m.labels, 99).toFixed(1)})`);
   for (const re of FORBIDDEN) t.ok(!re.test(m.texts), `${label}: forbidden content ${re}`);
   t.ok(!/\{\w+\}/.test(m.texts), `${label}: unfilled template`);
-  if (t.reduced) t.ok(m.anims.every((a) => a.d <= 150 && a.n !== Infinity), `${label}: animation over 150ms or looping under reduced motion`);
+  if (t.reduced) t.ok(anims.every((a) => a.d <= 150 && a.n !== Infinity), `${label}: animation over 150ms or looping under reduced motion`);
 }
 
 async function playS1(t) {
@@ -253,8 +334,8 @@ async function playS2(t, predict = 2, why = 1) {
   await click(page, '[data-control="flip"]');
   t.eq(await pill(page), L("l5.status.beaconDark"), "s2 pill after the first fix");
   t.eq(await page.locator(".on5-view svg").getAttribute("data-lit"), "false", "s2 lit after one fix");
-  t.ok((await liveText(page)).includes(L("l5.s2.liveOneFixedDark")), "s2 live line for the dark first fix");
-  t.ok((await liveText(page)).startsWith(F("l5.led.liveFlippedDark", { longHole: holeName("e4"), shortHole: holeName("e6") })), `s2 live line opens with the flip as it stands: ${await liveText(page)}`);
+  // The LED is right and the jumper still wrong: the flip as it stands, then the second-fault nudge. Nothing else.
+  t.eq(await liveText(page), `${F("l5.led.liveFlippedDark", { longHole: holeName("e4"), shortHole: holeName("e6") })} ${L("l5.s2.test.nudgeSecondFault")}`, "s2 live line for the dark first fix");
   await click(page, '[data-control="switch"]');
   t.ok((await liveText(page)).startsWith(L("l5.live.switchOff")), "s2 live line for the switch off");
   await click(page, '[data-control="switch"]');
@@ -304,6 +385,8 @@ async function playS4(t) {
   const { page } = t;
   t.eq(await screenOf(page), "s4", "screen after s3");
   await audit(t, "s4-model");
+  const prof = page.locator('[data-action="prof-check"]');
+  t.eq(JSON.stringify([(await prof.innerText()).trim(), await prof.getAttribute("aria-label")]), JSON.stringify([L("l5.s4.traceBtn"), L("l5.s4.traceBtnAria")]), "s4 Watch Professor check names");
   await click(page, '[data-control="clip-plus"]');
   t.eq(await page.locator('[data-control="clip-plus"]').getAttribute("aria-label"), F("l5.clip.stateJacket", { clip: L("l5.clip.plusAria") }), "s4 clip moved before Professor's check");
   await click(page, '[data-action="prof-check"]');
@@ -324,6 +407,7 @@ async function playS4(t) {
   t.eq(await page.locator('[data-chip="round1"]').getAttribute("data-state"), "todo", "s4 round 1 skipped");
   await click(page, '[data-control="clip-plus"]');
   t.eq(await page.locator("[data-s4-line]").innerText(), L("l5.s4.round1Success"), "s4 round 1 success");
+  t.eq(await liveText(page), L("l5.s4.round1Success"), "s4 round 1 success is said alone");
   await primary(page).click({ force: true });
   await audit(t, "s4-round2");
   await click(page, '[data-control="switch"]');
@@ -335,6 +419,8 @@ async function playS4(t) {
   await audit(t, "s4-round3");
   t.ok(!(await primaryReady(page)), "s4 Continue open before round 3");
   await click(page, '[data-control="flip"]');
+  t.eq(await liveText(page), L("l5.s4.round3Success"), "s4 round 3 success is said alone");
+  t.eq(await page.locator('[data-action="prof-check"]').count(), 0, "s4 Watch Professor check shown after the rounds opened");
   await audit(t, "s4-done");
   await primary(page).click({ force: true });
 }
@@ -372,6 +458,16 @@ async function fortChecks(t, label) {
   t.ok((await railText(page)).includes(L("l5.s5.nextMystery")), `${label}: two-lamp tease text`);
   const rays = await page.evaluate(() => [...document.querySelectorAll("[data-tease] [data-lamp]")].map((g) => ({ lamp: g.getAttribute("data-lamp"), n: g.querySelectorAll("[data-ray]").length, w: g.querySelector(".on5-filament").getAttribute("stroke-width") })));
   t.eq(JSON.stringify(rays), JSON.stringify([{ lamp: "bright", n: 12, w: "3" }, { lamp: "dim", n: 4, w: "1.5" }]), `${label}: bright and dim lamps`);
+  // No ray crosses the lamp's base, a wire or the rocker; each lamp has its bare contacts and a framed rocker.
+  const lampArt = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-tease] [data-lamp]")].map((g) => {
+      const hit = (a, b) => a.left < b.right - 0.25 && b.left < a.right - 0.25 && a.top < b.bottom - 0.25 && b.top < a.bottom - 0.25;
+      const solid = [...g.querySelectorAll(".on5-lamp-base, .on5-rocker rect, .on5-cell")].map((e) => e.getBoundingClientRect());
+      const pierce = [...g.querySelectorAll("[data-ray]")].filter((ray) => solid.some((b) => hit(ray.getBoundingClientRect(), b))).length;
+      return { pierce, contacts: g.querySelectorAll("[data-contact]").length, frame: g.querySelectorAll(".on5-tease-rocker > rect").length };
+    }),
+  );
+  t.eq(JSON.stringify(lampArt), JSON.stringify([{ pierce: 0, contacts: 1, frame: 2 }, { pierce: 0, contacts: 1, frame: 2 }]), `${label}: lamp rays, contacts and rocker`);
   const tease = await page.evaluate(() => {
     const svg = document.querySelector("[data-tease]");
     const r = svg.getBoundingClientRect();
@@ -395,13 +491,33 @@ async function fortChecks(t, label) {
   t.ok(tease.px.every((px) => px >= 10.5), `${label}: a Bright or Dim label renders at ${Math.min(...tease.px).toFixed(1)}px`);
   t.ok(!tease.overlap, `${label}: a Bright or Dim label overlaps the lamp drawing`);
   t.eq(tease.cells.filter((c) => c === L("l5.canvas.cellGlyph")).length, 2, `${label}: tease cell labels`);
+  // The inset is the whole repaired circuit as a picture: switch on, both clips on copper, both feed tips, the lit
+  // LED, and nothing to focus or press.
+  const inset = await page.evaluate(() => {
+    const el = document.querySelector(".on5-inset");
+    const q = (sel) => el.querySelectorAll(sel).length;
+    return {
+      statics: [...el.querySelectorAll("[data-static]")].map((e) => e.getAttribute("data-static")).join(","),
+      grips: [...el.querySelectorAll("[data-grip]")].map((e) => e.getAttribute("data-grip")).join(","),
+      rocker: el.querySelector(".on5-rocker")?.getAttribute("data-on"),
+      feeds: q("[data-feed-tip]"),
+      led: el.querySelector(".on5-led")?.getAttribute("data-led"),
+      focusable: q("[tabindex], [role], button, a, input, [data-control], [data-hole]"),
+      hidden: el.querySelector("svg").getAttribute("aria-hidden"),
+      paper: getComputedStyle(el).backgroundColor === getComputedStyle(document.querySelector(".on5-stage")).backgroundColor,
+    };
+  });
+  // In forced colours the inset is drawn on the canvas like the stage, so its lines keep their contrast.
+  if (t.forced) t.ok(inset.paper, `${label}: the inset keeps its own paper colour in forced colours`);
+  delete inset.paper;
+  t.eq(JSON.stringify(inset), JSON.stringify({ statics: "switch,clip-plus,clip-minus", grips: "copper,copper", rocker: "true", feeds: 2, led: "lit", focusable: 0, hidden: "true" }), `${label}: solved inset`);
   const soon = page.locator('[data-action="coming-soon"]');
   t.eq(JSON.stringify([await soon.getAttribute("aria-label"), await soon.getAttribute("aria-disabled"), (await soon.innerText()).trim()]), JSON.stringify([L("l5.runner.nextLockedAria"), "true", L("l5.runner.nextComingSoon")]), `${label}: locked next`);
   await audit(t, `${label}-fort`);
 }
 
 // ── Gates ────────────────────────────────────────────────────────────────────
-const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1024x768", "normal"], ["1024x768", "both"], ["1280x800", "normal"], ["1440x900", "normal"]];
+const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1280x640", "forced-dark"], ["1024x768", "normal"], ["1024x768", "both"], ["1024x768", "forced-dark"], ["1280x800", "normal"], ["1440x900", "normal"]];
 for (const [window, mode] of PLAYS)
   await gate(`play-${window}-${mode}`, { window, mode, seed: 0.25 }, async (t) => {
     t.eq(await t.page.locator(".on5-root").getAttribute("data-mode"), window === "1024x768" ? "stacked" : "wide", "stage mode");
@@ -457,12 +573,13 @@ for (const window of ["1280x640", "1024x768"])
         await doFix(page, first);
         const half = await expectNeutral("one fix", "l5.s5.neutralStillDark");
         t.eq(half, entry, "control set changed after one fix");
-        // What the first repair announces: the control that moved and a dark beacon, then the same neutral line.
+        // What the first repair announces: the control that moved and a dark beacon, and nothing after it. The
+        // neutral line stays on screen only (expectNeutral read it from the rail above).
         const said = await liveText(page);
         const expectLine = first[0] === "clip" ? F("l5.clip.liveToCopperDark", { clip: L(`l5.clip.${first[1]}Aria`) }) : first[0] === "flip" ? null : `moved to ${holeName(first[2]).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}. The beacon remains dark.`;
-        t.ok(expectLine ? said.includes(expectLine) : /^LED flipped\. Longer leg in .+, flat edge in .+\. The beacon remains dark\./.test(said), `one fix: live line ${JSON.stringify(said)}`);
-        t.ok(said.endsWith(L("l5.s5.neutralStillDark")), `one fix: live line does not end on the neutral line: ${said}`);
-        t.ok(!LEAK.test(said.replace(L("l5.s5.neutralStillDark"), "")), `one fix: the live line leaks: ${said}`);
+        t.ok(expectLine ? said.endsWith(expectLine) && sentences(said).length === 2 : /^LED flipped\. Longer leg in [^.]+, flat edge in [^.]+\. The beacon remains dark\.$/.test(said), `one fix: live line ${JSON.stringify(said)}`);
+        t.ok(!said.includes(L("l5.s5.neutralStillDark")), `one fix: the live line repeats the neutral line: ${said}`);
+        t.ok(!LEAK.test(said), `one fix: the live line leaks: ${said}`);
         t.eq(await page.locator("[data-solved]").count(), 0, "one fix: a result shown");
         await t.shot("one-fix");
         await doFix(page, second);
@@ -492,6 +609,40 @@ await gate("s5-credit", { seed: 0 }, async (t) => {
   t.ok((await railText(page)).includes(L("l5.s5.xpPracticeMastered")), "practice after mastery pays nothing");
   await click(page, '[data-action="restart"]');
   t.eq(await screenOf(page), "s1", "Replay from start");
+  // A restart is a clean Screen 1: beacon off, Continue locked, the fort view, focus on the heading.
+  t.eq(await pill(page), L("l5.status.beaconOff"), "restart: pill");
+  t.ok(!(await primaryReady(page)), "restart: Continue open");
+  t.eq(await page.locator('[data-stage="fort"]').count(), 1, "restart: fort view");
+  t.eq(await page.locator(".on5-inset").count(), 0, "restart: the inset stays");
+  // The second pass keeps the unaided best: Screen 5 is practice and pays nothing.
+  await toS5(t);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "restart: second pass is practice");
+  t.ok((await railText(page)).includes(L("l5.s5.xpPracticeMastered")), "restart: practice after mastery pays nothing");
+});
+
+// Every layout hinted in turn: +25 each time while a fresh layout is left, then the exhausted line and practice only.
+await gate("s5-exhausted", { seed: 0 }, async (t) => {
+  const { page } = t;
+  await toS5(t);
+  const dealt = [];
+  for (let i = 0; i < 4; i++) {
+    const variant = await variantOnBench(page);
+    dealt.push(variant);
+    await click(page, '[data-action="hint"]');
+    await solveS5(t, variant);
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "assisted", `layout ${i + 1} (${variant}) hinted solve`);
+    t.eq(await page.locator("[data-solved]").innerText(), L(i < 3 ? "l5.s5.solvedAssisted" : "l5.s5.solvedAssistedExhausted"), `layout ${i + 1} result line`);
+    t.eq((await page.locator('[data-action="deal"]').innerText()).trim(), L(i < 3 ? "l5.s5.tryFreshBtn" : "l5.s5.practiceAnotherBtn"), `layout ${i + 1} deal button`);
+    await liveText(page);
+    if (i === 3) await audit(t, "exhausted");
+    await click(page, '[data-action="deal"]');
+  }
+  t.eq(new Set(dealt).size, 4, `the four deals were ${dealt.join("")}`);
+  await solveS5(t, await variantOnBench(page));
+  t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "after the last layout the beacon is practice");
+  t.ok((await railText(page)).includes(L("l5.s5.xpPracticeOnly")), "practice with no unaided best pays nothing");
+  t.eq((await page.locator('[data-action="deal"]').innerText()).trim(), L("l5.s5.practiceAnotherBtn"), "practice deal button");
 });
 
 await gate("s5-hints", { seed: 0.25 }, async (t) => {
@@ -573,6 +724,24 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
   await page.locator('[data-hole="c4"]').focus();
   await page.keyboard.press("Enter");
   t.eq(await liveText(page), F("l5.part.occupiedLive", { hole: holeName("c4") }), "full hole line");
+  const noteBox = () =>
+    page.evaluate(() => {
+      const n = document.querySelector("[data-bench-note]");
+      if (!n) return null;
+      const r = n.getBoundingClientRect();
+      const s = document.querySelector(".on5-stage").getBoundingClientRect();
+      const hit = (b) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom;
+      return { text: n.innerText, inside: r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom, covers: [...document.querySelectorAll(".on5-view .on5-board, .on5-view [data-control] .on5-hit-box, .on5-view .on5-holder > rect, .on5-top .il-pill")].filter((e) => hit(e.getBoundingClientRect())).length, px: parseFloat(getComputedStyle(n).fontSize) };
+    });
+  t.eq(JSON.stringify(await noteBox()), JSON.stringify({ text: F("l5.part.occupiedLive", { hole: holeName("c4") }), inside: true, covers: 0, px: 13 }), "full hole line on screen");
+  // A power feed hole refuses the same way, with its wire named, shown and said.
+  await page.locator('[data-hole="L+10"]').focus();
+  await page.keyboard.press("Enter");
+  const feedLine = `${F("l5.canvas.holeOccupiedAria", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") })}. ${F("l5.part.occupiedLive", { hole: holeName("L+10") })}`;
+  t.eq(await liveText(page), feedLine, "power feed hole line");
+  t.eq(JSON.stringify(await noteBox()), JSON.stringify({ text: feedLine, inside: true, covers: 0, px: 13 }), "power feed hole line on screen");
+  await t.shot("feed-hole-refused");
+  t.eq(await endHole(page, "jmpA"), "c7", "a power feed hole took the leg");
   t.eq(await endHole(page, "jmpA"), "c7", "a full hole took the leg");
   t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "true", "the leg stays lifted after a full hole");
   // Crossing the trench is said, both ways.
@@ -585,6 +754,7 @@ await gate("keyboard-run", { seed: 0.75 }, async (t) => {
   await page.keyboard.press("Escape");
   t.eq(await page.locator('[data-hole="c7"]').getAttribute("aria-pressed"), "false", "Escape puts it back");
   t.eq(await liveText(page), F("l5.part.legPosAria", { leg: leg1, hole: holeName("c7") }), "put-back line");
+  t.eq(await page.locator("[data-bench-note]").count(), 0, "the refusal stays on screen after the leg is put back");
   t.eq(await page.locator('[data-control="flip"]').getAttribute("aria-label"), `${L("l5.led.flipAria")}. ${F("l5.part.ledOrientationAria", { longHole: holeName("e4"), shortHole: holeName("e6") })}`, "LED flip name");
   t.eq(await page.locator('.on5-view [data-hole][tabindex="0"]').count(), 1, "the grid has one tab stop");
   await lift("jmpA", "c6");

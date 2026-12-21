@@ -28,15 +28,20 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (86 tests: lesson, geometry, copy contract)
-3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (28 gates; evidence in
+2. `npx vitest run lib/lesson/openingNight5` (90 tests: lesson, geometry, copy contract)
+3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (31 gates; evidence in
    `/tmp/on5-gates`: `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset.
 
-Gates: the whole lesson at 1280x640 (normal, reduced motion, forced colors, both), stacked 1024x768 (normal, both),
-1280x800 and 1440x900; all four Screen 5 layouts in both repair orders at 1280x640 and 1024x768; credit, hints, QA
-skip; a keyboard-only run. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and 8 px
-clearance, page and rail overflow, forbidden content, unfilled templates, accessible names, the Professor portrait
-and reduced-motion animations.
+Gates: the whole lesson at 1280x640 (normal, reduced motion, forced colors, both, forced colors in the dark
+scheme), stacked 1024x768 (normal, both, forced colors dark), 1280x800 and 1440x900; all four Screen 5 layouts in
+both repair orders at 1280x640 and 1024x768; credit and restart, hints, every layout hinted until none is fresh,
+QA skip; a keyboard-only run. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and
+8 px clearance, page and rail overflow (Screen 3 with Engineering depth open included), forbidden content, unfilled
+templates, accessible names (power feed holes with their wire), the Professor portrait, reduced-motion animations,
+the hardware as drawn (feed tips on the board face, a clip on plastic clear of the copper, LED leg lengths, the
+unlit dome), the friends clear of the crate and each other, and in forced colors a 7:1 stroke contrast for wires,
+rails, legs and outlines against the canvas. Every live line read is checked for a repeated sentence. Screenshots
+wait for images to decode and animations to finish.
 
 ## Decisions in the code
 
@@ -53,9 +58,17 @@ and reduced-motion animations.
 - **Names and live lines** all come from the copy (keys `l5.canvas.*`, `l5.clip.*`, `l5.part.*`, `l5.led.*`,
   `l5.live.*`, `l5.s*.switchAria`). `changeLine(before, after)` builds the announcement from the board before and
   after a change: what moved, where it is now, and whether the beacon lit up, went dark or stayed dark. It never says
-  whether the move was a fix. The cutoff status and the screen's own line follow it.
+  whether the move was a fix. One thing is said once: a guided round's success line is said alone, a Screen 5
+  partial repair is the hardware action alone (`l5.s5.neutralStillDark` is on screen only), a solve says lit once,
+  and the status pill is never echoed.
+- **Screen 2 diagnosis** comes from the board's connections (`s2Need`: cutoff, jumper, clip, open), never from the
+  order the learner took. The LED turned right with the jumper still wrong says `l5.led.liveFlippedDark` and
+  `l5.s2.test.nudgeSecondFault` only.
 - **Lifting a leg:** Enter or Space lifts, arrows travel, Enter or Space sets down, Escape puts back. A hole that
-  already holds a leg or a power jumper refuses a second one and says so; the leg stays lifted.
+  already holds a leg or a power feed wire refuses a second one; the leg stays lifted. The refusal
+  (`l5.part.occupiedLive`) is said in the live region and shown on the stage until the next move.
+- **Solved inset:** the rocker switch and both clips are drawn in every board picture; the inset has no tab stop,
+  role or control.
 
 ## Candidate art, not cleared for public release
 
@@ -79,9 +92,16 @@ and reduced-motion animations.
     `l5.runner.nextComingSoon`, so the name and the visible label differ.
   - `l5.canvas.bareCopper` and `l5.canvas.plasticJacket` are now hover titles on the clip drawing; the clip's name is
     `l5.clip.stateCopper` / `stateJacket`.
-  - The power jumpers' two rail holes have no part name in the copy: they are named by place only.
-  - A clip moved to copper on a still-dark board says "The beacon is dark."; a leg or the LED says "The beacon
-    remains dark." (that is the copy's own wording per key).
+  - The two power feed holes are named `{hole}, occupied by plus/minus power feed wire` (`l5.canvas.holeOccupiedAria`
+    with `l5.part.powerFeedPlus/Minus`).
+  - **No refusal line for a power feed hole.** `l5.part.occupiedLive` says "{hole} already holds a leg". For a feed
+    hole the lesson says and shows the hole's own name first, then that line ("Left plus rail, row 10, occupied by
+    plus power feed wire. Left plus rail, row 10 already holds a leg. Pick an empty hole."). A feed-specific line
+    would read better.
+  - **`l5.s2.liveOneFixedDark` is retired** (in the copy, used nowhere): the coordinator's rule is
+    `liveFlippedDark` + `nudgeSecondFault` only. `contract.test.ts` lists it under `retired`.
+  - **No key for a visible "Flip LED" label** (design section 4 offers it as an option). The flip control keeps its
+    drawing and its accessible name `l5.led.flipAria`; no text was invented.
 - **Not built:** drag for clips and leads (never required by the design; click and keyboard cover every move). The
   600 to 900 ms stillness beat after the dark first fix is a CSS delay on the nudge line only; the live region
   announces at once.

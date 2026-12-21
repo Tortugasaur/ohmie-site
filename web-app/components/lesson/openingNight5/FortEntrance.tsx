@@ -18,10 +18,12 @@ export function FortEntrance({ lit, switchOn, onSwitch, label, switchLabel }: { 
     }
   };
   const friend = (x: number, y: number, s: number, carry: "pillow" | "book" | "blanket") => (
-    <g transform={`translate(${x} ${y}) scale(${s})`} className="on5-friend">
+    <g transform={`translate(${x} ${y}) scale(${s})`} className="on5-friend" data-friend={carry}>
       <path d="M-26 96C-30 50-22 22 0 22s30 28 26 74Z" />
       <circle cy={4} r={19} />
-      {carry === "pillow" ? <rect x={14} y={40} width={30} height={22} rx={8} className="on5-carry" /> : carry === "book" ? <rect x={-40} y={46} width={22} height={28} rx={3} className="on5-carry" /> : <path d="M-30 30q30 -14 60 0v16q-30 -12 -60 0Z" className="on5-carry" />}
+      {/* Each friend carries its thing inside its own outline's width, so the three stay apart: a pillow on the
+          head, a book under one arm, a blanket over the shoulders. */}
+      {carry === "pillow" ? <rect x={-17} y={-31} width={34} height={18} rx={8} className="on5-carry" /> : carry === "book" ? <rect x={6} y={46} width={20} height={28} rx={3} className="on5-carry" /> : <path d="M-26 32q26 -12 52 0v16q-26 -10 -52 0Z" className="on5-carry" />}
     </g>
   );
   return (
@@ -42,11 +44,12 @@ export function FortEntrance({ lit, switchOn, onSwitch, label, switchLabel }: { 
         ))}
         <rect x={0} y={470} width={880} height={130} className="on5-floor" />
         <image href={STUDENT} x={286} y={356} width={104} height={104} className="on5-student" />
-        {friend(590, 418, 1, "pillow")}
-        {friend(650, 436, 0.86, "book")}
-        {friend(536, 444, 0.78, "blanket")}
+        {/* All three stand right of the crate (which ends at x 530) and inside the stacked crop (x 170 to 710). */}
+        {friend(620, 418, 1, "pillow")}
+        {friend(678, 436, 0.86, "book")}
+        {friend(564, 444, 0.78, "blanket")}
         {/* The entrance beacon on its crate. */}
-        <rect x={398} y={478} width={132} height={58} rx={6} className="on5-crate" />
+        <rect x={398} y={478} width={132} height={58} rx={6} className="on5-crate" data-crate="true" />
         <rect x={470} y={452} width={52} height={26} rx={4} className="on5-mini-board" />
         <line x1={496} y1={452} x2={496} y2={436} className="on5-leg" />
         {lit ? Array.from({ length: 8 }, (_, i) => <line key={i} x1={496} y1={404} x2={496} y2={392} transform={`rotate(${i * 45 + 22.5} 496 424)`} className="on5-ray" />) : null}
@@ -93,13 +96,22 @@ export function TwoLampTease() {
       <text x={58} y={81} textAnchor="middle" className="on5-label">
         {L5["l5.canvas.symbolMinus"]}
       </text>
-      <path d="M10 97H4V66H40M68 66H110V61M122 61V66H140V97H64" className="on5-tease-wire" />
-      <rect x={40} y={60} width={28} height={12} rx={3} className="on5-rocker-key" />
+      <path d="M10 97H4V66H38M70 66H101M131 66H140V97H64" className="on5-tease-wire" />
+      {/* Bare copper where each wire meets the lamp's base. */}
+      <path d="M101 66H110V61M122 61V66H131" className="on5-tease-contact" data-contact="true" />
+      {/* The rocker in its frame, closed. */}
+      <g className="on5-rocker on5-tease-rocker" data-on="true">
+        <rect x={38} y={57} width={32} height={18} rx={4} />
+        <rect x={54} y={59} width={14} height={14} rx={3} className="on5-rocker-key" />
+      </g>
       <g transform="translate(116 40)">
+        {/* Rays fan over the top of the bulb only (Bright from -135 to +135 degrees, Dim from -67.5 to +67.5), so
+            none crosses the base or the wires. */}
         {Array.from({ length: bright ? 12 : 4 }, (_, i) => {
           const n = bright ? 12 : 4;
-          const len = bright ? (i % 2 ? 12 : 18) : 7;
-          return <line key={i} x1={0} y1={-17} x2={0} y2={-17 - len} transform={`rotate(${(i * 360) / n + (bright ? 0 : 45)})`} className="on5-ray" data-ray="true" />;
+          const span = bright ? 270 : 135;
+          const len = bright ? (Math.min(i, n - 1 - i) % 2 ? 18 : 12) : 7;
+          return <line key={i} x1={0} y1={-17} x2={0} y2={-17 - len} transform={`rotate(${-span / 2 + (i * span) / (n - 1)})`} className="on5-ray" data-ray="true" />;
         })}
         <circle r={13} className="on5-lamp-glass" data-bright={bright ? "true" : "false"} />
         <path d="M-6 6L-3 -4L0 4L3 -4L6 6" className="on5-filament" strokeWidth={bright ? 3 : 1.5} />

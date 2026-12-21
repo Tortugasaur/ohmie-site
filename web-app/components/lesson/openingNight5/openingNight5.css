@@ -25,6 +25,13 @@
 .on5-top { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .on5-top .il-pill[data-cutoff="true"] { border-color: #B4541A; }
 .on5-inspect { position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 9px 18px; font-size: 15px; white-space: nowrap; }
+/* Close-up: the toggle moves off the wire lanes along the bottom, to the clear band above the board (wide) or
+   between the board and the dock (stacked). */
+.on5-bench[data-view="board"] .on5-inspect { left: auto; bottom: auto; transform: none; right: 14px; top: 0; }
+.on5-bench[data-view="board"] .on5-stage[data-mode="stacked"] .on5-inspect { top: 72.8%; }
+/* A full hole's refusal, shown in the same clear band. */
+.on5-note { position: absolute; z-index: 2; margin: 0; left: 26.4%; right: 1.4%; top: 0.9%; font: 600 13px/1.25 system-ui, sans-serif; color: #3C3C3C; pointer-events: none; }
+.on5-stage[data-mode="stacked"] .on5-note { left: 26%; top: 71.6%; }
 .on5-inset { position: absolute; z-index: 1; left: 12px; bottom: 12px; width: 30%; border-radius: 10px; border: 1.5px solid #E5E2DA; background: #F3EFE6; overflow: hidden; pointer-events: none; }
 /* Stacked: a smaller inset, so it stays clear of Student Ohmie in the cropped scene. */
 .on5-stage[data-mode="stacked"] .on5-inset { width: 20%; }
@@ -62,6 +69,9 @@
 .on5-resistor path { stroke: #8D8676; stroke-width: 3; fill: none; }
 .on5-led-rim { fill: #B5433B; stroke: #3C3C3C; stroke-width: 1.5; }
 .on5-led-dome { fill: #C9544B; stroke: #7C2620; stroke-width: 1.5; }
+/* Unlit, the beacon is a dull, dark lens: lit, it is bright red with a pale core and eight rays. */
+.on5-led[data-led="dark"] .on5-led-rim { fill: #7E3F3A; }
+[data-led="dark"] .on5-led-dome, .on5-led-dome[data-led="dark"] { fill: #8F4F4A; stroke: #5A211D; }
 [data-led="lit"] .on5-led-dome, .on5-led-dome[data-led="lit"] { fill: #F0483A; stroke: #7C2620; }
 .on5-led-core { fill: #FFE9DF; }
 .on5-ray { stroke: #7C2620; stroke-width: 3; stroke-linecap: round; }
@@ -81,7 +91,7 @@
 .on5-hit-box { fill: transparent; }
 .on5-ring { fill: none; stroke: none; pointer-events: none; }
 .on5-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
-[data-control] > .on5-hit-box { fill: #FAF9F5; stroke: #CFC8B8; stroke-width: 1.5; }
+[data-control] > .on5-hit-box, .on5-static > .on5-plate { fill: #FAF9F5; stroke: #CFC8B8; stroke-width: 1.5; }
 [data-control][aria-disabled="true"] > .on5-hit-box { fill: #EFEBE2; stroke-dasharray: 4 3; }
 .on5-cell-hit:not([aria-disabled="true"]):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; }
 .on5-cell-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
@@ -104,8 +114,8 @@
 .on5-bulb { fill: #55608A; stroke: #151B30; stroke-width: 1.5; }
 .on5-floor { fill: #262E4D; }
 .on5-student { filter: brightness(0.5) saturate(0.6); }
-.on5-friend path, .on5-friend circle { fill: #10152A; }
-.on5-friend .on5-carry { fill: #1B2240; stroke: #10152A; stroke-width: 1.5; }
+.on5-friend path, .on5-friend circle { fill: #10152A; stroke: #3F4E7A; stroke-width: 1.5; }
+.on5-friend .on5-carry { fill: #1B2240; stroke: #3F4E7A; stroke-width: 1.5; }
 .on5-crate { fill: #6B5137; stroke: #151B30; stroke-width: 2; }
 .on5-mini-board { fill: #FBF8F1; stroke: #151B30; stroke-width: 1.5; }
 .on5-glow { fill: #FFB199; opacity: 0.16; }
@@ -122,6 +132,8 @@
 /* Two-lamp tease */
 .on5-tease-label { font: 800 16px/1 system-ui, sans-serif; fill: #3C3C3C; }
 .on5-tease-wire { fill: none; stroke: #3C3C3C; stroke-width: 2; }
+.on5-tease-contact { fill: none; stroke: #C87D4B; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.on5-tease-rocker > rect:first-child { stroke-width: 1; }
 .on5-tease .on5-ray { stroke: #3C3C3C; stroke-width: 2; }
 .on5-lamp-glass { fill: #FFF6D6; stroke: #3C3C3C; stroke-width: 1.5; }
 .on5-lamp-glass[data-bright="true"] { fill: #FFD54A; }
@@ -149,6 +161,11 @@
 @media (forced-colors: active) {
   .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
   .on5-stage .il-pill, .on5-stage .il-chip, .on5-inspect { forced-color-adjust: auto; }
+  .on5-note { color: CanvasText; }
+  .on5-inset { background: Canvas; border-color: CanvasText; }
+  .on5-static > .on5-plate { fill: Canvas; stroke: CanvasText; }
+  .on5-tease-contact { stroke: CanvasText; stroke-width: 1; }
+  .on5-stage .on5-led[data-led="dark"] .on5-led-rim, .on5-stage [data-led="dark"] .on5-led-dome, .on5-stage .on5-led-dome[data-led="dark"] { fill: Canvas; stroke: CanvasText; }
   .on5-label, .on5-spot-num, .on5-tease-label { fill: CanvasText; }
   .on5-board, .on5-cell, .on5-night, .on5-floor, .on5-blanket, .on5-blanket-side, .on5-flap, .on5-crate, .on5-mini-board, .on5-lamp-glass, .on5-rocker > rect:first-child, .on5-spot-disc, [data-control] > .on5-hit-box { fill: Canvas; stroke: CanvasText; }
   .on5-holder > rect, .on5-jaw rect, .on5-resistor rect, .on5-lamp-base, .on5-tip, .on5-rocker-key, .on5-led-rim, .on5-led-dome, .on5-friend path, .on5-friend circle, .on5-carry, .on5-bulb { fill: Canvas; stroke: CanvasText; stroke-width: 1.5; }

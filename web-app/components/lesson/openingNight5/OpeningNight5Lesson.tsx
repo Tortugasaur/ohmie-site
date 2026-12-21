@@ -105,8 +105,8 @@ export function OpeningNight5Lesson() {
   /** Screen 5: the attempt whose fort view is showing (after the lit beacon has held). */
   const [fortFor, setFortFor] = useState(0);
   /** Bench words that change no lesson state (a lifted leg, a full hole, the trench). They hold until the next change. */
-  const [benchNote, setBenchNote] = useState<{ text: string; at: Lesson } | null>(null);
-  const announce = useCallback((text: string) => setBenchNote({ text, at: latest.current }), []);
+  const [benchNote, setBenchNote] = useState<{ text: string; at: Lesson; show: boolean } | null>(null);
+  const announce = useCallback((text: string, show = false) => setBenchNote({ text, at: latest.current, show }), []);
   const railRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
@@ -118,6 +118,8 @@ export function OpeningNight5Lesson() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setReviewMode(reviewSkipAllowed({ qa: true, previewBuild: isPreviewBuild(), reviewParam: params.get("review") }));
+    // Professor Ohmie's portrait is fetched ahead of the first card that shows it.
+    new Image().src = PORTRAIT.professor;
   }, []);
 
   const dispatch = useCallback((action: Action): Lesson => {
@@ -230,6 +232,7 @@ export function OpeningNight5Lesson() {
       onMove={(end, hole) => act({ type: "moveEnd", end, hole })}
     />
   );
+  const note = benchNote && benchNote.at === state ? benchNote : null;
   const stage = STAGE[mode];
   const stageStyle = { "--on5-w": stage.w, "--on5-h": stage.h, "--on5-max": MAX_SCALE } as CSSProperties;
   const pillAt = fortView ? { left: "1.4%", top: "1.8%" } : { left: `${(DOCK[mode].pill.x / stage.w) * 100}%`, top: `${(DOCK[mode].pill.y / stage.h) * 100}%` };
@@ -253,6 +256,12 @@ export function OpeningNight5Lesson() {
             </span>
           ) : null}
         </div>
+        {/* A full hole's refusal, on screen as well as spoken (the live region below says it once). */}
+        {note?.show && !fortView ? (
+          <p className="on5-note" data-bench-note="true" aria-hidden="true">
+            {note.text}
+          </p>
+        ) : null}
         {screen === "s1" ? (
           <button type="button" className="sio-btn sio-btn-quiet on5-inspect" data-action="inspect" aria-pressed={state.s1.closeUp} onClick={() => act({ type: "inspect" })}>
             {L5["l5.s1.inspectBtn"]}
@@ -586,7 +595,7 @@ export function OpeningNight5Lesson() {
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}
           <p className="sr-only" aria-live="polite" data-live="true">
-            {benchNote && benchNote.at === state ? benchNote.text : state.live}
+            {note ? note.text : state.live}
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="on5-heading">
