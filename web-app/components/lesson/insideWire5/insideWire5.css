@@ -1,0 +1,75 @@
+/* Inside the Wire five screens (private /qa/section1-l2). Lesson-owned styles: the shared sio-, il- and il5- rules in
+   app/globals.css are reused as they are and never edited. Everything here is scoped under .iw5-root. */
+
+/* Rail width: 352 px at 1280, 320 px on narrow windows, 360 px on wide ones. */
+.iw5-root .il-main { grid-template-columns: minmax(0, 1fr) 352px; }
+@media (max-width: 1100px) {
+  .iw5-root .il-main { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+@media (min-width: 1400px) {
+  .iw5-root .il-main { grid-template-columns: minmax(0, 1fr) 360px; }
+}
+
+.iw5-root .iw5-stage { animation: il5-enter 260ms ease-out; }
+.iw5-root .iw5-insets { animation: il5-enter 320ms ease-out; }
+/* Screen 3: the bench steps back behind the cutaway. */
+.iw5-root .iw5-recede { opacity: 0.42; }
+
+/* Panel cells: sample cards, inspect buttons and rack cells. One look for every cell in a row, whatever it holds. */
+.iw5-root .iw5-cell {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 5px;
+  background: #FFFFFF; border: 1.5px solid #CFC9BB; border-radius: 12px; color: #2F3440; overflow: hidden;
+  font-family: inherit; text-align: center; box-shadow: 0 2px 0 #E0DACB;
+}
+.iw5-root .iw5-cell:hover:not([aria-disabled="true"]) { background: #F4FAFD; }
+.iw5-root .iw5-cell[aria-pressed="true"] { border: 2.5px solid #12658C; background: #EAF5FC; box-shadow: none; }
+.iw5-root .iw5-cell[aria-disabled="true"] { opacity: 0.62; box-shadow: none; }
+.iw5-root .iw5-cell-art { display: block; width: 92%; height: auto; flex: none; }
+.iw5-root .iw5-cell-name { font-size: 12.5px; line-height: 1.15; font-weight: 700; }
+.iw5-root .iw5-cell-status { display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 11px; line-height: 1.15; font-weight: 600; color: #4A5059; min-height: 22px; }
+.iw5-root .iw5-stamp { flex: none; color: #2F3440; }
+.iw5-root .iw5-stamp[data-stamp="lit"] { color: #8A5A00; }
+.iw5-root .iw5-inspect .iw5-cell-name { font-size: 13.5px; }
+.iw5-root .iw5-inspect[data-seen="true"]:not([aria-pressed="true"]) { border-style: solid; border-color: #8FD45E; }
+@media (min-width: 1400px) and (min-height: 760px) {
+  .iw5-root .iw5-cell-name { font-size: 14px; }
+  .iw5-root .iw5-cell-status { font-size: 12px; }
+}
+
+/* Screen 1: the two places the extension clip can grip. The free one shows a quiet dashed outline. */
+.iw5-root .iw5-hit-target { border: 1.5px dashed rgba(18, 101, 140, 0.6); }
+.iw5-root .iw5-hit-target[aria-pressed="true"] { border-color: transparent; }
+
+.iw5-root .iw5-probe-chip[data-reading="dark"] { border-style: solid; border-color: #8C939C; }
+.iw5-root .iw5-probe-chip[data-reading="lit"] { border-style: solid; border-color: var(--sio-warn-line); background: var(--sio-warn-tint); color: var(--sio-warn-ink); }
+.iw5-root .iw5-caption[data-reserve="true"] { visibility: hidden; }
+.iw5-root .iw5-caption { min-height: 48px; display: flex; align-items: center; }
+
+/* Screen 3: loose charges shift together along the copper, a short calm glide that comes to rest. */
+.iw5-root .iw5-glide { animation: iw5-glide 1400ms linear 4; }
+@keyframes iw5-glide { from { transform: translateX(0); } to { transform: translateX(42px); } }
+.iw5-root .iw5-prof-end { animation: il5-enter 200ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .iw5-root .iw5-glide, .iw5-root .iw5-prof-end, .iw5-root .iw5-insets { animation: none; }
+  .iw5-root .iw5-stage { animation-duration: 120ms; }
+}
+
+@media (min-width: 960px) and (max-height: 680px) {
+  .iw5-root .iw5-caption { min-height: 40px; font-size: 12.5px; line-height: 1.3; padding: 4px 10px; }
+  .iw5-root .il-phases { gap: 4px; }
+}
+
+@media (forced-colors: active) {
+  .iw5-root .iw5-cell { border: 2px solid ButtonText; box-shadow: none; background: Canvas; color: ButtonText; }
+  .iw5-root .iw5-cell[aria-pressed="true"] { border: 4px solid Highlight; }
+  .iw5-root .iw5-cell[aria-disabled="true"] { opacity: 1; border: 2px dashed GrayText; }
+  /* Cell art keeps its own colours on a white tile, so copper grooves, collars and pale tips stay readable. */
+  .iw5-root .iw5-cell-art { forced-color-adjust: none; background: #FFFFFF; border-radius: 6px; }
+  .iw5-root .iw5-stamp { color: ButtonText; }
+  .iw5-root .iw5-cell-status, .iw5-root .iw5-cell-name { color: ButtonText; }
+  .iw5-root .iw5-hit-target { border: 2px dashed ButtonText; }
+  .iw5-root .iw5-hit-target[aria-pressed="true"] { border: 2px solid Highlight; }
+  .iw5-root .iw5-probe-chip[data-reading="lit"] { border: 3px solid Highlight; }
+  .iw5-root .iw5-recede { opacity: 0.6; }
+}
