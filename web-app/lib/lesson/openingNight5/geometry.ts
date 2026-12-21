@@ -1,147 +1,137 @@
-// Opening Night: where everything sits on the bench art (800 x 500 art units), and the boxes its HTML controls take.
-// Pure numbers, pinned by geometry.test.ts: every control is at least 44 px at the smallest supported stage scale, and
-// no two controls, and no control and label, ever overlap, for every board the lesson can show.
+// Opening Night stage geometry, in stage units (1 unit = 1 CSS px at 1280x640 and at 1024x768). Pure numbers: the
+// component draws from these and geometry.test.ts pins hit sizes, spacing and overlap. The board is the shared
+// Lesson 4 / Lesson 5 breadboard: 654 x 472, ten rows, L+ L- | a-e | 26 px trench | f-j | R+ R-, one 44 x 44 tile per
+// hole (tiles touch and never overlap; the grid is one roving-focus control).
 
-import { LEAD_IDS, LEAD_ROWS, LED_ROWS, RESISTOR_ROWS, ROWS, type Board, type CheckId, type Grip, type LeadId } from "./lesson";
+import { COLS, END_IDS, ROW_COUNT, parseHole, powerHole, type Board, type CheckId, type Col, type Hole, type LeadId } from "./lesson";
 
-export interface Pt {
+export type StageMode = "wide" | "stacked";
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface Point {
   x: number;
   y: number;
 }
-export interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+
+export const CELL = 44;
+export const TRENCH = 26;
+export const BOARD = { w: 654, h: 472, padX: 6, padY: 16 } as const;
+/** Largest scale the stage is drawn at (51.9 px tiles at 1440x900). */
+export const MAX_SCALE = 1.18;
+/** Movable handles outside the grid keep at least this much between centres, and 8 px between edges. */
+export const HANDLE_PITCH = 52;
+export const CLEARANCE = 8;
+
+export const STAGE: Record<StageMode, { w: number; h: number; board: Point }> = {
+  /** 214 dock, 12 gap, board. */
+  wide: { w: 880, h: 560, board: { x: 226, y: 44 } },
+  /** Board on top at full size, power dock beneath. */
+  stacked: { w: 672, h: 696, board: { x: 9, y: 8 } },
+};
+
+const colX = (col: Col): number => {
+  const i = COLS.indexOf(col);
+  return BOARD.padX + i * CELL + (i >= 7 ? TRENCH : 0);
+};
+
+/** The 44 x 44 tile of a hole. */
+export function holeBox(mode: StageMode, h: Hole): Box {
+  const p = parseHole(h);
+  if (!p) throw new Error(`no such hole ${h}`);
+  const { board } = STAGE[mode];
+  return { x: board.x + colX(p.col), y: board.y + BOARD.padY + (p.row - 1) * CELL, w: CELL, h: CELL };
+}
+export const center = (b: Box): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+export const holeCenter = (mode: StageMode, h: Hole): Point => center(holeBox(mode, h));
+export const boardBox = (mode: StageMode): Box => ({ ...STAGE[mode].board, w: BOARD.w, h: BOARD.h });
+
+const sq = (cx: number, cy: number, size: number): Box => ({ x: cx - size / 2, y: cy - size / 2, w: size, h: size });
+
+export interface Dock {
+  holder: Box;
+  switch: Box;
+  clip: Record<LeadId, Box>;
+  flip: Box;
+  /** Where the status pill sits (top-left corner). */
+  pill: Point;
 }
 
-export const STAGE_W = 800;
-export const STAGE_H = 500;
-/** The smallest hit target, in CSS px. */
-export const MIN_HIT_PX = 44;
-/** Art units per CSS px floor: the stage is never drawn smaller than this scale on a supported desktop window
- * (1024 x 768 gives about 0.74). */
-export const MIN_SCALE = 0.74;
+/** The power dock: the cell holder, the rocker switch (56 x 56), both clips (48 x 48) and the LED flip (48 x 48). */
+export const DOCK: Record<StageMode, Dock> = {
+  wide: {
+    pill: { x: 10, y: 10 },
+    holder: { x: 22, y: 86, w: 170, h: 96 },
+    switch: sq(107, 236, 56),
+    clip: { plus: sq(58, 330, 48), minus: sq(156, 330, 48) },
+    flip: sq(107, 472, 48),
+  },
+  stacked: {
+    pill: { x: 14, y: 500 },
+    holder: { x: 14, y: 566, w: 170, h: 96 },
+    switch: sq(238, 614, 56),
+    clip: { plus: sq(334, 614, 48), minus: sq(430, 614, 48) },
+    flip: sq(560, 614, 48),
+  },
+};
 
-const box = (cx: number, cy: number, w: number, h: number): Box => ({ left: cx - w / 2, top: cy - h / 2, right: cx + w / 2, bottom: cy + h / 2 });
-export const boxCenter = (b: Box): Pt => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
-export const boxSize = (b: Box): { w: number; h: number } => ({ w: b.right - b.left, h: b.bottom - b.top });
-export const boxesOverlap = (a: Box, b: Box, gap = 0): boolean => a.left < b.right + gap && b.left < a.right + gap && a.top < b.bottom + gap && b.top < a.bottom + gap;
-
-// ── Breadboard ────────────────────────────────────────────────────────────────
-
-export const BREADBOARD: Box = { left: 436, top: 36, right: 770, bottom: 464 };
-export const ROW_PITCH = 60;
-export const rowY = (row: number): number => 70 + (row - 1) * ROW_PITCH;
-export const COLS = { a: 478, b: 504, c: 530, d: 556, e: 582, f: 638, g: 664, h: 690, i: 716, j: 742 } as const;
-export const LEFT_COLS = [COLS.a, COLS.b, COLS.c, COLS.d, COLS.e] as const;
-export const RIGHT_COLS = [COLS.f, COLS.g, COLS.h, COLS.i, COLS.j] as const;
-export const TRENCH: Box = { left: 598, top: 44, right: 622, bottom: 456 };
-/** Row numbers are printed in the trench, clear of every wire end. */
-export const ROW_NUMBER_X = 610;
-export const hole = (col: number, row: number): Pt => ({ x: col, y: rowY(row) });
-
-/** Jumper ends go in column a; the resistor in column c; the LED's legs in column e. */
-export const LEAD_COL = COLS.a;
-export const RESISTOR = { x: COLS.c, top: rowY(RESISTOR_ROWS[0]), bottom: rowY(RESISTOR_ROWS[1]), body: { left: COLS.c - 10, top: 190, right: COLS.c + 10, bottom: 250 } as Box };
-export const LED = { legX: COLS.e, rowA: rowY(LED_ROWS[0]), rowB: rowY(LED_ROWS[1]), center: { x: 676, y: (rowY(LED_ROWS[0]) + rowY(LED_ROWS[1])) / 2 } as Pt, r: 24 };
-
-// ── Battery, clips and jumpers ────────────────────────────────────────────────
-
-/** x of both holder terminals; plus on the upper row, minus on the lower. */
-export const HOLDER = { tx: 176, plusY: 200, minusY: 300 };
-/** Each jumper runs level from its stripped end to the board, then angles to its row. */
-export const JUMPER_Y: Record<LeadId, number> = { plus: rowY(2), minus: rowY(6) };
-export const JUMPER = { tipStart: 232, tipEnd: 260, bendX: 396, boardX: 446 };
-/** Where the clip's jaws bite along the jumper: on the stripped end, or further along on the plastic cover. */
-export const GRIP_X: Record<Grip, number> = { copper: 246, insulation: 306 };
-/** The clip's body stands off the wire: above it for plus, below it for minus. */
-export const CLIP_SIDE: Record<LeadId, 1 | -1> = { plus: -1, minus: 1 };
-export const CLIP_BODY = 34;
-const LEAD_RISE_X = 204;
-
-export const clipPoint = (lead: LeadId, grip: Grip): Pt => ({ x: GRIP_X[grip], y: JUMPER_Y[lead] });
-
-/** The battery lead: from the holder terminal out, along, and down (or up) into the clip's tail. */
-export function batteryLead(lead: LeadId, grip: Grip): Pt[] {
-  const ty = lead === "plus" ? HOLDER.plusY : HOLDER.minusY;
-  const side = CLIP_SIDE[lead];
-  const railY = JUMPER_Y[lead] + side * (CLIP_BODY + 14);
-  const x = GRIP_X[grip];
-  return [
-    { x: HOLDER.tx, y: ty },
-    { x: LEAD_RISE_X, y: ty },
-    { x: LEAD_RISE_X, y: railY },
-    { x, y: railY },
-    { x, y: JUMPER_Y[lead] + side * (CLIP_BODY - 6) },
-  ];
+/** The polyline a power jumper follows from its clip to its rail hole. */
+export function powerPath(mode: StageMode, side: Board["side"], lead: LeadId): Point[] {
+  const from = center(DOCK[mode].clip[lead]);
+  const to = holeCenter(mode, powerHole(side, lead));
+  const b = boardBox(mode);
+  if (mode === "wide") {
+    // Down the dock, then along the channel under the board, then up into the bottom-row rail hole.
+    const lane = b.y + b.h + (lead === "plus" ? 12 : 26);
+    return [{ x: from.x, y: from.y + 24 }, { x: from.x, y: lane }, { x: to.x, y: lane }, to];
+  }
+  const lane = b.y + b.h + (lead === "plus" ? 6 : 14);
+  return [{ x: from.x, y: from.y - 24 }, { x: from.x, y: lane }, { x: to.x, y: lane }, to];
 }
 
-/** The jumper: stripped end, level run, the angle to its row, and the pin in the hole. */
-export function jumperPath(lead: LeadId, row: number): Pt[] {
-  const y = JUMPER_Y[lead];
-  return [
-    { x: JUMPER.tipStart, y },
-    { x: JUMPER.bendX, y },
-    { x: JUMPER.boardX, y: rowY(row) },
-    { x: LEAD_COL, y: rowY(row) },
-  ];
+const union = (boxes: Box[], pad = 0): Box => {
+  const x0 = Math.min(...boxes.map((b) => b.x)) - pad;
+  const y0 = Math.min(...boxes.map((b) => b.y)) - pad;
+  const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
+  const y1 = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+};
+
+/** The region each point of the check looks at. `tight` (Screens 3 and 4) frames the strips the beacon uses; the
+ * Screen 5 hint frames the whole strip area, so it never points at a row. */
+export function checkZone(mode: StageMode, board: Board, check: CheckId, tight: boolean): Box {
+  const dock = DOCK[mode];
+  if (check === "switch") return union([dock.holder, dock.switch], 6);
+  if (check === "insulation") return union([dock.clip.plus, dock.clip.minus], 6);
+  if (check === "led") return union([board.ends.resA, board.ends.resB, board.ends.ledA, board.ends.ledB].map((h) => holeBox(mode, h)), 2);
+  if (!tight) return union([holeBox(mode, "a1"), holeBox(mode, `j${ROW_COUNT}`)], 2);
+  const rows = END_IDS.map((id) => parseHole(board.ends[id])!.row);
+  return union([holeBox(mode, `a${Math.min(...rows)}`), holeBox(mode, `j${Math.max(...rows)}`)], 2);
 }
 
-// ── Controls ──────────────────────────────────────────────────────────────────
-
-/** One clip control per lead. It covers both places the clip can bite, so the target never moves under the pointer. */
-export function clipHit(lead: LeadId): Box {
-  const side = CLIP_SIDE[lead];
-  const y = JUMPER_Y[lead] + (side * (CLIP_BODY - 4)) / 2;
-  return box((GRIP_X.copper + GRIP_X.insulation) / 2, y, GRIP_X.insulation - GRIP_X.copper + 60, CLIP_BODY + 30);
+/** Screen 3: the 44 x 44 numbered hotspot of each checkpoint, clear of the others. */
+export function checkHotspot(mode: StageMode, board: Board, check: CheckId): Box {
+  const z = checkZone(mode, board, check, true);
+  if (check === "switch") return { x: z.x + z.w - 44, y: z.y - 44 - 4, w: 44, h: 44 };
+  if (check === "insulation") return mode === "wide" ? { x: z.x + z.w / 2 - 22, y: z.y + z.h + 4, w: 44, h: 44 } : { x: z.x + z.w / 2 - 22, y: z.y - 44 - 4, w: 44, h: 44 };
+  if (check === "row") return { x: z.x + z.w - 44, y: z.y - 44 - 4, w: 44, h: 44 };
+  return { x: z.x, y: z.y - 44 - 4, w: 44, h: 44 };
 }
 
-/** One radio per row a wire end can reach. */
-export const HOLE_HIT = 59;
-export const rowHit = (row: number): Box => box(LEAD_COL, rowY(row), HOLE_HIT, HOLE_HIT);
-export const ledHit = (): Box => box(LED.center.x, LED.center.y, 72, 72);
+export const overlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+export const gap = (a: Box, b: Box): number => Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), a.y - (b.y + b.h), b.y - (a.y + a.h));
+export const inside = (a: Box, outer: Box): boolean => a.x >= outer.x && a.y >= outer.y && a.x + a.w <= outer.x + outer.w && a.y + a.h <= outer.y + outer.h;
+export const stageBox = (mode: StageMode): Box => ({ x: 0, y: 0, w: STAGE[mode].w, h: STAGE[mode].h });
 
-export interface Control {
-  id: string;
-  box: Box;
+/** Arrow-key travel on the hole grid: the next hole in a direction, or the same hole at an edge. */
+export function nextHole(h: Hole, key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"): Hole {
+  const p = parseHole(h);
+  if (!p) return h;
+  const c = COLS.indexOf(p.col);
+  const col = key === "ArrowLeft" ? Math.max(0, c - 1) : key === "ArrowRight" ? Math.min(COLS.length - 1, c + 1) : c;
+  const row = key === "ArrowUp" ? Math.max(1, p.row - 1) : key === "ArrowDown" ? Math.min(ROW_COUNT, p.row + 1) : p.row;
+  return `${COLS[col]}${row}`;
 }
-
-export function controls(): Control[] {
-  return [
-    ...LEAD_IDS.map((lead) => ({ id: `clip-${lead}`, box: clipHit(lead) })),
-    ...LEAD_IDS.flatMap((lead) => LEAD_ROWS[lead].map((row) => ({ id: `row-${lead}-${row}`, box: rowHit(row) }))),
-    { id: "led", box: ledHit() },
-  ];
-}
-
-// ── Labels and zones ──────────────────────────────────────────────────────────
-
-/** "Long leg" sits beside the long leg, outside the LED's control, whichever way the LED faces. */
-export function longLegLabel(board: Board): { at: Pt; box: Box } {
-  const y = board.ledFlipped ? LED.rowB + 30 : LED.rowA - 22;
-  const at = { x: 632, y };
-  return { at, box: { left: at.x, top: y - 14, right: at.x + 76, bottom: y + 6 } };
-}
-
-/** The whole area a check looks at. Used by Professor's worked check and by More help; never a single joint for the
- * two-joint checks. */
-export function checkZones(check: CheckId): Box[] {
-  if (check === "contact") return LEAD_IDS.map((lead) => clipHit(lead));
-  if (check === "rows") return LEAD_IDS.map((lead) => ({ left: LEAD_COL - 34, top: rowY(LEAD_ROWS[lead][0]) - 34, right: COLS.e + 22, bottom: rowY(LEAD_ROWS[lead][LEAD_ROWS[lead].length - 1]) + 34 }));
-  return [box(LED.center.x - 30, LED.center.y, 150, 96)];
-}
-
-export const ALL_ROWS = ROWS;
-
-// ── Scene (Screens 1 and 5) ───────────────────────────────────────────────────
-
-export const SCENE_W = 800;
-export const SCENE_H = 500;
-export const SCENE_BEACON: Pt = { x: 560, y: 318 };
-export const sceneBeaconHit = (): Box => box(SCENE_BEACON.x, SCENE_BEACON.y + 8, 96, 110);
-/** Finale: the two friends' lamps, left dimmer and right brighter. */
-export const TEASE_LAMPS: readonly { x: number; y: number; bright: boolean }[] = [
-  { x: 668, y: 404, bright: false },
-  { x: 738, y: 404, bright: true },
-];

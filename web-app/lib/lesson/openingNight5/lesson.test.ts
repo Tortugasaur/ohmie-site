@@ -1,0 +1,606 @@
+import { describe, expect, it } from "vitest";
+import { L5 } from "./contract";
+import {
+  ALL_HOLES,
+  ASSISTED_XP,
+  BENCH_BOARD,
+  type Action,
+  type Board,
+  type Lesson,
+  type VariantId,
+  UNAIDED_XP,
+  VARIANTS,
+  VARIANT_IDS,
+  boardLit,
+  canAdvance,
+  controls,
+  depthOpen,
+  earliestFailing,
+  earnsUnaidedMastery,
+  evaluate,
+  goodBoard,
+  isLit,
+  learningMeasures,
+  netOf,
+  occupied,
+  roundBoard,
+  s2FeedbackKey,
+  s2LineKey,
+  s4LineKey,
+  s5Hint,
+  s5ObservationKey,
+  s5Result,
+  screenDone,
+  sessionXp,
+  startLesson,
+  statusPill,
+  step,
+  variantBoard,
+  withFaults,
+} from "./lesson";
+
+const at = (r: number) => () => r;
+const run = (state: Lesson, actions: Action[], random: () => number = at(0)) => actions.reduce((s, a) => step(s, a, random), state);
+
+const S1: Action[] = [{ type: "toggleSwitch" }, { type: "inspect" }, { type: "continue" }];
+const S2: Action[] = [
+  { type: "pickPredict", index: 2 },
+  { type: "advance" },
+  { type: "pickWhy", index: 1 },
+  { type: "advance" },
+  { type: "flipLed" },
+  { type: "moveEnd", end: "jmpA", hole: "c6" },
+  { type: "advance" },
+  { type: "reconcile", index: 0 },
+  { type: "continue" },
+];
+const S3: Action[] = [{ type: "checkNext" }, { type: "checkNext" }, { type: "checkNext" }, { type: "checkNext" }, { type: "continue" }];
+const S4: Action[] = [
+  { type: "profCheck", instant: true },
+  { type: "profCheck", instant: true },
+  { type: "toggleClip", lead: "plus" },
+  { type: "advance" },
+  { type: "moveEnd", end: "jmpA", hole: "c6" },
+  { type: "advance" },
+  { type: "flipLed" },
+  { type: "continue" },
+];
+/** The two repairs of each layout, as the canonical fix. */
+const FIX: Record<VariantId, [Action, Action]> = {
+  A: [{ type: "toggleClip", lead: "plus" }, { type: "flipLed" }],
+  B: [{ type: "moveEnd", end: "jmpA", hole: "h5" }, { type: "flipLed" }],
+  C: [{ type: "toggleClip", lead: "minus" }, { type: "moveEnd", end: "ledB", hole: "e4" }],
+  D: [{ type: "moveEnd", end: "resB", hole: "h7" }, { type: "flipLed" }],
+};
+const R: Record<VariantId, number> = { A: 0, B: 0.25, C: 0.5, D: 0.75 };
+
+const toS2 = () => run(startLesson(), S1);
+const toS3 = () => run(toS2(), S2);
+const toS4 = () => run(toS3(), S3);
+/** Screen 5 with the given layout as the first beacon. */
+const toS5 = (variant: VariantId = "A", from: Lesson = startLesson()) => run(run(from, [...S1, ...S2, ...S3]), S4, at(R[variant]));
+const variantOf = (s: Lesson) => s.attempt!.variant;
+const solve = (s: Lesson) => run(s, FIX[variantOf(s)]);
+
+describe("the board is graded from its nets", () => {
+  it("rails stay separate from strips, and the trench splits each row", () => {
+    expect(netOf("a3")).toBe(netOf("e3"));
+    expect(netOf("e3")).not.toBe(netOf("f3"));
+    expect(netOf("a3")).not.toBe(netOf("a4"));
+    expect(netOf("L+1")).toBe(netOf("L+9"));
+    expect(new Set(["L+3", "L-3", "R+3", "R-3", "a3", "f3"].map(netOf)).size).toBe(6);
+    expect(ALL_HOLES).toHaveLength(140);
+  });
+
+  it("the built beacon lights on either side and at any row", () => {
+    for (const side of ["L", "R"] as const) for (const top of [1, 2, 4, 7, 8]) expect(evaluate(goodBoard(side, top))).toBe("lit");
+  });
+
+  it("lights in either series order (LED before the resistor)", () => {
+    const b: Board = { ...BENCH_BOARD, ends: { resA: "c8", resB: "L-8", ledA: "a4", ledB: "a8", jmpA: "L+4", jmpB: "b4" } };
+    expect(evaluate(b)).toBe("lit");
+  });
+
+  it("every single fault is dark", () => {
+    expect(evaluate({ ...BENCH_BOARD, switchOn: false })).toBe("off");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "clip", lead: "plus" }]))).toBe("open");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "clip", lead: "minus" }]))).toBe("open");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "led" }]))).toBe("reversed");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "jmpA", hole: "c7" }]))).toBe("open");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "ledB", hole: "f6" }]))).toBe("open");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "resB", hole: "c3" }]))).toBe("open");
+  });
+
+  it("a bypassed resistor or a forward LED across the rails trips the cutoff and never lights", () => {
+    // Resistor leg moved onto the plus rail: both legs on one net, LED straight across the cells.
+    const noResistor = withFaults(BENCH_BOARD, [{ type: "move", end: "ledA", hole: "L+2" }]);
+    expect(evaluate(noResistor)).toBe("unprotected");
+    const bothLegsOneNet = withFaults(BENCH_BOARD, [{ type: "move", end: "resB", hole: "L+2" }, { type: "move", end: "ledA", hole: "L+3" }]);
+    expect(evaluate(bothLegsOneNet)).toBe("unprotected");
+    expect(statusPill({ ...startLesson(), screen: "s4", board: noResistor })).toBe(L5["l5.status.cutoffTripped"]);
+  });
+
+  it("a rail short trips the cutoff; both LED legs in one strip is dark with no cutoff", () => {
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "jmpA", hole: "L+1" }]))).toBe("shorted");
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "ledB", hole: "d4" }]))).toBe("bypassed");
+    // Jumper straight from the resistor's strip to the minus rail: a closed loop with the LED left out.
+    expect(evaluate(withFaults(BENCH_BOARD, [{ type: "move", end: "jmpA", hole: "a4" }]))).toBe("bypassed");
+  });
+
+  it("the switch off judges nothing: a shorted board is off, not cut off", () => {
+    expect(evaluate({ ...withFaults(BENCH_BOARD, [{ type: "move", end: "jmpA", hole: "L+1" }]), switchOn: false })).toBe("off");
+  });
+
+  it("the earliest failing checkpoint follows the order switch, insulation, row, LED", () => {
+    const all = withFaults(goodBoard("L", 4), [{ type: "clip", lead: "minus" }, { type: "move", end: "jmpA", hole: "c7" }, { type: "led" }]);
+    expect(earliestFailing({ ...all, switchOn: false })).toBe("switch");
+    expect(earliestFailing(all)).toBe("insulation");
+    const copper = { ...all, clips: { plus: "copper", minus: "copper" } as const };
+    expect(earliestFailing(copper)).toBe("row");
+    expect(earliestFailing({ ...copper, ends: { ...copper.ends, jmpA: "c6" } })).toBe("led");
+    expect(earliestFailing(BENCH_BOARD)).toBeNull();
+  });
+});
+
+describe("the four Screen 5 layouts", () => {
+  it("are the contract's pairs: rail side, rows and both faults", () => {
+    expect(VARIANTS.A).toMatchObject({ side: "L", top: 6 });
+    expect(VARIANTS.B).toMatchObject({ side: "R", top: 3 });
+    expect(VARIANTS.C).toMatchObject({ side: "L", top: 2 });
+    expect(VARIANTS.D).toMatchObject({ side: "R", top: 7 });
+    expect(variantBoard("A").clips.plus).toBe("plastic");
+    expect(variantBoard("A").ledFlipped).toBe(true);
+    expect(variantBoard("B").ends.jmpA).toBe("h6");
+    expect(variantBoard("C").clips.minus).toBe("plastic");
+    expect(variantBoard("C").ends.ledB).toBe("f4");
+    expect(variantBoard("D").ends.resB).toBe("h6");
+    // Left rails keep the parts on a–e, right rails on f–j (the trench fault of layout C aside).
+    for (const id of VARIANT_IDS) {
+      const good = goodBoard(VARIANTS[id].side, VARIANTS[id].top);
+      for (const h of [good.ends.resB, good.ends.ledA, good.ends.ledB, good.ends.jmpA]) expect(netOf(h).endsWith(VARIANTS[id].side)).toBe(true);
+    }
+  });
+
+  it.each(VARIANT_IDS)("layout %s: dark at the start, dark with either one fault fixed, lit with both, in both orders", (id) => {
+    const start = toS5(id);
+    expect(variantOf(start)).toBe(id);
+    expect(isLit(start)).toBe(false);
+    const [f1, f2] = FIX[id];
+    for (const [first, second] of [
+      [f1, f2],
+      [f2, f1],
+    ]) {
+      const half = step(start, first);
+      expect(boardLit(half.board)).toBe(false);
+      expect(half.attempt!.solved).toBe(false);
+      expect(half.result).toBeNull();
+      expect(sessionXp(half)).toBe(0);
+      // Neutral: the same line whichever fault was fixed, no praise, no count.
+      expect(s5ObservationKey(half)).toBe("l5.s5.neutralStillDark");
+      expect(half.live).toBe(`${L5["l5.status.beaconDark"]}. ${L5["l5.s5.neutralStillDark"]}`);
+      const done = step(half, second);
+      expect(done.attempt!.solved).toBe(true);
+      expect(done.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+      expect(earnsUnaidedMastery(done)).toBe(true);
+    }
+  });
+
+  it("an alternate electrically valid repair lights the beacon", () => {
+    // Layout B: bring the LED leg to the jumper's row instead of moving the jumper.
+    const b = run(toS5("B"), [{ type: "flipLed" }, { type: "moveEnd", end: "ledB", hole: "g6" }]);
+    expect(b.result?.outcome).toBe("unaided");
+    // Layout D: bring the LED's partner leg up to the resistor's row instead.
+    const d = run(toS5("D"), [{ type: "flipLed" }, { type: "moveEnd", end: "ledA", hole: "g6" }]);
+    expect(d.result?.outcome).toBe("unaided");
+  });
+});
+
+describe("Screen 1", () => {
+  it("Continue never opens on the switch alone or the inspection alone", () => {
+    const sw = step(startLesson(), { type: "toggleSwitch" });
+    expect(screenDone(sw)).toBe(false);
+    expect(step(sw, { type: "continue" }).screen).toBe("s1");
+    const insp = step(startLesson(), { type: "inspect" });
+    expect(screenDone(insp)).toBe(false);
+    expect(step(insp, { type: "continue" }).screen).toBe("s1");
+  });
+
+  it("needs the switch on now, in either order, and the beacon stays dark", () => {
+    const a = run(startLesson(), [{ type: "inspect" }, { type: "toggleSwitch" }]);
+    expect(screenDone(a)).toBe(true);
+    expect(isLit(a)).toBe(false);
+    expect(statusPill(a)).toBe(L5["l5.status.beaconDark"]);
+    expect(a.live).toBe(L5["l5.s1.afterBoth"]);
+    const off = step(a, { type: "toggleSwitch" });
+    expect(screenDone(off)).toBe(false);
+    expect(step(startLesson(), { type: "toggleSwitch" }).live).toBe(L5["l5.s1.liveSwitchOnDark"]);
+  });
+
+  it("no bench repair is possible on the entrance", () => {
+    const s = startLesson();
+    expect(step(s, { type: "flipLed" })).toBe(s);
+    expect(step(s, { type: "moveEnd", end: "jmpA", hole: "c6" })).toBe(s);
+  });
+});
+
+describe("Screen 2", () => {
+  it("Predict and Why cannot be skipped, and a pick alone commits nothing", () => {
+    const s = toS2();
+    expect(s.s2.step).toBe("predict");
+    expect(canAdvance(s)).toBe(false);
+    expect(step(s, { type: "advance" })).toBe(s);
+    const picked = step(s, { type: "pickPredict", index: 0 });
+    expect(picked.s2.step).toBe("predict");
+    // Moving the pick (as arrow keys do) stays on Predict.
+    expect(step(picked, { type: "pickPredict", index: 1 }).s2.step).toBe("predict");
+    const why = step(picked, { type: "advance" });
+    expect(why.s2.step).toBe("why");
+    expect(step(why, { type: "pickPredict", index: 3 }).s2.predict).toBe(0);
+    expect(step(why, { type: "advance" })).toBe(why);
+    expect(step(step(why, { type: "pickWhy", index: 2 }), { type: "pickWhy", index: 3 }).s2.step).toBe("why");
+  });
+
+  it("the bench is locked until the Why commit", () => {
+    const s = run(toS2(), [{ type: "pickPredict", index: 2 }]);
+    expect(controls(s)).toBe("none");
+    expect(step(s, { type: "flipLed" })).toBe(s);
+    expect(step(s, { type: "toggleSwitch" })).toBe(s);
+  });
+
+  const test = () => run(toS2(), [{ type: "pickPredict", index: 0 }, { type: "advance" }, { type: "pickWhy", index: 0 }, { type: "advance" }]);
+
+  it("the LED is flipped first: the jumper cannot move before the dark first fix was seen", () => {
+    const s = test();
+    expect(controls(s)).toBe("led");
+    expect(step(s, { type: "moveEnd", end: "jmpA", hole: "c6" })).toBe(s);
+    expect(step(s, { type: "toggleClip", lead: "plus" })).toBe(s);
+    const flipped = step(s, { type: "flipLed" });
+    expect(flipped.s2.seenDark).toBe(true);
+    expect(isLit(flipped)).toBe(false);
+    expect(flipped.s2.tested).toBe(false);
+    expect(flipped.live).toContain(L5["l5.s2.liveOneFixedDark"]);
+    expect(s2LineKey(flipped)).toBe("l5.s2.test.nudgeSecondFault");
+    expect(controls(flipped)).toBe("all");
+    expect(canAdvance(flipped)).toBe(false);
+  });
+
+  it("a flip with the switch off is not an observation", () => {
+    const off = step(test(), { type: "toggleSwitch" });
+    const flipped = step(off, { type: "flipLed" });
+    expect(flipped.s2.seenDark).toBe(false);
+    expect(s2LineKey(flipped)).toBe("l5.s2.test.nudgeSwitchOn");
+    expect(controls(flipped)).toBe("led");
+    expect(step(flipped, { type: "moveEnd", end: "jmpA", hole: "c6" })).toBe(flipped);
+    // Power back on with the LED forward: now the dark first fix is seen.
+    expect(step(flipped, { type: "toggleSwitch" }).s2.seenDark).toBe(true);
+  });
+
+  it("the test is done only lit under power, and both repairs with the switch off earn nothing", () => {
+    const fixedOff = run(test(), [{ type: "flipLed" }, { type: "toggleSwitch" }, { type: "moveEnd", end: "jmpA", hole: "c6" }]);
+    expect(fixedOff.s2.tested).toBe(false);
+    expect(canAdvance(fixedOff)).toBe(false);
+    const on = step(fixedOff, { type: "toggleSwitch" });
+    expect(on.s2.tested).toBe(true);
+    expect(on.live).toContain(L5["l5.s2.liveBothFixedLit"]);
+    expect(controls(on)).toBe("none");
+  });
+
+  it("undoing the flip while moving the jumper stays dark", () => {
+    const s = run(test(), [{ type: "flipLed" }, { type: "flipLed" }, { type: "moveEnd", end: "jmpA", hole: "c6" }]);
+    expect(evaluate(s.board)).toBe("reversed");
+    expect(s.s2.tested).toBe(false);
+    expect(s2LineKey(s)).toBeNull();
+  });
+
+  it("wrap-up and Engineering depth stay shut until the reconcile pick; either pick finishes", () => {
+    const explain = run(test(), [{ type: "flipLed" }, { type: "moveEnd", end: "jmpA", hole: "c6" }, { type: "advance" }]);
+    expect(explain.s2.step).toBe("explain");
+    expect(screenDone(explain)).toBe(false);
+    expect(depthOpen(explain)).toBe(false);
+    expect(step(explain, { type: "continue" }).screen).toBe("s2");
+    for (const index of [0, 1]) {
+      const picked = step(explain, { type: "reconcile", index });
+      expect(screenDone(picked)).toBe(true);
+      expect(depthOpen(picked)).toBe(true);
+      // First pick only.
+      expect(step(picked, { type: "reconcile", index: 1 - index }).s2.reconcile).toBe(index);
+    }
+    expect(step(test(), { type: "reconcile", index: 0 }).s2.reconcile).toBeNull();
+  });
+
+  it("all 16 Predict and Why pairs have a feedback line", () => {
+    const seen = new Set<string>();
+    for (let p = 0; p < 4; p++)
+      for (let w = 0; w < 4; w++) {
+        const key = s2FeedbackKey(p, w);
+        expect(L5[key]).toBeTruthy();
+        seen.add(key);
+      }
+    expect(seen.size).toBe(7);
+    expect(s2FeedbackKey(2, 1)).toBe("l5.s2.fb.bothMatched");
+    expect(s2FeedbackKey(2, 3)).toBe("l5.s2.fb.outcomeUncertainWhy");
+    expect(s2FeedbackKey(2, 0)).toBe("l5.s2.fb.outcomeOnly");
+    expect(s2FeedbackKey(3, 1)).toBe("l5.s2.fb.uncertainWithReason");
+    expect(s2FeedbackKey(3, 3)).toBe("l5.s2.fb.uncertainExplored");
+    expect(s2FeedbackKey(0, 1)).toBe("l5.s2.fb.reasonOnly");
+    expect(s2FeedbackKey(0, 2)).toBe("l5.s2.fb.neitherMatched");
+  });
+});
+
+describe("Screen 3", () => {
+  it("completes only after all four checkpoints, in order", () => {
+    let s = toS3();
+    expect(statusPill(s)).toBe(L5["l5.status.beaconLit"]);
+    expect(step(s, { type: "check", index: 2 })).toBe(s);
+    for (let i = 0; i < 4; i++) {
+      expect(screenDone(s)).toBe(false);
+      expect(depthOpen(s)).toBe(false);
+      expect(step(s, { type: "continue" }).screen).toBe("s3");
+      expect(step(s, { type: "check", index: i + 1 })).toBe(s);
+      s = step(s, i % 2 ? { type: "checkNext" } : { type: "check", index: i });
+      expect(s.s3.visited).toBe(i + 1);
+    }
+    expect(screenDone(s)).toBe(true);
+    expect(step(s, { type: "checkNext" })).toBe(s);
+    expect(controls(s)).toBe("none");
+  });
+});
+
+describe("Screen 4", () => {
+  it("the rounds stay shut until Professor's check has finished, and it cannot be rushed", () => {
+    const s = toS4();
+    expect(controls(s)).toBe("none");
+    expect(step(s, { type: "toggleClip", lead: "plus" })).toBe(s);
+    expect(step(s, { type: "profCheckAuto" })).toBe(s);
+    expect(step(s, { type: "profCheckDone" })).toBe(s);
+    const started = step(s, { type: "profCheck" });
+    expect(started.s4.modelStep).toBe(1);
+    // A second press while the animated check runs does nothing.
+    expect(step(started, { type: "profCheck" })).toBe(started);
+    expect(step(started, { type: "profCheckDone" })).toBe(started);
+    const two = step(started, { type: "profCheckAuto" });
+    expect(two.s4.modelDone).toBe(false);
+    expect(controls(two)).toBe("none");
+    expect(step(two, { type: "toggleClip", lead: "plus" })).toBe(two);
+    expect(controls(step(two, { type: "profCheckDone" }))).toBe("all");
+  });
+
+  it("static steps (reduced motion) take one press each", () => {
+    const one = step(toS4(), { type: "profCheck", instant: true });
+    expect(one.s4.modelDone).toBe(false);
+    const two = step(one, { type: "profCheck", instant: true });
+    expect(two.s4.modelDone).toBe(true);
+    expect(two.live).toContain(L5["l5.s4.liveModelDone"]);
+  });
+
+  const rounds = () => run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }]);
+
+  it("no round can be skipped: Continue needs all three lit", () => {
+    let s = rounds();
+    const fixes: Action[] = [{ type: "toggleClip", lead: "plus" }, { type: "moveEnd", end: "jmpA", hole: "c6" }, { type: "flipLed" }];
+    for (let round = 0; round < 3; round++) {
+      expect(s.s4.round).toBe(round);
+      expect(evaluate(s.board)).not.toBe("lit");
+      expect(screenDone(s)).toBe(false);
+      expect(canAdvance(s)).toBe(false);
+      expect(step(s, { type: "advance" })).toBe(s);
+      expect(step(s, { type: "continue" }).screen).toBe("s4");
+      s = step(s, fixes[round]);
+      expect(s.s4.roundDone).toBe(true);
+      expect(s4LineKey(s)).toBe(`l5.s4.round${round + 1}Success`);
+      expect(controls(s)).toBe("none");
+      if (round < 2) s = step(s, { type: "advance" });
+    }
+    expect(screenDone(s)).toBe(true);
+    expect(roundBoard(1).ends.jmpA).toBe("c7");
+  });
+
+  it("a round is never credited with the switch off or an unprotected LED", () => {
+    const off = run(rounds(), [{ type: "toggleSwitch" }, { type: "toggleClip", lead: "plus" }]);
+    expect(off.s4.roundDone).toBe(false);
+    expect(s4LineKey(off)).toBe("l5.s4.wrongSwitchOff");
+    const bare = run(rounds(), [{ type: "toggleClip", lead: "plus" }]);
+    expect(bare.s4.roundDone).toBe(true);
+    const unprotected = run(rounds(), [{ type: "moveEnd", end: "ledA", hole: "L+2" }, { type: "toggleClip", lead: "plus" }]);
+    expect(unprotected.s4.roundDone).toBe(false);
+    expect(s4LineKey(unprotected)).toBe("l5.s4.wrongUnprotected");
+    expect(statusPill(unprotected)).toBe(L5["l5.status.cutoffTripped"]);
+    const shorted = run(rounds(), [{ type: "moveEnd", end: "jmpA", hole: "L+1" }, { type: "toggleClip", lead: "plus" }]);
+    expect(shorted.s4.roundDone).toBe(false);
+    expect(s4LineKey(shorted)).toBe("l5.s5.rejectShort");
+  });
+
+  it("disturbing a sound part is named, and restoring it clears the line", () => {
+    const moved = step(rounds(), { type: "flipLed" });
+    expect(s4LineKey(moved)).toBe("l5.s4.wrongOtherPart");
+    expect(s4LineKey(step(moved, { type: "flipLed" }))).toBeNull();
+  });
+});
+
+describe("Screen 5 credit", () => {
+  it("unaided mastery pays +30 on a first unseen layout", () => {
+    const s = solve(toS5("C"));
+    expect(s.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    expect(s.best).toBe("unaided");
+    expect(s5Result(s)?.line).toBe(L5["l5.s5.solvedUnaided"]);
+    expect(s5Result(s)?.thisRun).toBe(L5["l5.s5.xpUnaided"]);
+    expect(s.live).toContain(L5["l5.s5.fortRelitLive"]);
+    expect(learningMeasures(s).transferOutcome).toBe("unaided");
+  });
+
+  it("undoing fault 1 while fixing fault 2 stays dark and unpaid", () => {
+    const [f1, f2] = FIX.A;
+    const s = run(toS5("A"), [f1, f1, f2]);
+    expect(s.attempt!.solved).toBe(false);
+    expect(s.result).toBeNull();
+    expect(sessionXp(s)).toBe(0);
+  });
+
+  it("bypassing the resistor trips the cutoff and blocks credit", () => {
+    // Layout A with the LED's long leg pushed straight onto the plus rail, then both real faults repaired: the LED
+    // faces forward across the cells with the resistor left out.
+    const bypass = run(toS5("A"), [{ type: "moveEnd", end: "ledA", hole: "L+2" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(evaluate(bypass.board)).toBe("unprotected");
+    expect(bypass.attempt!.solved).toBe(false);
+    expect(bypass.result).toBeNull();
+    expect(sessionXp(bypass)).toBe(0);
+    expect(s5ObservationKey(bypass)).toBe("l5.s5.rejectUnprotected");
+    expect(statusPill(bypass)).toBe(L5["l5.status.cutoffTripped"]);
+    // Both resistor legs on the plus rail does the same.
+    const noResistor = run(toS5("A"), [{ type: "moveEnd", end: "resB", hole: "L+3" }, { type: "moveEnd", end: "ledA", hole: "L+4" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(evaluate(noResistor.board)).toBe("unprotected");
+    expect(noResistor.result).toBeNull();
+  });
+
+  it("a rail short trips the cutoff and blocks credit; both LED legs in one strip stays dark", () => {
+    const short = run(toS5("A"), [{ type: "moveEnd", end: "jmpA", hole: "L+1" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(evaluate(short.board)).toBe("shorted");
+    expect(short.attempt!.solved).toBe(false);
+    expect(short.result).toBeNull();
+    expect(s5ObservationKey(short)).toBe("l5.s5.rejectShort");
+    const oneStrip = run(toS5("A"), [{ type: "moveEnd", end: "ledB", hole: "d6" }, { type: "flipLed" }, { type: "toggleClip", lead: "plus" }]);
+    expect(evaluate(oneStrip.board)).toBe("bypassed");
+    expect(oneStrip.result).toBeNull();
+    expect(s5ObservationKey(oneStrip)).toBe("l5.s5.neutralStillDark");
+    expect(statusPill(oneStrip)).toBe(L5["l5.status.beaconDark"]);
+  });
+
+  it("the switch off never solves", () => {
+    const s = run(toS5("B"), [{ type: "toggleSwitch" }, ...FIX.B]);
+    expect(s.attempt!.solved).toBe(false);
+    expect(statusPill(s)).toBe(L5["l5.status.beaconOff"]);
+    expect(step(s, { type: "toggleSwitch" }).result?.outcome).toBe("unaided");
+  });
+
+  it("Show hint latches assisted (+25) and More help names only the earliest failing check", () => {
+    const start = toS5("B");
+    expect(s5Hint(start)).toBeNull();
+    const h1 = step(start, { type: "hint" });
+    expect(h1.attempt!.assisted).toBe(true);
+    expect(s5Hint(h1)).toEqual({ level: 1, text: L5["l5.s5.hint1"], check: null });
+    const h2 = step(h1, { type: "hint" });
+    expect(s5Hint(h2)?.check).toBe("row");
+    expect(step(h2, { type: "hint" })).toBe(h2);
+    // Recomputed live: a new earlier fault moves the hint.
+    expect(s5Hint(step(h2, { type: "toggleClip", lead: "minus" }))?.check).toBe("insulation");
+    expect(s5Hint(step(h2, { type: "toggleSwitch" }))?.check).toBe("switch");
+    expect(s5Hint(step(h2, FIX.B[0]))?.check).toBe("led");
+    const done = solve(h2);
+    expect(done.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+    expect(earnsUnaidedMastery(done)).toBe(false);
+    expect(s5Result(done)?.line).toBe(L5["l5.s5.solvedAssisted"]);
+    expect(s5Result(done)?.dealLabel).toBe(L5["l5.s5.tryFreshBtn"]);
+  });
+
+  it("a fresh unseen layout after an assisted solve can earn unaided, and the hinted layout cannot", () => {
+    const assisted = solve(step(toS5("A"), { type: "hint" }));
+    const fresh = step(assisted, { type: "deal" }, at(0));
+    expect(fresh.attempt).toMatchObject({ kind: "fresh", assisted: false, viaDeal: true });
+    expect(variantOf(fresh)).not.toBe("A");
+    const done = solve(fresh);
+    expect(done.result?.outcome).toBe("unaided");
+    expect(done.best).toBe("unaided");
+    expect(sessionXp(done)).toBe(UNAIDED_XP);
+    expect(learningMeasures(done).replayUpgrade).toBe(true);
+  });
+
+  it("retries never stack XP: the session holds its best single result", () => {
+    let s = solve(step(toS5("A"), { type: "hint" }));
+    expect(sessionXp(s)).toBe(ASSISTED_XP);
+    s = solve(step(step(s, { type: "deal" }, at(0)), { type: "hint" }));
+    expect(s.result?.outcome).toBe("assisted");
+    expect(sessionXp(s)).toBe(ASSISTED_XP);
+    s = solve(step(s, { type: "deal" }, at(0)));
+    expect(sessionXp(s)).toBe(UNAIDED_XP);
+    // After unaided mastery every deal is practice and pays nothing more.
+    for (let i = 0; i < 6; i++) {
+      s = solve(step(s, { type: "deal" }, at(i / 6)));
+      expect(s.result).toMatchObject({ outcome: "practice", xp: 0 });
+      expect(sessionXp(s)).toBe(UNAIDED_XP);
+      expect(earnsUnaidedMastery(s)).toBe(false);
+    }
+    expect(s5Result(s)?.thisRun).toBe(L5["l5.s5.xpPracticeMastered"]);
+  });
+
+  it("once all four layouts appeared, repeats are practice, across Replay from start too", () => {
+    let s = toS5("A");
+    const seen = new Set<VariantId>();
+    for (let i = 0; i < 4; i++) {
+      seen.add(variantOf(s));
+      s = solve(step(s, { type: "hint" }));
+      expect(s.result?.outcome).toBe("assisted");
+      if (i === 3) {
+        expect(s5Result(s)?.line).toBe(L5["l5.s5.solvedAssistedExhausted"]);
+        expect(s5Result(s)?.dealLabel).toBe(L5["l5.s5.practiceAnotherBtn"]);
+      }
+      if (i < 3) s = step(s, { type: "deal" }, at(0));
+    }
+    expect(seen.size).toBe(4);
+    const practice = solve(step(s, { type: "deal" }, at(0.3)));
+    expect(practice.result).toMatchObject({ outcome: "practice", xp: 0 });
+    expect(practice.attempt!.assisted).toBe(true);
+    expect(s5Result(practice)?.line).toBe(L5["l5.s5.solvedPracticeAssisted"]);
+    const replay = toS5("B", step(practice, { type: "restart" }));
+    expect(replay.attempt!.kind).toBe("practice");
+    const again = solve(replay);
+    expect(again.result?.outcome).toBe("practice");
+    expect(earnsUnaidedMastery(again)).toBe(false);
+    expect(sessionXp(again)).toBe(ASSISTED_XP);
+  });
+
+  it("a hinted layout stays assisted across skip, Replay from start and navigation", () => {
+    const hinted = step(toS5("D"), { type: "hint" });
+    const skipped = step(hinted, { type: "skip" });
+    expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(s5Result(skipped)?.line).toBe(L5["l5.s5.skippedRecap"]);
+    expect(controls(skipped)).toBe("none");
+    const back = toS5("A", step(skipped, { type: "restart" }));
+    expect(variantOf(back)).toBe("D");
+    expect(back.attempt!.assisted).toBe(true);
+    expect(back.skipped).toBe(false);
+    expect(solve(back).result?.outcome).toBe("assisted");
+  });
+
+  it("QA skip pays 0 and gives the layout back", () => {
+    const skipped = step(toS5("C"), { type: "skip" });
+    expect(skipped.seen).not.toContain("C");
+    expect(sessionXp(skipped)).toBe(0);
+    expect(step(skipped, { type: "deal" })).toBe(skipped);
+    const back = toS5("A", step(skipped, { type: "restart" }));
+    expect(variantOf(back)).toBe("C");
+    expect(back.attempt!.kind).toBe("first");
+    expect(solve(back).result?.outcome).toBe("unaided");
+  });
+
+  it("a run that skipped an earlier screen earns nothing even when solved", () => {
+    const s = run(startLesson(), [{ type: "skip" }, { type: "skip" }, { type: "skip" }, { type: "skip" }], at(0));
+    expect(s.screen).toBe("s5");
+    const done = solve(s);
+    expect(done.attempt!.solved).toBe(true);
+    expect(done.result).toMatchObject({ outcome: "skipped", xp: 0 });
+    expect(done.best).toBeNull();
+    expect(done.seen).not.toContain(variantOf(done));
+    expect(s5Result(done)?.line).toBe(L5["l5.s5.skippedPriorSolved"]);
+    expect(s5Result(done)?.dealLabel).toBeNull();
+    expect(step(done, { type: "deal" })).toBe(done);
+  });
+
+  it("no deal repeats the layout dealt last, and a solved beacon takes no more input", () => {
+    let s = solve(toS5("A"));
+    expect(step(s, { type: "flipLed" })).toBe(s);
+    expect(step(s, { type: "hint" })).toBe(s);
+    for (let i = 0; i < 8; i++) {
+      const last = variantOf(s);
+      s = step(s, { type: "deal" }, at(i / 8));
+      expect(variantOf(s)).not.toBe(last);
+      s = solve(s);
+    }
+  });
+
+  it("an end only goes into a real, empty hole", () => {
+    const s = toS5("A");
+    expect(step(s, { type: "moveEnd", end: "jmpA", hole: "z9" })).toBe(s);
+    expect(step(s, { type: "moveEnd", end: "jmpA", hole: "a11" })).toBe(s);
+    for (const taken of occupied(s.board)) expect(step(s, { type: "moveEnd", end: "jmpA", hole: taken })).toBe(s);
+  });
+});

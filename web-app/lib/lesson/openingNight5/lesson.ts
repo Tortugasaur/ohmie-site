@@ -1,191 +1,271 @@
 // Opening Night, five screens (Section 1 lesson 5, private desktop build): the pure lesson model behind
-// /qa/section1-l5. One blanket fort story: friends arrive, the entrance beacon is dark, the fort is relit.
+// /qa/section1-l5. One blanket fort story: friends arrive, the bumped entrance beacon is dark, the fort is relit.
 //
-//   S1 Explore   the fort entrance at night: open the dark beacon's cover (no quiz)
-//   S2 Guided    Professor Ohmie's check, always in the same order (clips, rows, LED), finds one wrong row on Student
-//                Ohmie's lantern; the learner makes the repair
-//   S3 Practice  three friends' lanterns, one joint each: an insulation contact (Predict, then one clean test of the
-//                plus clip on the plastic cover and back), a wire end in the wrong breadboard row, a reversed LED
-//   S4 Check     the entrance beacon with two faults of different kinds, no cues; two opt-in hint levels
-//   S5 Finale    the fort relit, one Explain pick (never graded), the result, and two lamps of different brightness
+//   S1 Explore   the dark fort entrance: switch the beacon on (it stays dark) AND inspect the bumped board
+//   S2 Discover  a reversed LED and an off-row jumper: Predict, Why, then test under power (flip the LED first and see
+//                the beacon stay dark, keep that fix, move the jumper), then one reconcile pick. Nothing is graded.
+//   S3 Model     Professor Ohmie's four-point check, in order, on the same beacon
+//   S4 Guided    Professor's worked check (cannot be rushed), then three single-fault rounds: clip on plastic, wrong
+//                row, reversed LED
+//   S5 Check     a changed two-fault beacon with no cues and two opt-in hint levels, then the fort relit and the
+//                two-lamp tease
 //
-// One series loop throughout, with no meter, no numbers and no schematic: two AA cells + → plus clip → plus jumper →
-// breadboard row 2 → resistor → row 5 → LED → row 6 → minus jumper → minus clip → −. `evaluate` works the loop out
-// from the nets, so "lit" is an electrical fact and not a comparison with a stored answer.
+// The board is a real breadboard: ten rows, a five-hole strip on each side of the trench, and two power rails on each
+// side. `evaluate` works the circuit out from the nets (union-find over rails and strips), so "lit" is an electrical
+// fact and never a comparison with a stored answer: any protected series repair lights the beacon, and a bypassed
+// resistor or a rail short trips the safety cutoff. No voltage, values, meters or schematics anywhere.
 //
-// Every "must never earn credit" rule is enforced here, in `step`, and pinned by lesson.test.ts: a hint, a repeated
-// variant, a deal after unaided mastery and a skipped run can never certify unaided mastery. `step` is pure: the same
-// state, action and random source always give the same next state, so two actions in one tick apply in order. All
-// learner-facing words come from the generated copy contract (scaffold wording until the canonical copy lands).
+// Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
+// `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
+// come from the generated copy contract (Leo's canonical copy 6f29ff33).
 
-import { ON5, ON5_QUESTIONS, type On5Key } from "./contract";
+import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
 export const SCREENS = ["s1", "s2", "s3", "s4", "s5"] as const;
 export type ScreenId = (typeof SCREENS)[number];
 
 // ── Board ─────────────────────────────────────────────────────────────────────
 
+export const ROW_COUNT = 10;
+/** Columns left to right: two rails, a–e, the trench, f–j, two rails. */
+export const COLS = ["L+", "L-", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "R+", "R-"] as const;
+export type Col = (typeof COLS)[number];
+export type Side = "L" | "R";
+/** A hole is its column then its row: "e4", "L+7". */
+export type Hole = string;
+
+export const hole = (col: Col, row: number): Hole => `${col}${row}`;
+export function parseHole(h: Hole): { col: Col; row: number } | null {
+  const m = /^(L\+|L-|R\+|R-|[a-j])(\d{1,2})$/.exec(h);
+  if (!m) return null;
+  const row = Number(m[2]);
+  return row >= 1 && row <= ROW_COUNT ? { col: m[1] as Col, row } : null;
+}
+export const ALL_HOLES: readonly Hole[] = Array.from({ length: ROW_COUNT }, (_, r) => COLS.map((c) => hole(c, r + 1))).flat();
+const isRail = (col: Col): boolean => col.length === 2;
+
+/** The metal a hole belongs to: a whole rail, or one five-hole strip. Rails touch no strip unless a part joins them. */
+export function netOf(h: Hole): string {
+  const p = parseHole(h);
+  if (!p) return `?${h}`;
+  if (isRail(p.col)) return `rail:${p.col}`;
+  return `strip:${p.row}${p.col <= "e" ? "L" : "R"}`;
+}
+
 export const LEAD_IDS = ["plus", "minus"] as const;
 export type LeadId = (typeof LEAD_IDS)[number];
-export type Grip = "copper" | "insulation";
+export type Grip = "copper" | "plastic";
 
-/** Breadboard rows on the left of the trench. Each row is one hidden metal strip. */
-export const ROWS = [1, 2, 3, 4, 5, 6, 7] as const;
-/** The rows each jumper's end can reach. */
-export const LEAD_ROWS: Record<LeadId, readonly number[]> = { plus: [1, 2, 3], minus: [5, 6, 7] };
-/** Fixed parts: the resistor joins rows 2 and 5; the LED's legs sit in rows 5 and 6. */
-export const RESISTOR_ROWS = [2, 5] as const;
-export const LED_ROWS = [5, 6] as const;
+/** Every movable end: both resistor legs, both LED legs, both ends of the return jumper. */
+export const END_IDS = ["resA", "resB", "ledA", "ledB", "jmpA", "jmpB"] as const;
+export type EndId = (typeof END_IDS)[number];
 
 export interface Board {
-  /** What each battery clip grips on its jumper: the stripped copper end or the plastic cover. */
-  grips: Record<LeadId, Grip>;
-  /** The breadboard row each jumper's far end is pushed into. */
-  rows: Record<LeadId, number>;
-  /** false: long leg in row 5 (toward plus). true: turned around. */
+  /** Which pair of rails the two power jumpers are pushed into. */
+  side: Side;
+  switchOn: boolean;
+  /** What each battery clip grips on its power jumper: the bare copper tip or the plastic jacket. */
+  clips: Record<LeadId, Grip>;
+  ends: Record<EndId, Hole>;
+  /** false: the LED's long leg is the ledA end. true: turned around, the long leg is the ledB end. */
   ledFlipped: boolean;
 }
 
-export const GOOD_BOARD: Board = { grips: { plus: "copper", minus: "copper" }, rows: { plus: 2, minus: 6 }, ledFlipped: false };
+/** The fixed rail holes of the two power jumpers (bottom row, so no layout uses them). */
+export const powerHole = (side: Side, lead: LeadId): Hole => hole(`${side}${lead === "plus" ? "+" : "-"}` as Col, ROW_COUNT);
 
-export type Fault = { type: "grip"; lead: LeadId } | { type: "row"; lead: LeadId; row: number } | { type: "led" };
-export type FaultType = Fault["type"];
-
-export function applyFaults(faults: readonly Fault[]): Board {
-  const board: Board = { grips: { ...GOOD_BOARD.grips }, rows: { ...GOOD_BOARD.rows }, ledFlipped: false };
-  for (const fault of faults) {
-    if (fault.type === "grip") board.grips[fault.lead] = "insulation";
-    else if (fault.type === "row") board.rows[fault.lead] = fault.row;
-    else board.ledFlipped = true;
-  }
-  return board;
+/** The beacon as built in Build a Beacon: resistor from the plus rail to row `top`, LED long leg in row `top` and
+ * short leg two rows down, return jumper from that row to the minus rail. */
+export function goodBoard(side: Side, top: number): Board {
+  const part: Col = side === "L" ? "c" : "h";
+  const led: Col = side === "L" ? "e" : "f";
+  return {
+    side,
+    switchOn: true,
+    clips: { plus: "copper", minus: "copper" },
+    ends: {
+      resA: hole(`${side}+` as Col, top),
+      resB: hole(part, top),
+      ledA: hole(led, top),
+      ledB: hole(led, top + 2),
+      jmpA: hole(part, top + 2),
+      jmpB: hole(`${side}-` as Col, top + 2),
+    },
+    ledFlipped: false,
+  };
 }
 
-export type Circuit = "lit" | "open" | "reversed" | "bypassed" | "unprotected" | "shorted";
+export type Fault = { type: "clip"; lead: LeadId } | { type: "move"; end: EndId; hole: Hole } | { type: "led" };
+
+export function withFaults(board: Board, faults: readonly Fault[]): Board {
+  const next: Board = { ...board, clips: { ...board.clips }, ends: { ...board.ends } };
+  for (const f of faults) {
+    if (f.type === "clip") next.clips[f.lead] = "plastic";
+    else if (f.type === "move") next.ends[f.end] = f.hole;
+    else next.ledFlipped = !next.ledFlipped;
+  }
+  return next;
+}
+
+export type Circuit = "lit" | "off" | "open" | "reversed" | "bypassed" | "unprotected" | "shorted";
 
 /**
- * Works the loop out from the nets. Nodes: battery plus, battery minus and the seven row strips. A clip joins its
- * battery end to its jumper's row only when it grips copper. The resistor joins its two rows. The LED conducts one
- * way, from the long leg's row to the short leg's row.
- *   lit          plus reaches the long leg, the short leg reaches minus, and the resistor is in the way
- *   open         some part of that path is missing
- *   reversed     the path is complete but the LED faces the wrong way
- *   bypassed     plus and minus are joined through the resistor with the LED left out (a closed loop, LED dark)
- *   unprotected  the LED would sit across the cells with no resistor (cannot be reached with these jumpers)
- *   shorted      plus and minus share a strip (cannot be reached with these jumpers)
+ * Works the circuit out from the nets. A clip joins its battery end to its rail only when it grips copper; the jumper
+ * joins its two holes; the resistor joins its two holes; the LED conducts from its long leg to its short leg.
+ *   off          the switch is open: nothing is powered and nothing is judged
+ *   shorted      plus and minus are joined by bare metal
+ *   unprotected  the LED sits forward across the cells with no resistor in its path
+ *   bypassed     both LED legs share one strip, or plus reaches minus through the resistor with the LED left out
+ *   lit          plus → resistor → LED forward → minus, in either series order
+ *   reversed     that same path with the LED facing the wrong way
+ *   open         some part of the path is missing
+ * Only `lit` lights the beacon. `shorted` and `unprotected` trip the safety cutoff.
  */
 export function evaluate(board: Board): Circuit {
-  const P = 0;
-  const N = 8;
-  const joined = (withResistor: boolean) => {
-    const parent = Array.from({ length: 9 }, (_, i) => i);
-    const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-    const join = (a: number, b: number) => {
-      parent[find(a)] = find(b);
-    };
-    if (board.grips.plus === "copper") join(P, board.rows.plus);
-    if (board.grips.minus === "copper") join(N, board.rows.minus);
-    if (withResistor) join(RESISTOR_ROWS[0], RESISTOR_ROWS[1]);
-    return (a: number, b: number) => find(a) === find(b);
+  if (!board.switchOn) return "off";
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    const p = parent.get(x);
+    if (p === undefined || p === x) return x;
+    const root = find(p);
+    parent.set(x, root);
+    return root;
   };
-  const wired = joined(true);
-  const bare = joined(false);
-  if (bare(P, N)) return "shorted";
-  const [a, b] = LED_ROWS;
-  const anode = board.ledFlipped ? b : a;
-  const cathode = board.ledFlipped ? a : b;
-  if (wired(P, N)) return "bypassed";
-  if (wired(P, anode) && wired(N, cathode)) return bare(P, anode) && bare(N, cathode) ? "unprotected" : "lit";
-  if (wired(P, cathode) && wired(N, anode)) return "reversed";
+  const join = (a: string, b: string) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (const lead of LEAD_IDS) if (board.clips[lead] === "copper") join(lead === "plus" ? "P" : "N", netOf(powerHole(board.side, lead)));
+  join(netOf(board.ends.jmpA), netOf(board.ends.jmpB));
+  const same = (a: string, b: string) => find(a) === find(b);
+  const r1 = netOf(board.ends.resA);
+  const r2 = netOf(board.ends.resB);
+  const anode = netOf(board.ledFlipped ? board.ends.ledB : board.ends.ledA);
+  const cathode = netOf(board.ledFlipped ? board.ends.ledA : board.ends.ledB);
+
+  if (same("P", "N")) return "shorted";
+  if (same("P", anode) && same("N", cathode)) return "unprotected";
+  if (same(anode, cathode)) return "bypassed";
+  const through = (from: string, a: string, b: string, to: string) => (same(from, r1) && same(r2, a) && same(b, to)) || (same(from, r2) && same(r1, a) && same(b, to));
+  // Series order one: plus, resistor, LED, minus. Order two: plus, LED, resistor, minus.
+  const series = (first: string, second: string) =>
+    through("P", first, second, "N") || (same("P", first) && ((same(second, r1) && same(r2, "N")) || (same(second, r2) && same(r1, "N"))));
+  if (!same(r1, r2) && series(anode, cathode)) return "lit";
+  if (!same(r1, r2) && series(cathode, anode)) return "reversed";
+  if (!same(r1, r2) && ((same("P", r1) && same("N", r2)) || (same("P", r2) && same("N", r1)))) return "bypassed";
   return "open";
 }
 
 export const boardLit = (board: Board): boolean => evaluate(board) === "lit";
+export const cutoff = (board: Board): boolean => {
+  const c = evaluate(board);
+  return c === "unprotected" || c === "shorted";
+};
 
-/** The check, always in this order. */
-export const CHECK_IDS = ["contact", "rows", "led"] as const;
+/** The four-point check, always in this order. */
+export const CHECK_IDS = ["switch", "insulation", "row", "led"] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 
-export function checkPasses(board: Board, check: CheckId): boolean {
-  if (check === "contact") return board.grips.plus === "copper" && board.grips.minus === "copper";
-  if (check === "rows") return board.rows.plus === GOOD_BOARD.rows.plus && board.rows.minus === GOOD_BOARD.rows.minus;
-  return !board.ledFlipped;
-}
-export const failingChecks = (board: Board): CheckId[] => CHECK_IDS.filter((id) => !checkPasses(board, id));
-
-/** Joints that are not as the good board has them. */
-export function wrongJoints(board: Board): number {
-  return LEAD_IDS.filter((id) => board.grips[id] !== "copper").length + LEAD_IDS.filter((id) => board.rows[id] !== GOOD_BOARD.rows[id]).length + (board.ledFlipped ? 1 : 0);
+/** The earliest point of the check that fails for the board as it stands, or null when the beacon is lit. */
+export function earliestFailing(board: Board): CheckId | null {
+  if (!board.switchOn) return "switch";
+  if (board.clips.plus !== "copper" || board.clips.minus !== "copper") return "insulation";
+  const c = evaluate(board);
+  if (c === "lit") return null;
+  return c === "reversed" || c === "unprotected" ? "led" : "row";
 }
 
-/** Screen 2 always shows this one fault. */
-export const GUIDED_FAULT: Fault = { type: "row", lead: "minus", row: 7 };
-/** Screen 3's lanterns. The first starts whole: the learner tests the insulation contact on it. */
-export const PRACTICE_FAULTS: readonly (readonly Fault[])[] = [[], [{ type: "row", lead: "plus", row: 3 }], [{ type: "led" }]];
-export const PRACTICE_BOARDS = PRACTICE_FAULTS.length;
+/** Movable things, for comparing two boards (the switch is not one of them). */
+export type Element = `clip:${LeadId}` | `end:${EndId}` | "led";
+export function changedElements(board: Board, from: Board): Element[] {
+  const out: Element[] = [];
+  for (const lead of LEAD_IDS) if (board.clips[lead] !== from.clips[lead]) out.push(`clip:${lead}`);
+  for (const end of END_IDS) if (board.ends[end] !== from.ends[end]) out.push(`end:${end}`);
+  if (board.ledFlipped !== from.ledFlipped) out.push("led");
+  return out;
+}
 
-/** Screen 4: two faults of different kinds on one beacon. */
+/** Every hole something sits in (the power jumpers' rail holes included). */
+export function occupied(board: Board): Hole[] {
+  return [...END_IDS.map((id) => board.ends[id]), powerHole(board.side, "plus"), powerHole(board.side, "minus")];
+}
+export const endAt = (board: Board, h: Hole): EndId | null => END_IDS.find((id) => board.ends[id] === h) ?? null;
+
+/** Screens 2 and 3 use this beacon; Screen 4's rounds start from it. */
+export const BENCH_BOARD: Board = goodBoard("L", 4);
+/** Screen 2: a reversed LED and a return jumper one row off. */
+export const S2_FAULTS: readonly Fault[] = [{ type: "led" }, { type: "move", end: "jmpA", hole: "c7" }];
+/** Screen 4: one fault per round, in the order of the check. */
+export const ROUND_FAULTS: readonly Fault[] = [{ type: "clip", lead: "plus" }, { type: "move", end: "jmpA", hole: "c7" }, { type: "led" }];
+export const ROUND_ELEMENT: readonly Element[] = ["clip:plus", "end:jmpA", "led"];
+export const ROUNDS = ROUND_FAULTS.length;
+
+/** Screen 5: the four changed two-fault beacons of the teaching contract. */
 export const VARIANTS = {
-  A: [{ type: "grip", lead: "minus" }, { type: "led" }],
-  B: [{ type: "grip", lead: "minus" }, { type: "row", lead: "plus", row: 1 }],
-  C: [{ type: "row", lead: "plus", row: 1 }, { type: "led" }],
-  D: [{ type: "grip", lead: "plus" }, { type: "row", lead: "minus", row: 7 }],
-  E: [{ type: "row", lead: "minus", row: 7 }, { type: "led" }],
-} as const satisfies Record<string, readonly [Fault, Fault]>;
+  A: { side: "L", top: 6, faults: [{ type: "clip", lead: "plus" }, { type: "led" }] },
+  B: { side: "R", top: 3, faults: [{ type: "move", end: "jmpA", hole: "h6" }, { type: "led" }] },
+  C: { side: "L", top: 2, faults: [{ type: "clip", lead: "minus" }, { type: "move", end: "ledB", hole: "f4" }] },
+  D: { side: "R", top: 7, faults: [{ type: "move", end: "resB", hole: "h6" }, { type: "led" }] },
+} as const satisfies Record<string, { side: Side; top: number; faults: readonly [Fault, Fault] }>;
 export type VariantId = keyof typeof VARIANTS;
 export const VARIANT_IDS = Object.keys(VARIANTS) as VariantId[];
+export const variantBoard = (id: VariantId): Board => withFaults(goodBoard(VARIANTS[id].side, VARIANTS[id].top), VARIANTS[id].faults);
 
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
 
-const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
+export const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`));
 
-export const CLIP_NAMES: Record<LeadId, string> = { plus: ON5["on5.ctl.clipPlus"], minus: ON5["on5.ctl.clipMinus"] };
-export const LEAD_NAMES: Record<LeadId, string> = { plus: ON5["on5.ctl.leadPlus"], minus: ON5["on5.ctl.leadMinus"] };
-export const CHECK_NAMES: Record<CheckId, string> = { contact: ON5["on5.check.contact"], rows: ON5["on5.check.rows"], led: ON5["on5.check.led"] };
 export const MODE_NAMES: Record<ScreenId, string> = {
-  s1: ON5["on5.mode.s1"],
-  s2: ON5["on5.mode.s2"],
-  s3: ON5["on5.mode.s3"],
-  s4: ON5["on5.mode.s4"],
-  s5: ON5["on5.mode.s5"],
+  s1: L5["l5.mode.explore"],
+  s2: L5["l5.mode.discover"],
+  s3: L5["l5.mode.model"],
+  s4: L5["l5.mode.guided"],
+  s5: L5["l5.mode.check"],
 };
-export const gripLabel = (lead: LeadId, grip: Grip): string => fill(grip === "copper" ? ON5["on5.ctl.gripCopper"] : ON5["on5.ctl.gripInsulation"], { name: CLIP_NAMES[lead] });
-export const rowLabel = (row: number): string => fill(ON5["on5.ctl.row"], { row });
-export const ledLabel = (flipped: boolean): string => (flipped ? ON5["on5.ctl.ledReversed"] : ON5["on5.ctl.ledForward"]);
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-export interface S2 {
-  /** Professor's worked check: 0 not started, 1 clips, 2 rows (the fault is found here). */
-  checkStep: 0 | 1 | 2;
-  /** Started with static steps (reduced motion): one press per step and nothing animates. */
-  instant: boolean;
-  /** Step 2 has finished showing. The repair opens only now, however fast the learner presses. */
-  demoDone: boolean;
-  /** The learner changed a joint that was already right. */
-  detour: boolean;
-  done: boolean;
+export interface S1 {
+  switchOn: boolean;
+  /** The close-up has been opened at least once; and whether it is open now. */
+  inspected: boolean;
+  closeUp: boolean;
 }
 
-export type S3Phase = "predict" | "test";
+export type S2Step = "predict" | "why" | "test" | "explain";
+export interface S2 {
+  step: S2Step;
+  /** The highlighted option. Moving it (arrow keys included) commits nothing: only the step button does. */
+  predict: number | null;
+  why: number | null;
+  /** The LED alone was fixed and the beacon was seen dark with the switch on. Never cleared. */
+  seenDark: boolean;
+  /** Both repairs were tested under power: the dark first fix was seen and the beacon is lit. */
+  tested: boolean;
+  reconcile: number | null;
+}
 
 export interface S3 {
-  /** Which lantern is on the bench (0..2). */
-  index: number;
-  /** Lantern 1 only: Predict comes before the test. Later lanterns are always "test". */
-  phase: S3Phase;
-  predict: number | null;
-  /** Lantern 1: the lit lantern went dark because the plus clip, and only it, moved onto the plastic cover. */
-  cycle: boolean;
-  /** Lantern 1: that clean dark was seen and the clip is back on copper with the lantern lit. Never cleared. */
-  observed: boolean;
-  /** The learner changed something on the current lantern. */
-  touched: boolean;
+  /** Checkpoints visited, in order (0..4). */
+  visited: number;
 }
 
-/** first: the session's first independent beacon. fresh: a later beacon with a mix not seen yet. practice: unaided
- * mastery is already earned, or every mix already appeared this session, so this beacon can never certify. */
+export interface S4 {
+  /** Professor's worked check: 0 not started, 1 switch, 2 bare copper (the clip on plastic is found here). */
+  modelStep: 0 | 1 | 2;
+  /** Started with static steps (reduced motion): one press per step and nothing animates. */
+  instant: boolean;
+  /** Step 2 has finished showing. The rounds open only now, however fast the learner presses. */
+  modelDone: boolean;
+  round: number;
+  /** The round on the bench was lit, protected, with the switch on. */
+  roundDone: boolean;
+}
+
+/** first: the session's first independent beacon. fresh: a later beacon with a layout not seen yet. practice: unaided
+ * mastery is already earned, or every layout already appeared this session, so this beacon can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
 export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
 
@@ -193,16 +273,15 @@ export interface Attempt {
   id: number;
   variant: VariantId;
   kind: AttemptKind;
-  /** Dealt from the finale (Try a fresh beacon / Practice another beacon). */
+  /** Dealt by Try a fresh two-fault board / Practice another two-fault board. */
   viaDeal: boolean;
-  /** Show hint was pressed at least once. Never cleared: not by a restart, a skip or anything else. */
+  /** A hint was shown on this layout, now or earlier in the session. Never cleared. */
   assisted: boolean;
   hintLevel: 0 | 1 | 2;
   touched: boolean;
   solved: boolean;
-  /** Bench changes made on this beacon, and how many of them moved a joint that was right. Measures only. */
+  /** Bench changes made on this beacon. A measure only. */
   moves: number;
-  detours: number;
 }
 
 export interface RunResult {
@@ -213,72 +292,81 @@ export interface RunResult {
 
 export interface Lesson {
   screen: ScreenId;
-  /** Screen 1: the cover has been opened at least once; and whether it is open now. */
-  inspected: boolean;
-  coverOpen: boolean;
-  /** The board on the bench (Screens 2-4). */
+  s1: S1;
+  /** The board on the bench (Screens 2-5). */
   board: Board;
+  /** The board the bench started from (Screen 4: this round's start). */
+  start: Board;
   s2: S2;
   s3: S3;
+  s4: S4;
   attempt: Attempt | null;
   /** Result of the solved attempt, or the skipped recap. */
   result: RunResult | null;
-  /** Screen 5: first and only Explain pick. Never graded. */
-  explain: number | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Mixes dealt as a first or fresh beacon this session (a solve in a skipped run gives its mix back). Kept across
-   * Replay from start. */
+  /** Layouts dealt as a first or fresh beacon this session (a skipped run gives its layout back). Kept across Replay
+   * from start. */
   seen: VariantId[];
+  /** Layouts a hint was shown on this session. A hinted layout is assisted whenever it comes back. */
+  hinted: VariantId[];
   lastDealt: VariantId | null;
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
   best: "unaided" | "assisted" | null;
-  /** Hints shown this session (a measure; the latch that matters is Attempt.assisted). */
   hintsShown: number;
   /** Polite live-region text for the latest change. */
   live: string;
 }
 
 export type Action =
-  /** Screen 1: open or close the beacon's cover. */
+  /** Screen 1 (the entrance beacon) and the bench switch on Screens 2, 4 and 5. */
+  | { type: "toggleSwitch" }
+  /** Screen 1: open or close the board close-up. */
   | { type: "inspect" }
-  | { type: "toggleGrip"; lead: LeadId }
-  | { type: "moveLead"; lead: LeadId; row: number }
+  | { type: "toggleClip"; lead: LeadId }
+  | { type: "moveEnd"; end: EndId; hole: Hole }
   | { type: "flipLed" }
+  | { type: "pickPredict"; index: number }
+  | { type: "pickWhy"; index: number }
+  /** The rail's step button: commit Predict, commit Why, leave Test for Explain (Screen 2); next round (Screen 4). */
+  | { type: "advance" }
+  | { type: "reconcile"; index: number }
+  /** Screen 3: a checkpoint hotspot (in order only) or the Check next point button. */
+  | { type: "check"; index: number }
+  | { type: "checkNext" }
   /** Watch Professor check. `instant` (reduced motion): static steps, one press each. Otherwise the press only starts
    * the check; step 2 and its end arrive by themselves. */
   | { type: "profCheck"; instant?: boolean }
-  /** The animated check reaching its second step by itself (never starts the check). */
   | { type: "profCheckAuto" }
-  /** Step 2 has been shown: the repair opens. */
   | { type: "profCheckDone" }
-  | { type: "pickPredict"; index: number }
-  /** The rail's step button on Screen 3: Test it (Predict), Next lantern. */
-  | { type: "advance" }
-  | { type: "explain"; index: number }
   | { type: "hint" }
   | { type: "deal" }
   | { type: "continue" }
   | { type: "skip" }
   | { type: "restart" };
 
-const FRESH_S2: S2 = { checkStep: 0, instant: false, demoDone: false, detour: false, done: false };
-const FRESH_S3: S3 = { index: 0, phase: "predict", predict: null, cycle: false, observed: false, touched: false };
+const FRESH_S1: S1 = { switchOn: false, inspected: false, closeUp: false };
+const FRESH_S2: S2 = { step: "predict", predict: null, why: null, seenDark: false, tested: false, reconcile: null };
+const FRESH_S3: S3 = { visited: 0 };
+const FRESH_S4: S4 = { modelStep: 0, instant: false, modelDone: false, round: 0, roundDone: false };
+const S2_BOARD: Board = withFaults(BENCH_BOARD, S2_FAULTS);
+export const roundBoard = (round: number): Board => withFaults(BENCH_BOARD, [ROUND_FAULTS[round]]);
 
 export function startLesson(): Lesson {
   return {
     screen: "s1",
-    inspected: false,
-    coverOpen: false,
-    board: applyFaults([GUIDED_FAULT]),
+    s1: FRESH_S1,
+    board: S2_BOARD,
+    start: S2_BOARD,
     s2: FRESH_S2,
     s3: FRESH_S3,
+    s4: FRESH_S4,
     attempt: null,
     result: null,
-    explain: null,
     skipped: false,
     seen: [],
+    hinted: [],
     lastDealt: null,
     deals: 0,
     best: null,
@@ -289,249 +377,269 @@ export function startLesson(): Lesson {
 
 // ── Gates ─────────────────────────────────────────────────────────────────────
 
-/** Is the beacon (or lantern) on this screen lit? Screen 1 is always dark; the finale is lit once the check is solved. */
+/** Is the beacon on this screen lit? Screen 1 is always dark. */
 export function isLit(state: Lesson): boolean {
   if (state.screen === "s1") return false;
   if (state.screen === "s5") return !!state.attempt?.solved;
   return boardLit(state.board);
 }
 
-/** Screen 3: the lantern on the bench is finished. */
-export function s3BoardDone(state: Lesson): boolean {
-  if (state.s3.index === 0) return state.s3.observed && boardLit(state.board);
-  return boardLit(state.board);
-}
+export const s3Done = (s3: S3): boolean => s3.visited >= CHECK_IDS.length;
 
-/** Bench controls (clips, wire ends, LED) take input. */
-export function controlsLive(state: Lesson): boolean {
+/** Which bench controls take input now. `led`: only the switch and the LED flip (Screen 2 before the dark first fix
+ * has been seen). */
+export function controls(state: Lesson): "none" | "switch" | "led" | "all" {
   switch (state.screen) {
     case "s1":
-      return true;
+      return "switch";
     case "s2":
-      return state.s2.checkStep === 2 && state.s2.demoDone && !state.s2.done;
+      if (state.s2.step !== "test" || state.s2.tested) return "none";
+      return state.s2.seenDark ? "all" : "led";
     case "s3":
-      return state.s3.phase === "test" && !s3BoardDone(state);
+      return "none";
     case "s4":
-      return !!state.attempt && !state.attempt.solved && !state.result;
+      return state.s4.modelDone && !state.s4.roundDone ? "all" : "none";
     case "s5":
-      return false;
+      return state.attempt && !state.attempt.solved && !state.result ? "all" : "none";
   }
 }
 
-/** The screen's own work is finished (Continue opens; the finale has no Continue). */
+/** The screen's own work is finished (Continue opens; Screen 5 has no Continue). */
 export function screenDone(state: Lesson): boolean {
   switch (state.screen) {
     case "s1":
-      return state.inspected;
+      return state.s1.switchOn && state.s1.inspected;
     case "s2":
-      return state.s2.done;
+      return state.s2.step === "explain" && state.s2.reconcile !== null;
     case "s3":
-      return state.s3.index === PRACTICE_BOARDS - 1 && s3BoardDone(state);
+      return s3Done(state.s3);
     case "s4":
-      return !!state.attempt?.solved;
+      return state.s4.modelDone && state.s4.round === ROUNDS - 1 && state.s4.roundDone;
     case "s5":
       return false;
   }
 }
 
-/** The rail's step button is ready (Screen 3). */
+/** The rail's step button is ready. */
 export function canAdvance(state: Lesson): boolean {
-  if (state.screen !== "s3") return false;
-  if (state.s3.phase === "predict") return state.s3.predict !== null;
-  return state.s3.index < PRACTICE_BOARDS - 1 && s3BoardDone(state);
+  if (state.screen === "s2") {
+    if (state.s2.step === "predict") return state.s2.predict !== null;
+    if (state.s2.step === "why") return state.s2.why !== null;
+    return state.s2.step === "test" && state.s2.tested;
+  }
+  if (state.screen === "s4") return state.s4.roundDone && state.s4.round < ROUNDS - 1;
+  return false;
 }
+
+/** Engineering depth opens only once its screen's work is done. */
+export const depthOpen = (state: Lesson): boolean => (state.screen === "s2" || state.screen === "s3") && screenDone(state);
 
 export const unseenVariants = (seen: readonly VariantId[]): VariantId[] => VARIANT_IDS.filter((id) => !seen.includes(id));
 
-/** Unaided mastery: a first or fresh two-fault beacon, lit with no hint, in a run with no skipped screen. */
+/** Unaided mastery: a first or fresh two-fault beacon, lit and protected with the switch on, with no hint on that
+ * layout, in a run with no skipped screen. */
 export function earnsUnaidedMastery(state: Lesson): boolean {
   const a = state.attempt;
   return !!a && a.solved && !a.assisted && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
 }
 
+/** XP this session holds. It is the best single result, so a retry or a repeat can never add to it. */
+export const sessionXp = (state: Lesson): number => (state.best === "unaided" ? UNAIDED_XP : state.best === "assisted" ? ASSISTED_XP : 0);
+
 // ── Words ─────────────────────────────────────────────────────────────────────
 
+export function boardPill(board: Board): string {
+  const c = evaluate(board);
+  if (c === "off") return L5["l5.status.beaconOff"];
+  if (c === "unprotected" || c === "shorted") return L5["l5.status.cutoffTripped"];
+  return c === "lit" ? L5["l5.status.beaconLit"] : L5["l5.status.beaconDark"];
+}
+
 export function statusPill(state: Lesson): string {
-  if (state.screen === "s1") return ON5["on5.status.fortDark"];
-  if (state.screen === "s5") return isLit(state) ? ON5["on5.status.fortLit"] : ON5["on5.status.fortDark"];
-  return boardLit(state.board) ? ON5["on5.status.beaconLit"] : ON5["on5.status.beaconDark"];
+  if (state.screen === "s1") return state.s1.switchOn ? L5["l5.status.beaconDark"] : L5["l5.status.beaconOff"];
+  if (state.screen === "s3") return L5["l5.status.beaconLit"];
+  if (state.screen === "s5" && state.attempt?.solved) return L5["l5.status.beaconLit"];
+  return boardPill(state.board);
 }
 
-export const PREDICT_KEY = ON5_QUESTIONS.S3_Predict.correctIndex;
-export const EXPLAIN_KEY = ON5_QUESTIONS.S5_Explain.correctIndex;
+export const PREDICT_KEY = L5_QUESTIONS.L5_S2_Predict.correctIndex;
+export const WHY_KEY = L5_QUESTIONS.L5_S2_Why.correctIndex;
+export const RECONCILE_KEY = L5_QUESTIONS.L5_S2_Reconcile.correctIndex;
 export const UNSURE = 3;
-export const PREDICT_OPTIONS: readonly string[] = [ON5["on5.s3.predict.opt0"], ON5["on5.s3.predict.opt1"], ON5["on5.s3.predict.opt2"], ON5["on5.s3.predict.opt3"]];
-export const EXPLAIN_OPTIONS: readonly string[] = [ON5["on5.s5.explain.opt0"], ON5["on5.s5.explain.opt1"]];
+export const PREDICT_OPTIONS: readonly string[] = [L5["l5.s2.predict.opt0"], L5["l5.s2.predict.opt1"], L5["l5.s2.predict.opt2"], L5["l5.s2.predict.opt3"]];
+export const WHY_OPTIONS: readonly string[] = [L5["l5.s2.why.opt0"], L5["l5.s2.why.opt1"], L5["l5.s2.why.opt2"], L5["l5.s2.why.opt3"]];
+export const RECONCILE_OPTIONS: readonly string[] = [L5["l5.s2.reconcile.opt0"], L5["l5.s2.reconcile.opt1"]];
 
-/** Screen 3, lantern 1: the line for the prediction once the test has been seen. Never a penalty. */
-export function s3FeedbackKey(predict: number | null): On5Key {
-  if (predict === PREDICT_KEY) return "on5.s3.fb.held";
-  return predict === null || predict === UNSURE ? "on5.s3.fb.unsure" : "on5.s3.fb.notHeld";
+/** One of the 16 Predict and Why pairs to its feedback line. Never a penalty. */
+export function s2FeedbackKey(predict: number, why: number): L5Key {
+  const whyKey = why === WHY_KEY;
+  if (predict === PREDICT_KEY) return whyKey ? "l5.s2.fb.bothMatched" : why === UNSURE ? "l5.s2.fb.outcomeUncertainWhy" : "l5.s2.fb.outcomeOnly";
+  if (predict === UNSURE) return whyKey ? "l5.s2.fb.uncertainWithReason" : "l5.s2.fb.uncertainExplored";
+  return whyKey ? "l5.s2.fb.reasonOnly" : "l5.s2.fb.neitherMatched";
 }
 
-/** Screen 2 repair line: guidance for the board as it stands while dark, the success line once lit. */
-export function s2LineKey(state: Lesson): On5Key | null {
-  const { s2, board } = state;
-  if (s2.done) return s2.detour ? "on5.s2.successRestored" : "on5.s2.success";
-  if (!s2.demoDone) return null;
-  const guidedFixed = board.rows.minus === GOOD_BOARD.rows.minus;
-  if (wrongJoints(board) - (guidedFixed ? 0 : 1) === 0) return null;
-  return guidedFixed ? "on5.s2.wrongOtherAfterFix" : "on5.s2.wrongOther";
-}
-export const s2Line = (state: Lesson): string | null => {
-  const key = s2LineKey(state);
-  return key ? ON5[key] : null;
-};
-/** Screen 2 action chip. */
-export const s2Prompt = (state: Lesson): string => (state.board.rows.minus === GOOD_BOARD.rows.minus && !state.s2.done ? ON5["on5.s2.promptRestore"] : ON5["on5.s2.prompt"]);
+const CUTOFF_KEY = (c: Circuit): L5Key | null => (c === "unprotected" ? "l5.s5.rejectUnprotected" : c === "shorted" ? "l5.s5.rejectShort" : null);
 
-const S3_TEXT: readonly On5Key[] = ["on5.s3.b1.text", "on5.s3.b2.text", "on5.s3.b3.text"];
-const S3_SUCCESS: readonly On5Key[] = ["on5.s3.b1.success", "on5.s3.b2.success", "on5.s3.b3.success"];
-
-export interface S3View {
-  boardLabel: string;
-  text: string;
-  prompt: string | null;
-  /** A nudge or the success line for the lantern as it stands. */
-  line: { tone: "ok" | "hint"; text: string } | null;
-  done: boolean;
+/** Screen 2 Test: the action chip. */
+export function s2Prompt(state: Lesson): string {
+  if (!state.board.switchOn) return L5["l5.s2.test.promptSwitchOn"];
+  return state.s2.seenDark ? L5["l5.s2.test.promptJumper"] : L5["l5.s2.test.prompt"];
 }
 
-/** Screen 3, lantern 1 test: what is still missing. */
-export function s3NudgeKey(state: Lesson): On5Key | null {
-  const { s3, board } = state;
-  if (state.screen !== "s3" || s3.phase !== "test") return null;
-  if (s3.index === 0) {
-    if (s3BoardDone(state)) return null;
-    const others = wrongJoints(board) - (board.grips.plus === "insulation" ? 1 : 0);
-    if (others > 0) return "on5.s3.b1.nudgeOther";
-    if (board.grips.plus === "insulation") return "on5.s3.b1.nudgeBack";
-    return null;
-  }
-  return s3.touched && !boardLit(board) ? "on5.s3.stillDark" : null;
+/** Screen 2 Test: the one line for the board as it stands, or null. */
+export function s2LineKey(state: Lesson): L5Key | null {
+  if (state.screen !== "s2" || state.s2.step !== "test") return null;
+  if (state.s2.tested) return "l5.s2.liveBothFixedLit";
+  if (!state.board.switchOn) return "l5.s2.test.nudgeSwitchOn";
+  const c = evaluate(state.board);
+  const stop = CUTOFF_KEY(c);
+  if (stop) return stop;
+  // The LED-specific nudge is true only while the LED still faces forward and the loop is open elsewhere.
+  if (state.s2.seenDark && c === "open" && !state.board.ledFlipped) return "l5.s2.test.nudgeSecondFault";
+  return null;
 }
 
-export function s3View(state: Lesson): S3View {
-  const { s3 } = state;
-  const done = s3BoardDone(state);
-  const boardLabel = fill(ON5["on5.s3.boardLabel"], { current: s3.index + 1, total: PRACTICE_BOARDS });
-  if (s3.index === 0 && s3.phase === "predict") return { boardLabel, text: ON5["on5.s3.b1.text"], prompt: null, line: null, done: false };
-  const nudge = s3NudgeKey(state);
-  const success = s3.index === 0 ? `${ON5[s3FeedbackKey(s3.predict)]}` : ON5[S3_SUCCESS[s3.index]];
+const CHECK_BTN: readonly L5Key[] = ["l5.s3.check1Btn", "l5.s3.check2Btn", "l5.s3.check3Btn", "l5.s3.check4Btn"];
+const CHECK_CAPTION: readonly L5Key[] = ["l5.s3.check1Caption", "l5.s3.check2Caption", "l5.s3.check3Caption", "l5.s3.check4Caption"];
+export const CHECK_LABELS: readonly string[] = CHECK_BTN.map((k) => L5[k]);
+export const CHECK_CAPTIONS: readonly string[] = CHECK_CAPTION.map((k) => L5[k]);
+
+const ROUND_TEXT: readonly L5Key[] = ["l5.s4.round1Text", "l5.s4.round2Text", "l5.s4.round3Text"];
+const ROUND_PROMPT: readonly L5Key[] = ["l5.s4.round1Prompt", "l5.s4.round2Prompt", "l5.s4.round3Prompt"];
+const ROUND_SUCCESS: readonly L5Key[] = ["l5.s4.round1Success", "l5.s4.round2Success", "l5.s4.round3Success"];
+const ROUND_CHIP: readonly (readonly [L5Key, L5Key])[] = [
+  ["l5.s4.chipRound1Needed", "l5.s4.chipRound1Done"],
+  ["l5.s4.chipRound2Needed", "l5.s4.chipRound2Done"],
+  ["l5.s4.chipRound3Needed", "l5.s4.chipRound3Done"],
+];
+
+/** Screen 4: the three round chips. */
+export function s4Chips(state: Lesson): { text: string; done: boolean; current: boolean }[] {
+  const { round, roundDone, modelDone } = state.s4;
+  return ROUND_CHIP.map(([needed, done], i) => {
+    const isDone = i < round || (i === round && roundDone);
+    return { text: L5[isDone ? done : needed], done: isDone, current: modelDone && i === round && !roundDone };
+  });
+}
+
+/** Screen 4: the one line for the round as it stands: its success, or what is in the way, or null. */
+export function s4LineKey(state: Lesson): L5Key | null {
+  const { s4, board } = state;
+  if (state.screen !== "s4" || !s4.modelDone) return null;
+  if (s4.roundDone) return ROUND_SUCCESS[s4.round];
+  if (!board.switchOn) return "l5.s4.wrongSwitchOff";
+  const c = evaluate(board);
+  if (c === "unprotected") return "l5.s4.wrongUnprotected";
+  if (c === "shorted") return "l5.s5.rejectShort";
+  // A part that started this round sound has been moved, and the beacon is dark.
+  if (changedElements(board, state.start).some((e) => e !== ROUND_ELEMENT[s4.round])) return "l5.s4.wrongOtherPart";
+  return null;
+}
+
+export function s4View(state: Lesson): { text: string; prompt: string | null; line: { tone: "ok" | "hint"; text: string } | null } {
+  const { s4 } = state;
+  if (!s4.modelDone) return { text: L5["l5.s4.textModel"], prompt: null, line: null };
+  const key = s4LineKey(state);
   return {
-    boardLabel,
-    text: s3.index === 0 ? ON5["on5.s3.b1.test.text"] : ON5[S3_TEXT[s3.index]],
-    prompt: s3.index === 0 ? ON5["on5.s3.b1.test.prompt"] : ON5["on5.s3.prompt"],
-    line: done ? { tone: "ok", text: success } : nudge ? { tone: "hint", text: ON5[nudge] } : null,
-    done,
+    text: L5[ROUND_TEXT[s4.round]],
+    prompt: s4.roundDone ? null : L5[ROUND_PROMPT[s4.round]],
+    line: key ? { tone: s4.roundDone ? "ok" : "hint", text: L5[key] } : null,
   };
 }
 
-/** The line under a disabled Screen 3 step button or Continue. */
-export function s3LockLine(state: Lesson): string {
-  const { s3 } = state;
-  if (s3.phase === "predict") return ON5["on5.s3.b1.lockPredict"];
-  if (s3.index === 0) return ON5["on5.s3.b1.lockTest"];
-  return s3.index === PRACTICE_BOARDS - 1 ? ON5["on5.s3.lockContinue"] : ON5["on5.s3.lockBoard"];
-}
+const HINT2: Record<CheckId, L5Key> = { switch: "l5.s5.hint2Switch", insulation: "l5.s5.hint2Insulation", row: "l5.s5.hint2Row", led: "l5.s5.hint2Led" };
 
-const HINT2: Record<CheckId, On5Key> = { contact: "on5.s4.hint2Contact", rows: "on5.s4.hint2Rows", led: "on5.s4.hint2Led" };
-
-/** Screen 4 hint for the beacon as it stands (only after the learner asked). Level 2 names the first check that still
- * fails, never a clip, a wire end or a row. */
-export function s4Hint(state: Lesson): { level: 1 | 2; text: string; check: CheckId | null } | null {
+/** Screen 5 hint for the beacon as it stands (only after the learner asked). Level 2 names the earliest failing point
+ * of the check, never a part, a hole or a count. */
+export function s5Hint(state: Lesson): { level: 1 | 2; text: string; check: CheckId | null } | null {
   const a = state.attempt;
-  if (state.screen !== "s4" || !a || a.solved || a.hintLevel === 0) return null;
-  if (a.hintLevel === 1) return { level: 1, text: ON5["on5.s4.hint1"], check: null };
-  const check = failingChecks(state.board)[0] ?? null;
-  return check ? { level: 2, text: ON5[HINT2[check]], check } : { level: 2, text: ON5["on5.s4.hint1"], check: null };
+  if (state.screen !== "s5" || !a || a.solved || state.result || a.hintLevel === 0) return null;
+  if (a.hintLevel === 1) return { level: 1, text: L5["l5.s5.hint1"], check: null };
+  const check = earliestFailing(state.board);
+  return check ? { level: 2, text: L5[HINT2[check]], check } : { level: 1, text: L5["l5.s5.hint1"], check: null };
 }
 
-/** Screen 4 entry line for a dealt attempt. */
-export function s4EntryText(state: Lesson): string {
+/** Screen 5 entry line for a dealt attempt. */
+export function s5EntryText(state: Lesson): string {
   const a = state.attempt;
-  if (!a) return "";
-  if (a.kind === "practice") return state.best === "unaided" ? ON5["on5.s4.replayTextPracticeMastered"] : ON5["on5.s4.replayTextPractice"];
-  return a.viaDeal ? ON5["on5.s4.replayTextFresh"] : ON5["on5.s4.text"];
+  if (!a) return L5["l5.s5.text"];
+  if (a.kind === "practice") return state.best === "unaided" ? L5["l5.s5.replayTextPracticeMastered"] : L5["l5.s5.replayTextPractice"];
+  return a.viaDeal ? L5["l5.s5.replayTextFresh"] : L5["l5.s5.text"];
 }
 
-/** Screen 4: only what a person at the bench sees. One fault or two read the same; nothing is named. */
-export function s4Observation(state: Lesson): string {
-  const a = state.attempt;
-  if (a?.solved) return ON5["on5.s4.solvedLive"];
-  return a?.touched ? ON5["on5.s4.neutralStillDark"] : ON5["on5.s4.neutralInitial"];
+/** Screen 5 while unsolved: only what a person at the bench sees. One fault left or two read the same. */
+export function s5ObservationKey(state: Lesson): L5Key {
+  const stop = CUTOFF_KEY(evaluate(state.board));
+  if (stop) return stop;
+  return state.attempt?.touched ? "l5.s5.neutralStillDark" : "l5.s5.neutralInitial";
 }
 
-export interface S5View {
-  /** The finale's line: the result of this run, or the skipped recap. */
+export interface S5Result {
   line: string;
   tone: "ok" | "hint";
   solved: boolean;
-  thisRun: string | null;
+  thisRun: string;
   best: string | null;
-  /** Label of the next-beacon button. */
+  /** Label of the next-beacon button, or null when only Replay from start is offered. */
   dealLabel: string | null;
 }
 
-const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? ON5["on5.s5.bestUnaided"] : best === "assisted" ? ON5["on5.s5.bestAssisted"] : null);
+const bestLine = (best: Lesson["best"]): string | null => (best === "unaided" ? L5["l5.s5.bestUnaided"] : best === "assisted" ? L5["l5.s5.bestAssisted"] : null);
 
-export function s5View(state: Lesson): S5View | null {
-  if (state.screen !== "s5") return null;
+/** Screen 5 once the run has a result: the solve, or the skipped recap. Null while the beacon is being repaired. */
+export function s5Result(state: Lesson): S5Result | null {
+  if (state.screen !== "s5" || !state.result) return null;
   const a = state.attempt;
-  const outcome = state.result?.outcome ?? null;
-  if (!a?.solved || !outcome) {
-    return { line: ON5["on5.s5.skippedRecap"], tone: "hint", solved: false, thisRun: ON5["on5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
-  }
-  // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
-  if (outcome === "skipped") return { line: ON5["on5.s5.skippedPriorSolved"], tone: "hint", solved: true, thisRun: ON5["on5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  const outcome = state.result.outcome;
+  if (!a?.solved) return { line: L5["l5.s5.skippedRecap"], tone: "hint", solved: false, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { line: L5["l5.s5.skippedPriorSolved"], tone: "hint", solved: true, thisRun: L5["l5.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   const unseenLeft = unseenVariants(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
     const line = mastered
       ? a.assisted
-        ? ON5["on5.s5.solvedPracticeMasteredAssisted"]
-        : ON5["on5.s5.solvedPracticeMasteredNoHint"]
+        ? L5["l5.s5.solvedPracticeMasteredAssisted"]
+        : L5["l5.s5.solvedPracticeMasteredNoHint"]
       : a.assisted
-        ? ON5["on5.s5.solvedPracticeAssisted"]
-        : ON5["on5.s5.solvedPracticeNoHint"];
-    return { line, tone: a.assisted ? "hint" : "ok", solved: true, thisRun: mastered ? ON5["on5.s5.xpPracticeMastered"] : ON5["on5.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: ON5["on5.s5.practiceAnotherBtn"] };
+        ? L5["l5.s5.solvedPracticeAssisted"]
+        : L5["l5.s5.solvedPracticeNoHint"];
+    return { line, tone: a.assisted ? "hint" : "ok", solved: true, thisRun: mastered ? L5["l5.s5.xpPracticeMastered"] : L5["l5.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L5["l5.s5.practiceAnotherBtn"] };
   }
-  if (outcome === "unaided") return { line: ON5["on5.s5.solvedUnaided"], tone: "ok", solved: true, thisRun: ON5["on5.s5.xpUnaided"], best: null, dealLabel: ON5["on5.s5.practiceAnotherBtn"] };
-  // Assisted: a fresh beacon is promised only while an unseen mix is left.
+  if (outcome === "unaided") return { line: L5["l5.s5.solvedUnaided"], tone: "ok", solved: true, thisRun: L5["l5.s5.xpUnaided"], best: null, dealLabel: L5["l5.s5.practiceAnotherBtn"] };
+  // Assisted: a fresh beacon is promised only while an unseen layout is left. An earlier unaided best stays shown.
   return {
-    line: unseenLeft ? ON5["on5.s5.solvedAssisted"] : ON5["on5.s5.solvedAssistedExhausted"],
+    line: unseenLeft ? L5["l5.s5.solvedAssisted"] : L5["l5.s5.solvedAssistedExhausted"],
     tone: "hint",
     solved: true,
-    thisRun: ON5["on5.s5.xpAssisted"],
+    thisRun: L5["l5.s5.xpAssisted"],
     best: null,
-    dealLabel: unseenLeft ? ON5["on5.s5.tryFreshBtn"] : ON5["on5.s5.practiceAnotherBtn"],
+    dealLabel: unseenLeft ? L5["l5.s5.tryFreshBtn"] : L5["l5.s5.practiceAnotherBtn"],
   };
 }
 
-/** The five learning measures the playbook asks for, as plain values (nothing is sent anywhere from the QA route). */
+/** The learning measures the playbook asks for, as plain values (nothing is sent anywhere from the QA route). */
 export function learningMeasures(state: Lesson) {
   const a = state.attempt;
   return {
-    predictFirstAttemptHeld: state.s3.predict === null ? null : state.s3.predict === PREDICT_KEY,
-    explainFirstAttemptFits: state.explain === null ? null : state.explain === EXPLAIN_KEY,
+    predictFirstAttemptHeld: state.s2.predict === null || state.s2.step === "predict" ? null : state.s2.predict === PREDICT_KEY,
+    explainFirstAttemptFits: state.s2.reconcile === null ? null : state.s2.reconcile === RECONCILE_KEY,
     transferOutcome: state.result?.outcome ?? null,
     hintLevel: a?.hintLevel ?? 0,
     hintsShown: state.hintsShown,
     replayUpgrade: !!a && a.viaDeal && state.result?.outcome === "unaided",
     completed: !!a?.solved && !state.skipped,
     moves: a?.moves ?? 0,
-    detours: a?.detours ?? 0,
   };
 }
 
 // ── Step ──────────────────────────────────────────────────────────────────────
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
-const pillOf = (board: Board): string => (boardLit(board) ? ON5["on5.status.beaconLit"] : ON5["on5.status.beaconDark"]);
+const say = (...parts: (string | null | undefined)[]): string => parts.filter(Boolean).join(" ");
 
-/** Deal Screen 4's two-fault beacon. Once unaided mastery is earned, or once every mix has appeared, the beacon is
- * practice: it can never pay XP again. Otherwise it is an unseen mix. No deal repeats the mix dealt last while another
- * choice exists. */
+/** Deal Screen 5's two-fault beacon. Once unaided mastery is earned, or once every layout has appeared, the beacon is
+ * practice: it can never pay XP again. Otherwise it is an unseen layout. No deal repeats the layout dealt last while
+ * another choice exists. A layout a hint was ever shown on comes back assisted. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
   const unseen = unseenVariants(state.seen);
   const practice = state.best === "unaided" || unseen.length === 0;
@@ -539,13 +647,14 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
   const choices = pool.filter((id) => id !== state.lastDealt);
   const variant = pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, touched: false, solved: false, moves: 0, detours: 0 };
+  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: state.hinted.includes(variant), hintLevel: 0, touched: false, solved: false, moves: 0 };
+  const board = variantBoard(variant);
   return {
     ...state,
     attempt,
     result: null,
-    explain: null,
-    board: applyFaults(VARIANTS[variant]),
+    board,
+    start: board,
     seen: practice || state.seen.includes(variant) ? state.seen : [...state.seen, variant],
     lastDealt: variant,
     deals: state.deals + 1,
@@ -555,148 +664,175 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
 function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Lesson {
   switch (screen) {
     case "s2":
-      return { ...state, screen, s2: FRESH_S2, board: applyFaults([GUIDED_FAULT]), live: ON5["on5.s2.entryLive"] };
+      return { ...state, screen, s2: FRESH_S2, board: S2_BOARD, start: S2_BOARD, live: L5["l5.s2.entryLive"] };
     case "s3":
-      return { ...state, screen, s3: FRESH_S3, board: applyFaults(PRACTICE_FAULTS[0]), live: ON5["on5.s3.entryLive"] };
-    case "s4": {
-      // An unsolved attempt (left by a skip) comes back as dealt, still assisted if it was.
-      const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
-      const next = pending
-        ? { ...state, attempt: { ...pending, touched: false, viaDeal: false }, result: null, explain: null, board: applyFaults(VARIANTS[pending.variant]) }
-        : dealAttempt(state, false, random);
-      const entered = { ...next, screen };
-      return { ...entered, live: entered.attempt?.kind === "practice" ? `${s4EntryText(entered)} ${ON5["on5.s4.neutralInitial"]}` : ON5["on5.s4.entryLive"] };
-    }
+      return { ...state, screen, s3: FRESH_S3, board: BENCH_BOARD, start: BENCH_BOARD, live: L5["l5.s3.entryLive"] };
+    case "s4":
+      return { ...state, screen, s4: FRESH_S4, board: roundBoard(0), start: roundBoard(0), live: L5["l5.s4.entryLive"] };
     case "s5": {
-      const entered = { ...state, screen, explain: null };
-      const view = s5View(entered);
-      return { ...entered, live: entered.attempt?.solved ? [ON5["on5.s5.entryLive"], view?.line, view?.thisRun].filter(Boolean).join(" ") : ON5["on5.s5.skippedRecap"] };
+      // An unsolved attempt (left by a skip) comes back as dealt: the same layout, still assisted if it was hinted.
+      const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
+      let next: Lesson;
+      if (pending) {
+        const board = variantBoard(pending.variant);
+        const counts = pending.kind !== "practice" && !state.seen.includes(pending.variant);
+        next = { ...state, attempt: { ...pending, touched: false, viaDeal: false, hintLevel: 0, assisted: pending.assisted || state.hinted.includes(pending.variant) }, result: null, board, start: board, seen: counts ? [...state.seen, pending.variant] : state.seen };
+      } else next = dealAttempt(state, false, random);
+      const entered: Lesson = { ...next, screen };
+      return { ...entered, live: entered.attempt?.kind === "practice" ? say(s5EntryText(entered), L5["l5.s5.neutralInitial"]) : L5["l5.s5.entryLive"] };
     }
     default:
       return { ...state, screen };
   }
 }
 
-/** A bench change on Screens 2-4. `described` is what was done, in words. */
-function stepBoardChange(state: Lesson, board: Board, described: string): Lesson {
-  const before = state.board;
+/** A bench change on Screens 2, 4 and 5. Nothing is described in invented words: the live line is the status pill and
+ * the screen's own line for the board as it now stands. */
+function stepBoardChange(state: Lesson, board: Board): Lesson {
+  const pill = `${boardPill(board)}.`;
   const lit = boardLit(board);
-  const said = `${described} ${pillOf(board)}.`;
-  const madeWorse = wrongJoints(board) > wrongJoints(before);
 
   if (state.screen === "s2") {
-    const next = { ...state, board, s2: { ...state.s2, detour: state.s2.detour || madeWorse, done: lit } };
-    const line = s2Line(next);
-    return { ...next, live: line ? `${said} ${line}` : said };
+    // The dark first fix: only the LED has been turned (nothing else can move yet), the switch is on, and the beacon
+    // is dark because the loop is still open at the jumper.
+    const darkFirstFix = !state.s2.seenDark && board.switchOn && !board.ledFlipped && evaluate(board) === "open";
+    const seenDark = state.s2.seenDark || darkFirstFix;
+    const next: Lesson = { ...state, board, s2: { ...state.s2, seenDark, tested: seenDark && lit } };
+    const key = s2LineKey(next);
+    return { ...next, live: say(pill, darkFirstFix ? L5["l5.s2.liveOneFixedDark"] : null, key ? L5[key] : null) };
   }
 
-  if (state.screen === "s3") {
-    let { cycle, observed } = state.s3;
-    if (state.s3.index === 0) {
-      // A clean test starts from the whole, lit lantern: the plus clip moving onto the plastic cover is the only
-      // change and it is what turned the lantern dark. Anything else voids a test that is waiting for its return.
-      const wasWhole = wrongJoints(before) === 0;
-      const onlyPlusClipOff = wrongJoints(board) === 1 && board.grips.plus === "insulation";
-      if (wasWhole && onlyPlusClipOff) cycle = true;
-      else if (cycle && wrongJoints(board) === 0 && lit) {
-        observed = true;
-        cycle = false;
-      } else cycle = false;
-    }
-    const next = { ...state, board, s3: { ...state.s3, cycle, observed, touched: true } };
-    const view = s3View(next);
-    return { ...next, live: view.line ? `${said} ${view.line.text}` : said };
+  if (state.screen === "s4") {
+    const next: Lesson = { ...state, board, s4: { ...state.s4, roundDone: lit } };
+    const key = s4LineKey(next);
+    return { ...next, live: say(pill, key ? L5[key] : null) };
   }
 
-  // Screen 4.
+  // Screen 5.
   const a = state.attempt;
   if (!a) return state;
-  const attempt: Attempt = { ...a, touched: true, solved: lit, moves: a.moves + 1, detours: a.detours + (madeWorse ? 1 : 0) };
-  if (!lit) return { ...state, board, attempt, live: `${described} ${ON5["on5.s4.neutralStillDark"]}` };
+  const attempt: Attempt = { ...a, touched: true, solved: lit, moves: a.moves + 1 };
+  if (!lit) {
+    const next: Lesson = { ...state, board, attempt };
+    return { ...next, live: say(pill, L5[s5ObservationKey(next)]) };
+  }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
   const best: Lesson["best"] = outcome === "unaided" ? "unaided" : outcome === "assisted" && state.best === null ? "assisted" : state.best;
-  // A solve in a skipped run certifies nothing, so its mix is not used up: it can still be a fresh beacon later.
+  // A solve in a skipped run certifies nothing, so its layout is not used up: it can still be a fresh beacon later.
   const seen = outcome === "skipped" ? state.seen.filter((id) => id !== a.variant) : state.seen;
-  return { ...state, board, attempt, result, best, seen, live: `${described} ${ON5["on5.s4.solvedLive"]}` };
+  const next: Lesson = { ...state, board, attempt, result, best, seen };
+  const view = s5Result(next);
+  return { ...next, live: say(pill, L5["l5.s5.fortRelitLive"], view?.line, view?.thisRun) };
 }
 
-const onBench = (state: Lesson): boolean => state.screen === "s2" || state.screen === "s3" || state.screen === "s4";
+const benchScreen = (state: Lesson): boolean => state.screen === "s2" || state.screen === "s4" || state.screen === "s5";
 
 export function step(state: Lesson, action: Action, random: () => number = Math.random): Lesson {
   switch (action.type) {
+    case "toggleSwitch": {
+      if (state.screen === "s1") {
+        const switchOn = !state.s1.switchOn;
+        const s1 = { ...state.s1, switchOn };
+        const both = switchOn && s1.inspected;
+        return { ...state, s1, live: switchOn ? (both ? L5["l5.s1.afterBoth"] : L5["l5.s1.liveSwitchOnDark"]) : `${L5["l5.status.beaconOff"]}.` };
+      }
+      if (!benchScreen(state) || controls(state) === "none") return state;
+      return stepBoardChange(state, { ...state.board, switchOn: !state.board.switchOn });
+    }
     case "inspect": {
       if (state.screen !== "s1") return state;
-      const coverOpen = !state.coverOpen;
-      return { ...state, coverOpen, inspected: state.inspected || coverOpen, live: coverOpen ? ON5["on5.s1.liveOpened"] : ON5["on5.s1.liveClosed"] };
+      const closeUp = !state.s1.closeUp;
+      const s1 = { ...state.s1, closeUp, inspected: state.s1.inspected || closeUp };
+      if (!closeUp) return { ...state, s1, live: s1.switchOn ? L5["l5.s1.afterBoth"] : L5["l5.s1.lockContinue"] };
+      return { ...state, s1, live: say(L5["l5.s1.liveInspected"], s1.switchOn ? L5["l5.s1.afterBoth"] : null) };
     }
-    case "toggleGrip": {
-      if (!onBench(state) || !controlsLive(state)) return state;
-      const grip: Grip = state.board.grips[action.lead] === "copper" ? "insulation" : "copper";
-      const board = { ...state.board, grips: { ...state.board.grips, [action.lead]: grip } };
-      return stepBoardChange(state, board, `${gripLabel(action.lead, grip)}.`);
+    case "toggleClip": {
+      if (!benchScreen(state) || controls(state) !== "all") return state;
+      const grip: Grip = state.board.clips[action.lead] === "copper" ? "plastic" : "copper";
+      return stepBoardChange(state, { ...state.board, clips: { ...state.board.clips, [action.lead]: grip } });
     }
-    case "moveLead": {
-      if (!onBench(state) || !controlsLive(state)) return state;
-      // A wire end only reaches its own rows, and a press on the row it is already in changes nothing.
-      if (!LEAD_ROWS[action.lead].includes(action.row) || state.board.rows[action.lead] === action.row) return state;
-      const board = { ...state.board, rows: { ...state.board.rows, [action.lead]: action.row } };
-      return stepBoardChange(state, board, fill(ON5["on5.ctl.leadMoved"], { name: LEAD_NAMES[action.lead], row: action.row }));
+    case "moveEnd": {
+      if (!benchScreen(state) || controls(state) !== "all") return state;
+      // A real, empty hole only; a press on the hole the end already sits in changes nothing.
+      if (!END_IDS.includes(action.end) || !parseHole(action.hole) || occupied(state.board).includes(action.hole)) return state;
+      return stepBoardChange(state, { ...state.board, ends: { ...state.board.ends, [action.end]: action.hole } });
     }
     case "flipLed": {
-      if (!onBench(state) || !controlsLive(state)) return state;
-      const board = { ...state.board, ledFlipped: !state.board.ledFlipped };
-      return stepBoardChange(state, board, `${ledLabel(board.ledFlipped)}.`);
-    }
-    case "profCheck":
-    case "profCheckAuto": {
-      if (state.screen !== "s2" || state.s2.checkStep === 2) return state;
-      if (action.type === "profCheckAuto" && state.s2.checkStep !== 1) return state;
-      const starting = state.s2.checkStep === 0;
-      const instant = starting ? action.type === "profCheck" && !!action.instant : state.s2.instant;
-      // An animated check runs by itself once started: a second press never jumps the first step.
-      if (action.type === "profCheck" && !starting && !instant) return state;
-      if (starting) return { ...state, s2: { ...state.s2, checkStep: 1, instant }, live: `${ON5["on5.s2.step1Label"]}.` };
-      // Step 2. Static steps finish at once; the animated step finishes with profCheckDone.
-      return {
-        ...state,
-        s2: { ...state.s2, checkStep: 2, demoDone: instant },
-        live: instant ? `${ON5["on5.s2.step2Label"]}. ${ON5["on5.s2.liveModelDone"]} ${ON5["on5.s2.textRepair"]}` : `${ON5["on5.s2.step2Label"]}.`,
-      };
-    }
-    case "profCheckDone": {
-      if (state.screen !== "s2" || state.s2.checkStep !== 2 || state.s2.demoDone) return state;
-      return { ...state, s2: { ...state.s2, demoDone: true }, live: `${ON5["on5.s2.liveModelDone"]} ${ON5["on5.s2.textRepair"]}` };
+      if (!benchScreen(state) || controls(state) === "none" || controls(state) === "switch") return state;
+      return stepBoardChange(state, { ...state.board, ledFlipped: !state.board.ledFlipped });
     }
     case "pickPredict":
-      return state.screen === "s3" && state.s3.index === 0 && state.s3.phase === "predict" && Number.isInteger(action.index) && action.index >= 0 && action.index < PREDICT_OPTIONS.length
-        ? { ...state, s3: { ...state.s3, predict: action.index } }
+      return state.screen === "s2" && state.s2.step === "predict" && Number.isInteger(action.index) && action.index >= 0 && action.index < PREDICT_OPTIONS.length
+        ? { ...state, s2: { ...state.s2, predict: action.index } }
+        : state;
+    case "pickWhy":
+      return state.screen === "s2" && state.s2.step === "why" && Number.isInteger(action.index) && action.index >= 0 && action.index < WHY_OPTIONS.length
+        ? { ...state, s2: { ...state.s2, why: action.index } }
         : state;
     case "advance": {
       if (!canAdvance(state)) return state;
-      const { s3 } = state;
-      if (s3.phase === "predict") return { ...state, s3: { ...s3, phase: "test" }, live: ON5["on5.s3.b1.test.text"] };
-      const index = s3.index + 1;
-      const next = { ...state, s3: { ...s3, index, cycle: false, touched: false }, board: applyFaults(PRACTICE_FAULTS[index]) };
-      return { ...next, live: `${s3View(next).boardLabel}. ${s3View(next).text}` };
+      if (state.screen === "s4") {
+        const round = state.s4.round + 1;
+        const board = roundBoard(round);
+        return { ...state, s4: { ...state.s4, round, roundDone: false }, board, start: board, live: L5[ROUND_TEXT[round]] };
+      }
+      const { s2 } = state;
+      if (s2.step === "predict") return { ...state, s2: { ...s2, step: "why" }, live: L5["l5.s2.why.stem"] };
+      if (s2.step === "why") return { ...state, s2: { ...s2, step: "test" }, live: say(L5["l5.s2.test.text"], state.board.switchOn ? null : L5["l5.s2.test.nudgeSwitchOn"]) };
+      const fb = L5[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)];
+      return { ...state, s2: { ...s2, step: "explain" }, live: say(L5["l5.s2.studentDidNotHold"], fb, L5["l5.s2.reconcile.stem"]) };
     }
-    case "explain": {
-      if (state.screen !== "s5" || state.explain !== null || !state.attempt?.solved) return state;
-      if (!Number.isInteger(action.index) || action.index < 0 || action.index >= EXPLAIN_OPTIONS.length) return state;
-      const badge = action.index === EXPLAIN_KEY ? ON5["on5.s5.badgeFits"] : ON5["on5.s5.badgeCheck"];
-      return { ...state, explain: action.index, live: `${EXPLAIN_OPTIONS[action.index]}: ${badge}. ${ON5["on5.s5.explain.prof"]}` };
+    case "reconcile": {
+      if (state.screen !== "s2" || state.s2.step !== "explain" || state.s2.reconcile !== null) return state;
+      if (!Number.isInteger(action.index) || action.index < 0 || action.index >= RECONCILE_OPTIONS.length) return state;
+      const badge = action.index === RECONCILE_KEY ? L5["l5.s2.badgeFits"] : L5["l5.s2.badgeCheck"];
+      return { ...state, s2: { ...state.s2, reconcile: action.index }, live: `${RECONCILE_OPTIONS[action.index]}: ${badge}. ${L5["l5.s2.reconcile.explain"]}` };
+    }
+    case "check":
+    case "checkNext": {
+      if (state.screen !== "s3" || s3Done(state.s3)) return state;
+      // Checkpoints go in order only: pressing a later one does nothing.
+      if (action.type === "check" && action.index !== state.s3.visited) return state;
+      const s3 = { visited: state.s3.visited + 1 };
+      return { ...state, s3, live: say(CHECK_CAPTIONS[state.s3.visited], s3Done(s3) ? L5["l5.s3.explain"] : null) };
+    }
+    case "profCheck":
+    case "profCheckAuto": {
+      if (state.screen !== "s4" || state.s4.modelStep === 2) return state;
+      if (action.type === "profCheckAuto" && state.s4.modelStep !== 1) return state;
+      const starting = state.s4.modelStep === 0;
+      const instant = starting ? action.type === "profCheck" && !!action.instant : state.s4.instant;
+      // An animated check runs by itself once started: a second press never jumps the first step.
+      if (action.type === "profCheck" && !starting && !instant) return state;
+      if (starting) return { ...state, s4: { ...state.s4, modelStep: 1, instant }, live: CHECK_CAPTIONS[0] };
+      // Step 2. Static steps finish at once; the animated step finishes with profCheckDone.
+      return {
+        ...state,
+        s4: { ...state.s4, modelStep: 2, modelDone: instant },
+        live: instant ? say(CHECK_CAPTIONS[1], L5["l5.s4.liveModelDone"], L5[ROUND_TEXT[0]]) : CHECK_CAPTIONS[1],
+      };
+    }
+    case "profCheckDone": {
+      if (state.screen !== "s4" || state.s4.modelStep !== 2 || state.s4.modelDone) return state;
+      return { ...state, s4: { ...state.s4, modelDone: true }, live: say(L5["l5.s4.liveModelDone"], L5[ROUND_TEXT[0]]) };
     }
     case "hint": {
       const a = state.attempt;
-      if (state.screen !== "s4" || !a || a.solved || state.result || a.hintLevel === 2) return state;
-      const next = { ...state, attempt: { ...a, assisted: true, hintLevel: (a.hintLevel + 1) as 1 | 2 }, hintsShown: state.hintsShown + 1 };
-      return { ...next, live: s4Hint(next)?.text ?? "" };
+      if (state.screen !== "s5" || !a || a.solved || state.result || a.hintLevel === 2) return state;
+      const next: Lesson = {
+        ...state,
+        attempt: { ...a, assisted: true, hintLevel: (a.hintLevel + 1) as 1 | 2 },
+        hinted: state.hinted.includes(a.variant) ? state.hinted : [...state.hinted, a.variant],
+        hintsShown: state.hintsShown + 1,
+      };
+      return { ...next, live: s5Hint(next)?.text ?? "" };
     }
     case "deal": {
-      // From the finale only, after a solve, never in a skipped run.
+      // After a solve only, never in a skipped run.
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;
-      const next = { ...dealAttempt(state, true, random), screen: "s4" as const };
-      return { ...next, live: `${s4EntryText(next)} ${ON5["on5.s4.neutralInitial"]}` };
+      const next = dealAttempt(state, true, random);
+      return { ...next, live: say(s5EntryText(next), L5["l5.s5.neutralInitial"]) };
     }
     case "continue": {
       if (state.screen === "s5" || !screenDone(state)) return state;
@@ -704,19 +840,20 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     }
     case "skip": {
       // QA only (the component offers it with ?review=1): moves on without the screen's work and voids this run's XP.
-      if (state.screen === "s5") return state;
-      if (state.screen === "s4") {
-        if (state.attempt?.solved) return state;
-        return enterScreen({ ...state, skipped: true, result: { outcome: "skipped", xp: 0, kind: state.attempt?.kind ?? "first" } }, "s5", random);
+      if (state.screen === "s5") {
+        const a = state.attempt;
+        if (!a || a.solved || state.result) return state;
+        // The unsolved layout is given back: it was never worked, so it can still be a fresh beacon.
+        return { ...state, skipped: true, seen: state.seen.filter((id) => id !== a.variant), result: { outcome: "skipped", xp: 0, kind: a.kind }, live: L5["l5.s5.skippedRecap"] };
       }
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }
     case "restart": {
-      // Replay from start: a new run. The session keeps what it has seen and earned, and an unsolved attempt stays
-      // exactly as assisted as it was.
-      if (state.screen !== "s5") return state;
+      // Replay from start: a new run. The session keeps what it has seen, hinted and earned, and an unsolved attempt
+      // comes back as it was.
+      if (state.screen !== "s5" || !state.result) return state;
       const fresh = startLesson();
-      return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best, hintsShown: state.hintsShown, attempt: state.attempt && !state.attempt.solved ? state.attempt : null };
+      return { ...fresh, seen: state.seen, hinted: state.hinted, lastDealt: state.lastDealt, deals: state.deals, best: state.best, hintsShown: state.hintsShown, attempt: state.attempt && !state.attempt.solved ? state.attempt : null };
     }
     default:
       return state;
