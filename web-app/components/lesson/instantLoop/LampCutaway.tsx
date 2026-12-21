@@ -170,7 +170,7 @@ export function LampCutaway({
         </g>
       ) : (
         <>
-          <Electrons circuit={circuit} spacing={17} drift={drift} speed={26} paused={paused} reduced={reduced} ticks={paused || reduced} marker={{ s: 120, ghost: false, resetKey: "c2" }} />
+          <Electrons circuit={circuit} spacing={17} drift={drift} speed={26} paused={paused} reduced={reduced} ticks={paused || reduced} marker={null} />
           {on ? (
             <g aria-hidden="true">
               <DriftChevron x={252} y={330} angle={90} length={40} />

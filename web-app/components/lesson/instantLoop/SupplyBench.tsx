@@ -257,7 +257,7 @@ export function SupplyBench(props: SupplyBenchProps) {
         reduced={reduced}
         gaps={gaps}
         ticks={paused || reduced}
-        marker={{ s: markerS, ghost: Boolean(card4?.drifting), resetKey: card4?.markerKey ?? "bench" }}
+        marker={card4 ? { s: markerS, ghost: card4.drifting, resetKey: card4.markerKey } : null}
       />
 
       {drift > 0 ? (

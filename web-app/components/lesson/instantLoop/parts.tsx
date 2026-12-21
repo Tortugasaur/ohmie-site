@@ -17,8 +17,9 @@ import { IL } from "@/lib/lesson/instantLoop/contract";
 export const COLORS = {
   copper: "#E08A45",
   copperEdge: "#8A4B1F",
-  electronFill: "#EAF6FD",
-  electronEdge: "#17527D",
+  // Ohmie blue electrons with a dark edge and white minus, as on Sheets A, B and C.
+  electronFill: "#2EA8E6",
+  electronEdge: "#0F172A",
   chevron: "#1677A8",
   ink: "#2F3440",
   inkSoft: "#5E646D",
@@ -185,7 +186,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
       {seeds.map((_, i) => (
         <g key={i} ref={(node) => { refs.current[i] = node; }}>
           <circle r={DOT_R} fill={COLORS.electronFill} stroke={COLORS.electronEdge} strokeWidth={1.7} />
-          <line x1={-2.6} x2={2.6} y1={0} y2={0} stroke={COLORS.electronEdge} strokeWidth={1.7} strokeLinecap="round" />
+          <line x1={-2.6} x2={2.6} y1={0} y2={0} stroke="#FFFFFF" strokeWidth={1.7} strokeLinecap="round" />
           {ticks && drift === 0 && i % 5 === 2 ? (
             <path d="M -7 -11 L 7 -11 M -7 -11 l 3 -2.5 M -7 -11 l 3 2.5 M 7 -11 l -3 -2.5 M 7 -11 l -3 2.5" stroke={COLORS.ink} strokeWidth={1.3} fill="none" />
           ) : null}

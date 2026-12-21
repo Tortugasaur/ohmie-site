@@ -699,7 +699,7 @@ h2.sio-card-meta:focus { outline: none; }
 }
 .il-legend-dot {
   flex: none; width: 16px; height: 16px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
-  background: #EAF6FD; border: 1.7px solid #17527D; color: #17527D; font-size: 13px; font-weight: 800; line-height: 1;
+  background: #2EA8E6; border: 1.7px solid #0F172A; color: #FFFFFF; font-size: 13px; font-weight: 800; line-height: 1;
 }
 .il-pause {
   flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 76px; min-height: 40px; padding: 4px 12px;
