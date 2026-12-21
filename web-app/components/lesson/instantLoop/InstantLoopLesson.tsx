@@ -521,7 +521,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   let pill: string;
   if (card.id === "c1" || card.id === "c2") pill = bench.switchClosed ? IL["l1.c1.statusPillLit"] : IL["l1.c1.statusPillOff"];
   else if (card.id === "c3") pill = supplyPill(bench);
-  else if (card.id === "c4") pill = c4Phase === "off" ? IL["l1.c4.statusPillOff"] : c4Phase === "glow" ? supplyPill(bench) : IL["l1.c4.statusPillDrift"];
+  else if (card.id === "c4") pill = c4Phase === "off" ? IL["l1.c4.statusPillOff"] : c4Phase === "glow" ? IL["l1.c1.statusPillLit"] : IL["l1.c4.statusPillDrift"];
   else if (card.id === "c5") pill = benchPill(bench, { card5: true, card5Relit: (observe?.reclosed.length ?? 0) > 0 || disc.observed });
   else pill = benchPill(bench);
 
