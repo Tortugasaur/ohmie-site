@@ -643,7 +643,7 @@ function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; s
     const end = (sign: number): Pt => ({ x: mid.x + (sign * ux * body) / 2, y: mid.y + (sign * uy * body) / 2 });
     if (layer === "wires")
       return (
-        <g className="l4-part" data-leads={part}>
+        <g className="l4-part" data-part-leads={part}>
           {chosen}
           <Leg from={a} to={end(-1)} jacket={BOARD_COLORS.lead} extended={extended} />
           <Leg from={b} to={end(1)} jacket={BOARD_COLORS.lead} extended={extended} />
@@ -664,7 +664,7 @@ function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; s
   const rim = (sign: number): Pt => ({ x: mid.x + sign * ux * 15, y: mid.y + sign * uy * 15 });
   if (layer === "wires")
     return (
-      <g className="l4-part" data-leads="led">
+      <g className="l4-part" data-part-leads="led">
         {chosen}
         <Leg from={a} to={rim(-1)} jacket={COLORS.plusJacket} extended={extended} />
         <Leg from={b} to={rim(1)} jacket={COLORS.minusJacket} extended={extended} />
