@@ -13,9 +13,11 @@
 //                assisted, practice and skipped runs never count as unaided mastery.
 //
 // One series loop throughout: two AA cells, plus-side wire, bulb, switch, and a gap on the minus side bridged by a
-// wire or a sample between two clips. The cover check probe is its own small tester pressed on the middle of a wire:
-// it lights only on exposed metal and does not depend on the lamp switch. No voltage teaching, no calculations, no
-// meters, no schematic symbols.
+// wire or a sample between two clips. The cover check probe is a separate small tester with its own AA cell, its own
+// indicator lamp and two tips pressed on the middle surface of the wire: its lamp lights only when both tips touch
+// exposed metal, whatever the fort lamp switch and the end clips are doing. This is a simplified simulation: the
+// tester and the lamp loop are treated as fully separate even when both touch the same bare copper (flagged for
+// independent electronics review). No voltage teaching, no calculations, no meters, no schematic symbols.
 //
 // Every rule Leo listed as "must never earn credit" is enforced here, in `step`, and pinned by lesson.test.ts. `step`
 // is pure: the same state, action and random source always give the same next state, so two actions in one tick apply
@@ -31,8 +33,9 @@ export type ScreenId = (typeof SCREENS)[number];
 /** The two clips at the gap: `left` comes from battery minus, `right` from the switch and bulb. */
 export const CLIP_IDS = ["left", "right"] as const;
 export type ClipId = (typeof CLIP_IDS)[number];
-/** Where a clip grips the wire: its own end tip, or the outer cover a little further in. */
-export type ClipPos = "tip" | "jacket";
+/** Where a clip grips the wire: its own end tip, or the outer cover a little further in. `open`: not on the wire at
+ * all (Screen 5 only: every cable goes into the gap with both clips off). */
+export type ClipPos = "tip" | "jacket" | "open";
 
 /** Screen 5 cables. valid: copper core, intact jacket, two bare tips (the only safe extension). bare: copper with no
  * jacket at all (lights the lamp, fails the cover probe). unstrippedLeft / unstrippedRight: the jacket still covers
@@ -42,9 +45,10 @@ export type CableKind = (typeof CABLE_KINDS)[number];
 
 /** Does a clip at this position on this side touch metal that runs through the cable? */
 export function clipTouchesMetal(kind: CableKind, clip: ClipId, pos: ClipPos): boolean {
+  if (pos === "open") return false;
   switch (kind) {
     case "bare":
-      return true;
+      return pos === "tip";
     case "valid":
       return pos === "tip";
     case "unstrippedLeft":
@@ -57,6 +61,8 @@ export function clipTouchesMetal(kind: CableKind, clip: ClipId, pos: ClipPos): b
 }
 /** Current passes from one clip to the other through this cable. */
 export const cableConducts = (kind: CableKind, left: ClipPos, right: ClipPos): boolean => clipTouchesMetal(kind, "left", left) && clipTouchesMetal(kind, "right", right);
+/** The cable has an outer jacket a clip can grip (the bare wire has none, so its clips are on a tip or off). */
+export const cableHasJacket = (kind: CableKind): boolean => kind !== "bare";
 /** The cover probe lights only where the middle of the cable is exposed metal. */
 export const coverExposed = (kind: CableKind): boolean => kind === "bare";
 export const isSafeExtension = (kind: CableKind): boolean => kind === "valid";
@@ -155,8 +161,9 @@ export interface S4 {
 export type AttemptKind = "first" | "fresh" | "practice";
 export type Outcome = "unaided" | "assisted" | "practice" | "skipped";
 export type ProbeResult = "dark" | "lit";
-/** What the last Check fort extension press found. needProbe: the lamp is lit but this wire's cover is unprobed. */
-export type CheckFeedback = "none" | "dark" | "bareUnsafe" | "needProbe";
+/** What the last Check fort extension press found. coverUntested: the lamp is lit but this wire's cover is unprobed
+ * (the same answer for the insulated wire and the bare wire, so an early Check never says which one is safe). */
+export type CheckFeedback = "none" | "dark" | "bareUnsafe" | "coverUntested";
 
 export interface Attempt {
   id: number;
@@ -456,6 +463,7 @@ export function s5HintKey(state: Lesson): L2Key | null {
   if (state.screen !== "s5" || !a || a.solved || a.hintLevel === 0) return null;
   if (a.hintLevel === 1) return "l2.s5.hint1";
   if (!state.bench.switchClosed) return "l2.s5.hint2Switch";
+  if (isLit(state) && a.probe === null) return "l2.s5.hint2UntestedCover";
   if (a.selected !== null && coverExposed(VARIANTS[a.variant][a.selected])) return "l2.s5.hint2Bare";
   return "l2.s5.hint2Dark";
 }
@@ -466,8 +474,31 @@ export function s5Hint(state: Lesson): { level: 1 | 2; text: string } | null {
 
 /** Screen 5, unsolved: the line for the last Check fort extension press (the opening line until then). */
 export function s5LineKey(feedback: CheckFeedback): L2Key {
-  return feedback === "dark" ? "l2.s5.rejectDark" : feedback === "bareUnsafe" ? "l2.s5.rejectBareUnsafe" : "l2.s5.neutralInitial";
+  return feedback === "dark" ? "l2.s5.rejectDark" : feedback === "bareUnsafe" ? "l2.s5.rejectBareUnsafe" : feedback === "coverUntested" ? "l2.s5.rejectCoverUntested" : "l2.s5.neutralInitial";
 }
+/** Screen 5 action chip: the task, or the cover probe once a Check found the lamp lit with the cover untested. */
+export const s5PromptKey = (state: Lesson): L2Key => (state.attempt?.feedback === "coverUntested" && state.attempt.probe === null ? "l2.s5.promptProbeCover" : "l2.s5.prompt");
+
+const SIDE: Record<ClipId, string> = { left: L2["l2.s5.clipSideLeft"], right: L2["l2.s5.clipSideRight"] };
+/** Screen 5 clip state in neutral words: where the clip sits, never what it touches. */
+export function s5ClipState(clip: ClipId, pos: ClipPos): string {
+  return fill(L2[pos === "tip" ? "l2.s5.clipStateTip" : pos === "jacket" ? "l2.s5.clipStateJacket" : "l2.s5.clipStateOpen"], { side: SIDE[clip] });
+}
+/** Screens 1 and 4 clip state (the fort wire is known: its tips are bare copper). */
+export const wireClipState = (clip: ClipId, pos: ClipPos): string => fill(L2[pos === "tip" ? "l2.s5.clipStateCopper" : "l2.s5.clipStateJacket"], { side: SIDE[clip] });
+
+const GEOMETRY: Record<CableKind, L2Key> = {
+  valid: "l2.s5.geomBothExposedCopper",
+  unstrippedLeft: "l2.s5.geomCoveredLeft",
+  unstrippedRight: "l2.s5.geomCoveredRight",
+  bare: "l2.s5.geomBareFull",
+  nonmetal: "l2.s5.geomPaleTips",
+};
+/** What a rack cable looks like, in Leo's observable words only. */
+export const wireGeometry = (kind: CableKind, slot: number): string => fill(L2[GEOMETRY[kind]], { wire: WIRE_LABELS[slot] });
+
+/** Cover probe status words for a reading. */
+export const probeStatus = (probe: ProbeResult | null): string => L2[probe === "lit" ? "l2.canvas.coverExposed" : probe === "dark" ? "l2.canvas.coverSafe" : "l2.canvas.coverUntested"];
 
 export interface S5View {
   /** Teaching line at the top of the rail. */
@@ -545,7 +576,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
     ...state,
     attempt,
     result: null,
-    bench: { switchClosed: true, left: "jacket", right: "jacket" },
+    bench: { switchClosed: true, left: "open", right: "open" },
     seen: practice || state.seen.includes(variant) ? state.seen : [...state.seen, variant],
     lastDealt: variant,
     deals: state.deals + 1,
@@ -567,7 +598,7 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
       // and no probe reading.
       const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
       const next = pending
-        ? { ...state, attempt: { ...pending, viaDeal: false, selected: null, probe: null, feedback: "none" as const }, result: null, bench: { switchClosed: true, left: "jacket" as const, right: "jacket" as const } }
+        ? { ...state, attempt: { ...pending, viaDeal: false, selected: null, probe: null, feedback: "none" as const }, result: null, bench: { switchClosed: true, left: "open" as const, right: "open" as const } }
         : dealAttempt(state, false, random);
       const entered = { ...next, screen };
       return { ...entered, live: entered.attempt?.kind === "practice" ? `${s5EntryText(entered)} ${L2["l2.s5.neutralInitial"]}` : L2["l2.s5.entryLive"] };
@@ -639,13 +670,21 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "moveClip": {
       if (!clipLive(state, action.clip)) return state;
       const from = state.bench[action.clip];
-      const to: ClipPos = action.to ?? (from === "tip" ? "jacket" : "tip");
-      if (to === from) return state;
-      const bench: Bench = { ...state.bench, [action.clip]: to };
-      if (state.screen === "s1") return stepS1(state, bench, "clip");
-      if (state.screen === "s4") return stepS4(state, bench, action.clip === "right" && to === "tip");
-      const next = { ...state, bench };
-      return { ...next, live: `${statusPill(next)}.` };
+      if (state.screen !== "s5") {
+        // The fort wire: a clip is on its bare tip or on its jacket, never off.
+        const to: ClipPos = action.to ?? (from === "tip" ? "jacket" : "tip");
+        if (to === from || to === "open") return state;
+        const bench: Bench = { ...state.bench, [action.clip]: to };
+        return state.screen === "s1" ? stepS1(state, bench, "clip") : stepS4(state, bench, action.clip === "right" && to === "tip");
+      }
+      // Screen 5: off, end tip, jacket (where the cable has one), off again. Nothing is judged until Check.
+      const a = state.attempt!;
+      const jacket = cableHasJacket(VARIANTS[a.variant][a.selected!]);
+      const to: ClipPos = action.to ?? (from === "open" ? "tip" : from === "tip" && jacket ? "jacket" : "open");
+      if (to === from || (to === "jacket" && !jacket)) return state;
+      const next = { ...state, bench: { ...state.bench, [action.clip]: to } };
+      const moved = fill(L2[to === "tip" ? "l2.s5.liveClipOnTip" : to === "jacket" ? "l2.s5.liveClipOnJacket" : "l2.s5.liveClipOpen"], { side: SIDE[action.clip], wire: WIRE_LABELS[a.selected!] });
+      return { ...next, live: `${moved} ${statusPill(next)}.` };
     }
     case "placeSample": {
       if (state.screen !== "s2" || !controlsLive(state) || !SAMPLE_IDS.includes(action.sample) || state.s2.sample === action.sample) return state;
@@ -710,17 +749,18 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "selectWire": {
       const a = state.attempt;
       if (state.screen !== "s5" || !a || !controlsLive(state) || !Number.isInteger(action.slot) || action.slot < 0 || action.slot >= RACK_SIZE || a.selected === action.slot) return state;
-      // A new wire starts clean: both clips back on its cover, no probe reading, no Check line. Nothing measured on
-      // another wire (or on this one before it left the gap) carries over.
-      const next = { ...state, bench: { ...state.bench, left: "jacket" as const, right: "jacket" as const }, attempt: { ...a, selected: action.slot, probe: null, feedback: "none" as const } };
-      return { ...next, live: `${WIRE_LABELS[action.slot]}. ${statusPill(next)}.` };
+      // A new wire starts clean: both clips off, no probe reading, no Check line. Nothing measured on another wire (or
+      // on this one before it left the gap) carries over.
+      const next = { ...state, bench: { ...state.bench, left: "open" as const, right: "open" as const }, attempt: { ...a, selected: action.slot, probe: null, feedback: "none" as const } };
+      return { ...next, live: `${fill(L2["l2.s5.liveWireSelected"], { wire: WIRE_LABELS[action.slot] })} ${statusPill(next)}.` };
     }
     case "check": {
       const a = state.attempt;
       if (state.screen !== "s5" || !a || !controlsLive(state) || a.selected === null) return state;
       if (!extensionPasses(state)) {
-        // A dark lamp, then the cover: a lit lamp is never enough (the bare wire lights it too).
-        const feedback: CheckFeedback = !isLit(state) ? "dark" : a.probe === "lit" ? "bareUnsafe" : "needProbe";
+        // A dark lamp, then the cover: a lit lamp is never enough (the bare wire lights it too), and an unprobed
+        // cover gets the same neutral answer whichever wire it is.
+        const feedback: CheckFeedback = !isLit(state) ? "dark" : a.probe === "lit" ? "bareUnsafe" : "coverUntested";
         return { ...state, attempt: { ...a, feedback, rejects: a.rejects + 1 }, live: L2[s5LineKey(feedback)] };
       }
       const attempt: Attempt = { ...a, feedback: "none", solved: true };

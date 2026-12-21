@@ -60,6 +60,11 @@
           "new": "Continue: The One-Way Light · Coming soon"
         },
         {
+          "id": "l2.runner.nextLockedAria",
+          "role": "option",
+          "new": "The One-Way Light is locked"
+        },
+        {
           "id": "l2.runner.replayStart",
           "role": "option",
           "new": "Replay from start"
@@ -145,6 +150,21 @@
           "new": "Two AA cells"
         },
         {
+          "id": "l2.canvas.cellGlyph",
+          "role": "option",
+          "new": "AA"
+        },
+        {
+          "id": "l2.canvas.symbolPlus",
+          "role": "option",
+          "new": "+"
+        },
+        {
+          "id": "l2.canvas.symbolMinus",
+          "role": "option",
+          "new": "−"
+        },
+        {
           "id": "l2.canvas.switchOff",
           "role": "option",
           "new": "Switch: off"
@@ -173,6 +193,16 @@
           "id": "l2.canvas.coverProbe",
           "role": "option",
           "new": "Cover check probe"
+        },
+        {
+          "id": "l2.canvas.coverProbeAria",
+          "role": "option",
+          "new": "Two-tip battery cover check probe"
+        },
+        {
+          "id": "l2.canvas.coverUntested",
+          "role": "option",
+          "new": "Cover check: not tested yet"
         },
         {
           "id": "l2.canvas.coverSafe",
@@ -775,6 +805,11 @@
           "new": "Cover probe stayed dark. The outer jacket insulates the middle of the wire safely."
         },
         {
+          "id": "l2.s4.coverProbeNote",
+          "role": "bench_explanation",
+          "new": "The cover probe uses its own AA cell, so it tests the outer cover even with the fort lamp off."
+        },
+        {
           "id": "l2.s4.lockContinue",
           "role": "bench_prompt",
           "new": "Watch the check, then fix the clip."
@@ -835,6 +870,96 @@
           "new": "Wire D"
         },
         {
+          "id": "l2.s5.leftClipAria",
+          "role": "option",
+          "new": "Left extension clip placement"
+        },
+        {
+          "id": "l2.s5.rightClipAria",
+          "role": "option",
+          "new": "Right extension clip placement"
+        },
+        {
+          "id": "l2.s5.clipSideLeft",
+          "role": "option",
+          "new": "Left"
+        },
+        {
+          "id": "l2.s5.clipSideRight",
+          "role": "option",
+          "new": "Right"
+        },
+        {
+          "id": "l2.s5.clipStateTip",
+          "role": "option",
+          "new": "{side} clip on end tip"
+        },
+        {
+          "id": "l2.s5.clipStateCopper",
+          "role": "option",
+          "new": "{side} clip on bare copper"
+        },
+        {
+          "id": "l2.s5.clipStateJacket",
+          "role": "option",
+          "new": "{side} clip on plastic jacket"
+        },
+        {
+          "id": "l2.s5.clipStateOpen",
+          "role": "option",
+          "new": "{side} clip disconnected"
+        },
+        {
+          "id": "l2.s5.geomBothExposedCopper",
+          "role": "bench_explanation",
+          "new": "{wire}: copper-colored tip on both ends, matte jacket along the middle."
+        },
+        {
+          "id": "l2.s5.geomCoveredLeft",
+          "role": "bench_explanation",
+          "new": "{wire}: covered tip on left, matte jacket along the middle, copper-colored tip on right."
+        },
+        {
+          "id": "l2.s5.geomCoveredRight",
+          "role": "bench_explanation",
+          "new": "{wire}: copper-colored tip on left, matte jacket along the middle, covered tip on right."
+        },
+        {
+          "id": "l2.s5.geomBareFull",
+          "role": "bench_explanation",
+          "new": "{wire}: exposed copper-colored strand from end to end, no outer jacket."
+        },
+        {
+          "id": "l2.s5.geomPaleTips",
+          "role": "bench_explanation",
+          "new": "{wire}: pale dull tip on both ends, matte jacket along the middle."
+        },
+        {
+          "id": "l2.s5.liveWireSelected",
+          "role": "bench_explanation",
+          "new": "{wire} placed in the test gap."
+        },
+        {
+          "id": "l2.s5.liveClipOnTip",
+          "role": "bench_explanation",
+          "new": "{side} clip moved to end tip on {wire}."
+        },
+        {
+          "id": "l2.s5.liveClipOnJacket",
+          "role": "bench_explanation",
+          "new": "{side} clip moved to jacket on {wire}."
+        },
+        {
+          "id": "l2.s5.liveClipOpen",
+          "role": "bench_explanation",
+          "new": "{side} clip disconnected from {wire}."
+        },
+        {
+          "id": "l2.s5.promptProbeCover",
+          "role": "bench_prompt",
+          "new": "Probe the outer cover before confirming."
+        },
+        {
           "id": "l2.s5.testCoverBtn",
           "role": "option",
           "new": "Probe outer cover"
@@ -853,6 +978,11 @@
           "id": "l2.s5.rejectDark",
           "role": "bench_explanation",
           "new": "The fort lamp is dark. Check the switch, clip placement on both ends, and whether this cable conducts end to end."
+        },
+        {
+          "id": "l2.s5.rejectCoverUntested",
+          "role": "bench_explanation",
+          "new": "The fort lamp lit, but the outer cover has not been tested yet. Probe the outer cover before confirming."
         },
         {
           "id": "l2.s5.rejectBareUnsafe",
@@ -893,6 +1023,11 @@
           "id": "l2.s5.hint2Bare",
           "role": "bench_explanation",
           "new": "Hint 2: This cable has bare metal down the middle. Pick a cable whose cover probe stays dark while its bare ends light the lamp."
+        },
+        {
+          "id": "l2.s5.hint2UntestedCover",
+          "role": "bench_explanation",
+          "new": "Hint 2: The lamp lit, so test the middle with the cover probe to verify the jacket blocks current."
         },
         {
           "id": "l2.s5.hint2Dark",

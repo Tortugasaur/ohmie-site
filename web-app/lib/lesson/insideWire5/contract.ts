@@ -1,5 +1,5 @@
 // GENERATED from source/inside_the_wire_5screen_canonical.json by scripts/inside-wire/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 4a3478a5bf61e3565385c070382996951b139044beec3ce8fa2140ec1af90621. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 b95919e8321a709582df4439e00d8aefbb8afb93106a98706e70bdb6db20f8cc. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L2 = {
   "l2.meta.chapter": "Electronics · Path & Loop",
@@ -13,6 +13,7 @@ export const L2 = {
   "l2.runner.upNext": "Up next",
   "l2.runner.nextTitle": "The One-Way Light",
   "l2.runner.nextComingSoon": "Continue: The One-Way Light · Coming soon",
+  "l2.runner.nextLockedAria": "The One-Way Light is locked",
   "l2.runner.replayStart": "Replay from start",
   "l2.runner.nextPage": "Next page",
   "l2.runner.exitAria": "Exit to Home",
@@ -30,12 +31,17 @@ export const L2 = {
   "l2.status.lampOff": "Switch off · Lamp off",
   "l2.status.controlsLocked": "Controls locked",
   "l2.canvas.batteryPack": "Two AA cells",
+  "l2.canvas.cellGlyph": "AA",
+  "l2.canvas.symbolPlus": "+",
+  "l2.canvas.symbolMinus": "−",
   "l2.canvas.switchOff": "Switch: off",
   "l2.canvas.switchOn": "Switch: on",
   "l2.canvas.bareCopper": "Bare copper tip",
   "l2.canvas.plasticJacket": "Plastic jacket",
   "l2.canvas.testGap": "Sample test gap",
   "l2.canvas.coverProbe": "Cover check probe",
+  "l2.canvas.coverProbeAria": "Two-tip battery cover check probe",
+  "l2.canvas.coverUntested": "Cover check: not tested yet",
   "l2.canvas.coverSafe": "Cover check: insulated",
   "l2.canvas.coverExposed": "Cover check: exposed metal",
   "l2.s1.paneAria": "Fort lamp extension wire clip scene",
@@ -156,6 +162,7 @@ export const L2 = {
   "l2.s4.wrongSwitchOff": "Both clips grip bare copper, but the switch is off. Flip the switch on to light the fort lamp.",
   "l2.s4.wrongSwitchAndJacket": "The switch is off and at least one clip touches plastic. Flip the switch on and clip both bare copper ends.",
   "l2.s4.coverProbeResult": "Cover probe stayed dark. The outer jacket insulates the middle of the wire safely.",
+  "l2.s4.coverProbeNote": "The cover probe uses its own AA cell, so it tests the outer cover even with the fort lamp off.",
   "l2.s4.lockContinue": "Watch the check, then fix the clip.",
   "l2.s4.lockFixClip": "Connect both bare ends to continue.",
   "l2.s4.success": "Fixed. Moving the right clip from plastic onto bare copper closed the path while the jacket kept the middle insulated.",
@@ -168,10 +175,29 @@ export const L2 = {
   "l2.s5.wireLabelB": "Wire B",
   "l2.s5.wireLabelC": "Wire C",
   "l2.s5.wireLabelD": "Wire D",
+  "l2.s5.leftClipAria": "Left extension clip placement",
+  "l2.s5.rightClipAria": "Right extension clip placement",
+  "l2.s5.clipSideLeft": "Left",
+  "l2.s5.clipSideRight": "Right",
+  "l2.s5.clipStateTip": "{side} clip on end tip",
+  "l2.s5.clipStateCopper": "{side} clip on bare copper",
+  "l2.s5.clipStateJacket": "{side} clip on plastic jacket",
+  "l2.s5.clipStateOpen": "{side} clip disconnected",
+  "l2.s5.geomBothExposedCopper": "{wire}: copper-colored tip on both ends, matte jacket along the middle.",
+  "l2.s5.geomCoveredLeft": "{wire}: covered tip on left, matte jacket along the middle, copper-colored tip on right.",
+  "l2.s5.geomCoveredRight": "{wire}: copper-colored tip on left, matte jacket along the middle, covered tip on right.",
+  "l2.s5.geomBareFull": "{wire}: exposed copper-colored strand from end to end, no outer jacket.",
+  "l2.s5.geomPaleTips": "{wire}: pale dull tip on both ends, matte jacket along the middle.",
+  "l2.s5.liveWireSelected": "{wire} placed in the test gap.",
+  "l2.s5.liveClipOnTip": "{side} clip moved to end tip on {wire}.",
+  "l2.s5.liveClipOnJacket": "{side} clip moved to jacket on {wire}.",
+  "l2.s5.liveClipOpen": "{side} clip disconnected from {wire}.",
+  "l2.s5.promptProbeCover": "Probe the outer cover before confirming.",
   "l2.s5.testCoverBtn": "Probe outer cover",
   "l2.s5.checkExtensionBtn": "Check fort extension",
   "l2.s5.neutralInitial": "Pick a candidate wire, connect both ends with the switch on, and check its cover before confirming.",
   "l2.s5.rejectDark": "The fort lamp is dark. Check the switch, clip placement on both ends, and whether this cable conducts end to end.",
+  "l2.s5.rejectCoverUntested": "The fort lamp lit, but the outer cover has not been tested yet. Probe the outer cover before confirming.",
   "l2.s5.rejectBareUnsafe": "The lamp lit, but the cover probe lit too. Exposed metal along the middle has no insulating jacket.",
   "l2.s5.probeDarkLive": "Cover probe stayed dark on {wire}. The outer cover blocks current.",
   "l2.s5.probeLitLive": "Cover probe lit on {wire}. Bare metal is exposed along the middle with no insulating jacket.",
@@ -180,6 +206,7 @@ export const L2 = {
   "l2.s5.hint1": "Hint 1: A safe extension passes both tests. Its bare ends light the lamp, and its middle cover keeps the cover probe dark.",
   "l2.s5.hint2Switch": "Hint 2: Flip the fort lamp switch on so you can test which candidate conducts end to end.",
   "l2.s5.hint2Bare": "Hint 2: This cable has bare metal down the middle. Pick a cable whose cover probe stays dark while its bare ends light the lamp.",
+  "l2.s5.hint2UntestedCover": "Hint 2: The lamp lit, so test the middle with the cover probe to verify the jacket blocks current.",
   "l2.s5.hint2Dark": "Hint 2: Check both ends of each cable. Reject any cable with plastic over a tip or a non-metal core, and clip onto bare copper.",
   "l2.s5.solvedUnaided": "Fort nook lit unaided. You chose the insulated copper wire and connected both bare ends without hints.",
   "l2.s5.solvedAssisted": "Fort nook lit with hints. Try a fresh set of cables without hints to prove unaided mastery.",
@@ -208,7 +235,7 @@ export const L2 = {
 
 export type L2Key = keyof typeof L2;
 
-export const L2_CANONICAL_SHA256 = "4a3478a5bf61e3565385c070382996951b139044beec3ce8fa2140ec1af90621";
+export const L2_CANONICAL_SHA256 = "b95919e8321a709582df4439e00d8aefbb8afb93106a98706e70bdb6db20f8cc";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L2_QUESTIONS = {"L2_S2_Predict":{"correctIndex":2,"options":4},"L2_S2_Why":{"correctIndex":1,"options":4},"L2_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

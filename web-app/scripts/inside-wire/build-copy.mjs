@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PINNED_SHA256 = "4a3478a5bf61e3565385c070382996951b139044beec3ce8fa2140ec1af90621";
+export const PINNED_SHA256 = "b95919e8321a709582df4439e00d8aefbb8afb93106a98706e70bdb6db20f8cc";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../lib/lesson/insideWire5");
 export const canonicalPath = join(root, "source/inside_the_wire_5screen_canonical.json");
 export const contractPath = join(root, "contract.ts");
