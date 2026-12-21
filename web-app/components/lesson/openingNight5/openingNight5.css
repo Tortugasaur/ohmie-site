@@ -1,8 +1,12 @@
 /* Opening Night (Section 1 lesson 5): lesson-local styles, scoped under .on5-root. The shell, rail and chip classes
    (sio-*, il-*, il5-*) come from the shared stylesheet and are only used here, never changed. */
 
-.on5-root .sio-main { padding: 8px 10px; gap: 10px; grid-template-columns: minmax(0, 1fr) 352px; }
+/* Wide stage from 1226 px of window: the rail gives way first, 352 px down to 316 px, so the 880 px stage keeps its
+   full width (880 + 316 + 30 of padding and gap = 1226). */
+.on5-root .sio-main { padding: 8px 10px; gap: 10px; grid-template-columns: minmax(0, 1fr) clamp(316px, calc(100vw - 910px), 352px); }
 .on5-root[data-mode="stacked"] .sio-main { grid-template-columns: minmax(0, 1fr) 316px; }
+/* Under 1280 px the wide stage takes 6 px back from the pane's padding and gap, so its tiles stay 44 px. */
+@media (max-width: 1279px) { .on5-root[data-mode="wide"] .sio-main { padding: 8px; gap: 8px; } }
 @media (min-width: 1440px) { .on5-root .sio-main { grid-template-columns: minmax(0, 1fr) 360px; } }
 .on5-root .sio-bench-pane { position: relative; }
 .on5-root .il-card-body { padding: 10px 12px 8px; gap: 7px; }
@@ -87,6 +91,8 @@
 
 /* Controls */
 .on5-hit { cursor: pointer; outline: none; }
+/* The stage draws its own focus ring (.on5-ring), so the shell's outline is not drawn around it as a second box. */
+.on5-root .on5-hit:focus-visible { outline: none; }
 .on5-hit[aria-disabled="true"] { cursor: default; }
 .on5-hit-box { fill: transparent; }
 .on5-ring { fill: none; stroke: none; pointer-events: none; }
@@ -155,6 +161,30 @@
   .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-evidence { padding: 3px 8px; }
   .on5-root .il5-step[data-step="explain"][data-picked="true"] .il-prof { gap: 2px; }
   .on5-root .il5-step[data-step="explain"][data-picked="true"] ~ .il-depth .il-depth-text { font-size: 13px; line-height: 1.35; }
+}
+/* Short stacked windows (under 764 px tall, under 1226 px wide): the 672 x 696 stage no longer fits the bench at
+   full size. It is never shrunk under 44 px tiles: the bench scrolls instead, on its own, and the page never does.
+   Focus brings a control into view. The pane's side padding goes to the bench so the scrollbar costs no tile size. */
+@media (max-height: 763px) {
+  .on5-root[data-mode="stacked"] .sio-main { padding: 8px 6px; gap: 6px; }
+  .on5-root[data-mode="stacked"] .on5-bench { place-items: start center; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable; }
+  /* 3 px for the stage's own border, so the drawing inside is the full 672 px. */
+  .on5-root[data-mode="stacked"] .on5-stage { width: min(100cqw, calc(var(--on5-w) * 1px + 3px)); }
+  /* The entrance: Inspect stays in the first screenful, top right, over the night sky. */
+  .on5-root[data-mode="stacked"] .on5-bench[data-view="fort"] .on5-inspect { left: auto; bottom: auto; transform: none; right: 14px; top: 12px; }
+}
+/* Short windows with the narrow rail (316 px, up to 1263 px of window): the rail's text sets a little tighter, so the
+   fullest cards (Screen 2 Predict, Screen 3 with Engineering depth open) fit with no scroll. Targets stay 44 px.
+   Stacked windows up to 763 px tall (taller ones have the room), and the wide stage beside its narrowed rail up to
+   800 px. Any width from 681 to 701 px tall as well: the shared shell compacts its cards only up to 680 px, and the
+   same two cards ran 15 px over just above that. */
+@media (max-height: 763px) and (max-width: 1263px), (max-height: 800px) and (min-width: 1226px) and (max-width: 1263px), (min-height: 681px) and (max-height: 701px) {
+  .on5-root .il-card-body { gap: 5px; }
+  .on5-root .il-card-body .il-text, .on5-root .il-card-body .il-prof-text, .on5-root .il-card-body .il-depth-text { font-size: 13px; line-height: 1.32; }
+  .on5-root .il-card-body .il-note, .on5-root .il-card-body .il-prompt { padding: 4px 9px; }
+  .on5-root .il-card-body .il-guess { padding: 4px 10px 5px; }
+  .on5-root .il-card-body .il-guess p { font-size: 13px; line-height: 1.3; }
+  .on5-root .il-card-body .il-stem { font-size: 14px; line-height: 1.3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"], .on5-root .on5-refusal { animation: none; }

@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy f2f216c0).
+// come from the generated copy contract (Leo's canonical copy 0bac8f28).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -176,6 +176,30 @@ export function earliestFailing(board: Board): CheckId | null {
   return c === "reversed" || c === "unprotected" ? "led" : "row";
 }
 
+/** What the board as it stands needs, worked out from its connections alone and never from which part was touched or
+ * in what order. A part is named only when the circuit says it is the one thing left:
+ *   clip  a clip grips plastic, and copper alone would light the beacon
+ *   row   the return jumper is off its row: one end sits in the powered minus rail, the other in a strip on the
+ *         built side, and moving that strip end alone into the built row would light the beacon
+ *   led   turning the LED around, and nothing else, would light the beacon
+ *   open  anything else: no part is blamed */
+export type Diagnosis = "lit" | "switch" | "unprotected" | "shorted" | "clip" | "row" | "led" | "open";
+export function diagnose(board: Board, good: Board): Diagnosis {
+  if (!board.switchOn) return "switch";
+  const c = evaluate(board);
+  if (c === "lit" || c === "unprotected" || c === "shorted") return c;
+  if (LEAD_IDS.some((lead) => board.clips[lead] !== "copper")) return boardLit({ ...board, clips: { plus: "copper", minus: "copper" } }) ? "clip" : "open";
+  const home = good.ends.jmpA;
+  const minusRail = netOf(powerHole(board.side, "minus"));
+  for (const [stripEnd, railEnd] of [["jmpA", "jmpB"], ["jmpB", "jmpA"]] as const) {
+    const net = netOf(board.ends[stripEnd]);
+    if (netOf(board.ends[railEnd]) !== minusRail || !net.startsWith("strip:") || net.slice(-1) !== netOf(home).slice(-1)) continue;
+    if (boardLit({ ...board, ends: { ...board.ends, [stripEnd]: home } })) return "row";
+  }
+  if (boardLit({ ...board, ledFlipped: !board.ledFlipped })) return "led";
+  return "open";
+}
+
 /** Movable things, for comparing two boards (the switch is not one of them). */
 export type Element = `clip:${LeadId}` | `end:${EndId}` | "led";
 export function changedElements(board: Board, from: Board): Element[] {
@@ -201,8 +225,6 @@ export const S2_FAULTS: readonly Fault[] = [{ type: "led" }, { type: "move", end
 export const ROUND_FAULTS: readonly Fault[] = [{ type: "clip", lead: "plus" }, { type: "move", end: "jmpA", hole: "c7" }, { type: "led" }];
 export const ROUND_ELEMENT: readonly Element[] = ["clip:plus", "end:jmpA", "led"];
 export const ROUNDS = ROUND_FAULTS.length;
-/** The parts each round's repair may move without a word: the plus clip, either jumper end, the LED and its legs. */
-const ROUND_PARTS: readonly (readonly Element[])[] = [["clip:plus"], ["end:jmpA", "end:jmpB"], ["led", "end:ledA", "end:ledB"]];
 
 /** Screen 5: the four changed two-fault beacons of the teaching contract. */
 export const VARIANTS = {
@@ -551,23 +573,15 @@ export function s2FeedbackKey(predict: number, why: number): L5Key {
 
 const CUTOFF_KEY = (c: Circuit): L5Key | null => (c === "unprotected" ? "l5.s5.rejectUnprotected" : c === "shorted" ? "l5.s5.rejectShort" : null);
 
-/** Screen 2 Test: the action chip. */
-/** Screen 2 Test, switch on and beacon dark: what the board as it stands still needs, worked out from its
- * connections and never from the order the learner took. */
+/** Screen 2 Test, switch on and beacon dark: what the board as it stands still needs (`diagnose`). The jumper is
+ * named only when one end sits in the powered minus rail, the other in a left strip, and moving that end alone into
+ * row 6 lights the beacon. A wrong rail, an end across the trench or a reversed LED all stay neutral. */
 type S2Need = "cutoff" | "jumper" | "clip" | "open";
 function s2Need(board: Board): S2Need | null {
-  if (!board.switchOn || boardLit(board)) return null;
-  if (cutoff(board)) return "cutoff";
-  // A part is named only when the circuit says it is the one thing left: each test asks what the board would do
-  // with that one part put right, whatever else the learner has moved and in whatever order.
-  // Clips first: the breadboard path and the LED are sound, and copper alone would light the beacon.
-  if (LEAD_IDS.some((lead) => board.clips[lead] !== "copper") && boardLit({ ...board, clips: { plus: "copper", minus: "copper" } })) return "clip";
-  // The jumper: the screen's own second fault, with nothing else changed. Seating the jumper where it was built
-  // would light the beacon, and every other part still sits as the screen dealt it (the LED turned right).
-  const others = changedElements(board, S2_GOOD).filter((el) => el !== "end:jmpA" && el !== "end:jmpB");
-  if (others.length === 0 && boardLit({ ...board, ends: { ...board.ends, jmpA: S2_GOOD.ends.jmpA, jmpB: S2_GOOD.ends.jmpB } })) return "jumper";
-  // Anything else stays neutral: no part is blamed and no good repair is asked to be undone.
-  return "open";
+  const d = diagnose(board, S2_GOOD);
+  if (d === "switch" || d === "lit") return null;
+  if (d === "unprotected" || d === "shorted") return "cutoff";
+  return d === "clip" ? "clip" : d === "row" ? "jumper" : "open";
 }
 
 export function s2Prompt(state: Lesson): string | null {
@@ -617,40 +631,72 @@ export function s4Chips(state: Lesson): { text: string; done: boolean; current: 
   });
 }
 
-/** Screen 4: the one line for the round as it stands: its success, or what is in the way, or null. */
-export function s4LineKey(state: Lesson): L5Key | null {
+/** Screen 4: the one diagnosis of the round as it stands. Everything the round says and shows comes from it.
+ *   done         the beacon is lit
+ *   clean        the round's own fault is the one thing left (the plus clip alone on plastic; the jumper off its row;
+ *                the LED the wrong way round), wherever sound parts sit inside their own strips and rails
+ *   switch       the switch is off
+ *   unprotected  the LED has no resistor in line (safety cutoff)
+ *   shorted      a rail short (safety cutoff)
+ *   clip         copper alone would light it, and it is not round 1's own plus clip alone
+ *   other        anything else */
+export type S4Diagnosis = "done" | "clean" | "switch" | "unprotected" | "shorted" | "clip" | "other";
+export function s4Diagnosis(state: Lesson): S4Diagnosis | null {
   const { s4, board } = state;
   if (state.screen !== "s4" || !s4.modelDone) return null;
-  const changed = changedElements(board, state.start);
-  const own = ROUND_PARTS[s4.round];
-  if (s4.roundDone) {
-    // Round 3 lit with the LED left as dealt (the loop was rerouted around it) gets the line that names no fix.
-    if (s4.round === ROUNDS - 1 && !changed.some((e) => own.includes(e))) return "l5.s4.round3SuccessEquivalent";
-    return ROUND_SUCCESS[s4.round];
-  }
-  if (!board.switchOn) return "l5.s4.wrongSwitchOff";
-  const c = evaluate(board);
-  if (c === "unprotected") return "l5.s4.wrongUnprotected";
-  if (c === "shorted") return "l5.s5.rejectShort";
-  // Worked out from the board's connections, never from which part was touched. Copper alone would light it: round 1
-  // already asks for exactly that, the later rounds say so.
-  if (LEAD_IDS.some((lead) => board.clips[lead] !== "copper") && boardLit({ ...board, clips: { plus: "copper", minus: "copper" } })) return s4.round === 0 ? null : "l5.s4.wrongClipPlastic";
-  // Something outside this round's own part is out of place and the beacon is dark: a neutral line, no part blamed
-  // and no good repair asked to be undone.
-  if (changed.some((e) => !own.includes(e))) return "l5.s4.wrongOtherPart";
-  return null;
+  if (s4.roundDone) return "done";
+  const d = diagnose(board, BENCH_BOARD);
+  if (d === "switch" || d === "unprotected" || d === "shorted") return d;
+  if (d === "clip") return s4.round === 0 && board.clips.plus === "plastic" && board.clips.minus === "copper" ? "clean" : "clip";
+  if ((d === "row" && s4.round === 1) || (d === "led" && s4.round === 2)) return "clean";
+  return "other";
 }
 
-export function s4View(state: Lesson): { text: string; prompt: string | null; line: { tone: "ok" | "hint"; text: string } | null } {
-  const { s4 } = state;
-  if (!s4.modelDone) return { text: L5["l5.s4.textModel"], prompt: null, line: null };
-  const key = s4LineKey(state);
-  return {
-    text: L5[ROUND_TEXT[s4.round]],
-    prompt: s4.roundDone ? null : L5[ROUND_PROMPT[s4.round]],
-    line: key ? { tone: s4.roundDone ? "ok" : "hint", text: L5[key] } : null,
-  };
+/** The strips the LED's longer and short legs sit in. */
+const ledNets = (board: Board): string => `${netOf(board.ends[longLegEnd(board)])}>${netOf(board.ends[shortLegEnd(board)])}`;
+
+/** What each diagnosis off the round's own fault says and frames. `zone` is a point of the check, or the whole hole
+ * area with every rail ("board"), or nothing. */
+export type S4Zone = CheckId | "board" | null;
+const S4_OFF: Record<Exclude<S4Diagnosis, "done" | "clean">, { prompt: L5Key; line: L5Key; zone: S4Zone }> = {
+  switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
+  unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
+  shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
+  clip: { prompt: "l5.s4.round1Prompt", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
+  other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
+};
+const ROUND_ZONE: readonly CheckId[] = ["insulation", "row", "led"];
+
+export interface S4View {
+  diagnosis: S4Diagnosis | null;
+  /** Professor Ohmie's text. */
+  text: string;
+  prompt: string | null;
+  /** The feedback line, also the live line's second half. */
+  lineKey: L5Key | null;
+  line: { tone: "ok" | "hint"; text: string } | null;
+  zone: S4Zone;
 }
+
+/** Screen 4: Professor's text, the prompt, the framed region and the feedback line, all from `s4Diagnosis`. The
+ * round's own words stay only while its own fault is the one thing left (and once it is lit). */
+export function s4View(state: Lesson): S4View {
+  const { s4 } = state;
+  const diagnosis = s4Diagnosis(state);
+  if (diagnosis === null) return { diagnosis, text: L5["l5.s4.textModel"], prompt: null, lineKey: null, line: null, zone: null };
+  if (diagnosis === "done") {
+    // Round 3 lit with the LED's legs in the strips they were dealt in (the loop was rerouted around the reversed LED)
+    // gets the line that names no fix.
+    const lineKey: L5Key = s4.round === ROUNDS - 1 && ledNets(state.board) === ledNets(state.start) ? "l5.s4.round3SuccessEquivalent" : ROUND_SUCCESS[s4.round];
+    return { diagnosis, text: L5[ROUND_TEXT[s4.round]], prompt: null, lineKey, line: { tone: "ok", text: L5[lineKey] }, zone: null };
+  }
+  if (diagnosis === "clean") return { diagnosis, text: L5[ROUND_TEXT[s4.round]], prompt: L5[ROUND_PROMPT[s4.round]], lineKey: null, line: null, zone: ROUND_ZONE[s4.round] };
+  const off = S4_OFF[diagnosis];
+  return { diagnosis, text: L5["l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone };
+}
+
+/** Screen 4: the one line for the round as it stands: its success, or what is in the way, or null. */
+export const s4LineKey = (state: Lesson): L5Key | null => s4View(state).lineKey;
 
 const HINT2: Record<CheckId, L5Key> = { switch: "l5.s5.hint2Switch", insulation: "l5.s5.hint2Insulation", row: "l5.s5.hint2Row", led: "l5.s5.hint2Led" };
 

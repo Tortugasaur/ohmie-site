@@ -29,7 +29,8 @@ export const CLEARANCE = 8;
 export const STAGE: Record<StageMode, { w: number; h: number; board: Point }> = {
   /** 214 dock, 12 gap, board. */
   wide: { w: 880, h: 560, board: { x: 226, y: 44 } },
-  /** Board on top at full size, power dock beneath. */
+  /** Board on top at full size, power dock beneath. In a window too short for it the bench scrolls (openingNight5.css);
+   * the stage is not drawn smaller. */
   stacked: { w: 672, h: 696, board: { x: 9, y: 8 } },
 };
 
@@ -122,7 +123,9 @@ export function checkZone(mode: StageMode, board: Board, check: CheckId, tight: 
 /** Screen 3: the 44 x 44 numbered hotspot of each checkpoint, clear of the others. */
 export function checkHotspot(mode: StageMode, board: Board, check: CheckId): Box {
   const z = checkZone(mode, board, check, true);
-  if (check === "switch") return { x: z.x + z.w - 44, y: z.y - 44 - 4, w: 44, h: 44 };
+  // Stacked: the first checkpoint stands 38 units further right, over the rocker's far side, so the status pill (HTML,
+  // a fixed size) stays clear of it even when a narrow window draws the stage smaller.
+  if (check === "switch") return { x: z.x + z.w - 44 + (mode === "stacked" ? 38 : 0), y: z.y - 44 - 4, w: 44, h: 44 };
   if (check === "insulation") return mode === "wide" ? { x: z.x + z.w / 2 - 22, y: z.y + z.h + 4, w: 44, h: 44 } : { x: z.x + z.w / 2 - 22, y: z.y - 44 - 4, w: 44, h: 44 };
   if (check === "row") return { x: z.x + z.w - 44, y: z.y - 44 - 4, w: 44, h: 44 };
   return { x: z.x, y: z.y - 44 - 4, w: 44, h: 44 };

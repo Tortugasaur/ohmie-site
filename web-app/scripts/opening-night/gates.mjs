@@ -39,13 +39,19 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 245) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 245`);
+if (Object.keys(L5).length !== 248) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 248`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
 };
 
-const WINDOWS = { "1280x640": [1280, 640], "1024x768": [1024, 768], "1280x720": [1280, 720], "1280x800": [1280, 800], "1280x970": [1280, 970], "1366x768": [1366, 768], "1440x900": [1440, 900] };
+const WINDOWS = Object.fromEntries(
+  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800"].map((w) => [w, w.split("x").map(Number)]),
+);
+/** The wide stage from 1226 px of window width; narrower windows stack the dock under the board. */
+const modeOf = (window) => (WINDOWS[window][0] >= 1226 ? "wide" : "stacked");
+/** A stacked window too short for the 672 x 696 stage: the bench scrolls and the stage keeps its size. */
+const shortStacked = (window) => modeOf(window) === "stacked" && WINDOWS[window][1] <= 763;
 const MODES = {
   normal: {},
   reduced: { reducedMotion: "reduce" },
@@ -282,6 +288,11 @@ async function audit(t, label) {
       friends: q(".on5-view [data-friend]").map((e) => ({ name: e.getAttribute("data-friend"), stroke: getComputedStyle(e.querySelector("path")).stroke, sw: parseFloat(getComputedStyle(e.querySelector("path")).strokeWidth), ...box(e) })),
       crate: q(".on5-view [data-crate]").map(box),
       stageBox: box(document.querySelector(".on5-stage")),
+      bench: (() => {
+        const b = document.querySelector(".on5-bench");
+        return { ...box(b), cw: b.clientWidth, ch: b.clientHeight, sw: b.scrollWidth, sh: b.scrollHeight, top: b.scrollTop };
+      })(),
+      mode: document.querySelector(".on5-root").getAttribute("data-mode"),
       fortLit: document.querySelector(".on5-view .on5-fort")?.getAttribute("data-lit") ?? null,
       inspectOpen: q('[data-action="inspect"][aria-pressed="true"]').map(box),
       lanes: q(".on5-view .on5-jumper, .on5-view polyline.on5-wire").map(box),
@@ -312,6 +323,18 @@ async function audit(t, label) {
   const gapOf = (a, b) => Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), a.y - (b.y + b.h), b.y - (a.y + a.h));
   t.ok(m.doc.sw <= m.doc.w && m.doc.sh <= m.doc.h, `${label}: page scrolls (${m.doc.sw}x${m.doc.sh} in ${m.doc.w}x${m.doc.h})`);
   t.ok(m.rail <= 1, `${label}: rail overflows by ${m.rail}px`);
+  // The stage mode follows the window width. Only a short stacked window scrolls its bench, and only up and down:
+  // the stage keeps its full size there (the 44 px tile checks below hold in every window).
+  const win = t.opts.window ?? "1280x640";
+  t.eq(m.mode, modeOf(win), `${label}: stage mode`);
+  t.ok(m.bench.sw <= m.bench.cw + 1, `${label}: the bench scrolls sideways (${m.bench.sw} in ${m.bench.cw})`);
+  if (shortStacked(win)) {
+    t.ok(m.bench.sh > m.bench.ch && m.stageBox.h <= m.bench.sh + 0.5 && m.stageBox.w >= 672, `${label}: short stacked bench ${m.bench.cw}x${m.bench.ch} scrolls ${m.bench.sh}, stage ${m.stageBox.w.toFixed(1)}x${m.stageBox.h.toFixed(1)}`);
+    // Evidence of the part below the fold: the same screen with the bench scrolled to its end, then put back.
+    await page.evaluate(() => document.querySelector(".on5-bench").scrollTo(0, 1e4));
+    await t.shot(`${label}--dock`);
+    await page.evaluate((top) => document.querySelector(".on5-bench").scrollTo(0, top), m.bench.top);
+  } else t.ok(m.bench.sh <= m.bench.ch + 1, `${label}: the bench scrolls by ${m.bench.sh - m.bench.ch}px`);
   // Names from the copy: this screen's switch, the grid, every hole by its place, no empty or unfilled name.
   for (const name of m.switches) t.eq(name, L(SWITCH_NAMES[m.screen]), `${label}: switch name`);
   for (const name of m.grid) t.eq(name, L("l5.canvas.gridAria"), `${label}: grid name`);
@@ -648,10 +671,15 @@ async function fortChecks(t, label) {
 }
 
 // ── Gates ────────────────────────────────────────────────────────────────────
-const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1280x640", "forced-dark"], ["1024x768", "normal"], ["1024x768", "both"], ["1024x768", "forced-dark"], ["1280x720", "normal"], ["1280x800", "normal"], ["1280x970", "normal"], ["1366x768", "normal"], ["1440x900", "normal"]];
+const PLAYS = [["1280x640", "normal"], ["1280x640", "reduced"], ["1280x640", "forced"], ["1280x640", "both"], ["1280x640", "forced-dark"], ["1024x768", "normal"], ["1024x768", "both"], ["1024x768", "forced-dark"], ["1280x720", "normal"], ["1280x800", "normal"], ["1280x970", "normal"], ["1366x768", "normal"], ["1440x900", "normal"],
+  // Review 7580d5c (Darren, Neon): short windows and both sides of every breakpoint. 1024x640 and 1225x640 are stacked
+  // with a scrolling bench; 1226x640 to 1264x640 are wide beside a rail of 316 to 352 px; 1024x763 and 1024x764 sit on
+  // the two sides of the scrolling threshold; 1280x681 is just above the shell's own 680 px rule; 1226x800 is the
+  // narrowest rail in a tall window.
+  ["1024x640", "normal"], ["1024x640", "both"], ["1024x640", "forced-dark"], ["1263x640", "normal"], ["1263x640", "forced"], ["1263x640", "forced-dark"], ["1225x640", "normal"], ["1226x640", "normal"], ["1226x640", "reduced"], ["1264x640", "normal"], ["1024x763", "normal"], ["1024x764", "normal"], ["1280x681", "normal"], ["1226x800", "normal"]];
 for (const [window, mode] of PLAYS)
   await gate(`play-${window}-${mode}`, { window, mode, seed: 0.25 }, async (t) => {
-    t.eq(await t.page.locator(".on5-root").getAttribute("data-mode"), window === "1024x768" ? "stacked" : "wide", "stage mode");
+    t.eq(await t.page.locator(".on5-root").getAttribute("data-mode"), modeOf(window), "stage mode");
     await toS5(t);
     await audit(t, "s5-entry");
     await solveS5(t, "B");
@@ -1100,13 +1128,15 @@ for (const window of ["1280x640", "1024x768"])
     await audit(t, "r1-extra-fault");
     await click(page, '[data-control="flip"]');
     t.eq(await s4Line(page), "l5.s4.round1Success", "r1: the LED turned back lights it");
-    // Round 1: the minus clip pulled off too. Copper alone is what the round already asks for: no extra line.
+    // Round 1: the minus clip pulled off too. Copper alone would light it, and the clip line says so (review
+    // 7580d5c, Fable N2); the prompt still asks for copper.
     await toS4Round(t, 0);
+    t.eq(await s4Line(page), null, "r1: as dealt, no extra line");
     await click(page, '[data-control="clip-minus"]');
-    t.eq(await s4Line(page), null, "r1: both clips on plastic, no extra line");
-    t.eq(await promptText(page), L("l5.s4.round1Prompt"), "r1: the round's prompt stands");
+    t.eq(await s4Line(page), "l5.s4.wrongClipPlastic", "r1: both clips on plastic, the clip line");
+    t.eq(await promptText(page), L("l5.s4.round1Prompt"), "r1: the prompt asks for copper");
     await click(page, '[data-control="clip-plus"]');
-    t.eq(await s4Line(page), null, "r1: minus clip still on plastic, no extra line");
+    t.eq(await s4Line(page), "l5.s4.wrongClipPlastic", "r1: minus clip still on plastic, the clip line");
     await click(page, '[data-control="clip-minus"]');
     t.eq(await s4Line(page), "l5.s4.round1Success", "r1: both clips on copper");
     // Round 2 (Astra): plus clip onto plastic, then the short leg into the jumper's row. Only copper is left.
@@ -1132,21 +1162,23 @@ for (const window of ["1280x640", "1024x768"])
     await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
     t.eq(await s4Line(page), "l5.s4.round2Success", "r2: equivalent row lights it");
     t.eq(await liveText(page), L("l5.s4.round2Success"), "r2: success said alone");
-    // Round 3 (Leo): short leg out, long leg across, short leg back. The legs are the LED: no line on the way.
+    // Round 3 (Leo): short leg out, long leg across, short leg back. On the way the board is not the round's clean
+    // fault (turning the LED alone would not light it), so the guidance is the neutral one (review 7580d5c, e6113):
+    // no part is blamed and nothing is asked to be undone.
     await toS4Round(t, 2);
     const [legA, legB] = [await page.locator('[data-hole="e4"]').getAttribute("data-end"), await page.locator('[data-hole="e6"]').getAttribute("data-end")];
     await moveEnd(page, legA, "d7");
-    t.eq(await s4Line(page), null, "r3: leg e4 to d7, no line");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r3: leg e4 to d7, neutral line");
     await moveEnd(page, legB, "e4");
-    t.eq(await s4Line(page), null, "r3: leg e6 to e4, no line");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r3: leg e6 to e4, neutral line");
     await moveEnd(page, legA, "e6");
     t.eq(await s4Line(page), "l5.s4.round3Success", "r3: legs swapped by hand");
     t.ok(await primaryReady(page), "r3: Continue locked after the hand swap");
     // Round 3 (Fable): e4 to d6, then e6 to e4.
     await toS4Round(t, 2);
     await moveEnd(page, legA, "d6");
-    t.eq(await s4Line(page), null, "r3: leg e4 to d6, no line");
-    t.ok(!bad.test(await railText(page)) && !(await liveText(page)).includes(L("l5.s4.wrongOtherPart")), "r3: the LED leg is blamed");
+    t.eq(await s4Line(page), "l5.s4.wrongOtherPart", "r3: leg e4 to d6, neutral line");
+    t.ok(!bad.test(await railText(page)) && !/flip the reversed led/i.test(await railText(page)), "r3: a restore or a flip is asked for with the legs half swapped");
     await audit(t, "r3-leg-lifted");
     await moveEnd(page, legB, "e4");
     t.eq(await s4Line(page), "l5.s4.round3Success", "r3: e6 to e4 lights it");
@@ -1171,6 +1203,355 @@ for (const window of ["1280x640", "1024x768"])
     t.eq(await s4Line(page), "l5.s5.rejectShort", "rail short line");
     t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short pill");
     await audit(t, "r2-short");
+  });
+
+// ── Review 7580d5c (copy 0bac8f28) ───────────────────────────────────────────
+/** Screen 4 as shown: the diagnosis Professor's card carries, his text, the prompt, the line, and what the dashed
+ * frame holds (the switch and holder, both clips, the LED with the resistor, the strips, every hole with the rails). */
+const s4State = (p) =>
+  p.evaluate(() => {
+    const q = (sel) => document.querySelector(sel);
+    const box = (el) => el.getBoundingClientRect();
+    const zone = q(".on5-view .on5-zone");
+    let frames = null;
+    if (zone) {
+      const z = box(zone);
+      const has = (sel) => {
+        const el = q(`.on5-view ${sel}`);
+        if (!el) return false;
+        const b = box(el);
+        return b.left >= z.left - 1 && b.top >= z.top - 1 && b.right <= z.right + 1 && b.bottom <= z.bottom + 1;
+      };
+      const hole = (h) => `[data-hole="${h}"] .on5-hit-box`;
+      frames = has(hole("L+1")) && has(hole("R-10")) ? "board" : has('[data-control="switch"] .on5-hit-box') ? "switch" : has('[data-control="clip-plus"] .on5-hit-box') && has('[data-control="clip-minus"] .on5-hit-box') ? "insulation" : has(hole("j5")) ? "row" : has(".on5-led-dome") && has(".on5-resistor rect") ? "led" : "?";
+    }
+    return {
+      diagnosis: q(".il-prof")?.getAttribute("data-s4-diagnosis") ?? null,
+      text: q(".il-prof-text").textContent,
+      prompt: q(".il-prompt")?.textContent.replace(/^[→✓]\s*/, "").trim() ?? null,
+      line: q("[data-s4-line]")?.textContent ?? null,
+      zone: frames,
+    };
+  });
+const S4_ROUND = [
+  { text: "l5.s4.round1Text", prompt: "l5.s4.round1Prompt", zone: "insulation" },
+  { text: "l5.s4.round2Text", prompt: "l5.s4.round2Prompt", zone: "row" },
+  { text: "l5.s4.round3Text", prompt: "l5.s4.round3Prompt", zone: "led" },
+];
+const S4_OFF = {
+  switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
+  unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
+  shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
+  clip: { prompt: "l5.s4.round1Prompt", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
+  other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
+};
+/** Professor's text, the prompt, the frame, the line and the live line all say the one diagnosis. */
+async function expectS4(t, label, diagnosis, round) {
+  const got = await s4State(t.page);
+  const want =
+    diagnosis === "clean"
+      ? { diagnosis, text: L(S4_ROUND[round].text), prompt: L(S4_ROUND[round].prompt), line: null, zone: S4_ROUND[round].zone }
+      : { diagnosis, text: L("l5.s4.textChanged"), prompt: L(S4_OFF[diagnosis].prompt), line: L(S4_OFF[diagnosis].line), zone: S4_OFF[diagnosis].zone };
+  t.eq(JSON.stringify(got), JSON.stringify(want), `${label}: Screen 4 says`);
+  const said = await liveText(t.page);
+  if (want.line) t.ok(said.endsWith(want.line), `${label}: the live line does not end with the rail's line: ${JSON.stringify(said)}`);
+  else t.ok(!Object.values(S4_OFF).some((off) => said.includes(L(off.line))), `${label}: the live line carries a line the rail does not show: ${JSON.stringify(said)}`);
+  // Off the round's own fault, none of the round's own words are left on screen.
+  if (diagnosis !== "clean") {
+    const rail = await railText(t.page);
+    for (const r of S4_ROUND) t.ok(!rail.includes(L(r.text)) && (r.prompt === "l5.s4.round1Prompt" || !rail.includes(L(r.prompt))), `${label}: a round's own guidance is still shown (${r.text})`);
+  }
+}
+
+// Screen 4: one diagnosis from the board's connections drives everything, in every round (Astra e6106, Leo e6113,
+// Fable N1 and N2, Neon's round 3 repro).
+for (const window of ["1280x640", "1024x768", "1024x640"])
+  await gate(`s4-diagnosis-${window}`, { window, mode: "reduced" }, async (t) => {
+    const { page } = t;
+    const holds = (h) => page.locator(`[data-hole="${h}"]`).getAttribute("data-end");
+    // Round 1. As dealt: the round's own words. The minus clip on plastic, with or without the plus clip: clip advice.
+    await toS4Round(t, 0);
+    await expectS4(t, "r1 as dealt", "clean", 0);
+    await click(page, '[data-control="clip-minus"]');
+    await expectS4(t, "r1 both clips on plastic", "clip");
+    await click(page, '[data-control="clip-plus"]');
+    await expectS4(t, "r1 minus clip alone on plastic", "clip");
+    t.eq(await pill(page), L("l5.status.beaconDark"), "r1: dark with the minus clip on plastic");
+    await audit(t, "r1-minus-plastic");
+    await click(page, '[data-control="clip-minus"]');
+    t.eq(await liveText(page), L("l5.s4.round1Success"), "r1: copper lights it, said alone");
+    // Round 1: an extra fault beside the clip is neutral, with no frame.
+    await toS4Round(t, 0);
+    await click(page, '[data-control="flip"]');
+    await expectS4(t, "r1 LED turned as well", "other");
+    await audit(t, "r1-other");
+    // Round 1: the switch off.
+    await click(page, '[data-control="flip"]');
+    await expectS4(t, "r1 LED turned back", "clean", 0);
+    await click(page, '[data-control="switch"]');
+    await expectS4(t, "r1 switch off", "switch");
+    await audit(t, "r1-switch-off");
+    await click(page, '[data-control="switch"]');
+    await expectS4(t, "r1 switch back on", "clean", 0);
+
+    // Round 2 (Astra): plus clip onto plastic, then the short leg into the jumper's row. The clip is the one thing
+    // left: Professor no longer says copper is fine and the prompt no longer points at the connected jumper.
+    await toS4Round(t, 1);
+    await expectS4(t, "r2 as dealt", "clean", 1);
+    await click(page, '[data-control="clip-plus"]');
+    await expectS4(t, "r2 clip on plastic, jumper off row", "other");
+    await moveEnd(page, await holds("e6"), "e7");
+    await expectS4(t, "r2 Astra: clip on plastic, loop closed", "clip");
+    await audit(t, "r2-astra-clip");
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await liveText(page), L("l5.s4.round2Success"), "r2 Astra: copper lights it, said alone");
+    // Round 2: c7 into the plus rail is a rail short (cutoff, every hole framed); back in c7 the round stands again.
+    await toS4Round(t, 1);
+    await moveEnd(page, "jmpA", "L+1");
+    await expectS4(t, "r2 c7 to L+1", "shorted");
+    t.eq(await pill(page), L("l5.status.cutoffTripped"), "r2: rail short pill");
+    await audit(t, "r2-short");
+    await moveEnd(page, "jmpA", "c7");
+    await expectS4(t, "r2 back in c7", "clean", 1);
+    // Round 2: the rail end into the far minus rail. The row is not the one thing left: neutral, no frame, and it
+    // stays neutral with the strip end in row 6. The rail end home lights it.
+    await moveEnd(page, "jmpB", "R-6");
+    await expectS4(t, "r2 L-6 to R-6", "other");
+    await audit(t, "r2-far-rail");
+    await moveEnd(page, "jmpA", "c6");
+    await expectS4(t, "r2 far rail, row 6", "other");
+    await moveEnd(page, "jmpB", "L-6");
+    t.eq(await liveText(page), L("l5.s4.round2Success"), "r2: rail end home lights it, said alone");
+    // Round 2 (Fable N1): a sound part moved inside its own strip changes nothing that is said. Another wrong row is
+    // still the wrong row.
+    await toS4Round(t, 1);
+    await moveEnd(page, await holds("c4"), "b4");
+    await expectS4(t, "r2 resistor leg c4 to b4", "clean", 1);
+    await moveEnd(page, "jmpA", "c8");
+    await expectS4(t, "r2 jumper to row 8", "clean", 1);
+    await moveEnd(page, "jmpB", "L-2");
+    await expectS4(t, "r2 rail end along its rail", "clean", 1);
+    await audit(t, "r2-same-net");
+    // Round 2: an LED with no resistor in line (cutoff, the LED and resistor framed).
+    await toS4Round(t, 1);
+    await moveEnd(page, await holds("e4"), "L+2");
+    await expectS4(t, "r2 long leg in the plus rail", "other");
+    await moveEnd(page, "jmpA", "c6");
+    await expectS4(t, "r2 unprotected LED", "unprotected");
+    t.eq(await pill(page), L("l5.status.cutoffTripped"), "r2: unprotected pill");
+    await audit(t, "r2-unprotected");
+
+    // Round 3: plus clip onto plastic, then the flip. Copper alone is left.
+    await toS4Round(t, 2);
+    await expectS4(t, "r3 as dealt", "clean", 2);
+    await moveEnd(page, await holds("c4"), "b4");
+    await expectS4(t, "r3 resistor leg c4 to b4", "clean", 2);
+    await click(page, '[data-control="clip-plus"]');
+    await expectS4(t, "r3 clip on plastic, LED reversed", "other");
+    await click(page, '[data-control="flip"]');
+    await expectS4(t, "r3 clip on plastic, LED turned", "clip");
+    await audit(t, "r3-clip");
+    await click(page, '[data-control="clip-plus"]');
+    t.eq(await liveText(page), L("l5.s4.round3Success"), "r3: copper lights it, said alone");
+    // Round 3 (Neon): the short leg shifted inside its strip, then the loop rerouted around the reversed LED.
+    await toS4Round(t, 2);
+    await moveEnd(page, await holds("e4"), "d4");
+    await expectS4(t, "r3 short leg e4 to d4", "clean", 2);
+    await moveEnd(page, "jmpA", "a4");
+    await expectS4(t, "r3 jumper to row 4", "other");
+    await moveEnd(page, await holds("c4"), "c6");
+    t.eq(await pill(page), L("l5.status.beaconLit"), "r3 Neon: the reroute lights it");
+    t.eq(await page.locator(".on5-led").first().getAttribute("data-flipped"), "true", "r3 Neon: the LED was flipped");
+    t.eq(await s4Line(page), "l5.s4.round3SuccessEquivalent", "r3 Neon: equivalent success line");
+    t.eq(await liveText(page), L("l5.s4.round3SuccessEquivalent"), "r3 Neon: equivalent success said alone");
+    t.ok(!/orientation fixed/.test(await railText(page)), "r3 Neon: the reroute is called an LED fix");
+    t.eq(await page.locator(".il-prompt").count(), 0, "r3 Neon: a prompt is left after the round is lit");
+    t.eq(await page.locator(".on5-view .on5-zone").count(), 0, "r3 Neon: a frame is left after the round is lit");
+    await audit(t, "r3-neon-equivalent");
+    // Round 3: the same shift, then the flip, is the LED turned around.
+    await toS4Round(t, 2);
+    await moveEnd(page, await holds("e4"), "d4");
+    await click(page, '[data-control="flip"]');
+    t.eq(await liveText(page), L("l5.s4.round3Success"), "r3: shift then flip is the LED fix");
+  });
+
+// Screen 2 (Astra e6106, Leo e6113): the row is blamed only when one strip end, moved alone into row 6, restores the
+// light. A wrong rail and an end across the trench stay neutral.
+for (const window of ["1280x640", "1024x640"])
+  await gate(`s2-row-blame-${window}`, { window }, async (t) => {
+    const { page } = t;
+    const neutral = async (label) => {
+      t.eq(await pill(page), L("l5.status.beaconDark"), `${label}: dark`);
+      t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeStillOpen", `${label}: neutral line`);
+      t.eq(await promptText(page), L("l5.s2.test.promptStillOpen"), `${label}: neutral prompt`);
+      const said = await liveText(page);
+      t.ok(said.endsWith(L("l5.s2.test.nudgeStillOpen")), `${label}: neutral speech: ${JSON.stringify(said)}`);
+      t.ok(!/wrong row|fix the jumper|move jumper/i.test(`${said} ${await railText(page)}`), `${label}: the row or the jumper is blamed`);
+    };
+    await toS2Dark(t);
+    t.eq(await page.locator(".il5-step .il-text").innerText(), L("l5.s2.test.text"), "Test text");
+    t.ok(!/jumper/i.test(L("l5.s2.test.text")), "the Test text names the jumper");
+    // Flip, then L-6 to R-6, then c7 to c6: the row is right and the rail is wrong.
+    await moveEnd(page, "jmpB", "R-6");
+    await neutral("rail end in the far rail");
+    await moveEnd(page, "jmpA", "c6");
+    await neutral("row 6 with the rail end in the far rail");
+    t.eq(await liveText(page), `${F("l5.part.liveMovedDark", { leg: L("l5.part.jumperLeg1"), hole: holeName("c6") })} ${L("l5.s2.test.nudgeStillOpen")}`, "c7 to c6 with the wrong rail: spoken");
+    await audit(t, "wrong-rail-right-row");
+    // The rail end home is the built board: lit, the intended line.
+    await moveEnd(page, "jmpB", "L-6");
+    t.eq(await pill(page), L("l5.status.beaconLit"), "rail end home lights the beacon");
+    t.eq(await liveText(page), L("l5.s2.liveBothFixedLit"), "rail end home: spoken");
+    t.eq(await page.locator(".il-prompt").count(), 0, "rail end home: prompt still shown");
+    // Flip, then c7 to f6: row 6 across the trench.
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".on5-root");
+    await toS2Dark(t);
+    await moveEnd(page, "jmpA", "f6");
+    await neutral("row 6 across the trench");
+    await audit(t, "across-the-trench");
+    // Positive control: any left strip off row 6 is still the wrong row, and one move from lit.
+    await moveEnd(page, "jmpA", "c8");
+    t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.test.nudgeSecondFault", "row 8: the jumper is named");
+    t.eq(await promptText(page), L("l5.s2.test.promptJumper"), "row 8: the jumper prompt");
+    await moveEnd(page, "jmpA", "c6");
+    t.eq(await liveText(page), L("l5.s2.liveBothFixedLit"), "row 6: lit, spoken");
+  });
+
+// A power feed wire pressed with no leg lifted says it stays put, every time, on screen as well (Neon e6109, Leo e6113).
+await gate("feed-fixed", { seed: 0.25 }, async (t) => {
+  const { page } = t;
+  const fixed = (lead) => F("l5.part.powerFeedFixedLive", { part: L(lead === "plus" ? "l5.part.powerFeedPlus" : "l5.part.powerFeedMinus") });
+  // Before the dark first fix the grid takes no input: a feed hole is disabled and stays quiet.
+  await click(page, '[data-action="skip"]');
+  await page.locator('input[name="on5-predict"]').nth(2).check();
+  await primary(page).click({ force: true });
+  await page.locator('input[name="on5-why"]').nth(1).check();
+  await primary(page).click({ force: true });
+  t.eq(await page.locator('[data-hole="L+10"]').getAttribute("aria-disabled"), "true", "feed hole disabled while the grid is locked");
+  await click(page, '[data-hole="L+10"]');
+  t.eq(await page.locator("[data-bench-note]").count(), 0, "a locked feed hole spoke");
+  await click(page, '[data-control="flip"]');
+  await page.evaluate(() => {
+    window.__live = 0;
+    new MutationObserver((list) => (window.__live += list.length)).observe(document.querySelector("[data-live]"), { childList: true, characterData: true, subtree: true });
+  });
+  const count = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(() => done(window.__live), 30))));
+  const tagNote = () => page.evaluate(() => {
+    const el = document.querySelector("[data-bench-note]");
+    const old = el.__seen === true;
+    el.__seen = true;
+    return old;
+  });
+  let before = await count();
+  const press = async (label, act, line) => {
+    await act();
+    const now = await count();
+    t.ok(now > before, `${label}: the live region did not change (${before} to ${now})`);
+    before = now;
+    t.eq(await liveText(page), line, `${label}: spoken`);
+    t.eq(await page.locator("[data-bench-note]").innerText(), line, `${label}: shown`);
+    t.eq(await page.locator("[data-bench-note]").count(), 1, `${label}: one line`);
+    t.ok(!(await tagNote()), `${label}: the rail line is the old node`);
+    t.eq(await page.locator(".on5-view [data-lifted]").count(), 0, `${label}: something was lifted`);
+    t.eq(sentences(line).length, 2, `${label}: two sentences: ${line}`);
+  };
+  t.ok(fixed("plus").startsWith(L("l5.part.powerFeedPlus")) && fixed("minus").startsWith(L("l5.part.powerFeedMinus")) && !/[{}]/.test(fixed("plus")), "the feed line names its wire");
+  await press("plus feed, first", () => click(page, '[data-hole="L+10"]'), fixed("plus"));
+  await press("plus feed, second", () => click(page, '[data-hole="L+10"]'), fixed("plus"));
+  await press("minus feed, Enter", async () => {
+    await page.locator('[data-hole="L-10"]').focus();
+    await page.keyboard.press("Enter");
+  }, fixed("minus"));
+  await press("minus feed, Space again", () => page.keyboard.press(" "), fixed("minus"));
+  await audit(t, "s2-feed-fixed");
+  // An empty hole stays quiet; lifting a leg takes the line away; with a leg lifted the feed hole refuses as before.
+  await click(page, '[data-hole="a1"]');
+  t.eq(await page.locator("[data-bench-note]").innerText(), fixed("minus"), "an empty hole changed the line");
+  await click(page, '[data-hole="c7"]');
+  t.eq(await page.locator("[data-bench-note]").count(), 0, "the feed line stays after a leg is lifted");
+  await click(page, '[data-hole="L+10"]');
+  t.eq(await liveText(page), F("l5.part.occupiedLive", { hole: holeName("L+10"), part: L("l5.part.powerFeedPlus") }), "a lifted leg onto the feed hole: the refusal");
+  await click(page, '[data-hole="c7"]');
+  // Screen 4 and Screen 5 (right-hand rails).
+  await click(page, '[data-action="skip"]');
+  await click(page, '[data-action="skip"]');
+  await click(page, '[data-action="prof-check"]');
+  await page.waitForSelector(".il-prompt", { timeout: 8000 });
+  before = await count();
+  await press("screen 4 plus feed", () => click(page, '[data-hole="L+10"]'), fixed("plus"));
+  await audit(t, "s4-feed-fixed");
+  await click(page, '[data-action="skip"]');
+  t.eq(await variantOnBench(page), "B", "layout dealt");
+  before = await count();
+  await press("screen 5 minus feed", () => click(page, '[data-hole="R-10"]'), fixed("minus"));
+  await press("screen 5 minus feed again", () => click(page, '[data-hole="R-10"]'), fixed("minus"));
+  t.ok(!LEAK.test(fixed("minus")), "the feed line leaks");
+  await audit(t, "s5-feed-fixed");
+});
+
+// A short stacked window (Darren): the bench scrolls on its own, every target keeps its size, and focus brings each
+// control into view. The page itself never scrolls and each new screen starts at the top.
+for (const mode of ["normal", "forced-dark"])
+  await gate(`compact-focus-1024x640-${mode}`, { window: "1024x640", mode, seed: 0.25 }, async (t) => {
+    const { page } = t;
+    const seen = (sel) =>
+      page.evaluate((s) => {
+        const bench = document.querySelector(".on5-bench");
+        const b = bench.getBoundingClientRect();
+        const el = document.querySelector(s);
+        const r = (el.querySelector(".on5-hit-box") ?? el).getBoundingClientRect();
+        return { inView: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5, focused: document.activeElement === el, top: bench.scrollTop, page: document.scrollingElement.scrollTop, size: Math.min(r.width, r.height) };
+      }, sel);
+    const reach = async (label, sel, min = 43.5) => {
+      await page.locator(sel).focus();
+      const got = await seen(sel);
+      t.ok(got.focused && got.inView && got.page === 0 && got.size >= min, `${label}: focus on ${sel} ${JSON.stringify(got)}`);
+    };
+    // Screen 1: Inspect and the switch are both in the first screenful.
+    const inspect = await seen('[data-action="inspect"]');
+    t.ok(inspect.inView && inspect.top === 0, `s1: Inspect is below the fold ${JSON.stringify(inspect)}`);
+    await reach("s1", '[data-control="switch"]', 47.5);
+    await reach("s1", '[data-action="inspect"]');
+    // Screen 2 Test: the dock is under the fold; focus reaches every control, and the wheel scrolls the bench only.
+    await toS2Dark(t);
+    // (The flip press above scrolled the bench to the dock: back to the top first.)
+    await page.evaluate(() => document.querySelector(".on5-bench").scrollTo(0, 0));
+    t.eq((await seen('[data-control="flip"]')).inView, false, "s2: the dock fits a 576 px bench (this gate expects it under the fold)");
+    for (const sel of ['[data-control="switch"]', '[data-control="clip-plus"]', '[data-control="clip-minus"]', '[data-control="flip"]', '[data-hole="L+10"]', '[data-hole="a1"]', '[data-hole="R-1"]']) await reach("s2", sel, sel.includes("switch") ? 47.5 : 43.5);
+    await page.evaluate(() => document.querySelector(".on5-bench").scrollTo(0, 0));
+    const b = await page.locator(".on5-bench").boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(250);
+    const wheeled = await seen('[data-control="flip"]');
+    t.ok(wheeled.top > 100 && wheeled.inView && wheeled.page === 0, `s2: the wheel over the bench ${JSON.stringify(wheeled)}`);
+    await audit(t, "s2-scrolled");
+    // The flip label is whole at the end of the scroll.
+    const label = await page.evaluate(() => {
+      const r = document.querySelector(".on5-view [data-flip-label]").getBoundingClientRect();
+      const bb = document.querySelector(".on5-bench").getBoundingClientRect();
+      return r.bottom <= bb.bottom + 0.5;
+    });
+    t.ok(label, "s2: the Flip LED label is cut at the end of the scroll");
+    // Screen 3 starts at the top, with its first checkpoint in view and every checkpoint reachable.
+    await click(page, '[data-action="skip"]');
+    const first = await seen('[data-check="0"]');
+    t.ok(first.top === 0 && first.inView, `s3: starts scrolled, or checkpoint 1 is under the fold ${JSON.stringify(first)}`);
+    for (const i of [0, 1, 2, 3]) await reach("s3", `[data-check="${i}"]`);
+    await audit(t, "s3-focus");
+    // Screen 4 (the clip in the dock) and Screen 5.
+    await click(page, '[data-action="skip"]');
+    t.eq((await seen('[data-control="switch"]')).top, 0, "s4: starts scrolled");
+    await click(page, '[data-action="prof-check"]');
+    await page.waitForSelector(".il-prompt", { timeout: 8000 });
+    await reach("s4", '[data-control="clip-plus"]');
+    await page.keyboard.press("Enter");
+    t.eq(await liveText(page), L("l5.s4.round1Success"), "s4: the clip by keyboard under the fold");
+    await click(page, '[data-action="skip"]');
+    t.eq((await seen('[data-control="switch"]')).top, 0, "s5: starts scrolled");
+    for (const sel of ['[data-control="flip"]', '[data-control="clip-minus"]', '[data-hole="R-10"]']) await reach("s5", sel);
+    await audit(t, "s5-focus");
   });
 
 // Screen 5 after +30: a skip says the mastery is saved (never that XP can still be earned), layouts unseen or not.

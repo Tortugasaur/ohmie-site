@@ -39,7 +39,11 @@ import {
   roundBoard,
   s2FeedbackKey,
   s2LineKey,
+  s4Diagnosis,
   s4LineKey,
+  s4View,
+  diagnose,
+  parseHole,
   s5Hint,
   s5ObservationKey,
   s5Result,
@@ -994,11 +998,14 @@ describe("review 21fdc2b repairs (copy f2f216c0)", () => {
     expect(isLit(extra)).toBe(false);
     expect(s4LineKey(extra)).toBe("l5.s4.wrongOtherPart");
     expect(L5["l5.s4.wrongOtherPart"]).not.toMatch(/already correct|[Rr]estore/);
-    // The minus clip pulled off as well: copper alone would light it, which is what round 1 already asks for.
+    // Round 1 as dealt (the plus clip alone on plastic) is the round's own prompt and no line.
+    expect(s4LineKey(round(0))).toBeNull();
+    // The minus clip pulled off as well, or instead: copper alone would light it, and the clip line says so
+    // (review 7580d5c, Fable N2).
     const bothOff = step(round(0), { type: "toggleClip", lead: "minus" });
-    expect(s4LineKey(bothOff)).toBeNull();
+    expect(s4LineKey(bothOff)).toBe("l5.s4.wrongClipPlastic");
     const plusOn = step(bothOff, { type: "toggleClip", lead: "plus" });
-    expect(s4LineKey(plusOn)).toBeNull();
+    expect(s4LineKey(plusOn)).toBe("l5.s4.wrongClipPlastic");
     expect(step(plusOn, { type: "toggleClip", lead: "minus" }).s4.roundDone).toBe(true);
   });
 
@@ -1021,17 +1028,18 @@ describe("review 21fdc2b repairs (copy f2f216c0)", () => {
   });
 
   it("Screen 4 round 3: the LED's legs are the LED, and a reroute around it gets the equivalent line", () => {
-    // Leo: short leg out, long leg across, short leg back.
+    // Leo: short leg out, long leg across, short leg back. On the way the board is no longer the round's clean fault
+    // (turning the LED alone would not light it), so the guidance is the neutral one (review 7580d5c, e6113).
     const a = step(round(2), move("ledA", "d7"));
-    expect(s4LineKey(a)).toBeNull();
+    expect(s4LineKey(a)).toBe("l5.s4.wrongOtherPart");
     const b = step(a, move("ledB", "e4"));
-    expect(s4LineKey(b)).toBeNull();
+    expect(s4LineKey(b)).toBe("l5.s4.wrongOtherPart");
     const c = step(b, move("ledA", "e6"));
     expect(c.s4.roundDone).toBe(true);
     expect(c.live).toBe(L5["l5.s4.round3Success"]);
     // Fable: e4 to d6, then e6 to e4.
     const f1 = step(round(2), move("ledA", "d6"));
-    expect(s4LineKey(f1)).toBeNull();
+    expect(s4LineKey(f1)).toBe("l5.s4.wrongOtherPart");
     const f2 = step(f1, move("ledB", "e4"));
     expect(f2.s4.roundDone).toBe(true);
     expect(s4LineKey(f2)).toBe("l5.s4.round3Success");
@@ -1110,5 +1118,262 @@ describe("review 21fdc2b repairs (copy f2f216c0)", () => {
     const short = run(toS5("B"), [{ type: "hint" }, { type: "hint" }, move("jmpA", "R+1")]);
     expect(evaluate(short.board)).toBe("shorted");
     expect(s5Hint(short)).toMatchObject({ level: 2, check: "row" });
+  });
+});
+
+describe("review 7580d5c repairs (copy 0bac8f28)", () => {
+  type End = (typeof END_IDS)[number];
+  const move = (end: End, hole: string): Action => ({ type: "moveEnd", end, hole });
+  const s2Flipped = () => run(toS2(), [{ type: "pickPredict", index: 2 }, { type: "advance" }, { type: "pickWhy", index: 1 }, { type: "advance" }, { type: "flipLed" }]);
+  const round = (n: number) => {
+    const fixes: Action[] = [{ type: "toggleClip", lead: "plus" }, { type: "advance" }, { type: "moveEnd", end: "jmpA", hole: "c6" }, { type: "advance" }];
+    return run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }, ...fixes.slice(0, n * 2)]);
+  };
+  const ROUND_TEXT = ["l5.s4.round1Text", "l5.s4.round2Text", "l5.s4.round3Text"] as const;
+  const ROUND_PROMPT = ["l5.s4.round1Prompt", "l5.s4.round2Prompt", "l5.s4.round3Prompt"] as const;
+  const ROUND_ZONE = ["insulation", "row", "led"] as const;
+  const OFF = {
+    switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
+    unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
+    shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
+    clip: { prompt: "l5.s4.round1Prompt", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
+    other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
+  } as const;
+  /** Everything Screen 4 says and frames agrees with its one diagnosis. */
+  const expectS4 = (s: Lesson, diagnosis: keyof typeof OFF | "clean") => {
+    const view = s4View(s);
+    expect(s4Diagnosis(s)).toBe(diagnosis);
+    expect(view.diagnosis).toBe(diagnosis);
+    if (diagnosis === "clean") {
+      expect(view).toMatchObject({ text: L5[ROUND_TEXT[s.s4.round]], prompt: L5[ROUND_PROMPT[s.s4.round]], line: null, lineKey: null, zone: ROUND_ZONE[s.s4.round] });
+      return;
+    }
+    const off = OFF[diagnosis];
+    expect(view).toMatchObject({ text: L5["l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone });
+  };
+  /** Every action one press can make on a live bench. */
+  const pressActions = (s: Lesson): Action[] => [
+    { type: "toggleSwitch" },
+    { type: "flipLed" },
+    ...LEAD_IDS.map((lead): Action => ({ type: "toggleClip", lead })),
+    ...END_IDS.flatMap((end) => ALL_HOLES.filter((h) => !occupied(s.board).includes(h)).map((h) => move(end, h))),
+  ];
+
+  it("the copy is 0bac8f28: the three new keys and the four changed lines", () => {
+    expect(L5["l5.s4.textChanged"]).toMatch(/^The board changed from the starting fault\./);
+    expect(L5["l5.s4.promptSwitchOn"]).toBe("Flip the power switch back on.");
+    expect(L5["l5.part.powerFeedFixedLive"]).toMatch(/^\{part\} stays seated in this power rail/);
+    for (const key of ["l5.s2.test.promptStillOpen", "l5.s2.test.nudgeStillOpen", "l5.s4.wrongOtherPart"] as const) expect(L5[key]).toMatch(/powered rails/);
+    expect(L5["l5.s2.test.text"]).not.toMatch(/jumper/);
+  });
+
+  it("Screen 2 blames the row only when one strip end, moved alone into row 6, restores the light (Astra e6106, Leo e6113)", () => {
+    const need = (s: Lesson) => [s2LineKey(s), s2Prompt(s)];
+    const jumper = ["l5.s2.test.nudgeSecondFault", L5["l5.s2.test.promptJumper"]];
+    const open = ["l5.s2.test.nudgeStillOpen", L5["l5.s2.test.promptStillOpen"]];
+    // The screen's own second fault, and the same fault with sound parts moved inside their own strip or rail.
+    expect(need(s2Flipped())).toEqual(jumper);
+    for (const m of [move("jmpA", "c8"), move("jmpA", "a7"), move("jmpB", "L-3"), move("resB", "b4"), move("resA", "L+9"), move("ledA", "d4"), move("ledB", "a6")]) expect(need(step(s2Flipped(), m))).toEqual(jumper);
+    // The jumper's ends exchanged: end 2 in a left strip, end 1 in the powered minus rail.
+    expect(need(run(s2Flipped(), [move("jmpB", "b7"), move("jmpA", "L-2")]))).toEqual(jumper);
+    // Astra: flip, L-6 to R-6, then c7 to c6. The row is right now and the rail is wrong: nothing is blamed.
+    const wrongRail = step(s2Flipped(), move("jmpB", "R-6"));
+    expect(need(wrongRail)).toEqual(open);
+    const rowRight = step(wrongRail, move("jmpA", "c6"));
+    expect(isLit(rowRight)).toBe(false);
+    expect(need(rowRight)).toEqual(open);
+    expect(rowRight.live).toContain(L5["l5.s2.test.nudgeStillOpen"]);
+    expect(rowRight.live).not.toMatch(/wrong row/);
+    // The rail put right alone lights it, the built way.
+    const railBack = step(rowRight, move("jmpB", "L-6"));
+    expect(railBack.s2.tested).toBe(true);
+    expect(railBack.live).toBe(L5["l5.s2.liveBothFixedLit"]);
+    // Row 6 across the trench, the unpowered plus-side rails and a second fault beside the jumper stay neutral.
+    expect(need(step(s2Flipped(), move("jmpA", "f6")))).toEqual(open);
+    expect(need(run(s2Flipped(), [move("jmpB", "R-6"), move("jmpA", "f6")]))).toEqual(open);
+    expect(need(step(s2Flipped(), move("jmpB", "L+6")))).toEqual(open);
+    expect(need(step(s2Flipped(), move("jmpA", "L+1")))).toEqual(["l5.s2.test.nudgeCutoff", L5["l5.s2.test.promptCutoff"]]);
+    expect(need(step(s2Flipped(), move("ledB", "e8")))).toEqual(open);
+    expect(need(step(s2Flipped(), move("resB", "c5")))).toEqual(open);
+    // The LED turned back after the dark test with the jumper home: neutral, never "wrong row".
+    expect(need(run(s2Flipped(), [move("jmpA", "c8"), { type: "flipLed" }, move("jmpA", "c6")]))).toEqual(open);
+  });
+
+  it("Screen 2, every board one and two presses from the dark first fix: a blamed row is one strip-end move from lit", () => {
+    let blamed = 0;
+    let neutral = 0;
+    const check = (s: Lesson) => {
+      if (s.s2.tested || !s.board.switchOn) return;
+      const key = s2LineKey(s);
+      const ends = (["jmpA", "jmpB"] as const).filter((end) => parseHole(s.board.ends[end])!.col.length === 1 && parseHole(s.board.ends[end])!.col <= "e");
+      const oneMoveFixes = ends.some((end) => boardLit({ ...s.board, ends: { ...s.board.ends, [end]: "c6" } }));
+      if (key === "l5.s2.test.nudgeSecondFault") {
+        blamed++;
+        expect(oneMoveFixes).toBe(true);
+        expect(s.board.clips).toEqual({ plus: "copper", minus: "copper" });
+        expect((["jmpA", "jmpB"] as const).some((end) => netOf(s.board.ends[end]) === "rail:L-")).toBe(true);
+      } else if (key === "l5.s2.test.nudgeStillOpen") neutral++;
+      // The prompt and the line never disagree.
+      expect(s2Prompt(s)).toBe(L5[key === "l5.s2.test.nudgeSecondFault" ? "l5.s2.test.promptJumper" : key === "l5.s2.test.nudgeClipPlastic" ? "l5.s2.test.promptClipCopper" : key === "l5.s2.test.nudgeCutoff" ? "l5.s2.test.promptCutoff" : "l5.s2.test.promptStillOpen"]);
+    };
+    const start = s2Flipped();
+    for (const a of pressActions(start)) {
+      const one = step(start, a);
+      check(one);
+      if (a.type !== "moveEnd" || a.end === "jmpA" || a.end === "jmpB") for (const b of pressActions(one)) if (b.type !== "moveEnd" || b.end === "jmpA" || b.end === "jmpB") check(step(one, b));
+    }
+    expect(blamed).toBeGreaterThan(100);
+    expect(neutral).toBeGreaterThan(1000);
+  });
+
+  it("Screen 4: Professor's text, the prompt, the frame, the line and the live line come from one diagnosis (Astra e6106, Leo e6113)", () => {
+    for (const n of [0, 1, 2]) expectS4(round(n), "clean");
+    // Astra: round 2, plus clip onto plastic, then the short leg into the jumper's row. The clip is the one thing left,
+    // so Professor no longer says copper is fine and the prompt no longer points at the connected jumper.
+    const clip = run(round(1), [{ type: "toggleClip", lead: "plus" }, move("ledB", "e7")]);
+    expectS4(clip, "clip");
+    expect(s4View(clip).text).not.toBe(L5["l5.s4.round2Text"]);
+    expect(s4View(clip).prompt).not.toBe(L5["l5.s4.round2Prompt"]);
+    expect(clip.live).toContain(L5["l5.s4.wrongClipPlastic"]);
+    expect(step(clip, { type: "toggleClip", lead: "plus" }).live).toBe(L5["l5.s4.round2Success"]);
+    // Round 2: the jumper's strip end into the plus rail is a rail short; its rail end into the far minus rail is
+    // neutral (the row is not the one thing left).
+    const short = step(round(1), move("jmpA", "L+1"));
+    expectS4(short, "shorted");
+    expect(short.live).toContain(L5["l5.s5.rejectShort"]);
+    const farRail = step(round(1), move("jmpB", "R-6"));
+    expectS4(farRail, "other");
+    expect(farRail.live).toContain(L5["l5.s4.wrongOtherPart"]);
+    expectS4(step(farRail, move("jmpA", "c6")), "other");
+    expectS4(step(farRail, move("jmpB", "L-6")), "clean");
+    // Round 3: plus clip onto plastic, then the flip. Copper alone is left.
+    const r3 = step(round(2), { type: "toggleClip", lead: "plus" });
+    expectS4(r3, "other");
+    const r3Flip = step(r3, { type: "flipLed" });
+    expectS4(r3Flip, "clip");
+    expect(r3Flip.live).toContain(L5["l5.s4.wrongClipPlastic"]);
+    expect(step(r3Flip, { type: "toggleClip", lead: "plus" }).live).toBe(L5["l5.s4.round3Success"]);
+    // Round 1 (Fable N2): the minus clip on plastic gets clip advice, with or without the plus clip.
+    const minusOnly = run(round(0), [{ type: "toggleClip", lead: "minus" }, { type: "toggleClip", lead: "plus" }]);
+    expect(minusOnly.board.clips).toEqual({ plus: "copper", minus: "plastic" });
+    expectS4(minusOnly, "clip");
+    expect(minusOnly.live).toContain(L5["l5.s4.wrongClipPlastic"]);
+    expectS4(step(round(0), { type: "toggleClip", lead: "minus" }), "clip");
+    // An extra fault beside a clip is neutral.
+    expectS4(step(round(0), { type: "flipLed" }), "other");
+    // Switch off, in every round, whatever else is wrong.
+    for (const n of [0, 1, 2]) {
+      const off = step(round(n), { type: "toggleSwitch" });
+      expectS4(off, "switch");
+      expect(off.live).toContain(L5["l5.s4.wrongSwitchOff"]);
+      expectS4(step(off, { type: "toggleClip", lead: "minus" }), "switch");
+      expectS4(step(off, { type: "toggleSwitch" }), "clean");
+    }
+    // The safety cutoff: an unprotected LED frames the LED and resistor, a rail short frames every hole.
+    const bare = run(round(1), [move("ledA", "L+2"), move("jmpA", "c6")]);
+    expect(evaluate(bare.board)).toBe("unprotected");
+    expectS4(bare, "unprotected");
+    expect(bare.live).toContain(L5["l5.s4.wrongUnprotected"]);
+    expectS4(step(round(2), move("jmpA", "L+1")), "shorted");
+  });
+
+  it("Screen 4: a sound part moved inside its own strip or rail changes nothing that is said (Fable N1)", () => {
+    for (const n of [0, 1, 2]) {
+      const start = round(n);
+      let sameNet = 0;
+      for (const end of END_IDS)
+        for (const h of ALL_HOLES) {
+          if (occupied(start.board).includes(h) || netOf(h) !== netOf(start.board.ends[end])) continue;
+          const moved = step(start, move(end, h));
+          sameNet++;
+          expectS4(moved, "clean");
+          expect(moved.live).not.toContain(L5["l5.s4.wrongOtherPart"]);
+        }
+      expect(sameNet).toBeGreaterThan(20);
+    }
+    // Fable's repro: round 2, resistor leg 2 from c4 to b4.
+    expect(s4LineKey(step(round(1), move("resB", "b4")))).toBeNull();
+    // Round 2: any left strip but row 6 is still the wrong row, from either jumper end.
+    expectS4(step(round(1), move("jmpA", "c8")), "clean");
+    expectS4(run(round(1), [move("jmpB", "b7"), move("jmpA", "L-2")]), "clean");
+  });
+
+  it("Screen 4, every board one and two presses into each round: what is said is true of the circuit", () => {
+    const seen = new Set<string>();
+    const bad: string[] = [];
+    const check = (s: Lesson) => {
+      const d = s4Diagnosis(s)!;
+      seen.add(`${s.s4.round}:${d}`);
+      const view = s4View(s);
+      const fail = (why: string) => bad.length < 20 && bad.push(`round ${s.s4.round + 1} ${d}: ${why} ${JSON.stringify(s.board)}`);
+      const lit = boardLit(s.board);
+      if (d === "done") {
+        if (!lit || view.prompt !== null || view.zone !== null || view.line?.tone !== "ok") fail("done view");
+        return;
+      }
+      if (lit) fail("lit but not done");
+      // One diagnosis, five outputs.
+      if (d === "clean") {
+        if (view.text !== L5[ROUND_TEXT[s.s4.round]] || view.prompt !== L5[ROUND_PROMPT[s.s4.round]] || view.lineKey !== null || view.line !== null || view.zone !== ROUND_ZONE[s.s4.round]) fail("clean view");
+      } else {
+        const off = OFF[d];
+        if (view.text !== L5["l5.s4.textChanged"] || view.prompt !== L5[off.prompt] || view.lineKey !== off.line || view.line?.text !== L5[off.line] || view.zone !== off.zone) fail("off view");
+      }
+      // And each is true of the circuit.
+      const copper = { ...s.board, clips: { plus: "copper", minus: "copper" } as const };
+      const plastic = LEAD_IDS.some((lead) => s.board.clips[lead] === "plastic");
+      const circuit = evaluate(s.board);
+      if ((d === "switch") === s.board.switchOn) fail("switch");
+      if ((d === "unprotected" || d === "shorted") !== (circuit === "unprotected" || circuit === "shorted") || ((d === "unprotected" || d === "shorted") && circuit !== d)) fail("cutoff");
+      if (d === "clip" && !(plastic && boardLit(copper))) fail("clip");
+      if (d === "clean") {
+        // The round's own repair, alone, lights it.
+        const fixes = s.s4.round === 0 ? boardLit({ ...s.board, clips: { ...s.board.clips, plus: "copper" } }) : s.s4.round === 1 ? (["jmpA", "jmpB"] as const).some((end) => boardLit({ ...s.board, ends: { ...s.board.ends, [end]: "c6" } })) : boardLit({ ...s.board, ledFlipped: !s.board.ledFlipped });
+        if (!fixes) fail("clean is not one repair from lit");
+      }
+      if (d === "other" && plastic && boardLit(copper)) fail("other hides a clip");
+    };
+    for (const n of [0, 1, 2]) {
+      const start = round(n);
+      for (const a of pressActions(start)) {
+        const one = step(start, a);
+        check(one);
+        // The live line carries the same line the rail shows.
+        const key = s4LineKey(one);
+        if (key && !one.live.includes(L5[key])) bad.push(`live lacks ${key}`);
+        if (one.s4.roundDone) continue;
+        for (const b of pressActions(one)) if (b.type !== "moveEnd" || a.type !== "moveEnd" || b.end !== a.end) check(step(one, b));
+      }
+    }
+    expect(bad).toEqual([]);
+    for (const d of ["0:clean", "0:clip", "0:other", "0:switch", "1:clean", "1:clip", "1:other", "1:switch", "1:shorted", "1:unprotected", "1:done", "2:clean", "2:clip", "2:other", "2:shorted", "2:done"]) expect(seen).toContain(d);
+  }, 60_000);
+
+  it("Screen 4 round 3: the success line follows the strips the LED's legs sit in (Neon e6109)", () => {
+    // Neon: the short leg shifted inside its own strip, then the loop rerouted around the reversed LED.
+    const shifted = step(round(2), move("ledA", "d4"));
+    expectS4(shifted, "clean");
+    const lit = run(shifted, [move("jmpA", "a4"), move("resB", "c6")]);
+    expect(lit.board.ledFlipped).toBe(true);
+    expect(lit.s4.roundDone).toBe(true);
+    expect(lit.live).toBe(L5["l5.s4.round3SuccessEquivalent"]);
+    expect(s4View(lit).line).toEqual({ tone: "ok", text: L5["l5.s4.round3SuccessEquivalent"] });
+    // Both legs shifted inside their strips, same reroute.
+    expect(run(round(2), [move("ledA", "a4"), move("ledB", "b6"), move("jmpA", "b4"), move("resB", "c6")]).live).toBe(L5["l5.s4.round3SuccessEquivalent"]);
+    // The flip after a same-strip shift is still the LED turned around.
+    expect(run(shifted, [{ type: "flipLed" }]).live).toBe(L5["l5.s4.round3Success"]);
+    // Legs exchanged by hand.
+    expect(run(round(2), [move("ledA", "d6"), move("ledB", "e4")]).live).toBe(L5["l5.s4.round3Success"]);
+  });
+
+  it("the shared diagnosis names a part only when that one repair lights the board", () => {
+    expect(diagnose(roundBoard(0), BENCH_BOARD)).toBe("clip");
+    expect(diagnose(roundBoard(1), BENCH_BOARD)).toBe("row");
+    expect(diagnose(roundBoard(2), BENCH_BOARD)).toBe("led");
+    expect(diagnose(BENCH_BOARD, BENCH_BOARD)).toBe("lit");
+    expect(diagnose({ ...BENCH_BOARD, switchOn: false }, BENCH_BOARD)).toBe("switch");
+    expect(diagnose(withFaults(BENCH_BOARD, [{ type: "clip", lead: "minus" }, { type: "led" }]), BENCH_BOARD)).toBe("open");
+    expect(diagnose(withFaults(BENCH_BOARD, [{ type: "move", end: "jmpA", hole: "f6" }]), BENCH_BOARD)).toBe("open");
+    expect(diagnose(withFaults(BENCH_BOARD, [{ type: "move", end: "jmpB", hole: "R-6" }]), BENCH_BOARD)).toBe("open");
   });
 });

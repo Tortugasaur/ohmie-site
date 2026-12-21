@@ -58,10 +58,13 @@ export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnou
     setFocusHole(h);
     const here = endAt(board, h);
     if (held === null) {
+      const feed = powerFeedAt(board, h);
       if (here) {
         setLifted(here);
         onAnnounce?.(fillLine(L5["l5.part.actionLiftPrompt"], { leg: legLabel(board, here) }));
       }
+      // A power feed wire looks like a leg but stays where it is: every press says so, on screen as well.
+      else if (feed) onAnnounce?.(fillLine(L5["l5.part.powerFeedFixedLive"], { part: L5[feed === "plus" ? "l5.part.powerFeedPlus" : "l5.part.powerFeedMinus"] }), true);
       return;
     }
     if (here === held) putBack(held);

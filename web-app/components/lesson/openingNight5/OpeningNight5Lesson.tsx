@@ -49,7 +49,6 @@ import {
   statusPill,
   step,
   type Action,
-  type CheckId,
   type Lesson,
   type S2Step,
 } from "@/lib/lesson/openingNight5/lesson";
@@ -67,9 +66,9 @@ const PROF_STEP_MS = 1300;
 const PROF_FIND_MS = 1100;
 /** Screen 5: the lit beacon holds this long before the view pulls back to the fort. */
 const RELIT_HOLD_MS = 500;
-const ROUND_CHECK: readonly CheckId[] = ["insulation", "row", "led"];
-/** The wide stage needs 880 px beside a 352 px rail; narrower windows stack the dock under the board. */
-const WIDE_QUERY = "(min-width: 1264px)";
+/** The wide stage needs 880 px beside the rail, which narrows from 352 px to 316 px between 1264 and 1226 px of
+ * window width (openingNight5.css); narrower windows stack the dock under the board. */
+const WIDE_QUERY = "(min-width: 1226px)";
 
 function useMedia(query: string, fallback: boolean): boolean {
   const [matches, setMatches] = useState(fallback);
@@ -115,6 +114,7 @@ export function OpeningNight5Lesson() {
   const focusHeading = useRef(false);
   const focusStep = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const benchRef = useRef<HTMLDivElement | null>(null);
   const hadFocus = useRef(false);
 
   useEffect(() => {
@@ -189,6 +189,12 @@ export function OpeningNight5Lesson() {
     hadFocus.current = false;
   });
 
+  // A short stacked window scrolls the bench (openingNight5.css). Each new screen, beacon and view starts at its top.
+  const benchView = `${state.screen}-${state.attempt?.id ?? 0}-${state.s4.round}-${state.screen === "s1" ? state.s1.closeUp : state.screen === "s5" && !!state.attempt?.solved && fortFor === (state.attempt?.id ?? 0)}`;
+  useLayoutEffect(() => {
+    if (benchRef.current) benchRef.current.scrollTop = 0;
+  }, [benchView]);
+
   useLayoutEffect(() => {
     if (!depthOpen) return;
     railRef.current?.querySelector<HTMLElement>(".il-depth-text")?.scrollIntoView({ block: "nearest" });
@@ -208,11 +214,14 @@ export function OpeningNight5Lesson() {
   const fortView = screen === "s1" ? !state.s1.closeUp : solved && fortFor === attemptId;
   const locked = (screen === "s2" || screen === "s4") && live === "none" && !done && !(screen === "s2" && state.s2.tested) && !(screen === "s4" && state.s4.roundDone);
 
+  const s4Now = s4View(state);
   const bench = screen === "s1" ? { ...state.board, switchOn: state.s1.switchOn } : state.board;
   let zone: { box: ReturnType<typeof checkZone>; tone: "model" | "soft" } | null = null;
   if (screen === "s3" && state.s3.visited > 0) zone = { box: checkZone(mode, BENCH_BOARD, CHECK_IDS[state.s3.visited - 1], true), tone: "model" };
   else if (screen === "s4" && !state.s4.modelDone && state.s4.modelStep > 0) zone = { box: checkZone(mode, bench, CHECK_IDS[state.s4.modelStep - 1], true), tone: "model" };
-  else if (screen === "s4" && state.s4.modelDone && !state.s4.roundDone) zone = { box: checkZone(mode, state.start, ROUND_CHECK[state.s4.round], true), tone: "soft" };
+  // A guided round frames what its one diagnosis points at: the round's own check, the switch, the clips, the LED and
+  // resistor (cutoff), every hole with the rails (a rail short), or nothing at all.
+  else if (screen === "s4" && s4Now.zone) zone = { box: s4Now.zone === "board" ? checkZone(mode, bench, "row", false) : checkZone(mode, bench, s4Now.zone, true), tone: "soft" };
   else if (screen === "s5" && hint?.check) zone = { box: checkZone(mode, bench, hint.check, false), tone: "soft" };
 
   const board = (inert: boolean) => (
@@ -249,7 +258,7 @@ export function OpeningNight5Lesson() {
   );
 
   const benchPane = (
-    <div className="on5-bench" data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
+    <div className="on5-bench" ref={benchRef} data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
       <div className="on5-stage" style={stageStyle} data-mode={mode}>
         <div className="on5-view" key={fortView ? "fort" : "board"}>
           {fortView ? <FortEntrance lit={lit} switchOn={state.s1.switchOn} onSwitch={screen === "s1" ? () => act({ type: "toggleSwitch" }) : undefined} label={`${paneAria}. ${pill}.`} switchLabel={SWITCH_NAME[screen]} /> : board(false)}
@@ -490,11 +499,11 @@ export function OpeningNight5Lesson() {
     primary = footer(L5["l5.runner.continue"], done, L5["l5.s3.lockContinue"], goNext);
   } else if (screen === "s4") {
     const { s4 } = state;
-    const view = s4View(state);
+    const view = s4Now;
     rail = (
       <>
         {heading}
-        <Professor text={view.text} />
+        <Professor text={view.text} diagnosis={view.diagnosis ?? undefined} />
         <div className="on5-chips">{s4Chips(state).map((c, i) => chip(`round${i + 1}`, c.text, c.done))}</div>
         {!s4.modelDone ? (
           <>
@@ -654,10 +663,10 @@ function StudentGuess({ chip, text, held }: { chip: string; text: string; held: 
 
 /** Professor Ohmie speaks in the rail only, never on the circuit stage. The portrait is decorative (the label beside it
     names the speaker); if the image cannot load the header is the label alone. */
-function Professor({ text }: { text: string }) {
+function Professor({ text, diagnosis }: { text: string; diagnosis?: string }) {
   const [portrait, setPortrait] = useState(true);
   return (
-    <div className="il-prof">
+    <div className="il-prof" data-s4-diagnosis={diagnosis}>
       <div className="il-prof-head">
         {portrait ? <img className="on5-portrait" src={PORTRAIT.professor} alt="" width={38} height={38} onError={() => setPortrait(false)} /> : null}
         <span>{L5["l5.char.professor"]}</span>

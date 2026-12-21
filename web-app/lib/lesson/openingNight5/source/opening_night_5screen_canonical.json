@@ -380,6 +380,11 @@
           "new": "{hole} is already occupied by {part}. Pick an empty hole."
         },
         {
+          "id": "l5.part.powerFeedFixedLive",
+          "role": "bench_explanation",
+          "new": "{part} stays seated in this power rail and cannot be lifted. Move a part leg or a power clip instead."
+        },
+        {
           "id": "l5.led.flipLabel",
           "role": "option",
           "new": "Flip LED"
@@ -607,7 +612,7 @@
         {
           "id": "l5.s2.test.text",
           "role": "teaching_page",
-          "new": "Flip the reversed LED first while the switch is on, watch what happens, then move the off-row jumper to close the loop."
+          "new": "Flip the reversed LED first while the switch is on, watch what happens, then close the remaining open path."
         },
         {
           "id": "l5.s2.test.prompt",
@@ -637,7 +642,7 @@
         {
           "id": "l5.s2.test.promptStillOpen",
           "role": "bench_prompt",
-          "new": "Check clips, shared rows, and LED direction."
+          "new": "Check clips, powered rails, strips, and LED."
         },
         {
           "id": "l5.s2.test.nudgeSwitchOn",
@@ -662,7 +667,7 @@
         {
           "id": "l5.s2.test.nudgeStillOpen",
           "role": "bench_explanation",
-          "new": "The beacon is still dark. Check bare copper clips, shared five-hole strips, and LED orientation."
+          "new": "The beacon is still dark. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s2.test.lockContinue",
@@ -870,6 +875,11 @@
           "new": "Practice the checklist on three single faults before the two-fault rescue. Watch Professor Ohmie spot the first fault, then fix all three."
         },
         {
+          "id": "l5.s4.textChanged",
+          "role": "teaching_page",
+          "new": "The board changed from the starting fault. Follow the four-point check in order to restore the light."
+        },
+        {
           "id": "l5.s4.traceBtn",
           "role": "option",
           "new": "Watch Professor check"
@@ -955,6 +965,11 @@
           "new": "Flip the reversed LED to light it."
         },
         {
+          "id": "l5.s4.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the power switch back on."
+        },
+        {
           "id": "l5.s4.round3Success",
           "role": "bench_explanation",
           "new": "LED orientation fixed. All three fault types are practiced and you are ready for the two-fault opening night rescue."
@@ -982,7 +997,7 @@
         {
           "id": "l5.s4.wrongOtherPart",
           "role": "bench_explanation",
-          "new": "Another part on the board is out of place. Check bare copper clips, shared five-hole strips, and LED orientation."
+          "new": "Another part on the board is out of place. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation."
         },
         {
           "id": "l5.s4.lockContinue",
