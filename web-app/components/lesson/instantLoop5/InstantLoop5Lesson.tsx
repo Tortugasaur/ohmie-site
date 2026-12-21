@@ -110,6 +110,9 @@ export function InstantLoop5Lesson() {
   const stepRef = useRef<HTMLDivElement | null>(null);
   const focusHeading = useRef(false);
   const focusStep = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  /** Focus was inside the lesson when the last action ran: if its button then goes away, focus is put back. */
+  const hadFocus = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -125,6 +128,7 @@ export function InstantLoop5Lesson() {
     if (after === before) return before;
     latest.current = after;
     setState(after);
+    hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt.
     if (after.screen !== before.screen || (after.attempt?.id ?? 0) !== (before.attempt?.id ?? 0)) {
@@ -192,7 +196,12 @@ export function InstantLoop5Lesson() {
     } else if (focusStep.current) {
       focusStep.current = false;
       stepRef.current?.focus();
+    } else if (hadFocus.current && document.activeElement === document.body) {
+      // The focused button left the page (reconcile options, Watch Professor trace, More help): keep focus in the
+      // lesson, on the Screen 2 prompt or the screen heading.
+      (stepRef.current ?? headingRef.current)?.focus();
     }
+    hadFocus.current = false;
   });
 
   // Rail scroll cue: a bottom fade while more of the card is below the fold.
@@ -594,7 +603,7 @@ export function InstantLoop5Lesson() {
   ) : null;
 
   return (
-    <div className="sio-root sio-shell il-root il5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={IL5["il5.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>
