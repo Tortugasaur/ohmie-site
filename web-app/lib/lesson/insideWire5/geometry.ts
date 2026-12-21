@@ -132,8 +132,8 @@ export const TRAY: Box[] = row(4, 204, 356, 16);
 export const RACK: Box[] = row(4, 204, 332, 16);
 /** Screen 3: the two inspect buttons in a column on the panel's left; the cutaway fills the rest. */
 export const INSPECT: Box[] = [
-  { left: 168, top: 214, right: 318, bottom: 268 },
-  { left: 168, top: 292, right: 318, bottom: 346 },
+  { left: 168, top: 208, right: 318, bottom: 270 },
+  { left: 168, top: 290, right: 318, bottom: 352 },
 ];
 export const CUTAWAY: Box = { left: 334, top: 196, right: 712, bottom: 364 };
 /** Screen 1: contact lens on the left of the panel, the fort nook on its right. */
@@ -149,11 +149,11 @@ export const boxSize = (b: Box): { w: number; h: number } => ({ w: b.right - b.l
 export const cellBox = (cell: Box, scale: number): Box => hitBox(boxCenter(cell), scale, cell.right - cell.left, cell.bottom - cell.top);
 
 export const CALLOUTS = {
-  holder: { x: 54, y: 184, w: 112 },
+  holder: { x: 48, y: 184, w: 98 },
   switch: { x: 876, y: 318, w: 92, anchor: "end" as const },
   probe: { x: 506, y: 368, w: 136, to: { x: 498, y: 382 } },
   gap: { x: 372, y: 392, w: 136 },
-  copper: { x: 598, y: 398, w: 124, to: { x: 580, y: 436 } },
+  copper: { x: 598, y: 382, w: 124, to: { x: 580, y: 436 } },
   jacket: { x: 372, y: 392, w: 112, to: { x: 440, y: 432 } },
 } as const;
 

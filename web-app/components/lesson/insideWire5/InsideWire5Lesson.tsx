@@ -655,7 +655,7 @@ function Professor({ text }: { text: string }) {
   return (
     <div className="il-prof">
       <div className="il-prof-head">
-        <img src={PORTRAIT.professor} alt="" width={30} height={30} />
+        <img src={PORTRAIT.professor} alt="" width={36} height={36} />
         <span>{L2["l2.char.professor"]}</span>
       </div>
       <p className="il-prof-text">{text}</p>

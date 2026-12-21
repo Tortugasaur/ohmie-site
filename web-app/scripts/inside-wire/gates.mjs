@@ -1,0 +1,1820 @@
+#!/usr/bin/env node
+// Inside the Wire, five screens: browser gates for the private QA route /qa/section1-l2 (item 641).
+// Every gate opens its own browser context (seeded Math.random, every host but the dev server blocked), plays the real
+// lesson with real pointer clicks and keys, and prints PASS / FAIL lines. Exit code 1 when any check fails.
+//
+//   node scripts/inside-wire/gates.mjs [--host HOST:PORT] [--out DIR] [--only a,b,prefix*] [--jobs N] [--list]
+//
+// Needs the dev server running on its own port (npx vite dev --port 5182). Browser: IW_PLAYWRIGHT_CORE
+// (playwright-core index.mjs) and IW_CHROME (Chromium executable) override the training-pc defaults. Evidence goes to
+// --out: logs/<gate>.txt, shots/<gate>/, records/<gate>.json, summary.txt and summary.json.
+//
+// Gates:
+//   s1-*, s2-*, s3-*, s4-*   every "must never earn credit" case on Screens 1-4: locked Continue, a clip on plastic, a
+//                            switch never on, skipped Predict / Why, arrow keys that never commit, samples placed with
+//                            the switch off, one layer or one switch state only, a Professor check that cannot be
+//                            rushed, clips on plastic, switch off
+//   s2-pairs                 all 16 prediction and reason pairs x both reconcile picks: line, explanation, depth, rail fit
+//   s5-entry-no-cue          no Professor, no target ring, identical rack cells, observable-only labels
+//   s5-negatives             all three cable sets: unstripped, non-metal, bare (lights the lamp and the cover probe, never
+//                            passes), the same neutral answer for an unprobed insulated and an unprobed bare wire, clip on
+//                            jacket, switch off, stale probe after a wire change, probe independent of switch and clips
+//   s5-*                     unaided / assisted / practice / skipped outcomes, hint latch through skip and Replay, three
+//                            sets then practice across Replay, session best never lowered
+//   tick-*                   two actions in one tick, double clicks, solved bench locks
+//   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
+//   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768, 1280x800
+//                            and 1440x900: at every screen, sub-step and clip place: hit sizes, 8 px clearance, every
+//                            control hit at its edges, labels clear of controls, rail fit, canonical copy only,
+//                            forbidden content, holder text, screenshots
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+
+const argv = process.argv.slice(2);
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 && argv[i + 1] ? argv[i + 1] : fallback;
+};
+const HOST = arg("host", "localhost:5182");
+const OUT = arg("out", "/tmp/iw5-gates");
+const JOBS = Math.max(1, Number(arg("jobs", "4")));
+const ONLY = arg("only", "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+const PW = process.env.IW_PLAYWRIGHT_CORE ?? "/home/luigi/ohmie-trio/node_modules/playwright-core/index.mjs";
+const CHROME = process.env.IW_CHROME ?? "/home/luigi/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const contractSrc = readFileSync(join(here, "../../lib/lesson/insideWire5/contract.ts"), "utf8");
+/** The generated copy contract, key for key (values are one-line JSON strings). */
+const COPY = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l2\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
+const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
+const COPY_KEYS = Object.keys(COPY).length;
+if (COPY_KEYS !== 229) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 229`);
+const L = (key) => {
+  if (!(key in COPY)) throw new Error(`missing contract key ${key}`);
+  return COPY[key];
+};
+const fill = (template, values) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? `{${k}}`);
+
+const WIRES = ["A", "B", "C", "D"].map((x) => L(`l2.s5.wireLabel${x}`));
+const SIDES = { left: L("l2.s5.clipSideLeft"), right: L("l2.s5.clipSideRight") };
+const SAMPLES = { foil: L("l2.s2.sampleFoil"), clip: L("l2.s2.sampleClip"), wood: L("l2.s2.sampleWood"), rubber: L("l2.s2.sampleRubber") };
+const SAMPLE_LIT = { foil: true, clip: true, wood: false, rubber: false };
+/** Rack cell shape names (neutral, as drawn) and what each one is. */
+const GEOM = { tips: "l2.s5.geomBothExposedCopper", strand: "l2.s5.geomBareFull", "covered-left": "l2.s5.geomCoveredLeft", "covered-right": "l2.s5.geomCoveredRight", "pale-tips": "l2.s5.geomPaleTips" };
+const HAS_JACKET = (shape) => shape !== "strand";
+const CONDUCTS = (shape) => shape === "tips" || shape === "strand";
+const PROBE_TEXT = { none: L("l2.canvas.coverUntested"), dark: L("l2.canvas.coverSafe"), lit: L("l2.canvas.coverExposed") };
+const SCREEN_OF = (n) => fill(L("l2.runner.progressAria"), { current: String(n), total: "5" });
+const MIN_LABEL_PX = 10.5;
+const XP_WORDS = ["+30", "+25"];
+
+/** Every canonical string, with each template filled every way the lesson can fill it. */
+const KNOWN = (() => {
+  const out = new Set();
+  for (const value of Object.values(COPY)) {
+    if (!value.includes("{")) {
+      out.add(value);
+      continue;
+    }
+    const sides = value.includes("{side}") ? Object.values(SIDES) : [""];
+    const wires = value.includes("{wire}") ? WIRES : [""];
+    const samples = value.includes("{sample}") ? Object.values(SAMPLES) : [""];
+    for (const side of sides) for (const wire of wires) for (const sample of samples) out.add(fill(value, { side, wire, sample }));
+  }
+  return [...out];
+})();
+
+// ── Harness ───────────────────────────────────────────────────────────────────
+
+const GATES = [];
+function gate(name, opts, fn) {
+  GATES.push({ name, opts, fn });
+}
+
+class Tally {
+  constructor(name) {
+    this.name = name;
+    this.lines = [];
+    this.fails = 0;
+    this.passes = 0;
+    this.record = {};
+  }
+  log(line) {
+    this.lines.push(line);
+  }
+  ok(cond, label, detail = "") {
+    if (cond) this.passes += 1;
+    else this.fails += 1;
+    this.log(`${cond ? "PASS" : "FAIL"} ${label}${!cond && detail ? ` [${detail}]` : ""}`);
+    return !!cond;
+  }
+  eq(actual, expected, label) {
+    const same = JSON.stringify(actual) === JSON.stringify(expected);
+    return this.ok(same, label, `got ${JSON.stringify(actual)?.slice(0, 300)} want ${JSON.stringify(expected)?.slice(0, 300)}`);
+  }
+  has(text, needle, label) {
+    return this.ok((text ?? "").includes(needle), label, `"${needle.slice(0, 70)}" not in "${(text ?? "").slice(0, 240)}"`);
+  }
+  lacks(text, needles, label) {
+    const leaked = needles.filter((n) => n && (text ?? "").includes(n));
+    return this.ok(leaked.length === 0, label, `leaked: ${leaked.map((s) => s.slice(0, 60)).join(" | ")}`);
+  }
+  none(list, label) {
+    return this.ok(list.length === 0, label, list.slice(0, 8).join(" | ").slice(0, 500));
+  }
+  note(key, value) {
+    this.record[key] = value;
+    this.log(`NOTE ${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
+  }
+}
+
+const MULBERRY = (seed) => {
+  let a = seed >>> 0;
+  Math.random = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
+
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    reducedMotion: reduced ? "reduce" : "no-preference",
+    forcedColors: forced ? "active" : "none",
+  });
+  const blocked = [];
+  const writes = [];
+  await ctx.route(
+    (url) => url.host !== HOST,
+    (route) => {
+      blocked.push(new URL(route.request().url()).host);
+      return route.abort();
+    },
+  );
+  await ctx.addInitScript(MULBERRY, seed);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/net::ERR_FAILED|Failed to load resource/.test(m.text())) errors.push(m.text());
+  });
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && new URL(r.url()).host === HOST && !/\/(_next|__nextjs)/.test(new URL(r.url()).pathname)) writes.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+  await page.goto(`http://${HOST}/qa/section1-l2${query}`, { waitUntil: "networkidle" });
+  await page.waitForSelector(".iw5-root", { timeout: 60000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  const storage = await storageSnapshot(page);
+  return { ctx, page, errors, blocked, writes, storage };
+}
+
+/** Lesson driver: one state snapshot, real pointer clicks, and the standard way through each screen. */
+function driver(page, { reduced = false } = {}) {
+  const settle = (ms = 50) => page.waitForTimeout(ms);
+  const snap = () =>
+    page.evaluate(() => {
+      const q = (s) => document.querySelector(s);
+      const all = (s) => [...document.querySelectorAll(s)];
+      const txt = (s) => q(s)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+      const primary = q('[data-primary="true"]');
+      const a = document.activeElement;
+      const hintEl = q("[data-hint]");
+      const solvedEl = q("[data-solved]");
+      const obs = q(".il-observation");
+      const probeBtn = q('[data-control="probe"]');
+      const probeChip = q('[data-chip="probe"]');
+      const off = (el) => el.getAttribute("aria-disabled") === "true";
+      return {
+        screen: q(".iw5-root").dataset.screen,
+        ended: q(".iw5-root").dataset.ended === "true",
+        step: q(".il5-step")?.dataset.step ?? null,
+        pill: txt(".il-pill"),
+        lit: q(".il-pill")?.dataset.lit === "true",
+        bulbLit: q("svg.il-art .il-bulb")?.dataset.lit === "true",
+        stageLabel: q("svg.il-art")?.getAttribute("aria-label") ?? null,
+        live: txt('[data-live="true"]'),
+        heading: txt(".il5-heading .sr-only"),
+        mode: txt(".il5-heading .il-phase"),
+        progress: q(".sio-progress")?.getAttribute("aria-label") ?? null,
+        segs: all(".sio-seg").map((e) => e.dataset.state[0]).join(""),
+        primary: primary ? { label: primary.textContent.trim(), ready: !off(primary), action: primary.dataset.action } : null,
+        lock: txt(".il-lock-line"),
+        sw: q('[data-control="switch"]')?.getAttribute("aria-checked") === "true",
+        swLocked: q('[data-control="switch"]') ? off(q('[data-control="switch"]')) : null,
+        swLabel: q('[data-control="switch"]')?.getAttribute("aria-label") ?? null,
+        clips: Object.fromEntries(all('[data-control="clip"]').map((e) => [e.dataset.clip, { pos: e.dataset.pos, locked: off(e), label: e.getAttribute("aria-label"), desc: e.getAttribute("aria-description") }])),
+        drawnClips: Object.fromEntries(all("svg.il-art .iw5-clip").map((e) => [e.dataset.clip, e.dataset.pos])),
+        targets: Object.fromEntries(all('[data-control="clip-target"]').map((e) => [e.dataset.to, e.getAttribute("aria-pressed") === "true"])),
+        probe: probeBtn ? { locked: off(probeBtn), label: probeBtn.getAttribute("aria-label"), desc: probeBtn.getAttribute("aria-description") } : null,
+        probeArt: q("svg.il-art .iw5-probe") ? { lowered: q(".iw5-probe").dataset.lowered === "true", lit: q(".iw5-probe").dataset.probeLit === "true", caution: !!q(".iw5-probe .iw5-caution") } : null,
+        probeChip: probeChip ? { reading: probeChip.dataset.reading, text: probeChip.textContent.replace(/[⚠︎]/gu, "").trim() } : null,
+        lockedChip: !!q(".il-chip-lock"),
+        chips: Object.fromEntries(all(".il-chip[data-chip][data-state]").map((e) => [e.dataset.chip, e.dataset.state])),
+        samples: all('[data-control="sample"]').map((e) => ({ id: e.dataset.sample, tested: e.dataset.tested, on: e.getAttribute("aria-pressed") === "true", locked: off(e), status: e.querySelector(".iw5-cell-status").textContent.trim(), stamp: e.querySelector(".iw5-stamp")?.dataset.stamp ?? null })),
+        gapSample: q("svg.il-art > g .iw5-sample")?.dataset.sample ?? null,
+        layers: Object.fromEntries(all('[data-control="inspect"]').map((e) => [e.dataset.layer, { on: e.getAttribute("aria-pressed") === "true", seen: e.dataset.seen === "true" }])),
+        cutaway: q(".iw5-cutaway") ? { view: q(".iw5-cutaway").dataset.view, on: q(".iw5-cutaway").dataset.on === "true" } : null,
+        caption: q(".iw5-caption") && q(".iw5-caption").dataset.reserve !== "true" ? txt(".iw5-caption") : null,
+        rack: all('[data-control="rack"]').map((e) => ({ slot: Number(e.dataset.slot), shape: e.dataset.shape, on: e.getAttribute("aria-pressed") === "true", locked: off(e), label: e.getAttribute("aria-label"), name: e.querySelector(".iw5-cell-name").textContent.trim() })),
+        gapWire: q("svg.il-art > g .iw5-extwire")?.dataset.shape ?? null,
+        lens: q('.iw5-sideview[data-view="lens"] .iw5-jaws')?.dataset.on ?? null,
+        nook: q(".iw5-nook")?.dataset.nook ?? null,
+        teaser: all(".iw5-teaser [data-teaser]").map((e) => e.dataset.teaser),
+        teaserSleeves: all(".iw5-teaser .iw5-sleeve-module").length,
+        rail: q(".sio-rail").innerText.replace(/\s+/g, " ").trim(),
+        text: txt(".il-card-body .il-text"),
+        s1Text: q("[data-s1-text]")?.dataset.s1Text ?? null,
+        prof: txt(".il-prof-text"),
+        nudge: txt('[data-nudge="true"]'),
+        s4line: txt('[data-s4-line="true"]'),
+        profSteps: all(".il5-prof-steps li").map((e) => e.dataset.state),
+        profBtn: q('[data-action="prof-check"]') ? { waiting: off(q('[data-action="prof-check"]')) } : null,
+        profEnds: all(".iw5-prof-end").length,
+        probeNote: txt(".iw5-probe-note"),
+        target: !!q(".iw5-target"),
+        hint: hintEl ? { level: hintEl.dataset.hint, text: hintEl.textContent.trim() } : null,
+        hintBtn: txt('[data-action="hint"]'),
+        solved: solvedEl ? { outcome: solvedEl.dataset.solved, line: solvedEl.textContent.trim() } : null,
+        observation: obs ? { check: obs.dataset.check, text: obs.textContent.trim() } : null,
+        results: all(".il-result").map((e) => e.textContent.trim()),
+        deal: txt('[data-action="deal"]'),
+        restart: !!q('[data-action="restart"]'),
+        comingSoon: q('[data-action="coming-soon"]')?.getAttribute("aria-disabled") ?? null,
+        insets: !!q(".iw5-insets"),
+        upnext: txt(".sio-upnext-text"),
+        depthToggle: !!q(".il-depth-toggle"),
+        depthLocked: !!q(".il-depth-locked"),
+        depthText: txt(".il-depth-text"),
+        reconcileBtns: all("[data-reconcile]").length,
+        evidence: all(".il-evidence").map((e) => ({ picked: e.dataset.picked === "true", fits: e.dataset.fits === "true", badge: e.querySelector(".il-badge").textContent.trim() })),
+        pair: q(".il5-pair")?.dataset.pair ?? null,
+        pairText: txt(".il5-pair"),
+        promptDone: q(".il-prompt")?.dataset.done ?? null,
+        guessChip: txt(".il-guess-chip"),
+        prompt: q(".il-prompt") ? [...q(".il-prompt").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() : null,
+        h1: all("h1").map((e) => e.textContent.trim()),
+        skip: !!q('[data-action="skip"]'),
+        radios: all('.il-options input[type="radio"]').map((e) => e.checked),
+        focus:
+          !a || a === document.body
+            ? "body"
+            : a.id || a.dataset.action || (a.dataset.control ? [a.dataset.control, a.dataset.clip ?? a.dataset.to ?? a.dataset.sample ?? a.dataset.layer ?? a.dataset.slot].filter((x) => x !== undefined).join(":") : "") || (a.dataset.primary ? "primary" : "") || (a.dataset.step ? "step" : "") || a.dataset.reconcile || a.name || a.className || a.tagName,
+      };
+    });
+  /** A real pointer click on the element's centre. No actionability wait, so locked (aria-disabled) controls get it too. */
+  const poke = async (selector) => {
+    const loc = page.locator(selector).first();
+    let box = await loc.boundingBox();
+    if (box && box.y + box.height > page.viewportSize().height) {
+      await loc.scrollIntoViewIfNeeded();
+      box = await loc.boundingBox();
+    }
+    if (!box) throw new Error(`no box for ${selector}`);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await settle();
+  };
+  const waitScreen = (s) => page.waitForFunction((s) => document.querySelector(".iw5-root")?.dataset.screen === s, s, { timeout: 8000 });
+  const sw = () => poke('[data-control="switch"]');
+  const clip = (side) => poke(`[data-control="clip"][data-clip="${side}"]`);
+  /** Press a clip until it sits where asked (three presses at most: off, end tip, jacket). */
+  const setClip = async (side, pos) => {
+    for (let i = 0; i < 3; i += 1) {
+      if ((await page.getAttribute(`[data-control="clip"][data-clip="${side}"]`, "data-pos")) === pos) return true;
+      await clip(side);
+    }
+    return (await page.getAttribute(`[data-control="clip"][data-clip="${side}"]`, "data-pos")) === pos;
+  };
+  const switchTo = async (on) => {
+    if ((await snap()).sw !== on) await sw();
+  };
+  const primary = () => poke('[data-primary="true"]');
+  const act = (name) => poke(`[data-action="${name}"]`);
+  const target = (to) => poke(`[data-control="clip-target"][data-to="${to}"]`);
+  const sample = (id) => poke(`[data-control="sample"][data-sample="${id}"]`);
+  const inspect = (layer) => poke(`[data-control="inspect"][data-layer="${layer}"]`);
+  const wire = (slot) => poke(`[data-control="rack"][data-slot="${slot}"]`);
+  const probe = () => poke('[data-control="probe"]');
+  const check = () => poke('[data-action="check"]');
+  const shapes = () => page.$$eval('[data-control="rack"]', (els) => els.map((e) => e.dataset.shape));
+  const pick = async (group, index) => {
+    await page.locator(`input[name="iw5-${group}"]`).nth(index).check();
+    await settle();
+  };
+  /** Several elements clicked inside one task, in order. */
+  const sameTick = (selectors) =>
+    page.evaluate((selectors) => {
+      const els = selectors.map((s) => document.querySelector(s));
+      els.forEach((el) => el?.click());
+      return els.map((el) => !!el);
+    }, selectors);
+
+  const passS1 = async ({ leaveOff = false } = {}) => {
+    await target("tip");
+    if (!(await snap()).lit) {
+      // The first click can land before the page is interactive.
+      await settle(400);
+      await target("jacket");
+      await target("tip");
+    }
+    if (leaveOff) await sw();
+    await primary();
+    await waitScreen("s2");
+    await settle(80);
+  };
+  const toS2Test = async ({ predict = 2, why = 1 } = {}) => {
+    await pick("predict", predict);
+    await primary();
+    await pick("why", why);
+    await primary();
+  };
+  const testSamples = async () => {
+    await switchTo(true);
+    for (const id of Object.keys(SAMPLES)) await sample(id);
+  };
+  const passS2 = async ({ predict = 2, why = 1, reconcile = 0, leaveOff = false } = {}) => {
+    await toS2Test({ predict, why });
+    await testSamples();
+    await primary();
+    await poke(`[data-reconcile="${reconcile}"]`);
+    if (leaveOff) await sw();
+    await primary();
+    await waitScreen("s3");
+    await settle(80);
+  };
+  const passS3 = async () => {
+    await inspect("copper");
+    await inspect("jacket");
+    await sw();
+    await sw();
+    await primary();
+    await waitScreen("s4");
+    await settle(80);
+  };
+  const profCheck = async () => {
+    await act("prof-check");
+    if (reduced) await act("prof-check");
+    await page.waitForSelector(".iw5-target", { timeout: 8000 });
+    await settle(80);
+  };
+  const passS4 = async () => {
+    await profCheck();
+    await setClip("right", "tip");
+    await primary();
+    await waitScreen("s5");
+    await settle(80);
+  };
+  /** A fresh lesson in the same browser context. */
+  const reload = async () => {
+    await page.goto(page.url(), { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('.iw5-root[data-screen="s1"] [data-control="switch"]', { timeout: 60000 });
+    await settle(350);
+  };
+  const toS2 = () => passS1();
+  const toS3 = async (o) => {
+    await passS1();
+    await passS2(o);
+  };
+  const toS4 = async () => {
+    await toS3();
+    await passS3();
+  };
+  const toS5 = async () => {
+    await toS4();
+    await passS4();
+  };
+  /** Screen 5: lay a cable in the gap and clip both of its end tips. */
+  const connect = async (slot) => {
+    await wire(slot);
+    await setClip("left", "tip");
+    await setClip("right", "tip");
+  };
+  /** Screen 5: the full pass. Safe wire, both end tips, switch on, cover probed, Check fort extension. */
+  const solve = async () => {
+    const slot = (await shapes()).indexOf("tips");
+    await switchTo(true);
+    await connect(slot);
+    await probe();
+    await check();
+    await settle(80);
+  };
+  const tabTo = async (selector, max = 70) => {
+    for (let i = 0; i < max; i += 1) {
+      await page.keyboard.press("Tab");
+      if (await page.evaluate((s) => !!document.activeElement?.matches(s), selector)) return true;
+    }
+    return false;
+  };
+  return { settle, snap, poke, waitScreen, reload, sw, switchTo, clip, setClip, primary, act, target, sample, inspect, wire, probe, check, shapes, pick, sameTick, passS1, toS2Test, testSamples, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, connect, solve, tabTo };
+}
+
+async function runGate(browser, g) {
+  const t = new Tally(g.name);
+  const started = Date.now();
+  let session = null;
+  const shotDir = join(OUT, "shots", g.name);
+  try {
+    session = await openPage(browser, g.opts);
+    const { page, errors } = session;
+    const d = driver(page, g.opts);
+    let n = 0;
+    const shot = async (name) => {
+      mkdirSync(shotDir, { recursive: true });
+      await page.waitForTimeout(g.opts.reduced ? 140 : 380);
+      n += 1;
+      await page.screenshot({ path: join(shotDir, `${String(n).padStart(2, "0")}-${name}.png`) });
+    };
+    const work = g.fn({ t, page, d, shot, opts: g.opts, errors });
+    let timer;
+    const limit = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`gate timed out after ${g.opts.timeout ?? 240000} ms`)), g.opts.timeout ?? 240000);
+    });
+    await Promise.race([work, limit]).finally(() => clearTimeout(timer));
+    t.ok(errors.length === 0, "no console or page errors", errors.join(" | ").slice(0, 400));
+    // The QA route saves nothing and sends nothing: storage as it was after load, no write requests.
+    t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
+    t.none(session.writes, "no write requests to the app");
+    if (session.blocked.length) t.note("blockedHosts", [...new Set(session.blocked)]);
+  } catch (error) {
+    t.ok(false, "gate ran to the end", String(error?.stack ?? error).split("\n").slice(0, 4).join(" / "));
+    if (session) {
+      mkdirSync(shotDir, { recursive: true });
+      await session.page.screenshot({ path: join(shotDir, "error.png") }).catch(() => {});
+    }
+  } finally {
+    await session?.ctx.close().catch(() => {});
+  }
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+  mkdirSync(join(OUT, "logs"), { recursive: true });
+  mkdirSync(join(OUT, "records"), { recursive: true });
+  writeFileSync(join(OUT, "logs", `${g.name}.txt`), `${t.lines.join("\n")}\n${t.fails ? `${t.fails} FAIL` : "ALL PASS"} (${t.passes} pass, ${secs} s)\n`);
+  writeFileSync(join(OUT, "records", `${g.name}.json`), `${JSON.stringify(t.record, null, 2)}\n`);
+  return { name: g.name, passes: t.passes, fails: t.fails, secs: Number(secs), failed: t.lines.filter((l) => l.startsWith("FAIL")) };
+}
+
+// ── In-page measurements ──────────────────────────────────────────────────────
+
+/**
+ * Stage geometry as rendered: every control's centre, edges and corners hit itself, no two controls come within 8 px
+ * of each other, no label box sits on a control, another label or the bulb glass, nothing clips inside a cell, and
+ * everything is inside the viewport.
+ */
+function geoProbe(page) {
+  return page.evaluate(() => {
+    const name = (el) => [el.dataset.control ?? "hit", el.dataset.clip ?? el.dataset.to ?? el.dataset.sample ?? el.dataset.layer ?? el.dataset.slot].filter((x) => x !== undefined).join(":");
+    const hits = [...document.querySelectorAll(".il-stage .il-hit")].map((el) => ({ el, r: el.getBoundingClientRect(), name: name(el) }));
+    const callouts = [...document.querySelectorAll("svg.il-art .il-callout > rect")].map((el) => ({ r: el.getBoundingClientRect(), name: `label "${el.parentNode.textContent.slice(0, 24)}"` }));
+    const glassEl = document.querySelector("svg.il-art .il5-glass");
+    const glass = glassEl ? [{ r: glassEl.getBoundingClientRect(), name: "bulb glass" }] : [];
+    const cut = (a, b, pad = 0) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 - pad && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5 - pad;
+
+    const misses = [];
+    for (const { el, r, name: n } of hits) {
+      const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      const k = Math.max(3, rad * 0.3 + 2);
+      const pts = [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2], [r.left + k, r.top + k], [r.right - k, r.top + k], [r.left + k, r.bottom - k], [r.right - k, r.bottom - k], [r.left + r.width / 2, r.top + r.height / 2]];
+      for (const [x, y] of pts) {
+        const got = document.elementFromPoint(x, y)?.closest(".il-hit");
+        if (got !== el) misses.push(`${n}@${x.toFixed(0)},${y.toFixed(0)}`);
+      }
+    }
+    const overlaps = [];
+    const tight = [];
+    for (let i = 0; i < hits.length; i += 1)
+      for (let j = i + 1; j < hits.length; j += 1) {
+        if (cut(hits[i].r, hits[j].r)) overlaps.push(`${hits[i].name} x ${hits[j].name}`);
+        else if (cut(hits[i].r, hits[j].r, 7.5)) tight.push(`${hits[i].name} ~ ${hits[j].name}`);
+      }
+    const labelHits = [];
+    for (const c of callouts) {
+      for (const o of [...hits, ...glass]) if (cut(c.r, o.r)) labelHits.push(`${c.name} x ${o.name}`);
+      for (const o of callouts) if (o !== c && cut(c.r, o.r) && c.name < o.name) labelHits.push(`${c.name} x ${o.name}`);
+    }
+    const outside = [...hits, ...callouts, ...glass].filter(({ r }) => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight).map((o) => o.name);
+    const clipped = [...document.querySelectorAll(".iw5-cell")].filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1).map((el) => `${name(el)} ${el.scrollWidth}x${el.scrollHeight} in ${el.clientWidth}x${el.clientHeight}`);
+    let minLabel = { px: Infinity, text: "" };
+    for (const tEl of document.querySelectorAll("svg.il-art text")) {
+      if (!tEl.textContent.trim()) continue;
+      const m = tEl.getScreenCTM();
+      if (!m) continue;
+      const px = parseFloat(getComputedStyle(tEl).fontSize) * Math.hypot(m.a, m.b);
+      if (px < minLabel.px) minLabel = { px: +px.toFixed(2), text: tEl.textContent.trim().slice(0, 30) };
+    }
+    let minCell = { px: Infinity, text: "" };
+    for (const el of document.querySelectorAll(".iw5-cell-name, .iw5-cell-status > span")) {
+      const px = parseFloat(getComputedStyle(el).fontSize);
+      if (px < minCell.px) minCell = { px, text: el.textContent.trim().slice(0, 30) };
+    }
+    const side = (list) => (list.length ? +Math.min(...list.map(({ r }) => Math.min(r.width, r.height))).toFixed(1) : null);
+    return {
+      controls: hits.length,
+      minHit: side(hits.filter((h) => h.el.dataset.control !== "switch")),
+      minSwitch: side(hits.filter((h) => h.el.dataset.control === "switch")),
+      borders: [...new Set(hits.map((h) => getComputedStyle(h.el).borderTopStyle))],
+      misses,
+      overlaps,
+      tight,
+      labelHits,
+      outside,
+      clipped,
+      minLabel,
+      minCell,
+      scale: document.querySelector(".il-stage")?.dataset.scale,
+    };
+  });
+}
+
+function geoChecks(t, g, where, { forced = false } = {}) {
+  t.none(g.misses, `${where}: every control's centre, edges and corners hit itself (${g.controls} controls)`);
+  t.none(g.overlaps, `${where}: no two controls overlap`);
+  t.none(g.tight, `${where}: at least 8 px between neighbouring controls`);
+  t.none(g.labelHits, `${where}: no label box on a control, another label or the bulb glass`);
+  t.none(g.outside, `${where}: controls and labels inside the viewport`);
+  t.none(g.clipped, `${where}: nothing clipped inside a panel cell`);
+  if (g.minHit !== null) t.ok(g.minHit >= 43.9, `${where}: clip, sample, layer, probe and rack targets at least 44 px`, `min ${g.minHit}`);
+  if (g.minSwitch !== null) t.ok(g.minSwitch >= 47.9, `${where}: switch target at least 48 px`, `min ${g.minSwitch}`);
+  t.ok(g.minLabel.px >= MIN_LABEL_PX, `${where}: smallest art label at least ${MIN_LABEL_PX} px`, `${g.minLabel.px} px "${g.minLabel.text}" at scale ${g.scale}`);
+  if (g.minCell.px !== Infinity) t.ok(g.minCell.px >= MIN_LABEL_PX, `${where}: smallest cell text at least ${MIN_LABEL_PX} px`, `${g.minCell.px} px "${g.minCell.text}"`);
+  if (forced) t.ok(g.borders.every((b) => b === "solid" || b === "dashed"), `${where}: forced colours draw a border on every control`, g.borders.join(","));
+}
+
+function railState(page) {
+  return page.evaluate(() => {
+    const body = document.querySelector(".il-card-body");
+    const buttons = [...document.querySelectorAll(".il-primary button")].map((b) => b.getBoundingClientRect());
+    const stage = document.querySelector(".il-stage").getBoundingClientRect();
+    const se = document.scrollingElement;
+    return {
+      overflow: Math.round(body.scrollHeight - body.clientHeight),
+      buttonsInView: buttons.every((r) => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth),
+      pageScroll: [Math.max(0, se.scrollWidth - innerWidth), Math.max(0, se.scrollHeight - innerHeight)],
+      stageInView: stage.top >= 0 && stage.left >= 0 && stage.bottom <= innerHeight + 0.5 && stage.right <= innerWidth + 0.5,
+      chrome: Math.round(document.querySelector(".sio-chrome").getBoundingClientRect().height),
+      stage: [Math.round(stage.width), Math.round(stage.height)],
+      rail: Math.round(document.querySelector(".sio-rail").getBoundingClientRect().width),
+      running: document.getAnimations().filter((a) => a.playState === "running").length,
+      endless: document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations === Infinity).length,
+    };
+  });
+}
+
+function railTargets(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".sio-chrome a, .sio-chrome button:not(.il-skip), .sio-rail button, .sio-rail label.il-option")]
+      .map((el) => ({ r: el.getBoundingClientRect(), name: (el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 30) }))
+      .filter(({ r }) => r.width > 0 && Math.min(r.width, r.height) < 43.9)
+      .map(({ r, name }) => `${name} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`),
+  );
+}
+
+async function railFits(t, page, where) {
+  await page.mouse.move(2, 2);
+  const r = await railState(page);
+  t.ok(r.overflow <= 1 && r.buttonsInView && !r.pageScroll[0] && !r.pageScroll[1] && r.stageInView, `${where}: the rail fits without scrolling and the stage is in view`, `overflow ${r.overflow} px, buttons in view ${r.buttonsInView}, page scroll ${r.pageScroll}, stage in view ${r.stageInView}`);
+  return r;
+}
+
+/**
+ * Every text and accessible label inside the lesson is canonical copy (or a number, a mark, or canonical lines joined),
+ * and nothing forbidden is on the page: no voltage, units, meters, schematic words or electron badges; the holder and
+ * the probe cell say AA, + and minus only.
+ */
+function copyAudit(page) {
+  return page.evaluate(
+    ({ values, progress }) => {
+      const known = new Set(values);
+      const root = document.querySelector(".iw5-root");
+      const marks = /^[\s✕🔒︎▸▾✓→○🔇🔊·⚠]+$/u;
+      const okText = (s) => known.has(s) || marks.test(s) || /^[1-5]( \/ 5)?$/.test(s) || progress.includes(s);
+      const strange = [];
+      const said = [];
+      for (const el of root.querySelectorAll("*")) {
+        if (el.tagName === "STYLE" || el.tagName === "SCRIPT") continue;
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").replace(/\s+/g, " ").trim();
+        if (own) said.push(own);
+        const inLive = !!el.closest('[data-live="true"]');
+        if (own && !inLive && !okText(own)) strange.push(`text "${own.slice(0, 80)}"`);
+        for (const attr of ["aria-label", "aria-description", "title", "alt", "placeholder"]) {
+          const v = el.getAttribute(attr);
+          if (!v) continue;
+          said.push(v);
+          if (okText(v)) continue;
+          const parts = v.split(". ").map((p) => p.replace(/\.$/, ""));
+          if (parts.length > 1 && parts.every((p) => known.has(p) || known.has(`${p}.`))) continue;
+          strange.push(`${attr} "${v.slice(0, 80)}"`);
+        }
+      }
+      const rules = [/\d(\.\d)?\s*V\b/, /Ω/, /\bohms?\b/i, /\bmA\b/, /\d\s*(A|amps?)\b/i, /\bamps?\b|\bamperes?\b/i, /volt/i, /\b(ammeter|voltmeter|multimeter|meter)s?\b/i, /schematic/i, /e⁻/, /\bresist(ance|or)s?\b/i, /\bwatts?\b/i];
+      const forbidden = [];
+      for (const s of said) for (const rule of rules) if (rule.test(s) && !/^AA$/.test(s)) forbidden.push(`${rule} in "${s.slice(0, 60)}"`);
+      const banned = root.querySelectorAll('[class*="electron"], input[type="range"], [role="slider"], [role="meter"], meter, [class*="slider"], [class*="meter"], video, canvas').length;
+      const portraits = [...root.querySelectorAll("img")].map((img) => ({ src: new URL(img.src).pathname, alt: img.getAttribute("alt"), w: Math.round(img.getBoundingClientRect().width), h: Math.round(img.getBoundingClientRect().height), rail: !!img.closest(".sio-rail"), stage: !!img.closest(".il-stage"), prof: !!img.closest(".il-prof-head") }));
+      const cellText = (sel) => [...root.querySelectorAll(sel)].map((e) => e.textContent.trim()).sort();
+      return { strange: [...new Set(strange)], forbidden: [...new Set(forbidden)], banned, portraits, holder: cellText(".iw5-holder text"), probeCell: cellText(".iw5-probe text") };
+    },
+    { values: KNOWN, progress: [1, 2, 3, 4, 5].map(SCREEN_OF) },
+  );
+}
+
+const HOLDER_TEXT = [L("l2.canvas.cellGlyph"), L("l2.canvas.cellGlyph"), L("l2.canvas.symbolPlus"), L("l2.canvas.symbolPlus"), L("l2.canvas.symbolMinus"), L("l2.canvas.symbolMinus")].sort();
+const PROBE_CELL_TEXT = [L("l2.canvas.cellGlyph"), L("l2.canvas.symbolPlus"), L("l2.canvas.symbolMinus")].sort();
+
+async function copyChecks(t, page, where) {
+  const c = await copyAudit(page);
+  t.none(c.strange, `${where}: every text and label is canonical copy`);
+  t.none(c.forbidden, `${where}: no voltage, unit, meter or schematic wording`);
+  t.eq(c.banned, 0, `${where}: no meter, slider, electron badge, video or canvas`);
+  t.eq(c.holder, HOLDER_TEXT, `${where}: the holder says AA, + and minus only`);
+  // Professor Ohmie's art: the verified Instant Loop export, right rail only, decorative, 36 to 40 px.
+  const prof = c.portraits.filter((p) => p.prof);
+  t.none(
+    c.portraits.filter((p) => p.alt !== "" || !p.rail || p.stage).map((p) => `${p.src} alt=${JSON.stringify(p.alt)} rail=${p.rail}`),
+    `${where}: portraits are decorative (empty alt) and only in the right rail`,
+  );
+  t.none(
+    prof.filter((p) => !/^\/lesson\/instant-loop\/professor-ohmie-(72|80|120)\.png$/.test(p.src) || p.w < 36 || p.w > 40 || p.h < 36 || p.h > 40).map((p) => `${p.src} ${p.w}x${p.h}`),
+    `${where}: Professor Ohmie's portrait is the Instant Loop export at 36 to 40 px`,
+  );
+  if (c.probeCell.length) t.eq(c.probeCell, PROBE_CELL_TEXT, `${where}: the probe cell says AA, + and minus only`);
+}
+
+/** Screen 5 cue leak probe: the rack cells and the two clips are the same apart from position, label and drawn shape. */
+function cueProbe(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector(".iw5-root");
+    const cells = [...document.querySelectorAll('[data-control="rack"]')];
+    const clips = [...document.querySelectorAll('[data-control="clip"]')];
+    const skip = new Set(["data-slot", "data-shape", "aria-label", "style", "data-clip", "aria-description"]);
+    const sig = (el) => [...el.attributes].filter((a) => !skip.has(a.name)).map((a) => `${a.name}=${a.value}`).sort().join("|");
+    const css = (el) => {
+      const s = getComputedStyle(el);
+      return [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.backgroundColor, s.boxShadow, s.opacity, s.outlineStyle, s.cursor, s.color, s.borderRadius, Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)].join("/");
+    };
+    const stage = document.querySelector(".il-stage");
+    const words = /\b(valid|invalid|nonmetal|unstripped|safe|unsafe|correct|incorrect|wrong|right answer|fault|bad|good|answer|target|winner)\b/i;
+    const leaks = [];
+    for (const el of stage.querySelectorAll("*")) {
+      for (const a of el.attributes) {
+        if (a.name === "d" || a.name === "points" || a.name === "transform" || a.name === "style") continue;
+        if (words.test(a.value)) leaks.push(`${el.tagName.toLowerCase()} ${a.name}="${a.value.slice(0, 50)}"`);
+      }
+    }
+    const ringColours = [...stage.querySelectorAll("svg *")].filter((el) => /2EA8E6/i.test(el.getAttribute("stroke") ?? "") || /2EA8E6/i.test(el.getAttribute("fill") ?? "")).length;
+    return {
+      cellSigs: [...new Set(cells.map(sig))],
+      cellCss: [...new Set(cells.map(css))],
+      cellClasses: [...new Set(cells.map((c) => c.className))],
+      clipSigs: [...new Set(clips.map(sig))],
+      clipCss: [...new Set(clips.map(css))],
+      labels: cells.map((c) => c.getAttribute("aria-label")),
+      names: cells.map((c) => c.querySelector(".iw5-cell-name").textContent.trim()),
+      leaks: [...new Set(leaks)],
+      ringColours,
+      professor: root.querySelectorAll(".il-prof, .il-prof-text, .il5-prof-steps, .iw5-prof-end").length,
+      target: root.querySelectorAll(".iw5-target").length,
+      hint: root.querySelectorAll("[data-hint]").length,
+      caution: root.querySelectorAll(".iw5-caution").length,
+    };
+  });
+}
+
+/** Entry state of Screen 5 (or a fresh deal): four cables and nothing that says which one is the safe extension. */
+async function checkNoCue(t, page, d, where) {
+  const s = await d.snap();
+  const c = await cueProbe(page);
+  t.eq([s.rack.length, s.rack.map((r) => r.slot), s.rack.map((r) => r.name)], [4, [0, 1, 2, 3], WIRES], `${where}: four cables named Wire A to Wire D, in order`);
+  t.eq([...s.rack.map((r) => r.shape)].sort().map((x) => x.replace(/-(left|right)$/, "")), ["covered", "pale-tips", "strand", "tips"], `${where}: one insulated copper wire, one covered tip, one bare strand, one pale-tipped cable`);
+  t.eq(c.labels, s.rack.map((r) => fill(L(GEOM[r.shape]), { wire: WIRES[r.slot] })), `${where}: each cable's label is Leo's observable geometry line for what is drawn`);
+  t.eq([c.cellSigs.length, c.cellCss.length, c.cellClasses.length], [1, 1, 1], `${where}: the four rack cells share one set of attributes, one class list and one computed style`);
+  t.eq([c.clipSigs.length, c.clipCss.length], [1, 1], `${where}: both clip controls look the same`);
+  t.none(c.leaks, `${where}: no verdict word in any stage attribute`);
+  t.eq([c.professor, c.target, c.ringColours, c.hint, c.caution], [0, 0, 0, 0, 0], `${where}: no Professor, no target ring, no #2EA8E6, no hint, no caution mark`);
+  t.eq([s.rack.some((r) => r.on), s.gapWire, s.clips.left.pos, s.clips.right.pos], [false, null, "open", "open"], `${where}: no cable in the gap, both clips off`);
+  t.eq([s.clips.left.locked, s.clips.right.locked, s.probe.locked, s.primary.ready], [true, true, true, false], `${where}: clips, probe and Check wait for a cable`);
+  t.eq([s.sw, s.lit, s.bulbLit, s.probeChip, s.observation], [true, false, false, { reading: "none", text: PROBE_TEXT.none }, { check: "none", text: L("l2.s5.neutralInitial") }], `${where}: switch on, lamp dark, cover not tested, neutral opening line`);
+  t.lacks(s.rail, [...XP_WORDS, L("l2.char.professor")], `${where}: no XP and no Professor in the rail`);
+  // Hover: the same change on every cell.
+  const hover = [];
+  for (let i = 0; i < 4; i += 1) {
+    const box = await page.locator(`[data-control="rack"][data-slot="${i}"]`).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await d.settle(60);
+    hover.push(await page.evaluate((i) => {
+      const s = getComputedStyle(document.querySelector(`[data-control="rack"][data-slot="${i}"]`));
+      return [s.backgroundColor, s.borderTopColor, s.boxShadow, s.cursor].join("/");
+    }, i));
+  }
+  await page.mouse.move(2, 2);
+  t.eq([...new Set(hover)].length, 1, `${where}: hover looks the same on every cable`);
+  return s;
+}
+
+// ── Gates: Screens 1 to 4 ─────────────────────────────────────────────────────
+
+gate("s1-no-credit", {}, async ({ t, page, d, shot }) => {
+  let s = await d.snap();
+  t.eq([s.screen, s.sw, s.lit, s.bulbLit, s.targets, s.lens, s.nook], ["s1", true, false, false, { jacket: true, tip: false }, "jacket", "dark"], "Screen 1 starts with the switch on, the extension clip on the plastic jacket, the lamp and the nook dark");
+  t.eq([s.primary, s.lock, s.text, s.prompt], [{ label: L("l2.runner.continue"), ready: false, action: "primary" }, L("l2.s1.lockContinue"), L("l2.s1.text"), L("l2.s1.prompt")], "Continue is locked with its lock line");
+  t.eq([s.stageLabel, s.swLabel, s.h1, s.heading], [L("l2.s1.sceneAriaDark"), L("l2.s1.switchAria"), [L("l2.meta.title")], SCREEN_OF(1)], "scene, switch, title and progress labels");
+  t.eq(Object.keys(s.clips), [], "Screen 1 offers two clip places, no free clip control");
+  await copyChecks(t, page, "s1 entry");
+  await shot("s1-entry");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s1", "a press on locked Continue does nothing");
+  // Clip on copper while the switch is off: never lit, never credited.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.live, s.prompt], [false, false, L("l2.s1.liveSwitchOff"), L("l2.s1.promptSwitchOn")], "switch off: lamp dark, prompt asks for the switch");
+  await d.target("tip");
+  s = await d.snap();
+  t.eq([s.targets, s.lit, s.bulbLit, s.lens, s.primary.ready, s.live, s.s1Text], [{ jacket: false, tip: true }, false, false, "copper", false, L("l2.s1.liveCopperSwitchOff"), "l2.s1.text"], "clip on bare copper with the switch off: dark, Continue still locked");
+  await d.target("jacket");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.primary.ready, s.live], [true, false, false, L("l2.s1.liveSwitchOnJacket")], "switch on with the clip on plastic: dark, Continue still locked");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s1", "still Screen 1");
+  // The real thing.
+  await d.target("tip");
+  s = await d.snap();
+  t.eq([s.lit, s.bulbLit, s.lens, s.nook, s.primary.ready, s.lock, s.live, s.s1Text, s.stageLabel], [true, true, "copper", "lit", true, null, L("l2.s1.liveCopperLit"), "l2.s1.afterLit", L("l2.s1.sceneAriaLit")], "clip on bare copper with the switch on: lamp and nook lit, Continue opens");
+  await shot("s1-lit");
+  // Free exploration after: the latch holds.
+  await d.target("jacket");
+  s = await d.snap();
+  t.eq([s.lit, s.nook, s.primary.ready, s.live, s.s1Text], [false, "dark", true, L("l2.s1.liveJacketDark"), "l2.s1.afterLitDark"], "back on plastic: dark again, Continue stays open");
+  await d.sw();
+  await d.target("tip");
+  s = await d.snap();
+  t.eq([s.lit, s.primary.ready], [false, true], "switch off on copper after the lit moment: dark, Continue stays open");
+  await d.primary();
+  await d.waitScreen("s2");
+  s = await d.snap();
+  t.eq([s.screen, s.sw, s.live], ["s2", false, L("l2.s2.entryLive")], "Continue opens Screen 2 with the switch as it was left");
+});
+
+gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
+  await d.toS2();
+  let s = await d.snap();
+  t.eq([s.step, s.primary, s.lock, s.lockedChip, s.guessChip], ["predict", { label: L("l2.runner.nextStep"), ready: false, action: "primary" }, L("l2.s2.lockPredict"), true, L("l2.s2.studentChipUntested")], "Predict: Next locked, controls locked, Student Ohmie's guess untested");
+  t.eq([s.samples.map((x) => x.id), s.samples.every((x) => x.locked), s.swLocked, s.depthLocked, s.prof], [Object.keys(SAMPLES), true, true, true, null], "four samples and the switch are locked, depth locked, no Professor");
+  await shot("s2-predict");
+  await d.primary();
+  await d.sample("foil");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.step, s.gapSample, s.sw, s.samples.map((x) => x.tested)], ["predict", null, true, ["no", "no", "no", "no"]], "locked Next, a locked sample and the locked switch do nothing");
+  // Arrow keys move the pick and never commit.
+  await page.locator('input[name="iw5-predict"]').first().focus();
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowDown");
+  await d.settle();
+  s = await d.snap();
+  t.eq([s.step, s.radios.filter(Boolean).length, s.primary.ready], ["predict", 1, true], "arrow keys change the prediction and never commit it");
+  await page.keyboard.press("Enter");
+  await d.settle();
+  t.eq((await d.snap()).step, "predict", "Enter on a radio does not commit");
+  await d.pick("predict", 3);
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.primary, s.lock, s.rail.includes(L("l2.s2.predict.opt3"))], ["why", { label: L("l2.s2.commitTest"), ready: false, action: "primary" }, L("l2.s2.lockWhy"), true], "Why?: Test the samples locked until a reason is picked; uncertainty is a prediction");
+  await d.primary();
+  await d.sample("wood");
+  t.eq([(await d.snap()).step, (await d.snap()).gapSample], ["why", null], "no way past Why? without a reason");
+  await page.locator('input[name="iw5-why"]').first().focus();
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+  await d.settle();
+  t.eq((await d.snap()).step, "why", "arrow keys never commit the reason");
+  await shot("s2-why");
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.lockedChip, s.samples.some((x) => x.locked), s.swLocked, s.primary.ready, s.lock, s.prompt], ["test", false, false, false, false, L("l2.s2.test.lockContinue"), L("l2.s2.test.prompt")], "Test: samples and switch unlock, Next locked until all four are tested");
+  // Samples placed with the switch off are not tests.
+  await d.sw();
+  for (const id of Object.keys(SAMPLES)) {
+    await d.sample(id);
+    s = await d.snap();
+    t.eq([s.gapSample, s.lit, s.live], [id, false, fill(L("l2.s2.liveSampleSwitchOff"), { sample: SAMPLES[id] })], `switch off: ${id} lies in the gap, lamp off, not a test`);
+  }
+  s = await d.snap();
+  t.eq([s.samples.map((x) => x.tested), s.samples.map((x) => x.status), s.nudge, s.prompt, s.primary.ready], [["no", "no", "no", "no"], Array(4).fill(L("l2.s2.sampleUntested")), L("l2.s2.test.nudgeSwitchOn"), L("l2.s2.test.promptSwitchOn"), false], "four samples placed with the switch off: none tested, the nudge asks for the switch");
+  await shot("s2-switch-off");
+  await d.primary();
+  t.eq((await d.snap()).step, "test", "Next stays locked");
+  // Under power.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.samples.map((x) => x.tested), s.nudge], [["no", "no", "no", "dark"], null], "switch on: only the sample now in the gap is tested");
+  for (const id of ["foil", "clip", "wood"]) {
+    await d.sample(id);
+    s = await d.snap();
+    t.eq([s.lit, s.bulbLit, s.live], [SAMPLE_LIT[id], SAMPLE_LIT[id], fill(L(SAMPLE_LIT[id] ? "l2.s2.liveSampleLit" : "l2.s2.liveSampleDark"), { sample: SAMPLES[id] })], `${id} across the gap with the switch on: lamp ${SAMPLE_LIT[id] ? "lit" : "dark"}`);
+    if (id !== "wood") t.eq(s.primary.ready, false, `Next locked after ${id}`);
+  }
+  s = await d.snap();
+  t.eq([s.samples.map((x) => x.tested), s.samples.map((x) => x.stamp), s.samples.map((x) => x.status)], [["lit", "lit", "dark", "dark"], ["lit", "lit", "dark", "dark"], [L("l2.s2.sampleTestedLit"), L("l2.s2.sampleTestedLit"), L("l2.s2.sampleTestedDark"), L("l2.s2.sampleTestedDark")]], "tested stamps: rayed bulb for foil and steel, plain bulb for wood and rubber");
+  t.eq([s.primary.ready, s.promptDone, s.depthLocked, s.prof], [true, "true", true, null], "all four tested: Next opens; depth and Professor still closed");
+  await shot("s2-tested");
+  await copyChecks(t, page, "s2 test");
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.step, s.primary, s.lock, s.reconcileBtns, s.prof, s.depthLocked, s.guessChip, s.pair], ["explain", { label: L("l2.runner.continue"), ready: false, action: "primary" }, L("l2.s2.lockReconcile"), 2, null, true, L("l2.s2.studentChipDidNotHold"), "l2.s2.fb.uncertainExplored"], "Explain: Continue, Professor and depth wait for the one pick");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s2", "locked Continue does nothing");
+  await d.poke('[data-reconcile="1"]');
+  s = await d.snap();
+  t.eq([s.reconcileBtns, s.evidence, s.prof, s.depthToggle, s.primary.ready], [0, [{ picked: false, fits: true, badge: L("l2.s2.badgeFits") }, { picked: true, fits: false, badge: L("l2.s2.badgeCheck") }], L("l2.s2.reconcile.explain"), true, true], "the other pick still opens Professor, depth and Continue, with both badges shown");
+  t.ok(s.focus !== "body", "focus stays in the lesson after the pick", s.focus);
+  await d.poke(".il-depth-toggle");
+  t.eq((await d.snap()).depthText, L("l2.s2.eng"), "Engineering depth opens");
+  await shot("s2-explained");
+  await d.primary();
+  await d.waitScreen("s3");
+});
+
+gate("s2-pairs", { reduced: true, timeout: 420000 }, async ({ t, page, d, shot }) => {
+  const want = (p, w) => (p === 2 ? (w === 1 ? "bothMatched" : w === 3 ? "outcomeUncertainWhy" : "outcomeOnly") : p === 3 ? (w === 1 ? "uncertainWithReason" : "uncertainExplored") : w === 1 ? "reasonOnly" : "neitherMatched");
+  const seen = new Set();
+  let first = true;
+  for (let p = 0; p < 4; p += 1)
+    for (let w = 0; w < 4; w += 1)
+      for (const r of [0, 1]) {
+        if (!first) await d.reload();
+        first = false;
+        await d.passS1();
+        await d.toS2Test({ predict: p, why: w });
+        await d.testSamples();
+        await d.primary();
+        let s = await d.snap();
+        const key = `l2.s2.fb.${want(p, w)}`;
+        seen.add(key);
+        const where = `predict ${p}, why ${w}, pick ${r}`;
+        t.eq([s.step, s.pair, s.pairText, s.primary.ready, s.prof], ["explain", key, L(key), false, null], `${where}: ${want(p, w)} line, nothing open yet`);
+        await railFits(t, page, `${where} before the pick`);
+        await d.poke(`[data-reconcile="${r}"]`);
+        s = await d.snap();
+        t.eq([s.prof, s.depthToggle, s.primary.ready, s.evidence.map((e) => e.picked)], [L("l2.s2.reconcile.explain"), true, true, [r === 0, r === 1]], `${where}: explanation, depth and Continue open`);
+        await railFits(t, page, `${where} after the pick`);
+        await d.poke(".il-depth-toggle");
+        const rs = await railState(page);
+        t.ok(rs.buttonsInView && !rs.pageScroll[1], `${where}: Continue stays in view with depth open`, JSON.stringify(rs));
+        if (p === 0 && w === 0 && r === 1) await shot("s2-pair-neither");
+      }
+  t.eq(seen.size, 7, "the sixteen pairs use all seven of Leo's lines");
+});
+
+gate("s3-both-layers-both-states", {}, async ({ t, page, d, shot }) => {
+  await d.toS3();
+  let s = await d.snap();
+  t.eq([s.screen, s.sw, s.lit, s.chips, s.caption, s.cutaway, s.primary.ready, s.lock, s.swLabel], ["s3", true, true, { layers: "todo", switch: "todo" }, null, { view: "none", on: true }, false, L("l2.s3.lockContinue"), L("l2.s3.switchAria")], "Screen 3 starts with nothing inspected and Continue locked");
+  await shot("s3-entry");
+  await d.inspect("copper");
+  s = await d.snap();
+  t.eq([s.caption, s.cutaway, s.chips, s.primary.ready, s.nudge], [L("l2.s3.copperCaptionOn"), { view: "copper", on: true }, { layers: "todo", switch: "todo" }, false, null], "copper only: its switch-on caption, nothing done");
+  await d.sw();
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.chips, s.primary.ready, s.nudge], [{ layers: "todo", switch: "done" }, false, L("l2.s3.nudgeLayers")], "one layer and both switch states: Continue locked, the nudge asks for both layers");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s3", "locked Continue does nothing");
+  await d.inspect("jacket");
+  s = await d.snap();
+  t.eq([s.caption, s.chips, s.primary.ready, s.prof, s.depthToggle], [L("l2.s3.jacketCaptionOn"), { layers: "done", switch: "done" }, true, L("l2.s3.explain"), true], "second layer: done, Professor and depth open");
+  await shot("s3-done");
+  await copyChecks(t, page, "s3 done");
+
+  // Layers first, then one switch state at a time.
+  await d.reload();
+  await d.toS3();
+  await d.inspect("jacket");
+  await d.inspect("copper");
+  s = await d.snap();
+  t.eq([s.chips, s.primary.ready, s.nudge, s.prof], [{ layers: "done", switch: "todo" }, false, L("l2.s3.nudgeSwitchBoth"), null], "both layers and no switch press: Continue locked, the nudge asks for off and on");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.caption, s.cutaway.on, s.chips.switch, s.primary.ready, s.nudge], [false, false, L("l2.s3.copperCaptionOff"), false, "todo", false, L("l2.s3.nudgeSwitchOn")], "switch off only: Continue locked, the nudge asks for on");
+  await d.inspect("jacket");
+  t.eq((await d.snap()).caption, L("l2.s3.jacketCaptionOff"), "jacket caption for the switch off");
+  await shot("s3-jacket-off");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.chips, s.primary.ready, s.prof], [{ layers: "done", switch: "done" }, true, L("l2.s3.explain")], "switch back on: done");
+
+  // Arriving with the switch off: only the learner's own flips count.
+  await d.reload();
+  await d.passS1();
+  await d.passS2({ leaveOff: true });
+  s = await d.snap();
+  t.eq([s.sw, s.chips], [false, { layers: "todo", switch: "todo" }], "Screen 3 entered with the switch off: no switch credit yet");
+  await d.inspect("copper");
+  await d.inspect("jacket");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.chips.switch, s.primary.ready, s.nudge], [true, "todo", false, L("l2.s3.nudgeSwitchOff")], "one flip on: the off state was never the learner's own, Continue locked");
+  await d.sw();
+  t.eq((await d.snap()).primary.ready, true, "flip off: both states seen, done");
+});
+
+gate("s4-no-credit", {}, async ({ t, page, d, shot }) => {
+  await d.toS4();
+  let s = await d.snap();
+  t.eq([s.screen, s.lockedChip, s.clips.left.locked, s.clips.right.locked, s.swLocked, s.probe.locked, s.primary.ready, s.lock, s.profSteps, s.prof], ["s4", true, true, true, true, true, false, L("l2.s4.lockContinue"), ["todo", "todo"], L("l2.s4.textModel")], "Screen 4 starts locked: clips, switch, probe and Continue wait for Professor's check");
+  t.eq([s.clips.left.label, s.clips.right.label, s.probe.label, s.target, s.probeChip], [L("l2.s4.leftClipAria"), L("l2.s4.rightClipAria"), L("l2.s4.coverProbeAria"), false, { reading: "none", text: PROBE_TEXT.none }], "clip and probe labels; no target ring, cover not tested");
+  await shot("s4-entry");
+  await d.clip("right");
+  await d.clip("left");
+  await d.sw();
+  await d.probe();
+  await d.primary();
+  s = await d.snap();
+  t.eq([s.screen, s.clips.left.pos, s.clips.right.pos, s.sw, s.probeChip.reading, s.profSteps], ["s4", "jacket", "jacket", true, "none", ["todo", "todo"]], "locked controls and locked Continue do nothing before the check");
+  // The worked check cannot be rushed.
+  const started = Date.now();
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profSteps, s.profBtn, s.lit, s.clips.left.pos, s.clips.right.pos, s.profEnds, s.target], [["current", "todo"], { waiting: true }, true, "tip", "tip", 2, false], "step 1: Professor clips both bare ends, the lamp lights, both ends are marked");
+  for (let i = 0; i < 6; i += 1) {
+    await d.act("prof-check");
+    await d.clip("right");
+    await d.sw();
+  }
+  await d.sameTick(['[data-action="prof-check"]', '[data-action="prof-check"]', '[data-action="prof-check"]']);
+  s = await d.snap();
+  const early = Date.now() - started;
+  if (early < 1200) t.eq([s.profSteps, s.clips.right.pos, s.sw, s.lockedChip], [["current", "todo"], "tip", true, true], `presses during step 1 change nothing (${early} ms in)`);
+  await shot("s4-step1");
+  await page.waitForFunction(() => document.querySelectorAll(".il5-prof-steps li")[1]?.dataset.state === "current", null, { timeout: 6000 });
+  const step2At = Date.now() - started;
+  s = await d.snap();
+  t.eq([s.profSteps, s.probeChip, s.probeArt.lowered, s.probeArt.lit, s.probeNote, s.lockedChip, s.target], [["done", "current"], { reading: "dark", text: PROBE_TEXT.dark }, true, false, L("l2.s4.coverProbeNote"), true, false], "step 2: the cover probe rests on the jacket and stays dark, controls still locked");
+  t.has(s.live, L("l2.s4.coverProbeResult"), "step 2 announces the dark cover probe");
+  await d.act("prof-check");
+  await d.clip("right");
+  await shot("s4-step2");
+  await page.waitForSelector(".iw5-target", { timeout: 6000 });
+  const doneAt = Date.now() - started;
+  t.ok(step2At >= 1250, "step 1 holds for its full 1300 ms", `${step2At} ms`);
+  // Step 2 is first seen some time after it began (the presses above take time), so the whole check is timed.
+  t.ok(doneAt >= 2350, "the repair opens only after both steps ran in full (1300 ms + 1100 ms)", `step 2 seen at ${step2At} ms, repair at ${doneAt} ms`);
+  t.note("profCheckMs", { step2At, doneAt });
+  s = await d.snap();
+  t.eq([s.profSteps, s.profBtn, s.lockedChip, s.clips.left, s.clips.right, s.sw, s.lit, s.target], [["done", "done"], null, false, { pos: "tip", locked: false, label: L("l2.s4.leftClipAria"), desc: fill(L("l2.s5.clipStateCopper"), { side: SIDES.left }) }, { pos: "jacket", locked: false, label: L("l2.s4.rightClipAria"), desc: fill(L("l2.s5.clipStateJacket"), { side: SIDES.right }) }, true, false, true], "the repair opens on Student Ohmie's wire: left clip on copper, right clip on plastic, lamp dark, target ring on the right tip");
+  t.eq([s.prof, s.prompt, s.s4line, s.primary.ready, s.lock, s.live, s.probeChip.reading], [L("l2.s4.textRepair"), L("l2.s4.prompt"), null, false, L("l2.s4.lockFixClip"), L("l2.s4.liveModelDone"), "none"], "repair text, prompt and lock line; the probe reading is cleared for the learner's wire");
+  await shot("s4-repair");
+  // Every wrong state has its own guidance and none earns credit.
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.probeChip, s.probe.desc, s.live, s.primary.ready], [{ reading: "dark", text: PROBE_TEXT.dark }, PROBE_TEXT.dark, L("l2.s4.coverProbeResult"), false], "the optional cover probe reads insulated and earns nothing");
+  await d.clip("left");
+  s = await d.snap();
+  t.eq([s.clips.left.pos, s.lit, s.s4line, s.prompt, s.primary.ready], ["jacket", false, L("l2.s4.wrongBothOnJacket"), L("l2.s4.promptBothClips"), false], "both clips on plastic: guidance, no credit");
+  await shot("s4-both-jacket");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.primary.ready], [L("l2.s4.wrongSwitchAndJacket"), L("l2.s4.promptSwitchAndClips"), false], "switch off and plastic: guidance, no credit");
+  await d.clip("left");
+  await d.clip("right");
+  s = await d.snap();
+  t.eq([s.clips.left.pos, s.clips.right.pos, s.lit, s.s4line, s.prompt, s.primary.ready, s.target], ["tip", "tip", false, L("l2.s4.wrongSwitchOff"), L("l2.s4.promptSwitchOn"), false, false], "both clips on copper with the switch off: dark, no credit");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s4", "locked Continue does nothing");
+  await d.clip("left");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.sw, s.clips.left.pos, s.lit, s.s4line, s.prompt, s.primary.ready], [true, "jacket", false, L("l2.s4.wrongLeftOnJacket"), L("l2.s4.promptLeftClip"), false], "switch on with the left clip on plastic: dark, no credit");
+  await copyChecks(t, page, "s4 repair");
+  await d.clip("left");
+  s = await d.snap();
+  t.eq([s.lit, s.bulbLit, s.s4line, s.prompt, s.promptDone, s.primary.ready, s.clips.left.locked, s.clips.right.locked, s.swLocked], [true, true, L("l2.s4.successRestored"), L("l2.s4.promptSolved"), "true", true, true, true, true], "both clips on copper with the switch on: fixed after a detour, bench locked");
+  await shot("s4-fixed-detour");
+  await d.clip("right");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.lit, s.clips.right.pos], [true, "tip"], "the solved bench takes no more input");
+});
+
+gate("s4-clean-reduced", { reduced: true }, async ({ t, page, d, shot }) => {
+  await d.toS4();
+  await d.act("prof-check");
+  await d.settle(1800);
+  let s = await d.snap();
+  t.eq([s.profSteps, s.profBtn, s.lockedChip, s.target], [["current", "todo"], { waiting: false }, true, false], "reduced motion: step 1 is a still, nothing moves on by itself");
+  t.eq((await railState(page)).running, 0, "reduced motion: no animation running during the check");
+  await shot("s4-reduced-step1");
+  await d.clip("right");
+  t.eq((await d.snap()).clips.right.pos, "tip", "controls stay locked on the still step");
+  await d.act("prof-check");
+  s = await d.snap();
+  t.eq([s.profSteps, s.profBtn, s.target, s.clips.right.pos, s.lit], [["done", "done"], null, true, "jacket", false], "the second press shows step 2 and opens the repair");
+  t.has(s.live, L("l2.s4.liveModelDone"), "the hand-over is announced");
+  await d.clip("right");
+  s = await d.snap();
+  t.eq([s.lit, s.s4line, s.primary.ready], [true, L("l2.s4.success"), true], "the right clip alone onto bare copper: the plain success line");
+  await shot("s4-fixed");
+  await d.primary();
+  await d.waitScreen("s5");
+});
+
+// ── Gates: Screen 5 ───────────────────────────────────────────────────────────
+
+gate("s5-entry-no-cue", {}, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const s = await checkNoCue(t, page, d, "entry");
+  t.eq([s.text, s.prompt, s.hintBtn, s.live, s.clips.left.label, s.clips.right.label, s.probe.label, s.primary.label], [L("l2.s5.text"), L("l2.s5.prompt"), L("l2.s5.showHintBtn"), L("l2.s5.entryLive"), L("l2.s5.leftClipAria"), L("l2.s5.rightClipAria"), L("l2.s5.testCoverBtn"), L("l2.s5.checkExtensionBtn")], "entry copy and labels");
+  await copyChecks(t, page, "s5 entry");
+  await shot("s5-entry");
+  await d.check();
+  await d.clip("left");
+  await d.probe();
+  const after = await d.snap();
+  t.eq([after.observation, after.clips.left.pos, after.probeChip.reading, after.solved], [{ check: "none", text: L("l2.s5.neutralInitial") }, "open", "none", null], "Check, a clip and the probe do nothing with no cable in the gap");
+  // Every cable enters the gap the same way.
+  const entered = [];
+  for (let slot = 0; slot < 4; slot += 1) {
+    await d.wire(slot);
+    const w = await d.snap();
+    entered.push([w.clips.left.pos, w.clips.right.pos, w.clips.left.desc, w.clips.right.desc, w.lit, w.probeChip.reading, w.observation.check, w.primary.ready, w.live === `${fill(L("l2.s5.liveWireSelected"), { wire: WIRES[slot] })} ${L("l2.status.lampDarkSwitchOn")}.`]);
+    t.eq([w.gapWire, w.rack.filter((r) => r.on).map((r) => r.slot)], [w.rack[slot].shape, [slot]], `Wire ${"ABCD"[slot]} lies in the gap as drawn in its cell`);
+  }
+  t.eq([...new Set(entered.map((e) => JSON.stringify(e)))], [JSON.stringify(["open", "open", fill(L("l2.s5.clipStateOpen"), { side: SIDES.left }), fill(L("l2.s5.clipStateOpen"), { side: SIDES.right }), false, "none", "none", true, true])], "every cable enters the same way: clips off, lamp dark, cover untested, Check ready");
+});
+
+/** Screen 5: every wrong way to use the safe wire, and the bare wire beside it. Leaves the set unsolved. */
+async function negativesSafe(t, page, d, shot, where) {
+  const shapes = await d.shapes();
+  const slot = shapes.indexOf("tips");
+  const bare = shapes.indexOf("strand");
+  const name = `${where} ${WIRES[slot]} (tips)`;
+  const noCredit = async (label) => {
+    const s = await d.snap();
+    t.eq([s.solved, s.results, s.ended], [null, [], false], `${name} ${label}: no credit`);
+    return s;
+  };
+  await d.switchTo(true);
+  // Lit, cover unprobed.
+  await d.connect(slot);
+  await d.check();
+  let s = await noCredit("lit, unprobed");
+  const safeUntested = { observation: s.observation, prompt: s.prompt, pill: s.pill, probeChip: s.probeChip, hint: s.hint, primary: s.primary, probeArt: s.probeArt };
+  t.eq([s.lit, s.observation, s.prompt], [true, { check: "coverUntested", text: L("l2.s5.rejectCoverUntested") }, L("l2.s5.promptProbeCover")], `${name}: lit and unprobed: cover-untested, no credit`);
+  await shot(`${where.replace(/\W+/g, "-")}-insulated-lit-untested`);
+  // The bare wire in the same state gets the same answer, word for word.
+  await d.connect(bare);
+  await d.check();
+  s = await noCredit("then the bare wire, lit and unprobed");
+  t.eq({ observation: s.observation, prompt: s.prompt, pill: s.pill, probeChip: s.probeChip, hint: s.hint, primary: s.primary, probeArt: s.probeArt }, safeUntested, `${where}: an unprobed lit bare wire and an unprobed lit insulated wire get the identical answer, prompt, pill, probe chip and probe drawing`);
+  await shot(`${where.replace(/\W+/g, "-")}-bare-lit-untested`);
+  await d.probe();
+  await d.check();
+  s = await noCredit("bare wire probed");
+  t.eq([s.lit, s.bulbLit, s.probeArt, s.probeChip, s.observation], [true, true, { lowered: true, lit: true, caution: true }, { reading: "lit", text: PROBE_TEXT.lit }, { check: "bareUnsafe", text: L("l2.s5.rejectBareUnsafe") }], `${where}: the bare wire lights the lamp and the cover probe, and Check rejects it as unsafe`);
+  await shot(`${where.replace(/\W+/g, "-")}-bare-both-lit-rejected`);
+  // Stale probe: a lit reading from the bare wire never follows to the safe wire...
+  await d.connect(slot);
+  s = await d.snap();
+  t.eq([s.probeChip.reading, s.probeArt.lit, s.probeArt.caution, s.observation.check, s.lit], ["none", false, false, "none", true], `${name}: after the bare wire, no probe reading, no caution, no Check line`);
+  await d.check();
+  s = await noCredit("after a lit probe on another wire");
+  t.eq(s.observation.check, "coverUntested", `${name}: the bare wire's lit probe does not count against the safe wire`);
+  // ...and a dark reading from the safe wire never follows to the bare wire.
+  await d.probe();
+  t.eq((await d.snap()).probeChip, { reading: "dark", text: PROBE_TEXT.dark }, `${name}: its own cover probe stays dark`);
+  await d.connect(bare);
+  s = await d.snap();
+  t.eq([s.probeChip.reading, s.lit], ["none", true], `${where}: a dark probe taken on the safe wire is gone once the bare wire is in the gap`);
+  await d.check();
+  s = await noCredit("bare wire after a dark probe on the safe wire");
+  t.eq(s.observation.check, "coverUntested", `${where}: the bare wire cannot pass on the safe wire's dark probe`);
+  // Away and back: the safe wire's own earlier reading is gone too.
+  await d.connect(slot);
+  await d.check();
+  s = await noCredit("back in the gap, not probed again");
+  t.eq([s.probeChip.reading, s.observation.check], ["none", "coverUntested"], `${name}: a reading taken before the wire left the gap does not count`);
+  // Probed dark, but one clip on the jacket, an open clip, or the switch off.
+  await d.probe();
+  await d.setClip("left", "jacket");
+  await d.check();
+  s = await noCredit("left clip on the jacket");
+  t.eq([s.lit, s.probeChip.reading, s.observation.check], [false, "dark", "dark"], `${name}: probed dark with a clip on the jacket: lamp dark, rejected`);
+  await d.setClip("left", "open");
+  await d.check();
+  await noCredit("left clip off");
+  await d.setClip("left", "tip");
+  await d.setClip("right", "jacket");
+  await d.check();
+  await noCredit("right clip on the jacket");
+  await d.setClip("right", "tip");
+  await d.sw();
+  await d.check();
+  s = await noCredit("switch off");
+  t.eq([s.sw, s.lit, s.clips.left.pos, s.clips.right.pos, s.probeChip.reading, s.observation.check], [false, false, "tip", "tip", "dark", "dark"], `${name}: both tips and a dark probe with the switch off: lamp off, rejected`);
+  await d.sw();
+  t.eq((await d.snap()).lit, true, `${name}: switch back on, lamp lit`);
+}
+
+gate("s5-negatives", { timeout: 420000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const sets = [];
+  for (let n = 1; n <= 3; n += 1) {
+    const where = `set ${n}`;
+    const shapes = await d.shapes();
+    sets.push(shapes);
+    // Every cable but the safe one, then the safe one.
+    const safe = shapes.indexOf("tips");
+    await negativesExcept(t, page, d, shot, where, safe);
+    await negativesSafe(t, page, d, shot, where);
+    let s = await d.snap();
+    t.eq([s.solved, s.results], [null, []], `${where}: every wrong state tried, still no credit`);
+    // Finish the set with a hint, so the next one is a fresh unseen set.
+    await d.act("hint");
+    await d.probe();
+    await d.check();
+    s = await d.snap();
+    t.eq([s.solved?.outcome, s.results], ["assisted", [L("l2.s5.xpAssisted")]], `${where}: the safe wire, lit, probed dark and checked passes (assisted: a hint was shown)`);
+    if (n < 3) {
+      t.eq(s.deal, L("l2.s5.tryFreshBtn"), `${where}: a fresh set is on offer`);
+      await d.act("deal");
+      await checkNoCue(t, page, d, `set ${n + 1} entry`);
+    }
+  }
+  t.eq(new Set(sets.map((x) => x.join(","))).size, 3, "three different cable sets");
+  t.eq(new Set(sets.map((x) => x.indexOf("tips"))).size, 3, "the safe wire sits in a different place in every set");
+  t.eq(new Set(sets.map((x) => x.indexOf("strand"))).size, 3, "the bare wire sits in a different place in every set");
+  t.eq(new Set(sets.map((x) => x.find((v) => v.startsWith("covered")))).size, 2, "the covered tip is on the left in one set and on the right in another");
+  t.note("sets", sets);
+});
+
+/** Every wrong state for every cable but the one in `skipSlot` (the safe wire has its own routine). */
+async function negativesExcept(t, page, d, shot, where, skipSlot) {
+  const shapes = await d.shapes();
+  const real = d.shapes;
+  d.shapes = async () => shapes.map((s, i) => (i === skipSlot ? "skip" : s));
+  try {
+    await negativesMasked(t, page, d, shot, where);
+  } finally {
+    d.shapes = real;
+  }
+}
+async function negativesMasked(t, page, d, shot, where) {
+  const shapes = await d.shapes();
+  const other = (slot) => shapes.findIndex((s, i) => i !== slot);
+  const noCredit = async (label) => {
+    const s = await d.snap();
+    t.eq([s.solved, s.results, s.ended, s.insets], [null, [], false, false], `${where} ${label}: no credit`);
+    return s;
+  };
+  for (let slot = 0; slot < 4; slot += 1) {
+    const shape = shapes[slot];
+    if (shape === "skip") continue;
+    const name = `${where} ${WIRES[slot]} (${shape})`;
+    const tag = where.replace(/\W+/g, "-");
+    await d.switchTo(true);
+    await d.wire(other(slot));
+    await d.wire(slot);
+    // The cover probe has its own cell: switch off and clips off change nothing.
+    await d.sw();
+    await d.probe();
+    let s = await d.snap();
+    const reading = shape === "strand" ? "lit" : "dark";
+    t.eq([s.sw, s.lit, s.probeChip, s.probeArt, s.probe.desc, s.live], [false, false, { reading, text: PROBE_TEXT[reading] }, { lowered: true, lit: reading === "lit", caution: reading === "lit" }, PROBE_TEXT[reading], fill(L(reading === "lit" ? "l2.s5.probeLitLive" : "l2.s5.probeDarkLive"), { wire: WIRES[slot] })], `${name}: probe with the switch off and both clips off reads ${reading}`);
+    await d.check();
+    s = await noCredit(`${name} switch off`);
+    t.eq(s.observation, { check: "dark", text: L("l2.s5.rejectDark") }, `${name}: Check with the lamp off says the lamp is dark`);
+    await d.sw();
+    // Clip places: off, end tip, jacket (where there is one), off.
+    const cycle = [];
+    for (let i = 0; i < (HAS_JACKET(shape) ? 3 : 2); i += 1) {
+      await d.clip("left");
+      s = await d.snap();
+      cycle.push(s.clips.left.pos);
+      t.eq([s.clips.left.desc, s.drawnClips.left], [fill(L(s.clips.left.pos === "tip" ? "l2.s5.clipStateTip" : s.clips.left.pos === "jacket" ? "l2.s5.clipStateJacket" : "l2.s5.clipStateOpen"), { side: SIDES.left }), s.clips.left.pos], `${name}: the left clip's words and drawing match its place (${s.clips.left.pos})`);
+    }
+    t.eq(cycle, HAS_JACKET(shape) ? ["tip", "jacket", "open"] : ["tip", "open"], `${name}: clip places`);
+    t.eq((await d.snap()).probeChip.reading, reading, `${name}: moving clips keeps this wire's probe reading`);
+    // Fresh in the gap, both end tips, cover unprobed.
+    await d.wire(other(slot));
+    await d.wire(slot);
+    await d.setClip("left", "tip");
+    await d.setClip("right", "tip");
+    s = await d.snap();
+    t.eq([s.lit, s.bulbLit, s.probeChip.reading], [CONDUCTS(shape), CONDUCTS(shape), "none"], `${name}: both end tips clipped, switch on: lamp ${CONDUCTS(shape) ? "lit" : "dark"}; the earlier probe reading did not survive leaving the gap`);
+    await d.check();
+    s = await noCredit(`${name} unprobed`);
+    if (shape === "strand") {
+      t.eq([s.observation, s.prompt], [{ check: "coverUntested", text: L("l2.s5.rejectCoverUntested") }, L("l2.s5.promptProbeCover")], `${name}: lamp lit and cover unprobed: the neutral cover-untested answer, never a pass`);
+      await d.probe();
+      await d.check();
+      s = await noCredit(`${name} probed`);
+      t.eq([s.lit, s.bulbLit, s.probeArt, s.probeChip, s.observation, s.prompt], [true, true, { lowered: true, lit: true, caution: true }, { reading: "lit", text: PROBE_TEXT.lit }, { check: "bareUnsafe", text: L("l2.s5.rejectBareUnsafe") }, L("l2.s5.prompt")], `${name}: the bare wire lights the lamp AND the cover probe (with the caution triangle), and Check rejects it as unsafe`);
+      for (let i = 0; i < 3; i += 1) await d.check();
+      await noCredit(`${name} Check pressed again and again`);
+      // Probe independence with the clips varied.
+      await d.setClip("left", "open");
+      s = await d.snap();
+      t.eq([s.lit, s.probeChip.reading, s.probeArt.lit], [false, "lit", true], `${name}: one clip off: lamp dark, the cover probe still lit`);
+      await d.check();
+      s = await noCredit(`${name} one clip off`);
+      t.eq(s.observation.check, "dark", `${name}: dark lamp: rejected`);
+    } else {
+      t.eq([s.observation, s.prompt], [{ check: "dark", text: L("l2.s5.rejectDark") }, L("l2.s5.prompt")], `${name}: both end tips clipped, lamp dark: rejected`);
+      await d.probe();
+      await d.check();
+      s = await noCredit(`${name} probed`);
+      t.eq([s.lit, s.probeChip, s.probeArt.caution, s.observation], [false, { reading: "dark", text: PROBE_TEXT.dark }, false, { check: "dark", text: L("l2.s5.rejectDark") }], `${name}: an insulated cover is not enough: the lamp is dark, rejected`);
+      await d.setClip("left", "jacket");
+      await d.setClip("right", "jacket");
+      await d.check();
+      await noCredit(`${name} clips on the jacket`);
+      if (slot === shapes.findIndex((x) => x !== "skip" && x !== "strand")) await shot(`${tag}-${shape}-rejected-dark`);
+    }
+  }
+}
+
+gate("s5-unaided-then-practice", {}, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const first = await d.shapes();
+  // Rejected Checks are never a penalty.
+  await d.connect(first.indexOf("strand"));
+  await d.check();
+  await d.probe();
+  await d.check();
+  await d.connect(first.findIndex((x) => x === "pale-tips"));
+  await d.check();
+  let s = await d.snap();
+  t.eq([s.observation.check, s.solved], ["dark", null], "three rejected Checks first");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon], [{ outcome: "unaided", line: L("l2.s5.solvedUnaided") }, [L("l2.s5.xpUnaided")], L("l2.s5.practiceAnotherBtn"), true, "true"], "safe wire, both tips, switch on, dark probe, Check: unaided mastery, +30");
+  t.eq([s.insets, s.nook, s.teaser, s.teaserSleeves, s.upnext, s.rack.length, s.probe, s.clips.left.locked, s.clips.right.locked, s.swLocked, s.lit, s.gapWire], [true, "lit", ["lit", "dark"], 2, L("l2.s5.nextMystery"), 0, null, true, true, true, true, "tips"], "the nook is restored, the protected LED teaser shows lit and dark stills, the bench is locked with the safe wire in place");
+  t.has(s.live, L("l2.s5.nookRestoredLive"), "the restored nook is announced");
+  t.eq(s.focus, "iw5-heading", "focus moves to the heading above the result");
+  await copyChecks(t, page, "s5 solved");
+  await shot("s5-solved-unaided");
+  await d.act("coming-soon");
+  await d.clip("left");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.screen, s.ended, s.lit, s.results], ["s5", true, true, [L("l2.s5.xpUnaided")]], "the next lesson stays locked; the solved bench takes no input");
+  t.eq(await page.evaluate(() => [document.querySelector('[data-action="coming-soon"]').getAttribute("aria-describedby"), document.getElementById("iw5-next-locked")?.textContent]), ["iw5-next-locked", L("l2.runner.nextLockedAria")], "the locked next lesson says so");
+  // After unaided mastery every set is practice.
+  await d.act("deal");
+  await checkNoCue(t, page, d, "practice entry");
+  s = await d.snap();
+  t.eq([s.text, s.rack.map((r) => r.shape).join(",") !== first.join(",")], [L("l2.s5.replayTextPracticeMastered"), true], "Practice another cable set: a different set, marked extra practice");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l2.s5.solvedPracticeMasteredNoHint") }, [L("l2.s5.xpPracticeMastered"), L("l2.s5.bestUnaided")]], "practice solve: no new XP, session best +30 kept");
+  await shot("s5-practice-mastered");
+  await d.act("deal");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l2.s5.solvedPracticeMasteredAssisted") }, [L("l2.s5.xpPracticeMastered"), L("l2.s5.bestUnaided")]], "practice with a hint: still practice, best never lowered");
+  // Replay from start keeps the session.
+  await d.act("restart");
+  s = await d.snap();
+  t.eq([s.screen, s.targets, s.lit, s.focus], ["s1", { jacket: true, tip: false }, false, "iw5-heading"], "Replay from start: Screen 1 as dealt");
+  await d.toS5();
+  s = await d.snap();
+  t.eq(s.text, L("l2.s5.replayTextPracticeMastered"), "after Replay the check is still extra practice");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("l2.s5.xpPracticeMastered"), L("l2.s5.bestUnaided")]], "a replayed run cannot earn +30 twice");
+});
+
+gate("s5-hints-assisted", {}, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const shapes = await d.shapes();
+  await d.act("hint");
+  let s = await d.snap();
+  t.eq([s.hint, s.hintBtn, s.live], [{ level: "1", text: L("l2.s5.hint1") }, L("l2.s5.moreHelpBtn"), L("l2.s5.hint1")], "Show hint: the two-test rule, no stage reveal");
+  const c = await cueProbe(page);
+  t.eq([c.professor, c.target, c.ringColours, c.caution, c.cellCss.length], [0, 0, 0, 0, 1], "hint 1 marks nothing on the stage");
+  await shot("s5-hint1");
+  await d.act("hint");
+  s = await d.snap();
+  t.eq([s.hint, s.hintBtn], [{ level: "2", text: L("l2.s5.hint2Dark") }, null], "More help with a dark lamp: check both ends; no third hint");
+  await d.sw();
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2Switch"), "hint 2 with the switch off: flip it on");
+  await d.sw();
+  await d.connect(shapes.indexOf("tips"));
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2UntestedCover"), "hint 2 with the lamp lit and the cover unprobed: probe the cover");
+  await d.connect(shapes.indexOf("strand"));
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2UntestedCover"), "the same hint for the bare wire while its cover is unprobed");
+  await d.probe();
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2Bare"), "hint 2 once the bare wire's probe lit: pick another cable");
+  await shot("s5-hint2-bare");
+  await copyChecks(t, page, "s5 hint 2");
+  await railFits(t, page, "s5 hint 2 after a rejected Check");
+  await d.connect(shapes.indexOf("pale-tips"));
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2Dark"), "hint 2 on a dark cable");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l2.s5.solvedAssisted") }, [L("l2.s5.xpAssisted")], L("l2.s5.tryFreshBtn")], "solved after hints: assisted, +25, a fresh set on offer");
+  await shot("s5-solved-assisted");
+  await d.act("deal");
+  s = await d.snap();
+  t.eq([s.text, s.hint, s.hintBtn, s.rack.map((r) => r.shape).join(",") !== shapes.join(",")], [L("l2.s5.replayTextFresh"), null, L("l2.s5.showHintBtn"), true], "Try a fresh cable set: a new unseen set, hints closed again");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "unaided", line: L("l2.s5.solvedUnaided") }, [L("l2.s5.xpUnaided")], L("l2.s5.practiceAnotherBtn")], "the fresh set without hints: unaided, +30");
+});
+
+gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
+  await d.toS5();
+  const shapes = await d.shapes();
+  await d.act("hint");
+  // Wire changes, clip moves and probes never clear the latch.
+  await d.connect(shapes.indexOf("strand"));
+  await d.probe();
+  await d.connect(shapes.indexOf("tips"));
+  let s = await d.snap();
+  t.eq(s.hint?.level, "1", "the hint stays open through wire changes");
+  // Skip out of the attempt, replay from the start, and come back to it.
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.ended, s.text, s.results, s.deal, s.solved, s.rack.every((r) => r.locked), s.clips.left.locked, s.probe.locked, s.insets], [true, L("l2.s5.skippedRecap"), [L("l2.s5.xpSkipped")], null, null, true, true, true, false], "Next page on Screen 5: the skipped recap, 0 XP, no solve, the bench frozen as it stood");
+  await shot("s5-skipped-recap");
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([s.rack.map((r) => r.shape), s.hint?.level, s.gapWire, s.probeChip.reading, s.clips.left.pos], [shapes, "1", null, "none", "open"], "after Replay the same cable set is back, still hinted, with nothing in the gap");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "assisted", line: L("l2.s5.solvedAssisted") }, [L("l2.s5.xpAssisted")]], "the hint latches through skip and Replay: assisted +25, never +30");
+  await shot("s5-latched-assisted");
+});
+
+gate("s5-skip-zero", { query: "?review=1" }, async ({ t, d, shot }) => {
+  let s = await d.snap();
+  t.eq(s.skip, true, "?review=1 shows Next page");
+  for (const next of ["s2", "s3", "s4", "s5"]) {
+    await d.act("skip");
+    await d.waitScreen(next);
+    await d.settle(80);
+  }
+  const shapes = await d.shapes();
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart, s.insets], [{ outcome: "skipped", line: L("l2.s5.skippedPriorSolved") }, [L("l2.s5.xpSkipped")], null, true, true], "a solve in a run that skipped earlier screens: 0 XP, only Replay from start");
+  t.lacks(s.rail, XP_WORDS, "no +30 or +25 anywhere in the rail");
+  await shot("s5-skipped-solved");
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([s.text, s.rack.length], [L("l2.s5.text"), 4], "the replayed run reaches a first attempt");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "played in full without skipping or hints: unaided +30");
+  t.note("skippedSet", shapes);
+});
+
+gate("s5-no-skip-without-review", {}, async ({ t, d }) => {
+  const s = await d.snap();
+  t.eq(s.skip, false, "no Next page without ?review=1");
+});
+
+gate("s5-three-sets-then-practice", { reduced: true, timeout: 360000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  const sets = [];
+  let s;
+  for (let n = 1; n <= 3; n += 1) {
+    sets.push((await d.shapes()).join(","));
+    await d.act("hint");
+    await d.solve();
+    s = await d.snap();
+    if (n < 3) {
+      t.eq([s.solved?.line, s.deal, s.results], [L("l2.s5.solvedAssisted"), L("l2.s5.tryFreshBtn"), [L("l2.s5.xpAssisted")]], `set ${n} with a hint: assisted, a fresh set promised`);
+      await d.act("deal");
+      t.eq((await d.snap()).text, L("l2.s5.replayTextFresh"), `set ${n + 1} is fresh`);
+    }
+  }
+  t.eq(new Set(sets).size, 3, "three sets, all different");
+  t.eq([s.solved?.line, s.deal, s.results], [L("l2.s5.solvedAssistedExhausted"), L("l2.s5.practiceAnotherBtn"), [L("l2.s5.xpAssisted")]], "third set with a hint: every set has appeared, only practice is left");
+  await shot("s5-assisted-exhausted");
+  await railFits(t, page, "s5 assisted, sets exhausted");
+  await d.act("deal");
+  await checkNoCue(t, page, d, "practice entry");
+  t.eq((await d.snap()).text, L("l2.s5.replayTextPractice"), "the fourth round is a practice round");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l2.s5.solvedPracticeNoHint") }, [L("l2.s5.xpPracticeOnly"), L("l2.s5.bestAssisted")]], "an unhinted solve on a repeat set is practice only: no +30, best stays +25");
+  await shot("s5-practice-repeat");
+  await d.act("deal");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l2.s5.solvedPracticeAssisted") }, [L("l2.s5.xpPracticeOnly"), L("l2.s5.bestAssisted")]], "a hinted practice solve: practice, best kept");
+  // Seen sets persist across Replay from start.
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq(s.text, L("l2.s5.replayTextPractice"), "after Replay from start the check is still a practice round");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("l2.s5.xpPracticeOnly"), L("l2.s5.bestAssisted")]], "no unaided mastery from a repeat after Replay");
+  t.lacks(s.rail, ["+30"], "no +30 on screen");
+});
+
+// ── Gates: order of actions ───────────────────────────────────────────────────
+
+const CHECK = '[data-action="check"]';
+const HINT = '[data-action="hint"]';
+
+gate("tick-check-then-hint", { reduced: true }, async ({ t, d }) => {
+  await d.toS5();
+  const slot = (await d.shapes()).indexOf("tips");
+  await d.connect(slot);
+  await d.probe();
+  await d.sameTick([CHECK, HINT]);
+  await d.settle(120);
+  const s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.hint], ["unaided", [L("l2.s5.xpUnaided")], null], "Check then Show hint in one tick: the solve came first, unaided");
+});
+
+gate("tick-hint-then-check", { reduced: true }, async ({ t, d }) => {
+  await d.toS5();
+  const slot = (await d.shapes()).indexOf("tips");
+  await d.connect(slot);
+  await d.probe();
+  await d.sameTick([HINT, CHECK]);
+  await d.settle(120);
+  const s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l2.s5.xpAssisted")]], "Show hint then Check in one tick: the hint came first, assisted");
+});
+
+gate("tick-wire-change-then-check", { reduced: true }, async ({ t, d }) => {
+  await d.toS5();
+  const shapes = await d.shapes();
+  await d.connect(shapes.indexOf("tips"));
+  await d.probe();
+  // The bare wire is swapped in and Check pressed in the same tick: the pass must not carry over.
+  await d.sameTick([`[data-control="rack"][data-slot="${shapes.indexOf("strand")}"]`, CHECK]);
+  await d.settle(120);
+  let s = await d.snap();
+  t.eq([s.solved, s.results, s.gapWire, s.observation.check, s.probeChip.reading, s.clips.left.pos], [null, [], "strand", "dark", "none", "open"], "a wire change and Check in one tick: judged on the new wire, clips off, no probe, no credit");
+  await d.connect(shapes.indexOf("tips"));
+  await d.sameTick(['[data-control="probe"]', CHECK, CHECK, CHECK]);
+  await d.settle(120);
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "probe and three Checks in one tick: one solve, one result");
+  await d.sameTick(['[data-action="deal"]', '[data-action="deal"]']);
+  await d.settle(120);
+  s = await d.snap();
+  t.eq([s.rack.length, s.solved, s.text], [4, null, L("l2.s5.replayTextPracticeMastered")], "two presses on Practice another cable set deal one set");
+});
+
+gate("tick-s2", { reduced: true }, async ({ t, d }) => {
+  await d.toS2();
+  await d.pick("predict", 0);
+  await d.sameTick(['[data-primary="true"]', '[data-primary="true"]', '[data-primary="true"]']);
+  await d.settle(120);
+  let s = await d.snap();
+  t.eq(s.step, "why", "three presses on Next in one tick cannot skip Why?");
+  await d.pick("why", 0);
+  await d.primary();
+  await d.testSamples();
+  await d.primary();
+  await d.sameTick(['[data-reconcile="1"]', '[data-reconcile="0"]']);
+  await d.settle(120);
+  s = await d.snap();
+  t.eq(s.evidence.map((e) => e.picked), [false, true], "two reconcile presses in one tick: the first one stands");
+});
+
+// ── Gate: keyboard only ───────────────────────────────────────────────────────
+
+gate("keyboard-run", {}, async ({ t, page, d, shot }) => {
+  const key = async (k) => {
+    await page.keyboard.press(k);
+    await d.settle(60);
+  };
+  const go = async (selector, k, label) => {
+    const found = await d.tabTo(selector);
+    if (!found) t.ok(false, `Tab reaches ${label}`);
+    else await key(k);
+    return found;
+  };
+  // Screen 1
+  await go('[data-control="clip-target"][data-to="tip"]', "Enter", "Clip on bare copper tip");
+  let s = await d.snap();
+  t.eq(s.lit, true, "Enter on Clip on bare copper tip lights the lamp");
+  t.eq(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), "solid", "the focused clip place shows a focus ring");
+  await go('[data-control="switch"]', "Space", "the fort lamp switch");
+  t.eq((await d.snap()).lit, false, "Space on the switch turns the lamp off");
+  await key("Space");
+  await go('[data-primary="true"]', "Enter", "Continue");
+  await d.waitScreen("s2");
+  await d.settle(200);
+  t.eq((await d.snap()).focus, "iw5-heading", "Screen 2: focus on the heading");
+  // Screen 2
+  await go('input[name="iw5-predict"]', "Space", "the prediction options");
+  await key("ArrowDown");
+  await key("ArrowDown");
+  s = await d.snap();
+  t.eq([s.step, s.radios], ["predict", [false, false, true, false]], "Space and arrows pick a prediction without committing");
+  await go('[data-primary="true"]', "Enter", "Next");
+  await go('input[name="iw5-why"]', "Space", "the reason options");
+  await key("ArrowDown");
+  await go('[data-primary="true"]', "Space", "Test the samples");
+  t.eq((await d.snap()).step, "test", "Space on the step button commits");
+  for (const [id, k] of [["foil", "Enter"], ["clip", "Space"], ["wood", "Enter"], ["rubber", "Space"]]) await go(`[data-control="sample"][data-sample="${id}"]`, k, `the ${id} sample`);
+  s = await d.snap();
+  t.eq([s.samples.map((x) => x.tested), s.primary.ready], [["lit", "lit", "dark", "dark"], true], "four samples tested by keyboard");
+  await go('[data-primary="true"]', "Enter", "Next");
+  await go('[data-reconcile="0"]', "Enter", "the first explanation");
+  s = await d.snap();
+  t.eq([s.reconcileBtns, s.primary.ready], [0, true], "Enter picks the explanation");
+  t.ok(s.focus !== "body", "focus stays in the lesson after the pick", s.focus);
+  await go(".il-depth-toggle", "Enter", "Engineering depth");
+  t.eq(await page.evaluate(() => document.querySelector(".il-depth-toggle").getAttribute("aria-expanded")), "true", "Engineering depth opens by keyboard");
+  await go('[data-primary="true"]', "Enter", "Continue");
+  await d.waitScreen("s3");
+  // Screen 3
+  await go('[data-control="inspect"][data-layer="copper"]', "Enter", "Inspect copper core");
+  await go('[data-control="inspect"][data-layer="jacket"]', "Space", "Inspect plastic jacket");
+  await go('[data-control="switch"]', "Space", "the model switch");
+  await key("Space");
+  s = await d.snap();
+  t.eq([s.chips, s.primary.ready], [{ layers: "done", switch: "done" }, true], "Screen 3 finished by keyboard");
+  await go('[data-primary="true"]', "Enter", "Continue");
+  await d.waitScreen("s4");
+  // Screen 4
+  await go('[data-action="prof-check"]', "Enter", "Watch Professor check");
+  await page.waitForSelector(".iw5-target", { timeout: 8000 });
+  await d.settle(100);
+  t.ok((await d.snap()).focus !== "body", "focus stays in the lesson when the worked check finishes", (await d.snap()).focus);
+  await go('[data-control="probe"]', "Enter", "Test outer jacket cover");
+  t.eq((await d.snap()).probeChip.reading, "dark", "Enter probes the jacket");
+  await go('[data-control="clip"][data-clip="right"]', "Space", "the right clip");
+  t.eq((await d.snap()).s4line, L("l2.s4.success"), "Space moves the right clip onto bare copper");
+  await go('[data-primary="true"]', "Enter", "Continue");
+  await d.waitScreen("s5");
+  await d.settle(200);
+  // Screen 5
+  const shapes = await d.shapes();
+  const stops = [];
+  for (let i = 0; i < 14; i += 1) {
+    await page.keyboard.press("Tab");
+    const id = await page.evaluate(() => {
+      const a = document.activeElement;
+      return a?.dataset?.control ? [a.dataset.control, a.dataset.clip ?? a.dataset.slot].filter((x) => x !== undefined).join(":") : (a?.dataset?.action ?? null);
+    });
+    if (id) stops.push(id);
+  }
+  t.eq(stops.filter((id) => id.startsWith("rack")), ["rack:0", "rack:1", "rack:2", "rack:3"], "Screen 5 Tab order: the four cables in position order, whichever is safe");
+  t.note("s5TabStops", stops);
+  const slot = shapes.indexOf("tips");
+  await go(`[data-control="rack"][data-slot="${slot}"]`, "Enter", "the cable");
+  await go('[data-control="clip"][data-clip="left"]', "Enter", "the left clip");
+  await go('[data-control="clip"][data-clip="right"]', "Space", "the right clip");
+  s = await d.snap();
+  t.eq([s.clips.left.pos, s.clips.right.pos, s.lit], ["tip", "tip", true], "both clips onto the end tips by keyboard: lamp lit");
+  await go('[data-control="probe"]', "Space", "Probe outer cover");
+  t.eq((await d.snap()).probeChip.reading, "dark", "Space probes the cover");
+  await go(CHECK, "Enter", "Check fort extension");
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "the whole lesson by keyboard ends in unaided mastery");
+  t.eq(s.focus, "iw5-heading", "focus moves from the pressed button to the heading above the result");
+  await shot("keyboard-solved");
+  await go('[data-action="coming-soon"]', "Enter", "Coming soon");
+  t.eq((await d.snap()).screen, "s5", "Enter on the locked next lesson does nothing");
+  await go('[data-action="deal"]', "Enter", "Practice another cable set");
+  s = await d.snap();
+  t.eq([s.rack.length, s.focus], [4, "iw5-heading"], "a new set by keyboard, focus on the heading");
+  await d.tabTo(HINT);
+  await key("Enter");
+  t.eq((await d.snap()).hint?.level, "1", "Show hint by keyboard");
+  await go('[data-action="hint"]', "Enter", "More help");
+  s = await d.snap();
+  t.eq(s.hint?.level, "2", "More help by keyboard");
+  t.ok(s.focus !== "body", "focus stays in the lesson when More help goes away", s.focus);
+});
+
+// ── Gates: tours (geometry, rail, copy, modes) ────────────────────────────────
+
+const MODES = [
+  { name: "1280x640", width: 1280, height: 640 },
+  { name: "1280x640-reduced", width: 1280, height: 640, reduced: true },
+  { name: "1280x640-forced", width: 1280, height: 640, forced: true },
+  { name: "1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true },
+  { name: "1024x768", width: 1024, height: 768 },
+  { name: "1024x768-forced", width: 1024, height: 768, forced: true },
+  { name: "1280x800", width: 1280, height: 800 },
+  { name: "1440x900", width: 1440, height: 900 },
+];
+
+for (const mode of MODES) {
+  gate(`tour-${mode.name}`, { ...mode, timeout: 420000 }, async ({ t, page, d, shot, opts }) => {
+    const sizes = {};
+    const forced = !!opts.forced;
+    const stop = async (name, screenNo, { geo = true } = {}) => {
+      await d.settle(opts.reduced ? 200 : 420);
+      const s = await d.snap();
+      const r = await railFits(t, page, name);
+      if (geo) geoChecks(t, await geoProbe(page), name, { forced });
+      t.none(await railTargets(page), `${name}: rail and top bar targets at least 44 px`);
+      await copyChecks(t, page, name);
+      t.eq([s.heading, s.progress, s.h1], [SCREEN_OF(screenNo), SCREEN_OF(screenNo), [L("l2.meta.title")]], `${name}: progress says Screen ${screenNo} of 5`);
+      t.ok(r.chrome <= 48, `${name}: top bar at most 48 px`, `${r.chrome} px`);
+      t.eq(r.endless, 0, `${name}: no endless animation`);
+      if (opts.reduced) t.eq(r.running, 0, `${name}: reduced motion: nothing animating`);
+      sizes[name] = { stage: r.stage, rail: r.rail };
+      await shot(name);
+      return s;
+    };
+    // Screen 1
+    await stop("s1-dark", 1);
+    await d.target("tip");
+    await stop("s1-lit", 1);
+    await d.sw();
+    await stop("s1-switch-off", 1);
+    await d.sw();
+    await d.primary();
+    await d.waitScreen("s2");
+    // Screen 2
+    await stop("s2-predict", 2);
+    await d.pick("predict", 1);
+    await d.primary();
+    await stop("s2-why", 2);
+    await d.pick("why", 2);
+    await d.primary();
+    await stop("s2-test", 2);
+    await d.sw();
+    await d.sample("wood");
+    await stop("s2-test-switch-off", 2);
+    await d.sw();
+    for (const id of Object.keys(SAMPLES)) {
+      await d.sample(id);
+      if (id === "foil" || id === "rubber") await stop(`s2-test-${id}`, 2);
+    }
+    await d.primary();
+    await stop("s2-explain", 2);
+    await d.poke('[data-reconcile="0"]');
+    await stop("s2-explained", 2);
+    await d.poke(".il-depth-toggle");
+    await d.settle(120);
+    const rs = await railState(page);
+    t.ok(rs.buttonsInView && !rs.pageScroll[1], "s2 depth open: Continue stays in view", JSON.stringify(rs));
+    await shot("s2-depth-open");
+    await d.primary();
+    await d.waitScreen("s3");
+    // Screen 3
+    await stop("s3-entry", 3);
+    await d.inspect("copper");
+    let s = await stop("s3-copper-on", 3);
+    const cut = await page.evaluate(() => ({ glide: document.querySelectorAll(".iw5-cutaway .iw5-glide").length, chevrons: document.querySelectorAll(".iw5-cutaway .iw5-chevron").length, bound: document.querySelectorAll(".iw5-cutaway .iw5-bound").length, frames: document.querySelectorAll(".iw5-cutaway .iw5-frame").length, recede: document.querySelectorAll(".iw5-recede").length }));
+    t.ok(opts.reduced ? cut.glide === 0 && cut.chevrons > 0 : cut.glide === 1, opts.reduced ? "s3 reduced motion: still chevrons in place of the glide" : "s3: loose charges glide along the copper", JSON.stringify(cut));
+    t.ok(cut.bound > 0 && cut.frames >= 1 && cut.recede === 1, "s3: bound charges in the jacket, a frame on the inspected layer, the bench behind", JSON.stringify(cut));
+    await d.sw();
+    await stop("s3-copper-off", 3);
+    await d.inspect("jacket");
+    await stop("s3-jacket-off", 3);
+    await d.sw();
+    s = await stop("s3-done", 3);
+    t.eq(s.primary.ready, true, "s3 done");
+    await d.poke(".il-depth-toggle");
+    await d.settle(120);
+    t.ok((await railState(page)).buttonsInView, "s3 depth open: Continue stays in view");
+    await shot("s3-depth-open");
+    await d.primary();
+    await d.waitScreen("s4");
+    // Screen 4
+    await stop("s4-entry", 4);
+    await d.act("prof-check");
+    await stop("s4-step1", 4);
+    if (opts.reduced) await d.act("prof-check");
+    else {
+      await page.waitForFunction(() => document.querySelectorAll(".il5-prof-steps li")[1]?.dataset.state === "current", null, { timeout: 6000 });
+      await d.settle(150);
+      await railFits(t, page, "s4-step2");
+      geoChecks(t, await geoProbe(page), "s4-step2", { forced });
+      await copyChecks(t, page, "s4-step2");
+      await page.screenshot({ path: join(OUT, "shots", `tour-${mode.name}`, "s4-step2.png") });
+    }
+    await page.waitForSelector(".iw5-target", { timeout: 8000 });
+    await stop("s4-repair", 4);
+    await d.probe();
+    await d.clip("left");
+    await stop("s4-both-jacket-probed", 4);
+    await d.sw();
+    await stop("s4-switch-off", 4);
+    await d.sw();
+    await d.clip("right");
+    await stop("s4-left-jacket", 4);
+    await d.clip("left");
+    await stop("s4-fixed", 4);
+    await d.primary();
+    await d.waitScreen("s5");
+    // Screen 5
+    await stop("s5-entry", 5);
+    const shapes = await d.shapes();
+    // The three cables that cannot pass first (hints opened on the first of them), the safe wire last.
+    const order = [0, 1, 2, 3].filter((i) => shapes[i] !== "tips").concat(shapes.indexOf("tips"));
+    for (const slot of order) {
+      const shape = shapes[slot];
+      await d.wire(slot);
+      await stop(`s5-${shape}-clips-off`, 5);
+      await d.setClip("left", "tip");
+      await d.setClip("right", "tip");
+      if (shape === "tips") {
+        await d.check();
+        s = await stop("s5-tips-lit-cover-untested", 5);
+        t.eq([s.observation.check, s.prompt, s.solved], ["coverUntested", L("l2.s5.promptProbeCover"), null], "tour: the safe wire, lit and unprobed, is not a pass yet");
+        await d.probe();
+        await stop("s5-tips-probed-dark", 5);
+        await d.check();
+        break;
+      }
+      await d.probe();
+      await d.check();
+      s = await stop(`s5-${shape}-tips-probed-checked`, 5);
+      if (shape === "strand") t.eq([s.bulbLit, s.probeArt.lit, s.probeArt.caution, s.observation.check], [true, true, true, "bareUnsafe"], "tour: the bare wire lights both indicators and is rejected");
+      else t.eq([s.bulbLit, s.observation.check], [false, "dark"], `tour: ${shape} leaves the lamp dark and is rejected`);
+      if (HAS_JACKET(shape)) {
+        await d.setClip("left", "jacket");
+        await d.setClip("right", "jacket");
+        await stop(`s5-${shape}-clips-on-jacket`, 5);
+        await d.setClip("left", "open");
+        await stop(`s5-${shape}-mixed`, 5);
+      }
+      if (slot === order[0]) {
+        await d.act("hint");
+        await stop("s5-hint1", 5);
+        await d.act("hint");
+        await stop("s5-hint2", 5);
+      }
+    }
+    s = await stop("s5-solved", 5, { geo: true });
+    t.eq([s.solved?.outcome, s.results], ["assisted", [L("l2.s5.xpAssisted")]], "tour ends solved with hints: +25");
+    t.eq([s.nook, s.teaser, s.teaserSleeves, s.comingSoon], ["lit", ["lit", "dark"], 2, "true"], "solved: restored nook, protected LED teaser (lit one way, dark the other, both inside a sleeve), next lesson locked");
+    const insets = await page.evaluate(() => {
+      const box = (sel) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+      };
+      return { nook: box(".iw5-insets .iw5-nook > rect"), teaser: box(".iw5-insets .iw5-teaser > rect"), sw: box('[data-control="switch"]') };
+    });
+    t.ok(insets.nook && insets.teaser && insets.nook.right <= insets.teaser.left + 1 && insets.teaser.right <= insets.sw.left + 1, "solved: nook, teaser and switch sit side by side without overlap", JSON.stringify(insets));
+    await d.act("deal");
+    await stop("s5-next-set", 5);
+    t.note("sizes", sizes);
+    const first = sizes["s1-dark"];
+    t.ok(Object.entries(sizes).every(([k, v]) => k.startsWith("s3") || (v.stage[0] === first.stage[0] && v.stage[1] === first.stage[1])), "the stage keeps one size on every screen but the captioned model", JSON.stringify(sizes).slice(0, 300));
+    t.ok(Object.values(sizes).every((v) => v.rail === first.rail), "the rail keeps one width", String(first.rail));
+    const wantRail = mode.width >= 1400 ? [360, 360] : mode.width < 1100 ? [316, 320] : [348, 352];
+    t.ok(first.rail >= wantRail[0] && first.rail <= wantRail[1], `rail width ${wantRail[0]} to ${wantRail[1]} px at ${mode.width} px`, String(first.rail));
+  });
+}
+
+// ── Run ───────────────────────────────────────────────────────────────────────
+
+const match = (name) => ONLY.length === 0 || ONLY.some((p) => (p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p));
+const selected = GATES.filter((g) => match(g.name));
+if (argv.includes("--list")) {
+  for (const g of selected) console.log(g.name);
+  process.exit(0);
+}
+mkdirSync(OUT, { recursive: true });
+const { chromium } = await import(PW);
+const browser = await chromium.launch({ executablePath: CHROME });
+const results = [];
+const queue = [...selected];
+const started = Date.now();
+console.log(`Inside the Wire five-screen gates: ${selected.length} gates, ${JOBS} at a time, host ${HOST}, copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`);
+await Promise.all(
+  Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
+    while (queue.length) {
+      const g = queue.shift();
+      const r = await runGate(browser, g);
+      results.push(r);
+      console.log(`${r.fails ? "FAIL" : "PASS"} ${r.name.padEnd(30)} ${String(r.passes).padStart(4)} pass ${String(r.fails).padStart(2)} fail ${r.secs.toFixed(1).padStart(6)} s`);
+      for (const line of r.failed) console.log(`     ${line.slice(0, 420)}`);
+    }
+  }),
+);
+await browser.close();
+results.sort((a, b) => selected.findIndex((g) => g.name === a.name) - selected.findIndex((g) => g.name === b.name));
+const total = results.reduce((n, r) => n + r.passes, 0);
+const failed = results.reduce((n, r) => n + r.fails, 0);
+const summary = [
+  `Inside the Wire five-screen gates ${new Date().toISOString()} host ${HOST} copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`,
+  ...results.map((r) => `${r.fails ? "FAIL" : "PASS"} ${r.name.padEnd(30)} ${r.passes} pass ${r.fails} fail ${r.secs} s`),
+  `${failed ? "FAILED" : "ALL PASS"}: ${results.length} gates, ${total} checks passed, ${failed} failed, ${((Date.now() - started) / 1000).toFixed(0)} s`,
+].join("\n");
+writeFileSync(join(OUT, "summary.txt"), `${summary}\n`);
+writeFileSync(join(OUT, "summary.json"), `${JSON.stringify({ host: HOST, copySha: COPY_SHA, copyKeys: COPY_KEYS, results }, null, 2)}\n`);
+console.log(summary.split("\n").at(-1));
+process.exit(failed ? 1 : 0);
