@@ -10,7 +10,7 @@ Five screens, one blanket fort story, on the private route. Nothing is public an
 
 | What | Where |
 | --- | --- |
-| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `8886080f12d3848140caa15e956fa53ef6b1fcbbe930182931a8316354a1ceb0`, 236 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `3430d270624f7f9064109b01c2e1cbeb7c531ff99cd0a49be84610908bbfb868`, 240 keys `l5.*`, 3 questions (keys 2, 1, 0) |
 | Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
 | Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
 | Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
@@ -28,14 +28,19 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (90 tests: lesson, geometry, copy contract)
-3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (31 gates; evidence in
+2. `npx vitest run lib/lesson/openingNight5` (95 tests: lesson, geometry, copy contract)
+3. `npx vite dev --port 5195 --strictPort`, then `node scripts/opening-night/gates.mjs` (51 gates; evidence in
    `/tmp/on5-gates`: `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset.
 
 Gates: the whole lesson at 1280x640 (normal, reduced motion, forced colors, both, forced colors in the dark
-scheme), stacked 1024x768 (normal, both, forced colors dark), 1280x800 and 1440x900; all four Screen 5 layouts in
-both repair orders at 1280x640 and 1024x768; credit and restart, hints, every layout hinted until none is fresh,
-QA skip; a keyboard-only run. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and
+scheme), stacked 1024x768 (normal, both, forced colors dark), 1280x720, 1280x800, 1280x970, 1366x768 and
+1440x900; all four Screen 5 layouts in both repair orders at 1280x640 and 1024x768; credit and restart, hints,
+every layout hinted until none is fresh, QA skip; a keyboard-only run. Review 4e26a6f regressions: Screen 2
+repaired another way (`s2-alt-clip`, `s2-alt-resistor` at both windows, `s2-alt-equivalent`), Screen 5 by reseating
+(`s5-alt-reseat`), a full hole refused with and without the safety cutoff and with hint 2 open
+(`refusal-<window>-<mode>`), layouts used up by skipped runs (`s5-skip-used-up`, `s5-skipped-exhausted`,
+`s5-direct-skip-A..D`), and `assets` (sounds decode, icon, both portraits). Any 4xx from the dev server fails a
+gate. Each audit checks rendered hit sizes (44 px, switch 48 px), tile pitch, overlaps and
 8 px clearance, page and rail overflow (Screen 3 with Engineering depth open included), forbidden content, unfilled
 templates, accessible names (power feed holes with their wire), the Professor portrait, reduced-motion animations,
 the hardware as drawn (feed tips on the board face, a clip on plastic clear of the copper, LED leg lengths, the
@@ -61,12 +66,22 @@ wait for images to decode and animations to finish.
   whether the move was a fix. One thing is said once: a guided round's success line is said alone, a Screen 5
   partial repair is the hardware action alone (`l5.s5.neutralStillDark` is on screen only), a solve says lit once,
   and the status pill is never echoed.
-- **Screen 2 diagnosis** comes from the board's connections (`s2Need`: cutoff, jumper, clip, open), never from the
-  order the learner took. The LED turned right with the jumper still wrong says `l5.led.liveFlippedDark` and
-  `l5.s2.test.nudgeSecondFault` only.
+- **Screen 2 diagnosis** comes from the board's connections (`s2Need`), never from the order the learner took.
+  After the dark flip it checks in order: switch off, safety cutoff, copper alone would light it (clip), exactly
+  the original jumper-only fault (jumper: nothing but the jumper differs from the good board and seating it home
+  would light it), otherwise the neutral `l5.s2.test.promptStillOpen` and `nudgeStillOpen`. A part is named only
+  when the circuit says it is the one thing left.
+- **Skipped and practice runs:** a layout solved in a skipped run stays in `seen` and never returns as a fresh
+  beacon. A direct Screen 5 skip of an unsolved fresh layout gives it back. With nothing unseen the lines are
+  `skippedPriorSolvedExhausted` and (skipped practice beacon) `skippedRecapExhausted`. The session best is hidden
+  at zero. Practice lines follow this attempt's hints only (`attempt.hintLevel > 0`); the mastered strings appear
+  only after +30. After +30 every deal is practice, from any layout.
 - **Lifting a leg:** Enter or Space lifts, arrows travel, Enter or Space sets down, Escape puts back. A hole that
-  already holds a leg or a power feed wire refuses a second one; the leg stays lifted. The refusal
-  (`l5.part.occupiedLive`) is said in the live region and shown on the stage until the next move.
+  already holds a leg or a power feed wire refuses a second one; the leg stays lifted. The refusal is one
+  `l5.part.occupiedLive` line (hole and part once), said in the live region and shown as a feedback line in the
+  rail (`data-bench-note`), never on the stage, until the next move.
+- **Flip LED:** `l5.led.flipLabel` is the visible label under the tile and the hover title; the accessible name
+  starts with `l5.led.flipAria`, then the orientation.
 - **Solved inset:** the rocker switch and both clips are drawn in every board picture; the inset has no tab stop,
   role or control.
 
@@ -88,23 +103,22 @@ wait for images to decode and animations to finish.
   - `l5.part.actionCancel` is appended to the name of the lifted leg's own hole ("..., occupied by ... . Cancel leg
     move."). `l5.part.legPosAria` is announced when a lifted leg is put back.
   - `l5.canvas.switchAria` names the switch on Screen 3 (shown, not operable). Screens 1, 2, 4 and 5 use their own keys.
-  - `l5.runner.nextLockedAria` is the accessible name of the Coming soon button; its visible text stays
-    `l5.runner.nextComingSoon`, so the name and the visible label differ.
   - `l5.canvas.bareCopper` and `l5.canvas.plasticJacket` are now hover titles on the clip drawing; the clip's name is
     `l5.clip.stateCopper` / `stateJacket`.
   - The two power feed holes are named `{hole}, occupied by plus/minus power feed wire` (`l5.canvas.holeOccupiedAria`
     with `l5.part.powerFeedPlus/Minus`).
-  - **No refusal line for a power feed hole.** `l5.part.occupiedLive` says "{hole} already holds a leg". For a feed
-    hole the lesson says and shows the hole's own name first, then that line ("Left plus rail, row 10, occupied by
-    plus power feed wire. Left plus rail, row 10 already holds a leg. Pick an empty hole."). A feed-specific line
-    would read better.
   - **`l5.s2.liveOneFixedDark` is retired** (in the copy, used nowhere): the coordinator's rule is
     `liveFlippedDark` + `nudgeSecondFault` only. `contract.test.ts` lists it under `retired`.
-  - **No key for a visible "Flip LED" label** (design section 4 offers it as an option). The flip control keeps its
-    drawing and its accessible name `l5.led.flipAria`; no text was invented.
+  - **No neutral success line for an equivalent repair.** Screen 2 and Screen 4 success lines name the intended
+    fix even when the learner closed the loop another valid way.
 - **Not built:** drag for clips and leads (never required by the design; click and keyboard cover every move). The
   600 to 900 ms stillness beat after the dark first fix is a CSS delay on the nudge line only; the live region
   announces at once.
 - **Out of scope here, needed before public unlock:** PostHog learning measures (`lib/analytics` is shared).
   `learningMeasures(state)` in `lesson.ts` already computes them.
 - No screen-reader pass with real assistive technology has been done; names and live text are checked by gates only.
+- Native speech and voice control are unverified: no screen reader or speech engine is installed on this machine.
+  Sound playback is proven only as decode plus element play in headless Chromium.
+- A repeated identical refusal writes the same live text, so a screen reader may not announce it a second time.
+- `ff_mode.wav` (switch on, beacon lit) is wired but never plays: the switch locks once a screen is solved, so every
+  switch-on that lights the beacon is a solve and plays `ff_found.wav`.

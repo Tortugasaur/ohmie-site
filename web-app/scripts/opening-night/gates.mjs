@@ -246,6 +246,18 @@ async function audit(t, label) {
       inspectOpen: q('[data-action="inspect"][aria-pressed="true"]').map(box),
       lanes: q(".on5-view .on5-jumper, .on5-view polyline.on5-wire").map(box),
       holder: q(".on5-view .on5-holder > rect").map(box),
+      // The wires as drawn: a small box every few pixels along each stroke, not the bounding box of an L-shaped run.
+      wire: q(".on5-view .on5-wire").flatMap((e) => {
+        const ctm = e.getScreenCTM();
+        const len = e.getTotalLength();
+        const half = ((parseFloat(getComputedStyle(e).strokeWidth) || 2) * ctm.a) / 2;
+        const out = [];
+        for (let d = 0; d <= len; d += 2) {
+          const p = e.getPointAtLength(d).matrixTransform(ctm);
+          out.push({ x: p.x - half, y: p.y - half, w: half * 2, h: half * 2 });
+        }
+        return out;
+      }),
       // Forced colours: what the wiring, rails and outlines are painted with, against the stage.
       canvas: getComputedStyle(document.querySelector(".on5-stage")).backgroundColor,
       strokes: q(".on5-view .on5-wire[data-lead], .on5-view .on5-jacket[data-lead], .on5-view .on5-rail-line[data-lead], .on5-view .on5-leg, .on5-view .on5-friend path, .on5-view .on5-crate, .on5-view .on5-board").map((e) => ({ what: `${e.getAttribute("class")}${e.getAttribute("data-lead") ? `[${e.getAttribute("data-lead")}]` : ""}`, c: getComputedStyle(e).stroke })),
@@ -291,7 +303,7 @@ async function audit(t, label) {
   for (const f of m.flip) {
     t.eq(JSON.stringify([f.text, f.title]), JSON.stringify([L("l5.led.flipLabel"), L("l5.led.flipLabel")]), `${label}: Flip LED label and title`);
     t.ok(f.name.startsWith(`${L("l5.led.flipAria")}. `) && f.name.startsWith(L("l5.led.flipLabel")), `${label}: Flip LED name ${JSON.stringify(f.name)}`);
-    const hits = [...m.lanes, ...m.holder, ...m.holes, ...m.controls.filter((c) => c.name !== "flip"), ...m.spots].filter((b) => over(f.label, b)).length;
+    const hits = [...m.wire, ...m.holder, ...m.holes, ...m.controls.filter((c) => c.name !== "flip"), ...m.spots].filter((b) => over(f.label, b)).length;
     t.ok(hits === 0 && f.label.x >= m.stageBox.x && f.label.x + f.label.w <= m.stageBox.x + m.stageBox.w && f.label.y + f.label.h <= m.stageBox.y + m.stageBox.h, `${label}: the Flip LED label is covered or cut (${hits} overlaps)`);
   }
   // A full hole's refusal is a line in the rail, on the rail's own surface: never on the stage, never cut off.
@@ -573,8 +585,10 @@ for (const [window, mode] of PLAYS)
     t.eq(await t.page.locator("[data-solved]").getAttribute("data-solved"), "unaided", "s5 outcome");
     t.ok((await railText(t.page)).includes(L("l5.s5.xpUnaided")), "s5 +30 line");
     await fortChecks(t, "s5");
-    // The lesson's own sounds were asked for and served.
-    for (const file of ["ff_mode.wav", "ff_probe_dead.wav", "ff_fix.wav", "ff_look.wav", "ff_found.wav", "answer_right.wav"]) t.ok(t.served.some((path) => path.endsWith(`/sounds/${file}`)), `sound ${file} was not requested and served`);
+    // The lesson's own sounds were asked for and served. ff_mode.wav (switch on, beacon lit) is not in the list: the
+    // switch is locked once a screen is solved, so every switch-on that lights the beacon is a solve and plays
+    // ff_found.wav. The assets gate proves the file is served and decodes.
+    for (const file of ["ff_probe_dead.wav", "ff_fix.wav", "ff_look.wav", "ff_found.wav", "answer_right.wav"]) t.ok(t.served.some((path) => path.endsWith(`/sounds/${file}`)), `sound ${file} was not requested and served`);
   });
 
 for (const window of ["1280x640", "1024x768"])
@@ -878,9 +892,10 @@ await gate("s5-skip-used-up", { seed: 0 }, async (t) => {
     const v = await variantOnBench(page);
     later.push(v);
     await solveS5(t, v);
-    if (i === 0) t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "unaided", `fresh ${v} unaided`);
+    // The first deal is a fresh beacon for +30. After +30 every deal is practice, from any layout, and pays nothing.
+    t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), i === 0 ? "unaided" : "practice", `deal ${i + 1} (${v}) outcome`);
   }
-  t.ok(!later.includes("A") && !later.includes("B"), `a used layout came back fresh: ${later.join("")}`);
+  t.ok(later[0] !== "A" && later[0] !== "B", `a used layout came back fresh: ${later.join("")}`);
   // Mastered now: what follows is practice, with the mastered lines.
   t.eq(await page.locator("[data-solved]").getAttribute("data-solved"), "practice", "after +30 the beacon is practice");
   t.eq(await page.locator("[data-solved]").innerText(), L("l5.s5.solvedPracticeMasteredNoHint"), "mastered practice line");
