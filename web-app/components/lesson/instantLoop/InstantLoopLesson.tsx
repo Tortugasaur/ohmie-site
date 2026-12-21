@@ -25,6 +25,7 @@ import {
   dealFault,
   driftLevel,
   isLit,
+  lampGlow,
   isRestored,
   makeBench,
   openClips,
@@ -544,7 +545,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   // ── Derived view state ─────────────────────────────────────────────────────────
   const c4Drifting = card.id === "c4" && c4Phase !== "off";
   const glow =
-    card.id === "c4" ? (c4Phase === "glow" ? 1 : 0) : isLit(bench) ? Math.max(0.3, bench.pct / 100) : 0;
+    card.id === "c4" ? (c4Phase === "glow" ? 1 : 0) : lampGlow(bench);
   const drift = card.id === "c4" ? (c4Drifting ? 1 : 0) : driftLevel(bench);
   const lampOn = card.id === "c1" || card.id === "c2" ? bench.switchClosed : glow > 0;
 

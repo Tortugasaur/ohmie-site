@@ -53,8 +53,9 @@ function Cell({ x, y, plusLeft }: { x: number; y: number; plusLeft: boolean }) {
   );
 }
 
-function Spring({ x, y }: { x: number; y: number }) {
-  const d = `M ${x} ${y - 8} ${Array.from({ length: 6 }, (_, i) => `L ${x + (i % 2 === 0 ? 8 : 0)} ${y - 8 + (i + 1) * 2.7}`).join(" ")}`;
+/** A coil spring from x to x + amp (amp may be negative), touching the cell's − end at its far side. */
+function Spring({ x, y, amp = 8 }: { x: number; y: number; amp?: number }) {
+  const d = `M ${x} ${y - 8} ${Array.from({ length: 6 }, (_, i) => `L ${x + (i % 2 === 0 ? amp : 0)} ${y - 8 + (i + 1) * 2.7}`).join(" ")}`;
   return <path d={d} fill="none" stroke="#8C939C" strokeWidth={2} aria-hidden="true" />;
 }
 
@@ -128,11 +129,13 @@ export function LampCutaway({
       <rect x={104} y={428} width={170} height={104} rx={10} fill="#F6F3EC" stroke="#8C8577" strokeWidth={1.6} />
       <Cell x={136} y={446} plusLeft={false} />
       <Cell x={136} y={488} plusLeft />
-      <Spring x={126} y={460} />
-      <Spring x={250} y={502} />
+      {/* Top cell − (left end, x 136): the spring spans x 126 to 136 so the bridge reaches the cell through it. */}
+      <Spring x={126} y={460} amp={10} />
+      {/* Bottom cell − (right end, x 248): the spring starts at the cell and runs into the copper start (x 258). */}
+      <Spring x={248} y={502} amp={10} />
       <rect x={248} y={450} width={6} height={20} rx={1.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1} />
       <rect x={124} y={492} width={6} height={20} rx={1.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1} />
-      <path d="M 120 452 L 112 452 L 112 502 L 124 502" fill="none" stroke="#C99A1E" strokeWidth={5} strokeLinejoin="round" />
+      <path d="M 128 452 L 112 452 L 112 502 L 126 502" fill="none" stroke="#C99A1E" strokeWidth={5} strokeLinejoin="round" />
 
       {/* Copper paths: + to bulb, bulb to switch, switch to − */}
       {LAMP_TRACKS.map((points, i) => (

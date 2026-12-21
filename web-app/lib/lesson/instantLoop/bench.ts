@@ -75,6 +75,12 @@ export function driftLevel(bench: Bench): number {
   return isLoopClosed(bench) ? bench.pct / 100 : 0;
 }
 
+/** Drawn lamp brightness 0..1: monotonic in the supply setting with no floor (5% is dimmer than 30%); any current at
+ * all still shows the lit glass and halo as the low-current cue. */
+export function lampGlow(bench: Bench): number {
+  return driftLevel(bench);
+}
+
 export function isLit(bench: Bench): boolean {
   return driftLevel(bench) > 0;
 }

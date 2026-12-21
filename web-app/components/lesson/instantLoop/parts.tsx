@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type R
 import {
   DOT_R,
   PERP_MAX,
+  WIRE_W,
   electronPoint,
   makeCircuit,
   inGap,
@@ -96,6 +97,8 @@ interface ElectronsProps {
 /** Reduced motion's static drift frame (Sheet C C8 panel 2): the whole sea sits this far along the wire from its start. */
 export const REDUCED_DRIFT_SHIFT = 12;
 const MARKER_R = DOT_R + 3.6;
+/** Tick distance from the dot centre: past the copper edge (WIRE_W / 2 + 2) even with the dot's sideways motion. */
+const TICK_OFFSET = WIRE_W / 2 + 2 + PERP_MAX + 2;
 
 /**
  * The packed conduction electrons. Positions update in requestAnimationFrame through refs (no React render per
@@ -114,10 +117,13 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
   const markerRef = useRef<SVGGElement | null>(null);
   const ghostRef = useRef<SVGCircleElement | null>(null);
   const leaderRef = useRef<SVGPathElement | null>(null);
+  const tickRefs = useRef<Array<SVGPathElement | null>>([]);
   const state = useRef({ offset: 0, time: 0, drift, gaps, markerK: -1, ghostPt: null as Pt | null, ghostOn: false });
   state.current.drift = drift;
   state.current.gaps = gaps;
   const ghostOn = Boolean(marker?.ghost);
+  /** No drift: the random-motion ticks (paused or reduced) mount, so the frame is placed again. */
+  const still = drift === 0;
   const gapsKey = gaps.map(([a, b]) => `${a.toFixed(1)}:${b.toFixed(1)}`).join(",");
 
   const seeds = useMemo(
@@ -166,6 +172,14 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
         const hidden = inGap(gapList, s + along, circuit.total);
         node.setAttribute("transform", `translate(${pt.x.toFixed(2)} ${pt.y.toFixed(2)})`);
         node.setAttribute("opacity", hidden ? "0" : "1");
+        const tick = tickRefs.current[i];
+        if (tick && tick.isConnected) {
+          // Random-motion tick: along the wire, beside it on the outer side (right of travel), clear of the copper.
+          const a = electronPoint(circuit, s - 1.5, 0, 0);
+          const b = electronPoint(circuit, s + 1.5, 0, 0);
+          const deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+          tick.setAttribute("transform", `rotate(${deg.toFixed(1)}) translate(0 ${TICK_OFFSET})`);
+        }
       }
       if (ring && markerRef.current) markerRef.current.setAttribute("transform", `translate(${ring.x.toFixed(2)} ${ring.y.toFixed(2)})`);
       const ghost = state.current.ghostPt;
@@ -197,7 +211,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [circuit, count, paused, reduced, seeds, speed, step, gapsKey, ghostOn, marker?.resetKey, markerS, marker?.leaderFrom?.x, marker?.leaderFrom?.y]);
+  }, [circuit, count, paused, reduced, seeds, speed, step, gapsKey, ghostOn, ticks, still, marker?.resetKey, markerS, marker?.leaderFrom?.x, marker?.leaderFrom?.y]);
 
   return (
     <g className="il-electrons" aria-hidden="true">
@@ -209,7 +223,7 @@ export function Electrons({ circuit, spacing, drift, speed, paused, reduced, gap
           <circle r={DOT_R} fill={COLORS.electronFill} stroke={COLORS.electronEdge} strokeWidth={1.7} />
           <line x1={-2.6} x2={2.6} y1={0} y2={0} stroke="#FFFFFF" strokeWidth={1.7} strokeLinecap="round" />
           {ticks && drift === 0 && i % 5 === 2 ? (
-            <path d="M -7 -11 L 7 -11 M -7 -11 l 3 -2.5 M -7 -11 l 3 2.5 M 7 -11 l -3 -2.5 M 7 -11 l -3 2.5" stroke={COLORS.ink} strokeWidth={1.3} fill="none" />
+            <path ref={(node) => { tickRefs.current[i] = node; }} className="il-tick" d="M -7 0 L 7 0 M -7 0 l 3 -2.5 M -7 0 l 3 2.5 M 7 0 l -3 -2.5 M 7 0 l -3 2.5" stroke={COLORS.ink} strokeWidth={1.3} fill="none" />
           ) : null}
         </g>
       ))}
@@ -235,11 +249,11 @@ export function Copper({ points, width = 18 }: { points: Pt[]; width?: number })
 }
 
 /** External electron drift chevrons (− to +), shown only while current flows. */
-export function DriftChevron({ x, y, angle, tag = false, length = 34 }: { x: number; y: number; angle: number; tag?: boolean; length?: number }) {
+export function DriftChevron({ x, y, angle, tag = false, length = 34, double = true }: { x: number; y: number; angle: number; tag?: boolean; length?: number; double?: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) rotate(${angle})`} className="il-chevron" aria-hidden="true">
       <line x1={-length / 2} y1={0} x2={length / 2} y2={0} stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" />
-      <path d={`M ${length / 2 - 7} -5 L ${length / 2} 0 L ${length / 2 - 7} 5 M ${length / 2 - 13} -5 L ${length / 2 - 6} 0 L ${length / 2 - 13} 5`} fill="none" stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={`M ${length / 2 - 7} -5 L ${length / 2} 0 L ${length / 2 - 7} 5${double ? ` M ${length / 2 - 13} -5 L ${length / 2 - 6} 0 L ${length / 2 - 13} 5` : ""}`} fill="none" stroke={COLORS.chevron} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       {tag ? (
         <g transform={`rotate(${-angle}) translate(${-length / 2 - 34} 0)`}>
           <rect x={-22} y={-9} width={44} height={18} rx={9} fill="#FFFFFF" stroke={COLORS.chevron} strokeWidth={1.4} />
@@ -344,8 +358,16 @@ export function Bulb({
       />
       <rect x={socket.left} y={socket.top} width={socket.right - socket.left} height={socket.bottom - socket.top} rx={5} fill="#DCE7E1" stroke="#5F7A6C" strokeWidth={1.6} />
       <rect x={cx - 3} y={socket.top + 2} width={6} height={socket.bottom - socket.top - 4} fill="#F7F5EF" stroke="#A9B4AE" strokeWidth={0.8} />
-      <rect x={socket.left + 4} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 4} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
-      <rect x={socket.right - 11} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 4} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
+      {/* Each contact runs the full socket height, into its copper run below. */}
+      <rect x={socket.left + 4} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 1} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
+      <rect x={socket.right - 11} y={socket.top + 2} width={7} height={socket.bottom - socket.top - 1} rx={2} fill="#D9A56A" stroke="#8A4B1F" strokeWidth={0.8} />
+      {/* Lead-in wires: each filament end down through the glass to its own contact (insulator between them). */}
+      {[
+        { fx: cx - r * 0.42, px: socket.left + 7.5 },
+        { fx: cx + r * 0.42, px: socket.right - 7.5 },
+      ].map(({ fx, px }) => (
+        <path key={px} className="il-bulb-lead" d={`M ${fx} ${cy + r * 0.5} L ${fx} ${socket.top - 3} L ${px} ${socket.top + 4}`} fill="none" stroke="#4B5058" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      ))}
       {[socket.top + 7, socket.bottom - 7].flatMap((y) => [
         <circle key={`l${y}`} cx={socket.left + 7.5} cy={y} r={2.2} fill="#5A3A1A" />,
         <circle key={`r${y}`} cx={socket.right - 7.5} cy={y} r={2.2} fill="#5A3A1A" />,

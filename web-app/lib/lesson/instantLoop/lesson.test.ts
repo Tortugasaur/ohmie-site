@@ -16,6 +16,7 @@ import {
   dealFault,
   isLit,
   isRestored,
+  lampGlow,
   makeBench,
   allClips,
   type Bench,
@@ -434,5 +435,19 @@ describe("Cards 7-8 unaided checks", () => {
     expect(resultLines(null, null)).toEqual({ thisRun: null, best: null });
     expect(resultLines(assisted, bestOf(unaided, assisted))).toEqual({ thisRun: CARRIED.thisRunAssisted, best: IL["l1.c8.bestUnaidedSession"] });
     expect(resultLines(unaided, unaided)).toEqual({ thisRun: CARRIED.thisRunUnaided, best: null });
+  });
+});
+
+describe("lamp brightness (D1)", () => {
+  it("rises with every supply step, with no 30% floor, and is zero only without current", () => {
+    let prev = 0;
+    for (let pct = 5; pct <= 100; pct += 5) {
+      const g = lampGlow(makeBench({ switchClosed: true, pct }));
+      expect(g).toBeGreaterThan(prev);
+      prev = g;
+    }
+    expect(lampGlow(makeBench({ switchClosed: true, pct: 5 }))).toBeLessThan(lampGlow(makeBench({ switchClosed: true, pct: 30 })));
+    expect(lampGlow(makeBench({ switchClosed: true, pct: 0 }))).toBe(0);
+    expect(lampGlow(makeBench({ switchClosed: false, pct: 100 }))).toBe(0);
   });
 });

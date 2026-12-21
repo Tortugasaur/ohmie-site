@@ -195,6 +195,8 @@ export function SupplyBench(props: SupplyBenchProps) {
   const open = CLIP_IDS.filter((id) => !bench.clips[id]);
   const card4 = props.card4 ?? null;
   const legendShown = Boolean(props.clipLegend && clips);
+  /** Chevron count tracks the supply setting: single at mid settings (50%), double at 90% and up (Sheet B v4.4 C4). */
+  const doubleHead = drift >= 0.9;
   const markerS = card4 ? arcOf(circuit, { x: 540, y: 168 }) : arcOf(circuit, { x: 395, y: 400 });
 
   const overlay = (
@@ -319,15 +321,15 @@ export function SupplyBench(props: SupplyBenchProps) {
         <g aria-hidden="true">
           {legendShown ? null : (
             <>
-              <DriftChevron x={272} y={96} angle={180} length={26} />
+              <DriftChevron x={272} y={96} angle={180} length={26} double={doubleHead} />
               <EBadge x={281} y={146} />
-              <DriftChevron x={404} y={98} angle={180} length={30} />
+              <DriftChevron x={404} y={98} angle={180} length={30} double={doubleHead} />
               <EBadge x={440} y={98} />
-              <DriftChevron x={RIGHT_CHEVRON.x} y={RIGHT_CHEVRON.y} angle={-90} length={28} />
+              <DriftChevron x={RIGHT_CHEVRON.x} y={RIGHT_CHEVRON.y} angle={-90} length={28} double={doubleHead} />
             </>
           )}
-          <DriftChevron x={226} y={190} angle={90} length={30} />
-          <DriftChevron x={440} y={428} angle={0} length={60} tag />
+          <DriftChevron x={226} y={190} angle={90} length={30} double={doubleHead} />
+          <DriftChevron x={440} y={428} angle={0} length={60} tag double={doubleHead} />
         </g>
       ) : null}
 
