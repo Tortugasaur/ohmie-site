@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { L3, L3_CANONICAL_SHA256, L3_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "7732f0c8be7b33b59b201bb2599248c6ef3c01576073c26fcdf9a2edb00c2bcd";
+const APPROVED_SHA256 = "40a6e4a21ef7ce072410d6fc1557d46a2350e0044a5ed9b31bb67597c100105d";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/oneWayLight");
 const uiDir = join(root, "components/lesson/oneWayLight");
@@ -22,6 +22,7 @@ const { pieces, questions } = canonical.lessons[0];
 const UNUSED: Record<string, string> = {
   "l3.clip.liveConnected": "A reconnected clip always says what the LED did: liveConnectedLit or liveConnectedDark.",
   "l3.clip.liveOpened": "An opened clip always says what the LED did: liveOpenedDark (it was lit) or liveOpenedStillDark.",
+  "l3.runner.nextLockedAria": "The locked next-lesson button is already named by its own words and is aria-disabled; a description repeating the name was heard twice (independent review of 522a0d2).",
   "l3.s3.liveFlippedDark": "Screen 3's tester is always powered and closed, so a flip to reversed always turns a lit LED dark (liveFlippedWentDark). No dark-to-dark flip exists there.",
 };
 
@@ -41,7 +42,7 @@ describe("canonical copy", () => {
   });
 
   it("generates contract.ts key for key and value for value", () => {
-    expect(pieces).toHaveLength(243);
+    expect(pieces).toHaveLength(245);
     expect(Object.keys(L3)).toEqual(pieces.map((p) => p.id));
     for (const piece of pieces) expect((L3 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
   });

@@ -1042,7 +1042,7 @@
         {
           "id": "l3.s5.neutralInitial",
           "role": "bench_explanation",
-          "new": "The marker LED is dark. Check the switch, clips, battery plus and minus marks, and LED orientation clues."
+          "new": "The marker starts powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on."
         },
         {
           "id": "l3.s5.neutralStillDark",
@@ -1062,17 +1062,17 @@
         {
           "id": "l3.s5.hint1",
           "role": "bench_explanation",
-          "new": "Hint 1: Confirm the switch and clips are closed, then check whether the longer leg points toward battery plus."
+          "new": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus before testing with the switch on."
         },
         {
           "id": "l3.s5.hint2Switch",
           "role": "bench_explanation",
-          "new": "Hint 2: Flip the tester switch on first, then inspect the clips and LED direction."
+          "new": "Hint 2: Both clips are closed and the LED clues match battery plus and minus. Flip the switch on to test."
         },
         {
           "id": "l3.s5.hint2Reversed",
           "role": "bench_explanation",
-          "new": "Hint 2: The loop is closed, but the flat rim edge faces battery plus. Flip the LED around."
+          "new": "Hint 2: Both wire clips are connected, but the flat rim edge faces battery plus. Flip the LED around."
         },
         {
           "id": "l3.s5.hint2Clip",
@@ -1112,22 +1112,22 @@
         {
           "id": "l3.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice marker lit without hints. Because every layout already appeared this session, this repeat stays practice and keeps your prior score."
+          "new": "Practice pair lit without hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l3.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice marker lit with hints. Your earlier session score stays kept, and you can practice another layout anytime."
+          "new": "Practice pair lit with hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l3.s5.solvedPracticeMasteredNoHint",
           "role": "bench_explanation",
-          "new": "Practice marker lit without hints. Your +30 XP unaided mastery score stays saved."
+          "new": "Practice pair lit without hints. Your +30 XP unaided mastery score stays saved."
         },
         {
           "id": "l3.s5.solvedPracticeMasteredAssisted",
           "role": "bench_explanation",
-          "new": "Practice marker lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+          "new": "Practice pair lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
         },
         {
           "id": "l3.s5.xpUnaided",
@@ -1147,7 +1147,7 @@
         {
           "id": "l3.s5.xpPracticeOnly",
           "role": "bench_prompt",
-          "new": "This run: Practice repeat · Prior score kept"
+          "new": "This run: Practice repeat · 0 XP"
         },
         {
           "id": "l3.s5.xpPracticeMastered",
@@ -1180,9 +1180,19 @@
           "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs."
         },
         {
+          "id": "l3.s5.skippedRecapExhausted",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
           "id": "l3.s5.skippedPriorSolved",
           "role": "bench_explanation",
-          "new": "Marker LED lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+          "new": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l3.s5.skippedPriorSolvedExhausted",
+          "role": "bench_explanation",
+          "new": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.tryFreshBtn",
@@ -1202,12 +1212,12 @@
         {
           "id": "l3.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every layout already appeared this session. Restore the marker LED while keeping your earlier score."
+          "new": "Practice round: every marker pair already appeared this session. Restore both markers for practice without changing your session score."
         },
         {
           "id": "l3.s5.replayTextPracticeMastered",
           "role": "teaching_page",
-          "new": "Extra practice: restore this protected marker LED while keeping your unaided mastery score."
+          "new": "Extra practice: restore this marker pair while keeping your unaided mastery score."
         },
         {
           "id": "l3.s5.nextMystery",

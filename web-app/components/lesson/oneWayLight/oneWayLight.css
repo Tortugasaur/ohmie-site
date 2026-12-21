@@ -65,8 +65,9 @@
 .owl-root.il5-root .sio-icon-btn:focus-visible { outline-offset: -3px; }
 
 /* Screen 2 Explain: after the pick the recap cards (Student Ohmie's guess, your prediction and reason) stay on at
-   1280 x 800. They step back only on a narrow rail or a window 700 px tall or less. */
-@media (min-width: 1101px) and (min-height: 701px) {
+   1280 x 800 and taller. On a narrow rail or a window under 790 px tall (1280 x 720, 1366 x 768) they step back, so
+   the rail never scrolls with the Engineering depth closed or open. */
+@media (min-width: 1101px) and (min-height: 790px) {
   .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess { display: block; }
   .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: flex; }
 }

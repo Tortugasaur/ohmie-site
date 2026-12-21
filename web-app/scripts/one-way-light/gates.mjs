@@ -29,6 +29,17 @@
 //                            Next marker, three pairs then practice only with the best kept
 //   s5-*                     unaided / assisted / practice / skipped outcomes, a skipped pair that is used up for good,
 //                            practice after unaided mastery
+//   s5-hints                 hint 2 on all six benches with the switch off and on: the words and the framed parts
+//                            follow what is wrong (both faults, an open clip, a reversed LED), the switch is named
+//                            only when the bench is off with clips closed and the LED forward, a hint that changes
+//                            is announced, and following the frames never causes a dark test
+//   s5-skip-exhausted        skips on Screen 5 and solves after an earlier skip, run after run: XP is promised only
+//                            while it can still be earned, no best line at zero, ordinary practice at 0 and +25
+//   s2-rail-*                Screen 2 Explain for all 16 pairs, depth closed and open, at 1280x720, 1366x768,
+//                            1280x800 and 1440x900: 0 px inner overflow, heading, step bar and Continue whole; the
+//                            recap cards step back under 790 px of height and stay at 1280x800
+//   assets                   every sound file the runner names and the app icons are served; every gate also fails
+//                            on any 4xx, 5xx or failed request to the app
 //   fix-*                    the review fixes as rendered: leg difference, rim step and flat edge at 1024x768, the
 //                            Screen 4 doorway and its marker, top-bar focus rings that are not clipped, the recap
 //                            cards at 1280x800, the teaser border, no opacity dip on a part that was not turned, the
@@ -39,7 +50,7 @@
 //   geo-*                    1280x640 in normal, reduced, forced and forced+reduced: hit sizes (48 px switches and
 //                            flips, 44 px clips and clues), 8 px clearance, hit tests on every control, label overlap,
 //                            the protection capsule in every LED state, lit and dark told apart without colour
-//   play-*                   full playthroughs at 1024x768, 1280x800, 1440x900 and 1280x640 (plus reduced, forced and
+//   play-*                   full playthroughs at 1024x768, 1280x720, 1366x768, 1280x800, 1440x900 and 1280x640 (plus reduced, forced and
 //                            forced+reduced): rail overflow, progress line, canonical copy only, nothing forbidden
 //                            (voltage, values, meters, schematic symbols, electrons), screenshots of every screen
 
@@ -71,7 +82,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/oneWayLight/contra
 const L3 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l3\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L3).length;
-if (COPY_KEYS !== 243) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 243`);
+if (COPY_KEYS !== 245) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 245`);
 const L = (key) => {
   if (!(key in L3)) throw new Error(`missing contract key ${key}`);
   return L3[key];
@@ -192,6 +203,10 @@ async function openPage(browser, { width = 1280, height = 640, reduced = false, 
   });
   const blocked = [];
   const writes = [];
+  /** Requests to the app that came back 4xx or 5xx, or never arrived. */
+  const failed = [];
+  /** Sound files the lesson asked for, with the status each came back with. */
+  const sounds = {};
   // By hostname, never by URL substring: a substring match would also stop the dev server's own modules.
   await ctx.route(
     (url) => url.host !== HOST,
@@ -210,12 +225,23 @@ async function openPage(browser, { width = 1280, height = 640, reduced = false, 
   page.on("request", (r) => {
     if (r.method() !== "GET" && new URL(r.url()).host === HOST && !/\/(_next|__nextjs|cdn-cgi)/.test(new URL(r.url()).pathname)) writes.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
+  page.on("response", (r) => {
+    const url = new URL(r.url());
+    if (url.host !== HOST) return;
+    if (r.status() >= 400) failed.push(`${r.status()} ${url.pathname}`);
+    if (url.pathname.startsWith("/curriculum/sounds/")) sounds[url.pathname.split("/").pop()] = r.status();
+  });
+  page.on("requestfailed", (r) => {
+    const url = new URL(r.url());
+    // A media element drops its own request when it is played again: that is not a missing file.
+    if (url.host === HOST && r.failure()?.errorText !== "net::ERR_ABORTED") failed.push(`${r.failure()?.errorText} ${url.pathname}`);
+  });
   await page.goto(`http://${HOST}${ROUTE}${query}`, { waitUntil: "networkidle" });
   await page.waitForSelector(".owl-root", { timeout: 90000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(250);
   const storage = await storageSnapshot(page);
-  return { ctx, page, errors, blocked, writes, storage };
+  return { ctx, page, errors, blocked, writes, storage, failed, sounds };
 }
 
 /** Lesson driver: one state snapshot, real pointer clicks, and the standard way through each screen. */
@@ -460,7 +486,7 @@ async function runGate(browser, g) {
       n += 1;
       await page.screenshot({ path: join(shotDir, `${String(n).padStart(2, "0")}-${name}.png`) });
     };
-    const work = g.fn({ t, page, d, shot, opts: g.opts, errors });
+    const work = g.fn({ t, page, d, shot, opts: g.opts, errors, session });
     let timer;
     const limit = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error(`gate timed out after ${g.opts.timeout ?? 240000} ms`)), g.opts.timeout ?? 240000);
@@ -470,6 +496,8 @@ async function runGate(browser, g) {
     // The QA route saves nothing and sends nothing: storage as it was after load, no write requests.
     if (!g.opts.togglesSound) t.ok((await storageSnapshot(page)) === session.storage, "local storage, session storage and cookies unchanged by the lesson");
     t.none(session.writes, "no write requests to the app");
+    t.none([...new Set(session.failed)], "every request to the app succeeded: no 404 for a sound, an icon or anything else");
+    t.none(Object.entries(session.sounds).filter(([, status]) => status !== 200 && status !== 206).map(([file, status]) => `${file} ${status}`), `sound files asked for all arrived (${Object.keys(session.sounds).sort().join(", ") || "none asked for"})`);
     if (session.blocked.length) t.note("blockedHosts", [...new Set(session.blocked)]);
   } catch (error) {
     t.ok(false, "gate ran to the end", String(error?.stack ?? error).split("\n").slice(0, 4).join(" / "));
@@ -1156,7 +1184,7 @@ gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
         // Every bench here had a dark test, so the pair is a recovery: +25, never +30.
         t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], `${where}: both markers lit after dark tests is a recovery, +25`);
         t.eq([s.doorway, s.teaser, s.rays, s.upnext], [true, true, 7, L("l3.s5.nextMystery")], `${where}: lit doorway, the loose-clip teaser and the breadboard line`);
-        t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: L("l3.runner.nextLockedAria") }, `${where}: the next lesson is locked, and says so`);
+        t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: null }, `${where}: the next lesson is locked (aria-disabled), named once, with no description repeating the name`);
         await shot(`${variant}-lit`);
       }
     } else {
@@ -1362,14 +1390,15 @@ gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, page, shot }) => {
   await d.toS5();
   await d.act("hint");
   let s = await d.snap();
-  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "1", text: L("l3.s5.hint1") }, ["hint:batteryPlus", "hint:switch"], L("l3.s5.moreHelpBtn")], "hint 1 frames battery plus and the switch");
+  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "1", text: L("l3.s5.hint1") }, ["hint:batteryPlus", "hint:led"], L("l3.s5.moreHelpBtn")], "hint 1 frames battery plus and the LED, never the switch");
   await shot("s5-hint1");
   await d.act("hint");
   s = await d.snap();
-  t.eq([s.hint, s.rings, s.hintBtn], [{ level: "2", text: L("l3.s5.hint2Switch") }, ["hint:switch"], null], "hint 2 on a bench that is off asks for the switch");
+  t.eq([s.hint, s.rings, s.hintBtn, s.sw], [{ level: "2", text: L("l3.s5.hint2Reversed") }, ["hint:led"], null, false], "hint 2 on a bench that is off names the reversed LED and frames it: no power test is asked for");
+  await shot("s5-hint2-off");
   await d.sw();
   s = await d.snap();
-  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Reversed"), ["hint:led"]], "hint 2 with the switch on names the reversed LED and frames it");
+  t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2Reversed"), ["hint:led"]], "hint 2 with the switch on: the same words and the same frame");
   await shot("s5-hint2");
   await d.clip("plus");
   s = await d.snap();
@@ -1422,6 +1451,215 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, page,
   await d.solvePair();
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run on the last unseen pair still earns unaided +30");
+});
+
+// Hint 2 on every marker bench, with the switch off and on: the words, the frames, and the announcement when a change
+// gives the hint new words. Following the hints never asks for a power test that would come up dark.
+gate("s5-hints", { timeout: 540000 }, async ({ t, d, page, shot }) => {
+  await d.toS5();
+  const HINT2 = { both: L("l3.s5.hint2Both"), clip: L("l3.s5.hint2Clip"), reversed: L("l3.s5.hint2Reversed"), ready: L("l3.s5.hint2Switch") };
+  /** What hint 2 must say and frame for the bench in the snapshot. */
+  const want = (s) => {
+    const open = s.open.map((id) => `hint:${id}Clip`);
+    const reversed = s.way === "reversed";
+    if (open.length && reversed) return { text: HINT2.both, rings: [...open, "hint:led"].sort() };
+    if (open.length) return { text: HINT2.clip, rings: open.sort() };
+    if (reversed) return { text: HINT2.reversed, rings: ["hint:led"] };
+    return { text: HINT2.ready, rings: ["hint:switch"] };
+  };
+  const check = (s, where) => {
+    const w = want(s);
+    t.eq([s.hint, s.rings], [{ level: "2", text: w.text }, w.rings], `${where}: hint 2 says and frames what still needs a change (switch ${s.sw ? "on" : "off"})`);
+    const ready = !s.sw && s.open.length === 0 && s.way === "forward";
+    t.eq([s.hint?.text === HINT2.ready, s.rings.includes("hint:switch")], [ready, ready], `${where}: the switch is named and framed only when the bench is off, clips closed, LED forward`);
+    return w;
+  };
+  /** One change on the bench: the hint follows it, and new words are announced with the change. */
+  const change = async (how, where) => {
+    const before = await d.snap();
+    await how();
+    const s = await d.snap();
+    if (s.lit) {
+      t.eq([s.hint, s.rings], [null, []], `${where}: a lit marker shows no hint and no frame`);
+      t.lacks(s.live, HINT_TEXTS, `${where}: no hint is announced on a lit marker`);
+      return s;
+    }
+    const w = check(s, where);
+    if (w.text !== before.hint?.text) t.ok(s.live.endsWith(w.text), `${where}: the changed hint is announced after the change`, s.live);
+    else t.lacks(s.live, HINT_TEXTS, `${where}: an unchanged hint is not announced again`);
+    return s;
+  };
+  const seen = new Set();
+  for (let benches = 0; benches < 12 && seen.size < VARIANTS.length; benches += 1) {
+    let s = await d.snap();
+    const variant = VARIANT_OF((await rendered(page)).battery, s.open);
+    seen.add(variant);
+    const fault = s.open.length ? "clip" : "reversed";
+    t.eq([s.sw, s.hint, s.rings], [false, null, []], `${variant}: dealt off, no hint, no frame`);
+    await d.act("hint");
+    s = await d.snap();
+    t.eq([s.hint, s.rings, s.live], [{ level: "1", text: L("l3.s5.hint1") }, ["hint:batteryPlus", "hint:led"], L("l3.s5.hint1")], `${variant}: hint 1 is the same on every bench: battery plus and the LED framed, the switch not`);
+    await d.act("hint");
+    s = await d.snap();
+    check(s, `${variant} off`);
+    t.eq([s.hint?.text, s.live], [HINT2[fault], HINT2[fault]], `${variant}: asked for with the switch off, hint 2 names the fault and is announced`);
+    if (benches < 2) await shot(`${variant}-hint2-off`);
+    // With the switch off: add the other fault, take it away again.
+    if (fault === "reversed") {
+      s = await change(() => d.clip("plus"), `${variant} off, plus clip opened`);
+      s = await change(() => d.clip("minus"), `${variant} off, both clips opened`);
+      s = await change(() => d.clip("plus"), `${variant} off, plus clip closed`);
+      s = await change(() => d.clip("minus"), `${variant} off, clips closed again`);
+    } else {
+      s = await change(() => d.flip(), `${variant} off, LED turned round`);
+      s = await change(() => d.clip("plus"), `${variant} off, LED reversed and both clips open`);
+      s = await change(() => d.clip("plus"), `${variant} off, plus clip closed`);
+      s = await change(() => d.flip(), `${variant} off, LED forward again`);
+    }
+    t.eq(s.hint?.text, HINT2[fault], `${variant}: back to the dealt bench, the first words again`);
+    // The same bench under power: the same words and frames, and the dark test line carries no hint.
+    s = await change(() => d.sw(), `${variant} switched on dark`);
+    t.eq(s.live, DARK_TEST, `${variant}: the dark test is announced as on any bench`);
+    if (benches < 2) await shot(`${variant}-hint2-on`);
+    s = await change(() => d.sw(), `${variant} switched off again`);
+    // Follow the hint with the switch off: the fix, then the hint sends the learner to the switch.
+    s = await change(() => (fault === "reversed" ? d.flip() : d.clip("minus")), `${variant} off, fixed`);
+    t.eq([s.hint?.text, s.rings, s.sw], [HINT2.ready, ["hint:switch"], false], `${variant}: fixed with the switch off, hint 2 now asks for the power test and frames the switch`);
+    if (benches < 2) await shot(`${variant}-hint2-ready`);
+    s = await change(() => d.sw(), `${variant} switched on`);
+    t.eq(s.lit, true, `${variant}: following hint 2 lights the marker`);
+    if (s.nextMarker) await d.act("next-marker");
+    else if (s.deal) await d.act("deal");
+    else break;
+    await d.settle(80);
+  }
+  t.eq([...seen].sort(), [...VARIANTS].sort(), "hint 2 checked on all six marker benches");
+  // Marker 2 of a hinted pair starts with no hint; following the hints from a dealt bench costs no dark test.
+  await d.reload();
+  await d.toS5();
+  for (let marker = 0; marker < 2; marker += 1) {
+    await d.act("hint");
+    await d.act("hint");
+    for (let i = 0; i < 6; i += 1) {
+      const s = await d.snap();
+      if (s.lit) break;
+      t.lacks(s.live, [L("l3.s5.neutralStillDark")], `marker ${marker + 1}, step ${i + 1}: following the frames causes no dark test`);
+      if (s.rings.includes("hint:plusClip")) await d.clip("plus");
+      else if (s.rings.includes("hint:minusClip")) await d.clip("minus");
+      else if (s.rings.includes("hint:led")) await d.flip();
+      else await d.sw();
+    }
+    const s = await d.snap();
+    t.eq(s.lit, true, `marker ${marker + 1}: lit by following the framed parts`);
+    if (s.nextMarker) await d.act("next-marker");
+  }
+  const s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "a pair lit by following hints with no dark test: assisted, +25");
+});
+
+// After the last pair is used up, a skip promises no XP; with nothing earned, no best line shows and practice is
+// ordinary practice at zero.
+gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d, shot }) => {
+  const promises = /earn XP|to earn|\+30|\+25|prior score|earlier score|keep/i;
+  // Direct skips on Screen 5, three runs in a row.
+  for (let run = 1; run <= 3; run += 1) {
+    await d.toS5();
+    let s = await d.snap();
+    t.eq(s.text, run === 1 ? L("l3.s5.text") : L("l3.s5.replayTextFresh"), `run ${run}: an unseen pair is dealt`);
+    await d.act("skip");
+    s = await d.snap();
+    const recap = run < 3 ? L("l3.s5.skippedRecap") : L("l3.s5.skippedRecapExhausted");
+    t.eq([s.text, s.live, s.results, s.deal, s.restart], [recap, recap, [L("l3.s5.xpSkipped")], null, true], `run ${run}: a skip on Screen 5 shows ${run < 3 ? "the recap that still offers XP" : "the used-up recap"}, 0 XP, no best line, replay only`);
+    if (run === 3) {
+      t.ok(!promises.test(s.rail.replace(L("l3.s5.xpSkipped"), "")), "after the last pair is skipped nothing on the rail promises XP or names a score", s.rail);
+      await shot("s5-skip-exhausted");
+    }
+    await d.act("restart");
+  }
+  // The fourth run is practice at zero.
+  await d.toS5();
+  let s = await d.snap();
+  t.eq(s.text, L("l3.s5.replayTextPractice"), "every pair used up: the practice entry line");
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly")], L("l3.s5.practiceAnotherBtn")], "practice with nothing earned: 0 XP, no best line");
+  t.ok(!/earn XP|\+30|\+25|prior score|earlier score/i.test(s.rail), "practice at zero promises no XP and names no earlier score", s.rail);
+  await shot("s5-practice-at-zero");
+  await d.act("deal");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results], [L("l3.s5.skippedRecapExhausted"), [L("l3.s5.xpSkipped")]], "a skip during practice: the used-up recap");
+
+  // A new session: solves that follow a skip on an earlier screen, three runs in a row.
+  await d.reload();
+  for (let run = 1; run <= 4; run += 1) {
+    await d.passS1();
+    await d.passS2();
+    await d.passS3();
+    await d.act("skip");
+    await d.waitScreen("s5");
+    await d.solvePair();
+    s = await d.snap();
+    const line = run < 3 ? L("l3.s5.skippedPriorSolved") : L("l3.s5.skippedPriorSolvedExhausted");
+    t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "skipped", line }, [L("l3.s5.xpSkipped")], null, true], `skipped run ${run}: both markers lit after a skipped Screen 4: ${run < 3 ? "XP still offered for a clean replay" : "nothing promised"}, 0 XP, no best line`);
+    t.ok(s.live.includes(line), `skipped run ${run}: the line is announced`, s.live);
+    if (run === 3) await shot("s5-skipped-solved-exhausted");
+    await d.act("restart");
+  }
+
+  // A new session with +25 in hand: the best line shows, and practice stays ordinary practice.
+  await d.reload();
+  await d.toS5();
+  await d.act("hint");
+  await d.solvePair();
+  s = await d.snap();
+  t.eq(s.results, [L("l3.s5.xpAssisted")], "+25 earned with a hint");
+  for (let run = 2; run <= 3; run += 1) {
+    await d.act("restart");
+    await d.toS5();
+    await d.act("skip");
+    s = await d.snap();
+    t.eq([s.text, s.results], [run < 3 ? L("l3.s5.skippedRecap") : L("l3.s5.skippedRecapExhausted"), [L("l3.s5.xpSkipped"), L("l3.s5.bestAssisted")]], `+25 session, skipped run ${run}: the best line shows +25`);
+  }
+  await d.act("restart");
+  await d.toS5();
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly"), L("l3.s5.bestAssisted")]], "practice at +25 is ordinary practice: 0 XP this run, best +25 kept");
+});
+
+// Assets: every sound the lesson can play and the app icons are served, and the lesson's own requests all succeed.
+gate("assets", {}, async ({ t, d, page, session }) => {
+  const runner = readFileSync(join(here, "../../components/lesson/oneWayLight/OneWayLightLesson.tsx"), "utf8");
+  const files = [...new Set([...runner.matchAll(/"([a-z_]+\.wav)"/g)].map((m) => m[1]))].sort();
+  t.ok(files.length >= 7, "the runner names its sound files", files.join(", "));
+  const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => new URL(l.href).pathname));
+  const got = await page.evaluate(
+    async (paths) => {
+      const out = {};
+      for (const path of paths) {
+        const r = await fetch(path, { cache: "no-store" });
+        const body = await r.arrayBuffer();
+        out[path] = { status: r.status, type: r.headers.get("content-type"), bytes: body.byteLength };
+      }
+      return out;
+    },
+    [...files.map((f) => `/curriculum/sounds/${f}`), ...new Set([...icons, "/brand/app-icon-128.png"])],
+  );
+  for (const [path, r] of Object.entries(got)) {
+    const audio = path.endsWith(".wav");
+    t.ok(r.status === 200 && r.bytes > 500 && (audio ? /audio|wav/i : /image/i).test(r.type ?? ""), `${path} is served`, JSON.stringify(r));
+  }
+  t.note("assets", got);
+  // A whole run with sound on: the files the lesson asks for arrive.
+  await d.toS5();
+  await d.sw();
+  await d.solvePair();
+  await d.settle(600);
+  const asked = Object.keys(session.sounds).sort();
+  t.ok(asked.length >= 3, "the lesson played sounds during a run", asked.join(", "));
+  t.none(asked.filter((f) => !files.includes(f) && !/\.(wav|mp3|caf|m4a)$/.test(f)), "only sound files were asked for from the sounds folder");
+  t.note("soundsAskedFor", session.sounds);
 });
 
 gate("no-skip-without-review", {}, async ({ t, d }) => {
@@ -1778,55 +2016,100 @@ for (const mode of [{ id: "normal", forced: false, width: 1024, height: 768 }, {
   });
 }
 
-// Screen 2 at 1280x800: the recap cards stay after the pick, and the rail still fits, with the depth open too.
-gate("fix-recap-1280x800", { width: 1280, height: 800, timeout: 420000 }, async ({ t, d, page, shot }) => {
-  const cards = () =>
-    page.evaluate(() => {
-      const body = document.querySelector(".il-card-body").getBoundingClientRect();
-      return Object.fromEntries(
-        [".il-guess", ".il5-echo"].map((s) => {
-          const el = document.querySelector(`.il5-step ${s}`);
-          if (!el) return [s, null];
+// Screen 2 Explain for all 16 answer pairs, with the Engineering depth closed and open: the rail never scrolls, and
+// the heading, the step bar and Continue are whole and on screen. At 1280x720 and 1366x768 the recap cards step back
+// to make room; at 1280x800 and taller they stay.
+for (const size of [
+  { id: "1280x720", width: 1280, height: 720, recap: false },
+  { id: "1366x768", width: 1366, height: 768, recap: false },
+  { id: "1280x800", width: 1280, height: 800, recap: true },
+  { id: "1440x900", width: 1440, height: 900, recap: true },
+]) {
+  gate(`s2-rail-${size.id}`, { width: size.width, height: size.height, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const look = () =>
+      page.evaluate(() => {
+        const body = document.querySelector(".il-card-body");
+        const b = body.getBoundingClientRect();
+        const whole = (el) => {
+          if (!el) return null;
           const r = el.getBoundingClientRect();
-          return [s, { display: getComputedStyle(el).display, h: Math.round(r.height), inBody: r.height > 0 && r.top >= body.top - 0.5 && r.bottom <= body.bottom + 0.5, opacity: getComputedStyle(el).opacity }];
-        }),
-      );
-    });
-  const seen = (c) => [".il-guess", ".il5-echo"].every((s) => c[s] && c[s].display !== "none" && c[s].h >= 20 && c[s].inBody && c[s].opacity === "1");
-  await d.passS1();
-  let worst = 0;
-  for (let predict = 0; predict < 4; predict += 1)
-    for (let why = 0; why < 4; why += 1) {
-      const where = `predict ${predict}, why ${why}`;
-      if (predict || why) {
-        await d.reload();
-        await d.passS1();
+          return r.height > 0 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+        };
+        const inView = (el) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+        };
+        const cards = Object.fromEntries(
+          [".il-guess", ".il5-echo"].map((sel) => {
+            const el = document.querySelector(`.il5-step ${sel}`);
+            if (!el) return [sel, null];
+            const r = el.getBoundingClientRect();
+            return [sel, { display: getComputedStyle(el).display, h: Math.round(r.height), whole: whole(el), opacity: getComputedStyle(el).opacity }];
+          }),
+        );
+        return {
+          scrollHeight: body.scrollHeight,
+          clientHeight: body.clientHeight,
+          overflow: body.scrollHeight - body.clientHeight,
+          scrollTop: Math.round(body.scrollTop),
+          more: body.dataset.more === "true",
+          heading: whole(document.querySelector(".il5-heading")),
+          steps: whole(document.querySelector(".il5-steps")),
+          stepNames: [...document.querySelectorAll(".il5-steps .il-phase")].every((el) => whole(el)),
+          professor: whole(document.querySelector(".il-prof-text")),
+          depthToggle: whole(document.querySelector(".il-depth-toggle")),
+          depthText: document.querySelector(".il-depth-text") ? whole(document.querySelector(".il-depth-text")) : null,
+          primary: inView(document.querySelector('[data-primary="true"]')),
+          cards,
+        };
+      });
+    const check = (v, where, open) => {
+      t.ok(v.overflow <= 0 && v.scrollTop === 0 && !v.more, `${where}: 0 px inner overflow, not scrolled, no more-below fade`, `scrollHeight ${v.scrollHeight} / clientHeight ${v.clientHeight}, scrollTop ${v.scrollTop}, more ${v.more}`);
+      t.eq([v.heading, v.steps, v.stepNames, v.primary], [true, true, true, true], `${where}: heading, step bar and Continue whole and on screen`);
+      t.eq([v.professor, v.depthToggle, v.depthText], [true, true, open ? true : null], `${where}: Professor's line and the Engineering depth ${open ? "text" : "toggle"} whole and on screen`);
+      const shown = [".il-guess", ".il5-echo"].map((sel) => !!v.cards[sel] && v.cards[sel].display !== "none" && v.cards[sel].h >= 20 && v.cards[sel].whole && v.cards[sel].opacity === "1");
+      if (size.recap) t.eq(shown, [true, true], `${where}: Student Ohmie's guess and the recap stay on screen`);
+      else t.eq([".il-guess", ".il5-echo"].map((sel) => !v.cards[sel] || v.cards[sel].display === "none"), [true, true], `${where}: the recap cards step back at this height`);
+    };
+    await d.passS1();
+    let worst = -Infinity;
+    for (let predict = 0; predict < 4; predict += 1)
+      for (let why = 0; why < 4; why += 1) {
+        const where = `predict ${predict}, why ${why}`;
+        if (predict || why) {
+          await d.reload();
+          await d.passS1();
+        }
+        await d.toS2Test({ predict, why });
+        if (!(await d.snap()).sw) await d.sw();
+        await d.flip();
+        await d.flip();
+        await d.primary();
+        await d.settle(300);
+        // Before the pick: the comparison line and the question.
+        let v = await look();
+        t.ok(v.overflow <= 0 && v.heading && v.steps, `${where} before the pick: the rail fits`, JSON.stringify([v.overflow, v.heading, v.steps]));
+        const reconcile = (predict + why) % 2;
+        await d.poke(`[data-reconcile="${reconcile}"]`);
+        await d.settle(450);
+        v = await look();
+        worst = Math.max(worst, v.overflow);
+        check(v, `${where}, pick ${reconcile}, depth closed`, false);
+        railChecks(t, await railState(page), `${where} depth closed`);
+        if (predict === 0 && why === 0) await shot("s2-explained-depth-closed");
+        await d.poke(".il-depth-toggle");
+        await d.settle(300);
+        v = await look();
+        worst = Math.max(worst, v.overflow);
+        check(v, `${where}, pick ${reconcile}, depth open`, true);
+        railChecks(t, await railState(page), `${where} depth open`);
+        if (predict === 0 && why === 0) await shot("s2-explained-depth-open");
+        if (predict === 3 && why === 3) await shot("s2-explained-depth-open-unsure");
       }
-      await d.toS2Test({ predict, why });
-      if (!(await d.snap()).sw) await d.sw();
-      await d.flip();
-      await d.flip();
-      await d.primary();
-      const reconcile = (predict + why) % 2;
-      await d.poke(`[data-reconcile="${reconcile}"]`);
-      await d.settle(450);
-      let c = await cards();
-      let r = await railState(page);
-      worst = Math.max(worst, r.overflow);
-      t.ok(seen(c), `${where}: Student Ohmie's guess and the recap are on screen after the pick`, JSON.stringify(c));
-      railChecks(t, r, `${where} explained`);
-      if (predict === 0 && why === 0) await shot("s2-explained-recap");
-      await d.poke(".il-depth-toggle");
-      await d.settle(250);
-      c = await cards();
-      r = await railState(page);
-      worst = Math.max(worst, r.overflow);
-      t.ok(seen(c), `${where}: both still on screen with the Engineering depth open`, JSON.stringify(c));
-      railChecks(t, r, `${where} depth open`);
-      if (predict === 0 && why === 0) await shot("s2-depth-recap");
-    }
-  t.note("worstOverflow", worst);
-});
+    t.note("worstOverflow", worst);
+  });
+}
 
 // Nothing dips or re-seats on arrival; a part the learner turned does (not under reduced motion). And the teaser's
 // border is the last thing drawn on its card.
@@ -2068,6 +2351,8 @@ const PLAYS = [
   { id: "1280x640-forced", width: 1280, height: 640, forced: true },
   { id: "1280x640-forced-reduced", width: 1280, height: 640, reduced: true, forced: true },
   { id: "1024x768", width: 1024, height: 768 },
+  { id: "1280x720", width: 1280, height: 720 },
+  { id: "1366x768", width: 1366, height: 768 },
   { id: "1280x800", width: 1280, height: 800 },
   { id: "1440x900", width: 1440, height: 900 },
 ];

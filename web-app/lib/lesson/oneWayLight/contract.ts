@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 7732f0c8be7b33b59b201bb2599248c6ef3c01576073c26fcdf9a2edb00c2bcd. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 40a6e4a21ef7ce072410d6fc1557d46a2350e0044a5ed9b31bb67597c100105d. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -209,13 +209,13 @@ export const L3 = {
   "l3.s5.markerProgress": "Marker {current} of {total}",
   "l3.s5.nextMarkerBtn": "Next marker",
   "l3.s5.marker1DoneLive": "Marker 1 lit. Move on to Marker 2 to finish the fort doorway check.",
-  "l3.s5.neutralInitial": "The marker LED is dark. Check the switch, clips, battery plus and minus marks, and LED orientation clues.",
+  "l3.s5.neutralInitial": "The marker starts powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on.",
   "l3.s5.neutralStillDark": "The marker LED is still dark. Check both loop continuity and LED orientation.",
   "l3.s5.showHintBtn": "Show hint",
   "l3.s5.moreHelpBtn": "More help",
-  "l3.s5.hint1": "Hint 1: Confirm the switch and clips are closed, then check whether the longer leg points toward battery plus.",
-  "l3.s5.hint2Switch": "Hint 2: Flip the tester switch on first, then inspect the clips and LED direction.",
-  "l3.s5.hint2Reversed": "Hint 2: The loop is closed, but the flat rim edge faces battery plus. Flip the LED around.",
+  "l3.s5.hint1": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus before testing with the switch on.",
+  "l3.s5.hint2Switch": "Hint 2: Both clips are closed and the LED clues match battery plus and minus. Flip the switch on to test.",
+  "l3.s5.hint2Reversed": "Hint 2: Both wire clips are connected, but the flat rim edge faces battery plus. Flip the LED around.",
   "l3.s5.hint2Clip": "Hint 2: The LED clues already match battery plus and minus. Reconnect the open wire clip instead.",
   "l3.s5.hint2Both": "Hint 2: Reconnect every open clip and match the LED longer leg to battery plus.",
   "l3.s5.solvedUnaided": "Both doorway markers lit unaided on the first power test. You read the battery marks, clips, and LED clues without hints.",
@@ -223,33 +223,35 @@ export const L3 = {
   "l3.s5.solvedRecoveredExhausted": "Both doorway markers lit after a dark test. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score.",
   "l3.s5.solvedAssisted": "Both doorway markers lit with hints. Try a fresh marker pair without hints to prove unaided mastery.",
   "l3.s5.solvedAssistedExhausted": "Both doorway markers lit with hints. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score.",
-  "l3.s5.solvedPracticeNoHint": "Practice marker lit without hints. Because every layout already appeared this session, this repeat stays practice and keeps your prior score.",
-  "l3.s5.solvedPracticeAssisted": "Practice marker lit with hints. Your earlier session score stays kept, and you can practice another layout anytime.",
-  "l3.s5.solvedPracticeMasteredNoHint": "Practice marker lit without hints. Your +30 XP unaided mastery score stays saved.",
-  "l3.s5.solvedPracticeMasteredAssisted": "Practice marker lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
+  "l3.s5.solvedPracticeNoHint": "Practice pair lit without hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP.",
+  "l3.s5.solvedPracticeAssisted": "Practice pair lit with hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP.",
+  "l3.s5.solvedPracticeMasteredNoHint": "Practice pair lit without hints. Your +30 XP unaided mastery score stays saved.",
+  "l3.s5.solvedPracticeMasteredAssisted": "Practice pair lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "l3.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
   "l3.s5.xpAssisted": "This run: +25 XP · Solved with hints",
   "l3.s5.xpRecovered": "This run: +25 XP · Solved after retry",
-  "l3.s5.xpPracticeOnly": "This run: Practice repeat · Prior score kept",
+  "l3.s5.xpPracticeOnly": "This run: Practice repeat · 0 XP",
   "l3.s5.xpPracticeMastered": "This run: Extra practice · Prior score kept",
   "l3.s5.xpSkipped": "This run: Preview skip · 0 XP",
   "l3.s5.bestUnaided": "Session best: +30 XP (unaided)",
   "l3.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "l3.s5.bestRecovered": "Session best: +25 XP (retry)",
   "l3.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs.",
-  "l3.s5.skippedPriorSolved": "Marker LED lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
+  "l3.s5.skippedRecapExhausted": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l3.s5.skippedPriorSolved": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
+  "l3.s5.skippedPriorSolvedExhausted": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
   "l3.s5.tryFreshBtn": "Try a fresh marker pair",
   "l3.s5.practiceAnotherBtn": "Practice another marker pair",
   "l3.s5.replayTextFresh": "A fresh pair of fort markers waits powered off. Check clips and LED clues on both, then switch on without hints.",
-  "l3.s5.replayTextPractice": "Practice round: every layout already appeared this session. Restore the marker LED while keeping your earlier score.",
-  "l3.s5.replayTextPracticeMastered": "Extra practice: restore this protected marker LED while keeping your unaided mastery score.",
+  "l3.s5.replayTextPractice": "Practice round: every marker pair already appeared this session. Restore both markers for practice without changing your session score.",
+  "l3.s5.replayTextPracticeMastered": "Extra practice: restore this marker pair while keeping your unaided mastery score.",
   "l3.s5.nextMystery": "One loose clip slipped right off the tiny LED leg and tangled in the blanket. Next, hold parts firmly on a breadboard.",
   "l3.s5.doorwayRestoredLive": "The protected red marker LED lit up the entrance of Student Ohmie's blanket fort.",
 } as const;
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "7732f0c8be7b33b59b201bb2599248c6ef3c01576073c26fcdf9a2edb00c2bcd";
+export const L3_CANONICAL_SHA256 = "40a6e4a21ef7ce072410d6fc1557d46a2350e0044a5ed9b31bb67597c100105d";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

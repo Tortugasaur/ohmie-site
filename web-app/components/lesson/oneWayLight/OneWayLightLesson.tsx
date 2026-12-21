@@ -686,7 +686,7 @@ export function OneWayLightLesson() {
             {view.dealLabel}
           </button>
         ) : null}
-        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true" aria-description={L3["l3.runner.nextLockedAria"]}>
+        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true">
           {L3["l3.runner.nextComingSoon"]}
         </button>
         <button type="button" className="sio-btn sio-btn-quiet" data-action="restart" onClick={() => act({ type: "restart" })}>

@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 7732f0c8) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy 40a6e4a2) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -474,19 +474,30 @@ export function failingParts(tester: Tester): PartId[] {
   return parts;
 }
 
-/** Screen 5 hint for the tester as it stands (only after the learner asked), with the parts it frames on the stage:
- * hint 1 frames battery plus and the switch whatever is wrong; hint 2 frames what still needs a change. */
+/** Screen 5 hint for the tester as it stands (only after the learner asked), with the parts it frames on the stage.
+ * Hint 1 frames battery plus and the LED whatever is wrong. Hint 2 names what still needs a change, the same with the
+ * switch off or on: an open clip and a reversed LED together, then an open clip, then a reversed LED. It sends the
+ * learner to the switch only when the bench is off with both clips closed and the LED forward, so no hint ever asks
+ * for a power test that would come up dark. The frames are the parts the words name. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: PartId[] } | null {
   const a = state.attempt;
   if (!a || a.solved || a.markerLit || a.hintLevel === 0) return null;
-  if (a.hintLevel === 1) return { level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "switch"] };
+  if (a.hintLevel === 1) return { level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "led"] };
   const { tester } = state;
-  const parts = failingParts(tester);
-  if (!tester.on) return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
-  const open = !clipsClosed(tester);
+  const openClips: PartId[] = [...(tester.clips.plus ? [] : (["plusClip"] as const)), ...(tester.clips.minus ? [] : (["minusClip"] as const))];
   const reversed = tester.led === "reversed";
-  return { level: 2, text: open && reversed ? L3["l3.s5.hint2Both"] : open ? L3["l3.s5.hint2Clip"] : L3["l3.s5.hint2Reversed"], parts };
+  if (openClips.length > 0 && reversed) return { level: 2, text: L3["l3.s5.hint2Both"], parts: [...openClips, "led"] };
+  if (openClips.length > 0) return { level: 2, text: L3["l3.s5.hint2Clip"], parts: openClips };
+  if (reversed) return { level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] };
+  // Clips closed and LED forward: all that is left is the power test. (With the switch on the marker is lit.)
+  return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
 }
+
+/** XP can still be earned this session: unaided mastery is not in hand and an unseen pair is left to deal. */
+export const xpStillOpen = (state: Pick<Lesson, "best" | "seen">): boolean => state.best !== "unaided" && unseenPairs(state.seen).length > 0;
+
+/** The skipped recap on Screen 5. It promises XP for a clean replay only while XP can still be earned. */
+export const s5SkippedRecap = (state: Pick<Lesson, "best" | "seen">): string => (xpStillOpen(state) ? L3["l3.s5.skippedRecap"] : L3["l3.s5.skippedRecapExhausted"]);
 
 export interface S5View {
   /** Teaching line at the top of the rail. */
@@ -523,19 +534,20 @@ export function s5View(state: Lesson): S5View | null {
   if (state.screen !== "s5") return null;
   const outcome = state.result?.outcome ?? null;
   if (outcome === "skipped" && !a?.solved) {
-    return { text: L3["l3.s5.skippedRecap"], line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null, progress: null, nextMarker: false };
+    return { text: s5SkippedRecap(state), line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null, progress: null, nextMarker: false };
   }
   if (!a) return null;
   const text = s5EntryText(state);
   const progress = s5Progress(a);
   if (!a.solved || !outcome) {
     // Marker 1 lit: only the way on to marker 2. No XP, no result, no word on how the pair is going.
-    const line = a.markerLit ? L3["l3.s5.marker1DoneLive"] : a.touched ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"];
+    // The still-dark line belongs to a bench that is on and dark. Switched off again, the bench is back to inspecting.
+    const line = a.markerLit ? L3["l3.s5.marker1DoneLive"] : a.touched && state.tester.on ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"];
     return { text, line, solved: false, thisRun: null, best: null, dealLabel: null, progress, nextMarker: canNextMarker(state) };
   }
   const done = { text, solved: true, progress, nextMarker: false };
   // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
-  if (outcome === "skipped") return { ...done, line: L3["l3.s5.skippedPriorSolved"], thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { ...done, line: xpStillOpen(state) ? L3["l3.s5.skippedPriorSolved"] : L3["l3.s5.skippedPriorSolvedExhausted"], thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   const unseenLeft = unseenPairs(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
@@ -661,7 +673,13 @@ function stepTesterChange(state: Lesson, tester: Tester, change: Change): Lesson
   // test. The floor of 1 keeps that true even if a powered dark bench were ever reached another way.
   const darkTests = a.darkTests + (powerOn && !lit ? 1 : 0) + (lit && !powerOn && a.darkTests === 0 ? 1 : 0);
   const moved: Attempt = { ...a, darkTests, touched: a.touched || (powerOn && !lit), moves: a.moves + 1, flips: a.flips + (change.kind === "flip" ? 1 : 0) };
-  if (!lit) return { ...state, tester, attempt: moved, live: powerOn ? `${said} ${L3["l3.s5.neutralStillDark"]}` : said };
+  if (!lit) {
+    const next = { ...state, tester, attempt: moved };
+    // A second hint on screen follows the bench: when the change gives it new words, they are announced too.
+    const hint = s5Hint(next);
+    const hintSaid = hint && hint.level === 2 && hint.text !== s5Hint(state)?.text ? hint.text : null;
+    return { ...next, live: [said, powerOn ? L3["l3.s5.neutralStillDark"] : null, hintSaid].filter(Boolean).join(" ") };
+  }
   // Marker 1 lit: Next marker opens and nothing else. No XP and no result until both markers are lit.
   if (a.marker === 0) return { ...state, tester, attempt: { ...moved, markerLit: true }, live: `${said} ${L3["l3.s5.marker1DoneLive"]}` };
   const attempt: Attempt = { ...moved, markerLit: true, solved: true };
@@ -799,7 +817,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       // QA only (the component offers it with ?review=1): moves on without the screen's work and voids this run's XP.
       if (state.screen === "s5") {
         if (state.attempt?.solved || state.result) return state;
-        return { ...state, skipped: true, result: { outcome: "skipped", xp: 0, kind: state.attempt?.kind ?? "first" }, live: L3["l3.s5.skippedRecap"] };
+        return { ...state, skipped: true, result: { outcome: "skipped", xp: 0, kind: state.attempt?.kind ?? "first" }, live: s5SkippedRecap(state) };
       }
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }
