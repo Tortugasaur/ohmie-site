@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 94b0c9507b86b30ba8e8423a124f6a5f11db373025cc6e6fbedabf07fae0d553. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 04e16a55f350821fb4b7f696c7dbd06d3617de5b76cebd2be7debd9abd75fa1a. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -163,6 +163,9 @@ export const L3 = {
   "l3.s4.step2Label": "Step 2: Check LED +/- clues",
   "l3.s4.traceBtn": "Watch Professor check",
   "l3.s4.traceBtnAria": "Step through Professor Ohmie's LED orientation check",
+  "l3.s4.traceNextBtn": "Next: Check LED clues",
+  "l3.s4.traceNextBtnAria": "Advance to Step 2 of Professor Ohmie's check",
+  "l3.s4.liveStep1Reduced": "Step 1: Confirm closed bare-copper loop. Press Next: Check LED clues to see Step 2.",
   "l3.s4.liveModelDone": "Professor Ohmie confirmed the switch and bare copper clips are closed, then spotted the flat rim edge pointing at battery plus.",
   "l3.s4.textRepair": "Professor Ohmie confirmed the closed loop and spotted the LED installed backwards, with its flat rim edge toward battery plus.",
   "l3.s4.flipLedAria": "Flip doorway LED around",
@@ -175,14 +178,26 @@ export const L3 = {
   "l3.s4.liveSwitchOff": "Doorway switch turned off. The doorway LED is dark.",
   "l3.s4.prompt": "Flip the reversed LED to light it.",
   "l3.s4.promptCloseClip": "Reconnect the open clip to light the LED.",
-  "l3.s4.promptFlipAndClip": "Reconnect clips and flip the LED.",
+  "l3.s4.promptCloseClips": "Reconnect both open clips to light the LED.",
+  "l3.s4.promptFlipAndClip": "Reconnect the clip and flip the LED.",
+  "l3.s4.promptFlipAndClips": "Reconnect both clips and flip the LED.",
   "l3.s4.promptSwitchOn": "Flip the switch on to light the LED.",
-  "l3.s4.promptSwitchAndFix": "Switch on, close clips, and align the LED.",
+  "l3.s4.promptSwitchAndFlip": "Flip the LED, then switch it on.",
+  "l3.s4.promptSwitchAndClip": "Close the open clip, then switch on.",
+  "l3.s4.promptSwitchAndClips": "Close both open clips, then switch on.",
+  "l3.s4.promptSwitchAndFix": "Close the clip, flip the LED, switch on.",
+  "l3.s4.promptSwitchAndFixClips": "Close both clips, flip the LED, switch on.",
   "l3.s4.promptSolved": "LED aligned and doorway light lit.",
-  "l3.s4.wrongOpenClip": "The LED faces the right way, but a wire clip is open. Reconnect every clip to close the loop.",
+  "l3.s4.wrongOpenClip": "The LED faces the right way, but a wire clip is open. Reconnect the open clip to close the loop.",
+  "l3.s4.wrongOpenClips": "The LED faces the right way, but both wire clips are open. Reconnect both clips to close the loop.",
   "l3.s4.wrongOpenClipAndReversed": "A wire clip is open and the LED is still backwards. Reconnect the clip and flip the LED.",
+  "l3.s4.wrongOpenClipsAndReversed": "Both wire clips are open and the LED is still backwards. Reconnect both clips and flip the LED.",
   "l3.s4.wrongSwitchOff": "The LED faces the right way with clips closed, but the switch is off. Flip the switch on.",
-  "l3.s4.wrongSwitchAndFault": "The switch is off and the circuit still needs repair. Flip the switch on, close clips, and align the LED.",
+  "l3.s4.wrongSwitchAndReversed": "Both clips are closed, but the switch is off and the LED is backwards. Flip the LED and switch on.",
+  "l3.s4.wrongSwitchAndClip": "The LED faces the right way, but the switch is off and a wire clip is open. Reconnect it and switch on.",
+  "l3.s4.wrongSwitchAndClips": "The LED faces the right way, but the switch is off and both wire clips are open. Reconnect both and switch on.",
+  "l3.s4.wrongSwitchAndFault": "The switch is off, a clip is open, and the LED is backwards. Reconnect the clip, flip the LED, and switch on.",
+  "l3.s4.wrongSwitchAndFaultClips": "The switch is off, both clips are open, and the LED is backwards. Reconnect both clips, flip the LED, and switch on.",
   "l3.s4.lockContinue": "Watch the check, then fix the LED.",
   "l3.s4.lockFixLed": "Light the doorway LED to continue.",
   "l3.s4.success": "Fixed. Matching the longer leg to plus and the flat rim edge to minus lit the protected doorway LED.",
@@ -213,12 +228,13 @@ export const L3 = {
   "l3.s5.neutralStillDark": "The marker LED stayed dark with the switch on. Check both loop continuity and LED orientation.",
   "l3.s5.showHintBtn": "Show hint",
   "l3.s5.moreHelpBtn": "More help",
-  "l3.s5.hint1": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus before testing with the switch on.",
+  "l3.s5.hint1": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus.",
   "l3.s5.hint2Switch": "Hint 2: Both clips are closed and the LED clues match battery plus and minus. Flip the switch on to test.",
   "l3.s5.hint2Reversed": "Hint 2: Both wire clips are connected, but the flat rim edge faces battery plus. Flip the LED around.",
   "l3.s5.hint2Clip": "Hint 2: The LED clues already match battery plus and minus. Reconnect the open wire clip instead.",
   "l3.s5.hint2Clips": "Hint 2: The LED clues already match battery plus and minus. Reconnect both open wire clips instead.",
-  "l3.s5.hint2Both": "Hint 2: Reconnect every open clip and match the LED longer leg to battery plus.",
+  "l3.s5.hint2Both": "Hint 2: Reconnect the open wire clip and match the LED longer leg to battery plus.",
+  "l3.s5.hint2BothClips": "Hint 2: Reconnect both open wire clips and match the LED longer leg to battery plus.",
   "l3.s5.solvedUnaided": "Both doorway markers lit unaided on the first power test. You read the battery marks, clips, and LED clues without hints.",
   "l3.s5.solvedRecovered": "Both doorway markers lit after a dark test. Try a fresh pair to prove first-try unaided mastery.",
   "l3.s5.solvedRecoveredExhausted": "Both doorway markers lit after a dark test. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score.",
@@ -237,8 +253,8 @@ export const L3 = {
   "l3.s5.bestUnaided": "Session best: +30 XP (unaided)",
   "l3.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "l3.s5.bestRecovered": "Session best: +25 XP (retry)",
-  "l3.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs.",
-  "l3.s5.skippedRecapExhausted": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l3.s5.skippedRecap": "Preview skip active. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs.",
+  "l3.s5.skippedRecapExhausted": "This round was skipped in preview. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
   "l3.s5.skippedRecapMastered": "Skipped in preview. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP.",
   "l3.s5.skippedPriorSolved": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
   "l3.s5.skippedPriorSolvedExhausted": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
@@ -254,7 +270,7 @@ export const L3 = {
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "94b0c9507b86b30ba8e8423a124f6a5f11db373025cc6e6fbedabf07fae0d553";
+export const L3_CANONICAL_SHA256 = "04e16a55f350821fb4b7f696c7dbd06d3617de5b76cebd2be7debd9abd75fa1a";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

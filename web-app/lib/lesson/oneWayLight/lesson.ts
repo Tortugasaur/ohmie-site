@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 94b0c950) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy 04e16a55) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -9,12 +9,15 @@
 //                the LED so the tester lights, in either order
 //   S4 Guided    Professor Ohmie's two checks (closed loop, then the LED's clues against + and −), then the learner
 //                lights the doorway LED: switch on, both clips closed, LED forward
-//   S5 Check     a pair of rotated marker benches, no cues, each starting with its switch off. One marker has a
-//                reversed LED, the other a forward LED and an open minus-side clip (where flipping the LED only makes
-//                it worse), so no fixed habit lights both. Changes made with the switch off are free. Switching on is
-//                the test: a dark test is counted across the pair and never forgotten. Both markers lit on an unseen
-//                pair with no hint, no dark test and no skip is unaided mastery (+30); hints or a dark test cap the
-//                pair at +25; practice and skipped runs pay nothing.
+//   S5 Check     a pair of rotated marker benches, no cues, each starting with its switch off. Each marker has one
+//                open wire clip (plus side or minus side) and an LED that sits forward or reversed, all four drawn
+//                independently and evenly when the pair is dealt and never changed afterwards (Leo, e6179). The open
+//                clip is plain to see, so the only thing left to work out is the LED's polarity: any habit that
+//                does not read it (flip both, flip neither, flip by clip side, by order, by where the battery sits)
+//                lights both markers first time on one deal in four. Changes made with the switch off are free.
+//                Switching on is the test: a dark test is counted across the pair and never forgotten. Both markers
+//                lit on an unseen pair with no hint, no dark test and no skip is unaided mastery (+30); hints or a
+//                dark test cap the pair at +25; practice and skipped runs pay nothing.
 //
 // One protected series loop throughout: two AA cells + → built-in protection → LED → switch → −. Protection is never
 // opened, adjusted or explained with numbers. Every "must never earn credit" rule is enforced here, in `step`, and
@@ -35,29 +38,25 @@ export type ClueId = (typeof CLUE_IDS)[number];
 
 /** Where battery plus sits. The whole tester is rotated (never mirrored): left 0°, bottom 90°, right 180°, top 270°. */
 export type PlusSide = "left" | "right" | "top" | "bottom";
-export type Fault = "reversed" | "minusClip";
-export const VARIANT_IDS = ["rightReversed", "bottomClip", "rightClip", "topReversed", "bottomReversed", "topClip"] as const;
-export type VariantId = (typeof VARIANT_IDS)[number];
-/** Screen 5's marker benches. Screens 2-4 keep plus on the left, so no variant does. */
-export const VARIANTS: Record<VariantId, { plus: PlusSide; fault: Fault }> = {
-  rightReversed: { plus: "right", fault: "reversed" },
-  bottomClip: { plus: "bottom", fault: "minusClip" },
-  rightClip: { plus: "right", fault: "minusClip" },
-  topReversed: { plus: "top", fault: "reversed" },
-  bottomReversed: { plus: "bottom", fault: "reversed" },
-  topClip: { plus: "top", fault: "minusClip" },
-};
 export const PAIR_IDS = ["rightBottom", "rightTop", "bottomTop"] as const;
 export type PairId = (typeof PAIR_IDS)[number];
-/** Leo's three marker pairs (e5892), in marker order. Every pair has one reversed LED and one open minus-side clip
- * on two different turns of the bench, so flipping every LED, or never flipping one, leaves one marker dark. */
-export const PAIRS: Record<PairId, readonly [VariantId, VariantId]> = {
-  rightBottom: ["rightReversed", "bottomClip"],
-  rightTop: ["rightClip", "topReversed"],
-  bottomTop: ["bottomReversed", "topClip"],
+/** Leo's three marker pairs, in marker order: where battery plus sits on each marker's bench. Screens 2-4 keep plus
+ * on the left, so no marker does. A pair is used up the moment it is dealt. */
+export const PAIRS: Record<PairId, readonly [PlusSide, PlusSide]> = {
+  rightBottom: ["right", "bottom"],
+  rightTop: ["right", "top"],
+  bottomTop: ["bottom", "top"],
 };
+export const LED_WAYS = ["forward", "reversed"] as const;
+/** What is wrong on one marker as it is dealt: which one wire clip is open, and which way the LED sits. */
+export interface MarkerSetup {
+  open: ClipId;
+  led: LedWay;
+}
+/** Every marker setup: 2 clip sides x 2 LED ways. */
+export const MARKER_SETUPS: readonly MarkerSetup[] = CLIP_IDS.flatMap((open) => LED_WAYS.map((led) => ({ open, led })));
 export const MARKERS = 2;
-/** The session's first pair: plus on the right with a reversed LED opens it (Darren: Variant 1 is the first deal). */
+/** The session's first pair (Darren: plus on the right opens the first deal). */
 export const FIRST_PAIR: PairId = "rightBottom";
 
 export const UNAIDED_XP = 30;
@@ -145,6 +144,9 @@ export type Outcome = "unaided" | "recovered" | "assisted" | "practice" | "skipp
 export interface Attempt {
   id: number;
   pair: PairId;
+  /** Each marker's open clip and LED way, drawn independently and evenly when the pair is dealt. Nothing changes
+   * it afterwards: not a hint, a bench change, a dark test or Next marker. */
+  setups: readonly [MarkerSetup, MarkerSetup];
   kind: AttemptKind;
   /** Dealt in place from the solved screen (Try a fresh marker pair / Practice another marker pair). */
   viaDeal: boolean;
@@ -256,12 +258,12 @@ export function startLesson(): Lesson {
   };
 }
 
-/** The tester a variant opens with: switch off; a reversed LED with both clips closed, or a forward LED with the
- * minus-side clip open. */
-export const variantTester = (id: VariantId): Tester =>
-  VARIANTS[id].fault === "reversed" ? { on: false, clips: CLOSED, led: "reversed" } : { on: false, clips: { plus: true, minus: false }, led: "forward" };
-/** The marker bench an attempt has in front of the learner. */
-export const attemptVariant = (a: Pick<Attempt, "pair" | "marker">): VariantId => PAIRS[a.pair][a.marker];
+/** The tester a marker opens with: switch off, its one clip open, its LED as dealt. */
+export const setupTester = (setup: MarkerSetup): Tester => ({ on: false, clips: { plus: setup.open !== "plus", minus: setup.open !== "minus" }, led: setup.led });
+/** The setup of the marker an attempt has on the bench. */
+export const attemptSetup = (a: Pick<Attempt, "setups" | "marker">): MarkerSetup => a.setups[a.marker];
+/** Where battery plus sits on the marker an attempt has on the bench. */
+export const attemptPlus = (a: Pick<Attempt, "pair" | "marker">): PlusSide => PAIRS[a.pair][a.marker];
 
 // ── Circuit ───────────────────────────────────────────────────────────────────
 
@@ -278,7 +280,7 @@ export const isLit = (state: Lesson): boolean => (state.screen === "s3" ? state.
 export const ledWay = (state: Lesson): LedWay => (state.screen === "s3" ? state.s3.led : state.tester.led);
 
 /** Where battery plus sits on the current screen. */
-export const plusSide = (state: Lesson): PlusSide => (state.screen === "s5" && state.attempt ? VARIANTS[attemptVariant(state.attempt)].plus : "left");
+export const plusSide = (state: Lesson): PlusSide => (state.screen === "s5" && state.attempt ? attemptPlus(state.attempt) : "left");
 
 export const OPPOSITE: Record<PlusSide, PlusSide> = { left: "right", right: "left", top: "bottom", bottom: "top" };
 export const POS_WORDS: Record<PlusSide, string> = { left: L3["l3.pos.left"], right: L3["l3.pos.right"], top: L3["l3.pos.top"], bottom: L3["l3.pos.bottom"] };
@@ -435,16 +437,25 @@ export function s3Nudge(s3: S3): string | null {
   return null;
 }
 
-/** Screen 4 repair line: Leo's full partition of the tester while it is dark, the success line once fixed. */
+const openCount = (tester: Tester): 0 | 1 | 2 => ((tester.clips.plus ? 0 : 1) + (tester.clips.minus ? 0 : 1)) as 0 | 1 | 2;
+type S4Cell = readonly [forward: L3Key | null, reversed: L3Key | null];
+/** Leo's partition of the dark doorway tester (e6175): power x open clips (0, 1, 2) x LED way. */
+const S4_LINES: Record<"on" | "off", readonly [S4Cell, S4Cell, S4Cell]> = {
+  on: [[null, null], ["l3.s4.wrongOpenClip", "l3.s4.wrongOpenClipAndReversed"], ["l3.s4.wrongOpenClips", "l3.s4.wrongOpenClipsAndReversed"]],
+  off: [["l3.s4.wrongSwitchOff", "l3.s4.wrongSwitchAndReversed"], ["l3.s4.wrongSwitchAndClip", "l3.s4.wrongSwitchAndFault"], ["l3.s4.wrongSwitchAndClips", "l3.s4.wrongSwitchAndFaultClips"]],
+};
+const S4_PROMPTS: Record<"on" | "off", readonly [readonly [L3Key, L3Key], readonly [L3Key, L3Key], readonly [L3Key, L3Key]]> = {
+  on: [["l3.s4.promptSolved", "l3.s4.prompt"], ["l3.s4.promptCloseClip", "l3.s4.promptFlipAndClip"], ["l3.s4.promptCloseClips", "l3.s4.promptFlipAndClips"]],
+  off: [["l3.s4.promptSwitchOn", "l3.s4.promptSwitchAndFlip"], ["l3.s4.promptSwitchAndClip", "l3.s4.promptSwitchAndFix"], ["l3.s4.promptSwitchAndClips", "l3.s4.promptSwitchAndFixClips"]],
+};
+
+/** Screen 4 repair line: Leo's full partition of the tester while it is dark, the success line once fixed. Each line
+ * names exactly what is still wrong: the switch, one clip or both, and the LED. */
 export function s4LineKey(state: Lesson): L3Key | null {
   const { s4, tester } = state;
   if (s4.done) return s4.detour ? "l3.s4.successRestored" : "l3.s4.success";
   if (!s4.demoDone) return null;
-  const closed = clipsClosed(tester);
-  const forward = tester.led === "forward";
-  if (!tester.on) return closed && forward ? "l3.s4.wrongSwitchOff" : "l3.s4.wrongSwitchAndFault";
-  if (!closed) return forward ? "l3.s4.wrongOpenClip" : "l3.s4.wrongOpenClipAndReversed";
-  return null;
+  return S4_LINES[tester.on ? "on" : "off"][openCount(tester)][tester.led === "forward" ? 0 : 1];
 }
 export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
@@ -454,17 +465,21 @@ export const s4Line = (state: Lesson): string | null => {
 /** Screen 4: which way the doorway LED sits now, in words (it changes with every flip). */
 export const s4LedLabel = (tester: Tester): string => (tester.led === "forward" ? L3["l3.s4.ledAlignedAria"] : L3["l3.s4.ledReversedAria"]);
 
-/** Screen 4 action chip for the tester as it stands. */
+/** Screen 4 action chip for the tester as it stands: the same partition as the repair line. */
 export function s4PromptKey(state: Lesson): L3Key {
   const { s4, tester } = state;
   if (s4.done) return "l3.s4.promptSolved";
-  const closed = clipsClosed(tester);
-  const forward = tester.led === "forward";
-  if (!tester.on) return closed && forward ? "l3.s4.promptSwitchOn" : "l3.s4.promptSwitchAndFix";
-  if (!closed) return forward ? "l3.s4.promptCloseClip" : "l3.s4.promptFlipAndClip";
-  return "l3.s4.prompt";
+  return S4_PROMPTS[tester.on ? "on" : "off"][openCount(tester)][tester.led === "forward" ? 0 : 1];
 }
 export const s4Prompt = (state: Lesson): string => L3[s4PromptKey(state)];
+
+/** Screen 4's Professor button. With static steps (reduced motion) and step 1 on screen, it names the press that
+ * shows step 2; otherwise it is Watch Professor check. */
+export function s4TraceButton(state: Lesson): { label: string; description: string; next: boolean } {
+  const { s4 } = state;
+  if (s4.instant && s4.traceStep === 1 && !s4.demoDone) return { label: L3["l3.s4.traceNextBtn"], description: L3["l3.s4.traceNextBtnAria"], next: true };
+  return { label: L3["l3.s4.traceBtn"], description: L3["l3.s4.traceBtnAria"], next: false };
+}
 
 export type PartId = "led" | "switch" | "plusClip" | "minusClip" | "batteryPlus";
 
@@ -480,24 +495,24 @@ export function failingParts(tester: Tester): PartId[] {
 
 /** Screen 5 hint for the tester as it stands (only after the learner asked), with the parts it frames on the stage.
  * Hint 1 frames battery plus and the LED whatever is wrong. Hint 2 names what still needs a change, the same with the
- * switch off or on: an open clip and a reversed LED together, then both clips open, then one open clip, then a
- * reversed LED. It sends the
- * learner to the switch only when the bench is off with both clips closed and the LED forward, so no hint ever asks
- * for a power test that would come up dark. The frames are the parts the words name. */
+ * switch off or on: open clips (one or both) and a reversed LED together, then open clips alone, then a reversed
+ * LED. It sends the learner to the switch only when the bench is off with both clips closed and the LED forward, so
+ * no hint ever asks for a power test that would come up dark. The frames are the parts the words name, one per part,
+ * and a skipped or finished marker has no hint and no frame. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: PartId[] } | null {
   const a = state.attempt;
-  if (!a || a.solved || a.markerLit || a.hintLevel === 0) return null;
+  if (!a || a.solved || a.markerLit || a.hintLevel === 0 || state.result) return null;
   if (a.hintLevel === 1) return { level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "led"] };
   const { tester } = state;
   const openClips: PartId[] = [...(tester.clips.plus ? [] : (["plusClip"] as const)), ...(tester.clips.minus ? [] : (["minusClip"] as const))];
+  const both = openClips.length > 1;
   const reversed = tester.led === "reversed";
-  if (openClips.length > 0 && reversed) return { level: 2, text: L3["l3.s5.hint2Both"], parts: [...openClips, "led"] };
-  if (openClips.length > 0) return { level: 2, text: openClips.length > 1 ? L3["l3.s5.hint2Clips"] : L3["l3.s5.hint2Clip"], parts: openClips };
+  if (openClips.length > 0 && reversed) return { level: 2, text: both ? L3["l3.s5.hint2BothClips"] : L3["l3.s5.hint2Both"], parts: [...openClips, "led"] };
+  if (openClips.length > 0) return { level: 2, text: both ? L3["l3.s5.hint2Clips"] : L3["l3.s5.hint2Clip"], parts: openClips };
   if (reversed) return { level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] };
   // Clips closed and LED forward: all that is left is the power test. (With the switch on the marker is lit.)
   return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
 }
-
 
 /** Why a skipped run pays nothing more. mastered: +30 is already in hand, whatever pairs are left (it never says the
  * pairs ran out). open: an unseen pair is left, so a clean replay can still earn XP. exhausted: every pair appeared. */
@@ -597,7 +612,8 @@ const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.mi
 
 /** Deal Screen 5's pair. Once unaided mastery is earned, or once every pair has appeared, the pair is practice: it
  * can never pay XP again. Otherwise it is an unseen pair, used up as it is dealt, and the session's very first is
- * FIRST_PAIR. No deal repeats the pair dealt last. Both markers start with the switch off. */
+ * FIRST_PAIR. No deal repeats the pair dealt last. Then each marker's open clip side and LED way are drawn, four
+ * independent even draws, on every deal: first, fresh and practice alike. Both markers start with the switch off. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
   const unseen = unseenPairs(state.seen);
   const practice = state.best === "unaided" || unseen.length === 0;
@@ -605,12 +621,15 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
   const choices = pool.filter((id) => id !== state.lastDealt);
   const pair = state.deals === 0 && !practice && unseen.includes(FIRST_PAIR) ? FIRST_PAIR : pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const attempt: Attempt = { id: state.deals + 1, pair, kind, viaDeal, marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, moves: 0, flips: 0, solved: false };
+  const draw = (): MarkerSetup => ({ open: pick(CLIP_IDS, random), led: pick(LED_WAYS, random) });
+  const first = draw();
+  const setups = [first, draw()] as const;
+  const attempt: Attempt = { id: state.deals + 1, pair, setups, kind, viaDeal, marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, moves: 0, flips: 0, solved: false };
   return {
     ...state,
     attempt,
     result: null,
-    tester: variantTester(attemptVariant(attempt)),
+    tester: setupTester(attemptSetup(attempt)),
     seen: practice || state.seen.includes(pair) ? state.seen : [...state.seen, pair],
     lastDealt: pair,
     deals: state.deals + 1,
@@ -813,7 +832,8 @@ function apply(state: Lesson, action: Action, random: () => number): Lesson {
       const instant = starting ? action.type === "profTrace" && !!action.instant : state.s4.instant;
       // A timed check runs by itself once started: a second press never jumps the loop check.
       if (action.type === "profTrace" && !starting && !instant) return state;
-      if (starting) return { ...state, s4: { ...state.s4, traceStep: 1, instant }, live: `${L3["l3.s4.step1Label"]}.` };
+      // Static steps: step 1 stays until the next press, and the line says which press that is.
+      if (starting) return { ...state, s4: { ...state.s4, traceStep: 1, instant }, live: instant ? L3["l3.s4.liveStep1Reduced"] : `${L3["l3.s4.step1Label"]}.` };
       return {
         ...state,
         s4: { ...state.s4, traceStep: 2, demoDone: instant },
@@ -835,7 +855,7 @@ function apply(state: Lesson, action: Action, random: () => number): Lesson {
       if (!a || !canNextMarker(state)) return state;
       // Marker 2 starts off and unhinted. What the pair has used so far (hints, dark tests) comes along.
       const attempt: Attempt = { ...a, marker: 1, markerLit: false, hintLevel: 0, touched: false };
-      return { ...state, attempt, tester: variantTester(attemptVariant(attempt)), live: `${s5Progress(attempt)}. ${L3["l3.s5.neutralInitial"]}` };
+      return { ...state, attempt, tester: setupTester(attemptSetup(attempt)), live: `${s5Progress(attempt)}. ${L3["l3.s5.neutralInitial"]}` };
     }
     case "deal": {
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;

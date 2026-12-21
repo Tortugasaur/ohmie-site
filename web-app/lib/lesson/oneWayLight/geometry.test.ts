@@ -48,7 +48,7 @@ import {
   type Box,
   type Placement,
 } from "./geometry";
-import { CLIP_IDS, CLUE_IDS, OPPOSITE, VARIANTS, VARIANT_IDS, type PlusSide } from "./lesson";
+import { CLIP_IDS, CLUE_IDS, OPPOSITE, PAIRS, PAIR_IDS, type PlusSide } from "./lesson";
 
 /** CSS px per art unit: 1024 x 768 draws the stage at about 0.74, 1440 x 900 at about 1.2. */
 const SCALES = [0.7, 0.74, 0.8, 0.9, 1, 1.1, 1.2, 1.3];
@@ -82,7 +82,7 @@ describe("the tester turns, never mirrors", () => {
     }
     expect(Object.values(TURN).sort((a, b) => a - b)).toEqual([0, 90, 180, 270]);
     // Screen 5 never uses the layout the learner has already seen worked (plus on the left).
-    expect(VARIANT_IDS.map((id) => VARIANTS[id].plus)).not.toContain("left");
+    expect(PAIR_IDS.flatMap((id) => [...PAIRS[id]])).not.toContain("left");
   });
 });
 

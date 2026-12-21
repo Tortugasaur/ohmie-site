@@ -51,6 +51,7 @@ import {
   s4Line,
   s4Prompt,
   s5ClipLabel,
+  s4TraceButton,
   s5Hint,
   s5Positions,
   s5View,
@@ -612,11 +613,12 @@ export function OneWayLightLesson() {
             type="button"
             className="sio-btn sio-btn-quiet il-btn-secondary"
             data-action="prof-trace"
-            aria-description={L3["l3.s4.traceBtnAria"]}
+            data-trace-next={s4TraceButton(state).next || undefined}
+            aria-description={s4TraceButton(state).description}
             aria-disabled={(s4.traceStep > 0 && !s4.instant) || undefined}
             onClick={() => act({ type: "profTrace", instant: reduced })}
           >
-            {L3["l3.s4.traceBtn"]}
+            {s4TraceButton(state).label}
           </button>
         ) : (
           <Prompt text={s4Prompt(state)} done={s4.done} />

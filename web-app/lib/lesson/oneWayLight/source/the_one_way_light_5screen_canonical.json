@@ -810,6 +810,21 @@
           "new": "Step through Professor Ohmie's LED orientation check"
         },
         {
+          "id": "l3.s4.traceNextBtn",
+          "role": "option",
+          "new": "Next: Check LED clues"
+        },
+        {
+          "id": "l3.s4.traceNextBtnAria",
+          "role": "bench_prompt",
+          "new": "Advance to Step 2 of Professor Ohmie's check"
+        },
+        {
+          "id": "l3.s4.liveStep1Reduced",
+          "role": "bench_explanation",
+          "new": "Step 1: Confirm closed bare-copper loop. Press Next: Check LED clues to see Step 2."
+        },
+        {
           "id": "l3.s4.liveModelDone",
           "role": "bench_explanation",
           "new": "Professor Ohmie confirmed the switch and bare copper clips are closed, then spotted the flat rim edge pointing at battery plus."
@@ -870,9 +885,19 @@
           "new": "Reconnect the open clip to light the LED."
         },
         {
+          "id": "l3.s4.promptCloseClips",
+          "role": "bench_prompt",
+          "new": "Reconnect both open clips to light the LED."
+        },
+        {
           "id": "l3.s4.promptFlipAndClip",
           "role": "bench_prompt",
-          "new": "Reconnect clips and flip the LED."
+          "new": "Reconnect the clip and flip the LED."
+        },
+        {
+          "id": "l3.s4.promptFlipAndClips",
+          "role": "bench_prompt",
+          "new": "Reconnect both clips and flip the LED."
         },
         {
           "id": "l3.s4.promptSwitchOn",
@@ -880,9 +905,29 @@
           "new": "Flip the switch on to light the LED."
         },
         {
+          "id": "l3.s4.promptSwitchAndFlip",
+          "role": "bench_prompt",
+          "new": "Flip the LED, then switch it on."
+        },
+        {
+          "id": "l3.s4.promptSwitchAndClip",
+          "role": "bench_prompt",
+          "new": "Close the open clip, then switch on."
+        },
+        {
+          "id": "l3.s4.promptSwitchAndClips",
+          "role": "bench_prompt",
+          "new": "Close both open clips, then switch on."
+        },
+        {
           "id": "l3.s4.promptSwitchAndFix",
           "role": "bench_prompt",
-          "new": "Switch on, close clips, and align the LED."
+          "new": "Close the clip, flip the LED, switch on."
+        },
+        {
+          "id": "l3.s4.promptSwitchAndFixClips",
+          "role": "bench_prompt",
+          "new": "Close both clips, flip the LED, switch on."
         },
         {
           "id": "l3.s4.promptSolved",
@@ -892,7 +937,12 @@
         {
           "id": "l3.s4.wrongOpenClip",
           "role": "bench_explanation",
-          "new": "The LED faces the right way, but a wire clip is open. Reconnect every clip to close the loop."
+          "new": "The LED faces the right way, but a wire clip is open. Reconnect the open clip to close the loop."
+        },
+        {
+          "id": "l3.s4.wrongOpenClips",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way, but both wire clips are open. Reconnect both clips to close the loop."
         },
         {
           "id": "l3.s4.wrongOpenClipAndReversed",
@@ -900,14 +950,39 @@
           "new": "A wire clip is open and the LED is still backwards. Reconnect the clip and flip the LED."
         },
         {
+          "id": "l3.s4.wrongOpenClipsAndReversed",
+          "role": "bench_explanation",
+          "new": "Both wire clips are open and the LED is still backwards. Reconnect both clips and flip the LED."
+        },
+        {
           "id": "l3.s4.wrongSwitchOff",
           "role": "bench_explanation",
           "new": "The LED faces the right way with clips closed, but the switch is off. Flip the switch on."
         },
         {
+          "id": "l3.s4.wrongSwitchAndReversed",
+          "role": "bench_explanation",
+          "new": "Both clips are closed, but the switch is off and the LED is backwards. Flip the LED and switch on."
+        },
+        {
+          "id": "l3.s4.wrongSwitchAndClip",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way, but the switch is off and a wire clip is open. Reconnect it and switch on."
+        },
+        {
+          "id": "l3.s4.wrongSwitchAndClips",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way, but the switch is off and both wire clips are open. Reconnect both and switch on."
+        },
+        {
           "id": "l3.s4.wrongSwitchAndFault",
           "role": "bench_explanation",
-          "new": "The switch is off and the circuit still needs repair. Flip the switch on, close clips, and align the LED."
+          "new": "The switch is off, a clip is open, and the LED is backwards. Reconnect the clip, flip the LED, and switch on."
+        },
+        {
+          "id": "l3.s4.wrongSwitchAndFaultClips",
+          "role": "bench_explanation",
+          "new": "The switch is off, both clips are open, and the LED is backwards. Reconnect both clips, flip the LED, and switch on."
         },
         {
           "id": "l3.s4.lockContinue",
@@ -1062,7 +1137,7 @@
         {
           "id": "l3.s5.hint1",
           "role": "bench_explanation",
-          "new": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus before testing with the switch on."
+          "new": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus."
         },
         {
           "id": "l3.s5.hint2Switch",
@@ -1087,7 +1162,12 @@
         {
           "id": "l3.s5.hint2Both",
           "role": "bench_explanation",
-          "new": "Hint 2: Reconnect every open clip and match the LED longer leg to battery plus."
+          "new": "Hint 2: Reconnect the open wire clip and match the LED longer leg to battery plus."
+        },
+        {
+          "id": "l3.s5.hint2BothClips",
+          "role": "bench_explanation",
+          "new": "Hint 2: Reconnect both open wire clips and match the LED longer leg to battery plus."
         },
         {
           "id": "l3.s5.solvedUnaided",
@@ -1182,12 +1262,12 @@
         {
           "id": "l3.s5.skippedRecap",
           "role": "teaching_page",
-          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs."
+          "new": "Preview skip active. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs."
         },
         {
           "id": "l3.s5.skippedRecapExhausted",
           "role": "teaching_page",
-          "new": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
+          "new": "This round was skipped in preview. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.skippedRecapMastered",

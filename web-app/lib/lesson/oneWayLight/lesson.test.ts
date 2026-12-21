@@ -8,12 +8,10 @@ import {
   CLUE_IDS,
   FIRST_PAIR,
   MARKERS,
-  PAIRS,
+  PAIRS as PAIR_PLUS,
   PAIR_IDS,
   SCREENS,
   UNAIDED_XP,
-  VARIANTS,
-  VARIANT_IDS,
   canAdvance,
   controlsLive,
   depthUnlocked,
@@ -45,18 +43,23 @@ import {
   s4Prompt,
   s4PromptKey,
   s5EntryText,
+  s4TraceButton,
   s5Hint,
   s5View,
   screenDone,
   startLesson,
   statusPill,
-  step,
+  step as dealtStep,
+  setupTester,
+  MARKER_SETUPS,
+  LED_WAYS,
+  type MarkerSetup,
+  type PlusSide,
+  type Attempt,
   testerLit,
   unseenPairs,
-  attemptVariant,
   canNextMarker,
   s5Progress,
-  variantTester,
   type Action,
   type ClipId,
   type ClueId,
@@ -64,7 +67,6 @@ import {
   type LedWay,
   type PairId,
   type Tester,
-  type VariantId,
 } from "./lesson";
 
 const seeded = (seed: number) => {
@@ -76,6 +78,40 @@ const seeded = (seed: number) => {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+};
+// ── Fixed benches for the older tests ─────────────────────────────────────────
+// Deals now draw each marker's open clip and LED way at random (Leo, e6179). The tests written before that name six
+// fixed benches: a reversed LED with both clips closed, or a forward LED with the minus clip open. Both are benches a
+// learner can stand at (the first is a dealt reversed marker after its open clip is closed with the switch off), so
+// those tests keep them: `step` below is the real step, then the marker that just arrived is set to its fixed bench.
+// Tests of the real deal use `dealtStep` and `rig`.
+type Fault = "reversed" | "minusClip";
+const VARIANT_IDS = ["rightReversed", "bottomClip", "rightClip", "topReversed", "bottomReversed", "topClip"] as const;
+type VariantId = (typeof VARIANT_IDS)[number];
+const VARIANTS: Record<VariantId, { plus: PlusSide; fault: Fault }> = {
+  rightReversed: { plus: "right", fault: "reversed" },
+  bottomClip: { plus: "bottom", fault: "minusClip" },
+  rightClip: { plus: "right", fault: "minusClip" },
+  topReversed: { plus: "top", fault: "reversed" },
+  bottomReversed: { plus: "bottom", fault: "reversed" },
+  topClip: { plus: "top", fault: "minusClip" },
+};
+const PAIRS: Record<PairId, readonly [VariantId, VariantId]> = { rightBottom: ["rightReversed", "bottomClip"], rightTop: ["rightClip", "topReversed"], bottomTop: ["bottomReversed", "topClip"] };
+const CLOSED_CLIPS = { plus: true, minus: true };
+const variantTester = (id: VariantId): Tester =>
+  VARIANTS[id].fault === "reversed" ? { on: false, clips: CLOSED_CLIPS, led: "reversed" } : { on: false, clips: { plus: true, minus: false }, led: "forward" };
+const attemptVariant = (a: Pick<Attempt, "pair" | "marker">): VariantId => PAIRS[a.pair][a.marker];
+const fixedSetup = (id: VariantId): MarkerSetup => ({ open: "minus", led: VARIANTS[id].fault === "reversed" ? "reversed" : "forward" });
+const step = (state: Lesson, action: Action, random?: () => number): Lesson => {
+  const next = dealtStep(state, action, random);
+  const a = next.attempt;
+  if (!a || (state.attempt?.id === a.id && state.attempt.marker === a.marker) || next.screen !== "s5") return next;
+  return { ...next, attempt: { ...a, setups: [fixedSetup(PAIRS[a.pair][0]), fixedSetup(PAIRS[a.pair][1])] }, tester: variantTester(attemptVariant(a)) };
+};
+/** A real deal with chosen setups: the marker on the bench opens as dealt. Test input only. */
+const rig = (state: Lesson, setups: readonly [MarkerSetup, MarkerSetup]): Lesson => {
+  const attempt = { ...state.attempt!, setups };
+  return { ...state, attempt, tester: setupTester(setups[attempt.marker]) };
 };
 const run = (state: Lesson, actions: Action[], random: () => number = seeded(7)): Lesson => actions.reduce((s, a) => step(s, a, random), state);
 
@@ -153,7 +189,7 @@ function s5Marker(variant: VariantId): Lesson {
 }
 /** No verdict and no named fault. Position words are fine ("flat rim edge on left"). */
 const VERDICT = /revers|backward|wrong|correct|properly|right way|open clip|faces|toward|went dark|instead/i;
-const HINTS = [L3["l3.s5.hint1"], L3["l3.s5.hint2Switch"], L3["l3.s5.hint2Reversed"], L3["l3.s5.hint2Clip"], L3["l3.s5.hint2Clips"], L3["l3.s5.hint2Both"]];
+const HINTS = [L3["l3.s5.hint1"], L3["l3.s5.hint2Switch"], L3["l3.s5.hint2Reversed"], L3["l3.s5.hint2Clip"], L3["l3.s5.hint2Clips"], L3["l3.s5.hint2Both"], L3["l3.s5.hint2BothClips"]];
 
 describe("Screen 1: fort bulb and protected LED tester", () => {
   it("starts with the bulb lit, the tester off and Continue locked", () => {
@@ -380,7 +416,42 @@ describe("Screen 3: read the untrimmed LED and align it", () => {
   });
 });
 
+/** Screen 4, every dark cell: [repair line, action chip]. Written out by hand from Leo's e6175 partition. */
+const S4_PARTITION: Record<string, [string | null, string]> = {
+  "on 0 reversed": [null, "l3.s4.prompt"],
+  "on 1 forward": ["l3.s4.wrongOpenClip", "l3.s4.promptCloseClip"],
+  "on 1 reversed": ["l3.s4.wrongOpenClipAndReversed", "l3.s4.promptFlipAndClip"],
+  "on 2 forward": ["l3.s4.wrongOpenClips", "l3.s4.promptCloseClips"],
+  "on 2 reversed": ["l3.s4.wrongOpenClipsAndReversed", "l3.s4.promptFlipAndClips"],
+  "off 0 forward": ["l3.s4.wrongSwitchOff", "l3.s4.promptSwitchOn"],
+  "off 0 reversed": ["l3.s4.wrongSwitchAndReversed", "l3.s4.promptSwitchAndFlip"],
+  "off 1 forward": ["l3.s4.wrongSwitchAndClip", "l3.s4.promptSwitchAndClip"],
+  "off 1 reversed": ["l3.s4.wrongSwitchAndFault", "l3.s4.promptSwitchAndFix"],
+  "off 2 forward": ["l3.s4.wrongSwitchAndClips", "l3.s4.promptSwitchAndClips"],
+  "off 2 reversed": ["l3.s4.wrongSwitchAndFaultClips", "l3.s4.promptSwitchAndFixClips"],
+};
+
 describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () => {
+  it("names one clip or both, the switch and the LED exactly as the tester stands: 11 dark cells, 11 different lines", () => {
+    expect(Object.keys(S4_PARTITION)).toHaveLength(11);
+    expect(new Set(Object.values(S4_PARTITION).map(([, prompt]) => prompt)).size).toBe(11);
+    expect(new Set(Object.values(S4_PARTITION).map(([line]) => line)).size).toBe(11);
+    // Closed clips are never called open: switch off with a reversed LED says the clips are closed.
+    expect(L3["l3.s4.wrongSwitchAndReversed"]).toMatch(/Both clips are closed/);
+    const s: Lesson = { ...toRepair(), tester: { on: false, clips: { plus: true, minus: true }, led: "reversed" } };
+    expect([s4LineKey(s), s4PromptKey(s)]).toEqual(["l3.s4.wrongSwitchAndReversed", "l3.s4.promptSwitchAndFlip"]);
+  });
+
+  it("with static steps, step 1 names the press that shows step 2, on the button and in the announcement", () => {
+    const timed = step(toS4(), A.prof());
+    expect([s4TraceButton(toS4()).label, s4TraceButton(timed).label, timed.live]).toEqual([L3["l3.s4.traceBtn"], L3["l3.s4.traceBtn"], `${L3["l3.s4.step1Label"]}.`]);
+    const one = step(toS4(), A.prof(true));
+    expect(one.live).toBe(L3["l3.s4.liveStep1Reduced"]);
+    expect(s4TraceButton(one)).toEqual({ label: L3["l3.s4.traceNextBtn"], description: L3["l3.s4.traceNextBtnAria"], next: true });
+    const two = step(one, A.prof(true));
+    expect([two.s4.traceStep, two.s4.demoDone, s4TraceButton(two).next]).toEqual([2, true, false]);
+  });
+
   it("opens with the switch on, both clips closed and the LED reversed", () => {
     const s = toS4();
     expect(s.tester).toEqual({ on: true, clips: { plus: true, minus: true }, led: "reversed" });
@@ -427,9 +498,9 @@ describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () =>
       const lit = on && plus && minus && led === "forward";
       expect(testerLit(tester), JSON.stringify(tester)).toBe(lit);
       const s: Lesson = { ...toRepair(), tester };
-      const closed = plus && minus;
-      const line = !on ? (closed && led === "forward" ? "l3.s4.wrongSwitchOff" : "l3.s4.wrongSwitchAndFault") : !closed ? (led === "forward" ? "l3.s4.wrongOpenClip" : "l3.s4.wrongOpenClipAndReversed") : null;
-      const prompt = !on ? (closed && led === "forward" ? "l3.s4.promptSwitchOn" : "l3.s4.promptSwitchAndFix") : !closed ? (led === "forward" ? "l3.s4.promptCloseClip" : "l3.s4.promptFlipAndClip") : "l3.s4.prompt";
+      // Leo's partition (e6175): power x open clips (0, 1, 2) x LED way, one line and one prompt per cell.
+      const cell = `${on ? "on" : "off"} ${(plus ? 0 : 1) + (minus ? 0 : 1)} ${led}`;
+      const [line, prompt] = S4_PARTITION[cell] ?? [null, "lit"];
       if (!lit) {
         expect(s4LineKey(s), JSON.stringify(tester)).toBe(line);
         expect(s4PromptKey(s)).toBe(prompt);
@@ -802,7 +873,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     const expected = (t: Lesson["tester"]) => {
       const open: string[] = [...(t.clips.plus ? [] : ["plusClip"]), ...(t.clips.minus ? [] : ["minusClip"])];
       const reversed = t.led === "reversed";
-      if (open.length && reversed) return { level: 2, text: L3["l3.s5.hint2Both"], parts: [...open, "led"] };
+      if (open.length && reversed) return { level: 2, text: open.length === 2 ? L3["l3.s5.hint2BothClips"] : L3["l3.s5.hint2Both"], parts: [...open, "led"] };
       // One open clip is named in the singular, two in the plural: the words count what the frames show.
       if (open.length) return { level: 2, text: open.length === 2 ? L3["l3.s5.hint2Clips"] : L3["l3.s5.hint2Clip"], parts: open };
       if (reversed) return { level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] };
@@ -1021,7 +1092,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
           expect(back.said).toBe(two.said + 1);
         }
         // Both clips open and the LED reversed: the both-faults words, never the clips-only ones.
-        expect(s5Hint(step(two, A.flip))).toEqual({ level: 2, text: L3["l3.s5.hint2Both"], parts: ["plusClip", "minusClip", "led"] });
+        expect(s5Hint(step(two, A.flip))).toEqual({ level: 2, text: L3["l3.s5.hint2BothClips"], parts: ["plusClip", "minusClip", "led"] });
       }
     }
   });
@@ -1316,7 +1387,7 @@ describe("announcements follow what actually changed", () => {
     const reclosed = run(start, [A.clip("plus"), A.clip("plus")]);
     expect(reclosed.live).toBe(`${fill(L3["l3.clip.liveConnectedDark"], { clip: CLIP_NAMES.plus })} ${L3["l3.s4.prompt"]}`);
     const off = step(start, A.sw);
-    expect(off.live).toBe(`${L3["l3.s4.liveSwitchOff"]} ${L3["l3.s4.wrongSwitchAndFault"]}`);
+    expect(off.live).toBe(`${L3["l3.s4.liveSwitchOff"]} ${L3["l3.s4.wrongSwitchAndReversed"]}`);
     expect(step(off, A.sw).live).toBe(`${L3["l3.s4.liveSwitchOn"]} ${L3["l3.s4.prompt"]}`);
     expect(step(start, A.flip).live).toBe(`${L3["l3.s4.liveFlippedLit"]} ${L3["l3.s4.success"]}`);
   });
@@ -1435,6 +1506,158 @@ describe("announcements follow what actually changed", () => {
         if ((action.type === "flipLed" || action.type === "toggleClip") && s.screen === before.screen && wasLit && !isLit(s)) expect(s.live, `${action.type} on ${before.screen}`).toMatch(/went dark/);
         if ((action.type === "flipLed" || action.type === "toggleClip") && !wasLit) expect(s.live, `${action.type} on ${before.screen}`).not.toMatch(/went dark/);
       }
+    }
+  });
+});
+
+// ── The real deal (Leo, e6179): every marker's open clip and LED way drawn independently ──────────────────────────
+describe("Screen 5 deals: independent, even, locked", () => {
+  const toS5Dealt = (random: () => number) => [...S1_WORK, A.next, ...S2_WORK, A.next, ...S3_WORK, A.next, ...S4_WORK, A.next].reduce((s, a) => dealtStep(s, a, random), startLesson());
+  const CLIP_COMBOS = CLIP_IDS.flatMap((a) => CLIP_IDS.map((b) => [a, b] as const));
+  const WAY_COMBOS = LED_WAYS.flatMap((a) => LED_WAYS.map((b) => [a, b] as const));
+  /** A dealt pair on a chosen rotation with chosen setups: 3 x 4 x 4 = 48 benches. */
+  const dealt = (pair: PairId, clips: readonly [ClipId, ClipId], ways: readonly [LedWay, LedWay]): Lesson => {
+    const base = toS5Dealt(seeded(7));
+    return rig({ ...base, attempt: { ...base.attempt!, pair } }, [{ open: clips[0], led: ways[0] }, { open: clips[1], led: ways[1] }]);
+  };
+
+  it("draws each marker's open clip and LED way evenly and independently, on first, fresh and practice deals", () => {
+    const counts: Record<string, Record<string, number>> = { first: {}, fresh: {}, practice: {} };
+    const N = 1600;
+    for (let seed = 1; seed <= N; seed += 1) {
+      const random = seeded(seed);
+      let s = toS5Dealt(random);
+      const note = (kind: string) => {
+        const key = s.attempt!.setups.map((m) => `${m.open}/${m.led}`).join(" ");
+        counts[kind][key] = (counts[kind][key] ?? 0) + 1;
+        // The bench opens as dealt: switch off, exactly one clip open, the LED as drawn.
+        expect(s.tester).toEqual(setupTester(s.attempt!.setups[0]));
+        expect([s.tester.on, Number(!s.tester.clips.plus) + Number(!s.tester.clips.minus)]).toEqual([false, 1]);
+      };
+      expect([s.attempt!.kind, s.attempt!.pair]).toEqual(["first", FIRST_PAIR]);
+      note("first");
+      // A dark test, then solve: recovered, so the next deal is a fresh pair.
+      s = dealtStep(s, A.sw, random);
+      s = [...fixActions({ ...s.tester, on: true })].reduce((x, a) => dealtStep(x, a, random), s);
+      s = dealtStep(s, A.nextMarker, random);
+      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+      expect(s.result?.outcome).toBe("recovered");
+      s = dealtStep(s, A.deal, random);
+      expect(s.attempt!.kind).toBe("fresh");
+      note("fresh");
+      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+      s = dealtStep(s, A.nextMarker, random);
+      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+      expect(s.result?.outcome).toBe("unaided");
+      s = dealtStep(s, A.deal, random);
+      expect(s.attempt!.kind).toBe("practice");
+      note("practice");
+    }
+    for (const kind of ["first", "fresh", "practice"]) {
+      // All 16 combinations of (clip, way) x (clip, way) appear, each near 1 in 16.
+      expect(Object.keys(counts[kind]).sort(), kind).toHaveLength(MARKER_SETUPS.length ** 2);
+      for (const [key, n] of Object.entries(counts[kind])) expect(n / N, `${kind} ${key}`).toBeGreaterThan(0.04), expect(n / N, `${kind} ${key}`).toBeLessThan(0.09);
+    }
+  });
+
+  it("uses each rotation pair once per session, never plus on the left, and keeps the three pairs", () => {
+    expect(PAIR_PLUS).toEqual({ rightBottom: ["right", "bottom"], rightTop: ["right", "top"], bottomTop: ["bottom", "top"] });
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const random = seeded(seed);
+      let s = toS5Dealt(random);
+      const pairs = [s.attempt!.pair];
+      for (let i = 0; i < 2; i += 1) {
+        s = dealtStep(s, A.hint, random);
+        for (let m = 0; m < 2; m += 1) {
+          s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+          if (m === 0) s = dealtStep(s, A.nextMarker, random);
+        }
+        s = dealtStep(s, A.deal, random);
+        pairs.push(s.attempt!.pair);
+      }
+      expect([...pairs].sort(), `seed ${seed}`).toEqual([...PAIR_IDS].sort());
+      expect(s.seen).toHaveLength(3);
+    }
+  });
+
+  it("locks both setups through hints, bench changes, dark tests and Next marker, on all 48 benches", () => {
+    for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) for (const ways of WAY_COMBOS) {
+      const start = dealt(pair, clips, ways);
+      const setups = start.attempt!.setups;
+      const where = `${pair} ${clips} ${ways}`;
+      expect(plusSide(start), where).toBe(PAIR_PLUS[pair][0]);
+      let s = run(start, [A.hint, A.hint, A.flip, A.clip("plus"), A.clip("minus"), A.sw, A.sw, A.flip, A.clip("plus")].map((a) => a), seeded(3));
+      expect(s.attempt!.setups, where).toBe(setups);
+      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a), s);
+      s = dealtStep(s, A.nextMarker);
+      // Marker 2 opens as it was dealt, whatever was done to marker 1.
+      expect(s.attempt!.setups, where).toBe(setups);
+      expect(s.tester, where).toEqual(setupTester(setups[1]));
+      expect(plusSide(s), where).toBe(PAIR_PLUS[pair][1]);
+      s = dealtStep(dealtStep(s, A.hint), A.sw);
+      expect(s.attempt!.setups, where).toBe(setups);
+    }
+  });
+
+  it("pays +30 for reading both markers, +25 after a dark test or a hint, on all 48 benches", () => {
+    for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) for (const ways of WAY_COMBOS) {
+      const start = dealt(pair, clips, ways);
+      const play = (s: Lesson) => {
+        let x = fixActions(s.tester).reduce((y, a) => dealtStep(y, a), s);
+        x = dealtStep(x, A.nextMarker);
+        return fixActions(x.tester).reduce((y, a) => dealtStep(y, a), x);
+      };
+      const clean = play(start);
+      expect([clean.result?.outcome, clean.result?.xp, earnsUnaidedMastery(clean)], `${pair} ${clips} ${ways}`).toEqual(["unaided", 30, true]);
+      const tested = play(dealtStep(dealtStep(start, A.sw), A.sw));
+      expect([tested.result?.outcome, tested.result?.xp]).toEqual(["recovered", 25]);
+      const hinted = play(dealtStep(start, A.hint));
+      expect([hinted.result?.outcome, hinted.result?.xp]).toEqual(["assisted", 25]);
+    }
+  });
+
+  it("pays +30 to a fixed habit that never reads polarity on exactly 1 of the 4 polarity combinations, per layout", () => {
+    // A habit sees everything except which way the LED sits: the marker's order, where battery plus is, and which clip
+    // is open. It closes the open clip (that much is plain to see), decides whether to flip, then switches on.
+    type Sees = { marker: 0 | 1; plus: PlusSide; open: ClipId };
+    const HABITS: Record<string, (sees: Sees) => boolean> = {
+      "never flip": () => false,
+      "always flip": () => true,
+      "Astra: flip unless the minus clip was open": (v) => v.open !== "minus",
+      "flip when the minus clip was open": (v) => v.open === "minus",
+      "flip marker 1 only": (v) => v.marker === 0,
+      "flip marker 2 only": (v) => v.marker === 1,
+      "flip when battery plus is on the right": (v) => v.plus === "right",
+      "flip when battery plus is on the bottom": (v) => v.plus === "bottom",
+      "flip when battery plus is on the top": (v) => v.plus === "top",
+      "flip when the open clip is on marker 1's plus or marker 2's minus": (v) => (v.marker === 0) === (v.open === "plus"),
+    };
+    for (const [name, flips] of Object.entries(HABITS)) for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) {
+      const wins = WAY_COMBOS.filter((ways) => {
+        let s = dealt(pair, clips, ways);
+        for (const marker of [0, 1] as const) {
+          const sees: Sees = { marker, plus: plusSide(s), open: s.tester.clips.plus ? "minus" : "plus" };
+          s = dealtStep(s, A.clip(sees.open));
+          if (flips(sees)) s = dealtStep(s, A.flip);
+          s = dealtStep(s, A.sw);
+          if (!s.attempt!.markerLit) return false;
+          if (marker === 0) s = dealtStep(s, A.nextMarker);
+        }
+        return s.result?.outcome === "unaided" && s.result.xp === 30;
+      });
+      expect(wins, `${name}, ${pair}, open ${clips}`).toHaveLength(1);
+    }
+  });
+
+  it("clears the hint and its frames when the marker is skipped", () => {
+    for (const setup of MARKER_SETUPS) {
+      const hinted = run(dealt("rightTop", [setup.open, "plus"], [setup.led, "forward"]), [A.hint, A.hint]);
+      const hint = s5Hint(hinted)!;
+      // One frame per part the words name.
+      expect(hint.parts).toHaveLength(setup.led === "reversed" ? 2 : 1);
+      expect(hint.text).toBe(setup.led === "reversed" ? L3["l3.s5.hint2Both"] : L3["l3.s5.hint2Clip"]);
+      const skipped = dealtStep(hinted, A.skip);
+      expect([skipped.result?.outcome, s5Hint(skipped)]).toEqual(["skipped", null]);
     }
   });
 });

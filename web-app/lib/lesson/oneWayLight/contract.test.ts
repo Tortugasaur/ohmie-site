@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { L3, L3_CANONICAL_SHA256, L3_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "94b0c9507b86b30ba8e8423a124f6a5f11db373025cc6e6fbedabf07fae0d553";
+const APPROVED_SHA256 = "04e16a55f350821fb4b7f696c7dbd06d3617de5b76cebd2be7debd9abd75fa1a";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/oneWayLight");
 const uiDir = join(root, "components/lesson/oneWayLight");
@@ -42,7 +42,7 @@ describe("canonical copy", () => {
   });
 
   it("generates contract.ts key for key and value for value", () => {
-    expect(pieces).toHaveLength(248);
+    expect(pieces).toHaveLength(264);
     expect(Object.keys(L3)).toEqual(pieces.map((p) => p.id));
     for (const piece of pieces) expect((L3 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
   });
