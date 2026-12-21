@@ -144,6 +144,18 @@
   .l4-root .il-chip { font-size: 11.5px; padding: 3px 7px; }
 }
 
+/* Short windows (1280x640): the rail closes its gaps and the open Engineering depth line sits tight under its toggle,
+   so the heading stays on screen with depth open on Screens 2 and 3, in forced colours too. */
+@media (max-height: 700px) {
+  .l4-root .il-card-body { gap: 4px; padding-top: 8px; padding-bottom: 6px; }
+  .l4-root .il-prompt { padding-top: 5px; padding-bottom: 5px; }
+  .l4-root .il-depth, .l4-root .il-depth-locked { padding-top: 2px; }
+  .l4-root .il-depth-toggle { margin: 0; padding: 1px 2px; }
+  .l4-root .il-depth-text { margin: 2px 0 0; font-size: 13px; line-height: 1.3; }
+}
+/* Stacked dock: a seated slot's two lines keep clear of its border. */
+.l4-root[data-layout="stacked"] .l4-seated-slot { font-size: 11.5px; line-height: 1.12; padding: 0 8px; gap: 4px; }
+
 @media (prefers-reduced-motion: reduce) {
   .l4-face, .l4-part, .l4-vignette-lamp, .l4-switch-knob::after { transition: none; }
   .l4-copper-layer, .l4-flash, .l4-vignette { animation: none; }
