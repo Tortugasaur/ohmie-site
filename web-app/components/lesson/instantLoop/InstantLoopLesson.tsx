@@ -19,6 +19,7 @@ import {
   GUIDED_FAULT,
   applyAction,
   benchForFault,
+  checkFaultFor,
   benchPill,
   clipStateLine,
   dealFault,
@@ -33,6 +34,7 @@ import {
   supplyPill,
   type Bench,
   type BenchAction,
+  type ClipId,
   type FaultSetup,
 } from "@/lib/lesson/instantLoop/bench";
 import {
@@ -85,6 +87,8 @@ import { useProgress } from "@/lib/sync/progressContext";
 import { FortScene } from "./FortScene";
 import { LampCutaway } from "./LampCutaway";
 import { SupplyBench } from "./SupplyBench";
+
+const isClipId = (id: ClipId | null): id is ClipId => id !== null;
 
 const SOUNDS = {
   switch: "ff_mode.wav",
@@ -170,6 +174,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const [entryCaption, setEntryCaption] = useState<string | null>(null);
 
   const attemptId = useRef(1);
+  /** Compound clips dealt this session (Card 7 and replays); Replay lesson keeps it so a remembered fix is never re-dealt. */
+  const dealtCompound = useRef<FaultSetup["openClip"][]>([]);
+  const card7Setup = useRef<FaultSetup | null>(null);
   const skipped = useRef(false);
   const sessionBest = useRef<RunResult | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -241,9 +248,14 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       setReplay((r) => ({ ...r, active: false }));
       setZooming(false);
       if (next.id === "c7") {
-        const keep = attempt && !attempt.solved && attempt.setup === CHECK_FAULT ? attempt : startAttempt(CHECK_FAULT, attemptId.current++);
+        const reuse = attempt && !attempt.solved && card7Setup.current !== null && attempt.setup === card7Setup.current;
+        const keep = reuse ? attempt : startAttempt(checkFaultFor(dealtCompound.current.filter(isClipId)), attemptId.current++);
+        if (!reuse) {
+          card7Setup.current = keep.setup;
+          dealtCompound.current = [...dealtCompound.current, keep.setup.openClip];
+        }
         setAttempt({ ...keep, touched: false });
-        nextBench = benchForFault(CHECK_FAULT);
+        nextBench = benchForFault(keep.setup);
       }
       setBench(nextBench);
       let entry: string | null = null;
@@ -326,7 +338,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   // ── Replay ───────────────────────────────────────────────────────────────────
   const dealFresh = useCallback(() => {
     const previous = replay.previous ?? attempt?.setup ?? null;
-    const setup = dealFault(previous, Math.random, { mastery: !mastery });
+    const setup = dealFault(previous, Math.random, { mastery: !mastery, avoid: dealtCompound.current.filter(isClipId) });
+    if (setup.variant === "compound") dealtCompound.current = [...dealtCompound.current, setup.openClip];
     const fresh = startAttempt(setup, attemptId.current++);
     setAttempt(fresh);
     setBench(benchForFault(setup));

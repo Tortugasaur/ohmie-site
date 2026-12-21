@@ -1,0 +1,29 @@
+{
+  "lessons": [
+    {
+      "id": 1,
+      "title": "Instant Loop 1e5820d Final Copy Resolution (After-Glow, Reduced Motion, Runner & Switch Aria)",
+      "pieces": [
+        {"id": "l1.c1.switchAria", "role": "option", "new": "Fort lamp switch"},
+        {"id": "l1.c4.bulbCalloutGlow", "role": "option", "new": "Still drifting (bulb lit)"},
+        {"id": "l1.c4.showGlowButton", "role": "option", "new": "Show filament glow"},
+        {"id": "l1.c4.showGlowAria", "role": "option", "new": "Show filament heating and visible glow"},
+
+        {"id": "l1.runner.continue", "role": "option", "new": "Continue"},
+        {"id": "l1.runner.depthToggle", "role": "option", "new": "Engineering depth"},
+        {"id": "l1.runner.upNextHeading", "role": "option", "new": "Up next"},
+        {"id": "l1.runner.replayLesson", "role": "option", "new": "Replay from start"},
+        {"id": "l1.runner.nextPage", "role": "option", "new": "Next page"},
+        {"id": "l1.runner.modeExplore", "role": "option", "new": "Explore"},
+        {"id": "l1.runner.modeDiagnose", "role": "option", "new": "Diagnose"},
+        {"id": "l1.runner.modeCheck", "role": "option", "new": "Check"},
+        {"id": "l1.runner.modeRecap", "role": "option", "new": "Recap"},
+        {"id": "l1.runner.nextComingSoon", "role": "bench_prompt", "new": "Continue: {title} · Coming soon"},
+        {"id": "l1.runner.exitAria", "role": "option", "new": "Exit to Home"},
+        {"id": "l1.runner.qaBadge", "role": "option", "new": "Private QA preview"},
+        {"id": "l1.runner.soundOnAria", "role": "option", "new": "Turn sound on"},
+        {"id": "l1.runner.soundOffAria", "role": "option", "new": "Turn sound off"}
+      ]
+    }
+  ]
+}

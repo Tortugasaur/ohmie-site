@@ -6,6 +6,8 @@ import astra from "./source/instant_loop_astra_recheck_v4_1.json";
 import canvas from "./source/instant_loop_v4_1_canvas_addendum.json";
 import supplement from "./source/instant_loop_v4_1_w1_w6_supplement.json";
 import sheetBC from "./source/instant_loop_sheetbc_3keys.json";
+import finalCopy from "./source/instant_loop_v4_1_final_copy_resolution.json";
+import conditional from "./source/instant_loop_1e5820d_conditional_supplement_v2.json";
 import { IL } from "./contract";
 import { CARDS, CARRIED, type DiscoveryCard } from "./lesson";
 
@@ -24,7 +26,12 @@ interface Source {
 }
 
 const SOURCES = [astra, canvas, supplement, sheetBC] as unknown as Source[];
-const pieces = SOURCES.flatMap((source) => source.lessons.flatMap((lesson) => lesson.pieces));
+// Leo's 1e5820d overlays apply last and replace a base key when they share an id.
+const OVERLAYS = [finalCopy, conditional] as unknown as Source[];
+const overlayPieces = OVERLAYS.flatMap((source) => source.lessons.flatMap((lesson) => lesson.pieces));
+const overlayIds = new Set(overlayPieces.map((piece) => piece.id));
+const basePieces = SOURCES.flatMap((source) => source.lessons.flatMap((lesson) => lesson.pieces));
+const pieces = [...basePieces.filter((piece) => !overlayIds.has(piece.id)), ...overlayPieces];
 const questions = SOURCES.flatMap((source) => source.lessons.flatMap((lesson) => lesson.questions ?? []));
 const contract = IL as Record<string, string>;
 
@@ -39,16 +46,31 @@ describe("Instant Loop v4.1 copy contract", () => {
     expect(Object.keys(contract)).toHaveLength(ids.size);
   });
 
-  it("has no conflicting duplicates across the four JSONs", () => {
+  it("has no conflicting duplicates across the four base JSONs or within the overlays", () => {
+    for (const group of [basePieces, overlayPieces]) {
+      const seen = new Map<string, string>();
+      for (const piece of group) {
+        if (seen.has(piece.id)) expect(piece.new, piece.id).toBe(seen.get(piece.id));
+        seen.set(piece.id, piece.new);
+      }
+    }
+  });
+
+  it("applies the overlays over the base keys they replace", () => {
+    expect(overlayPieces.length).toBe(35);
+    for (const piece of overlayPieces) expect(contract[piece.id], piece.id).toBe(piece.new);
+  });
+
+  it("keeps base duplicates consistent", () => {
     const seen = new Map<string, string>();
-    for (const piece of pieces) {
+    for (const piece of basePieces) {
       if (seen.has(piece.id)) expect(piece.new, piece.id).toBe(seen.get(piece.id));
       seen.set(piece.id, piece.new);
     }
   });
 
   it("ships no placeholder or designer annotation", () => {
-    const allowed = new Set(["{pct}", "{V}", "{state}", "{name}"]);
+    const allowed = new Set(["{pct}", "{V}", "{state}", "{name}", "{title}"]);
     const strings = [...Object.values(contract), ...Object.values(CARRIED)];
     for (const text of strings) {
       expect(text.trim(), text).not.toBe("");

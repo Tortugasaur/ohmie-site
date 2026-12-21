@@ -191,28 +191,28 @@ export const CHECK_FAULT: FaultSetup = { variant: "compound", openClip: "lampIn"
 export function dealFault(
   previous: FaultSetup | null,
   random: () => number = Math.random,
-  options: { mastery?: boolean } = {},
+  options: { mastery?: boolean; avoid?: readonly ClipId[] } = {},
 ): FaultSetup {
   const pick = <T,>(items: readonly T[]): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
   if (options.mastery) {
-    const fresh = CLIP_IDS.filter((id) => !previous || previous.variant !== "compound" || previous.openClip !== id);
-    return { variant: "compound", openClip: pick(fresh) };
+    const last = previous?.variant === "compound" ? previous.openClip : null;
+    const unseen = CLIP_IDS.filter((id) => id !== last && !(options.avoid ?? []).includes(id));
+    return { variant: "compound", openClip: pick(unseen.length > 0 ? unseen : CLIP_IDS.filter((id) => id !== last)) };
   }
   const variant = pick(FAULT_VARIANTS.filter((v) => v !== previous?.variant));
   return { variant, openClip: variant === "zeroSupply" ? null : pick(CLIP_IDS) };
 }
 
+/**
+ * Card 7's fault for this run: CHECK_FAULT the first time; after any compound clip was dealt this session (Card 7 or a
+ * replay), a compound fault on a clip not dealt yet, so a remembered repair is never credited as a fresh unaided check.
+ */
+export function checkFaultFor(dealt: readonly ClipId[], random: () => number = Math.random): FaultSetup {
+  if (dealt.length === 0) return CHECK_FAULT;
+  return dealFault(null, random, { mastery: true, avoid: dealt });
+}
+
 /** Only a compound fault tests both rules, so only it can certify unaided mastery. */
 export function isMasteryCheck(setup: FaultSetup): boolean {
   return setup.variant === "compound";
-}
-
-/** Card 6 l1.c6.wrongBattery premise: full supply voltage, yet zero current because a clip is open. */
-export function supplyLineHolds(bench: Bench): boolean {
-  return bench.pct === 100 && openClips(bench).length > 0;
-}
-
-/** Card 6 wrong-switch premise: the switch is on and a clip gap keeps charges from drifting. */
-export function switchLineHolds(bench: Bench): boolean {
-  return bench.switchClosed && openClips(bench).length > 0;
 }

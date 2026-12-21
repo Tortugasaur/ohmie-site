@@ -1,0 +1,32 @@
+{
+  "lessons": [
+    {
+      "id": 1,
+      "title": "Instant Loop 1e5820d Conditional Feedback & Model Wording Supplement v2",
+      "pieces": [
+        {"id": "l1.c3.eng", "role": "bench_explanation", "new": "Supply voltage sets potential difference (0 to 3.0 V ideal). Using a fixed 12 ohm model resistance, 90% gives 2.70 V and 225 mA."},
+
+        {"id": "l1.c4.schematicNote", "role": "bench_explanation", "new": "Slowed schematic: drift and filament heating begin when switched on, while visible glow appears later."},
+        {"id": "l1.c4.stripT1Body", "role": "option", "new": "Drift and heating start, bulb dark"},
+        {"id": "l1.c4.stripT2Title", "role": "option", "new": "Step 3: Visible glow"},
+        {"id": "l1.c4.stripT2Body", "role": "option", "new": "Filament gets hot enough to glow"},
+        {"id": "l1.c4.pausedAdvancePrompt", "role": "bench_prompt", "new": "Press Play to watch glow follow."},
+        {"id": "l1.c4.eng", "role": "bench_explanation", "new": "A rapid, finite-speed field change starts local bulb drift and heating before the marker shifts far. Visible incandescence appears later."},
+
+        {"id": "l1.c5.clipOpenNeutral", "role": "option", "new": "Open · No steady drift"},
+
+        {"id": "l1.c6.checkSupplyActiveLoopOpen", "role": "bench_explanation", "new": "The supply already has active voltage, yet current is zero. Check every clip on both sides of the lamp for gaps."},
+        {"id": "l1.c6.checkSupplySwitchOpen", "role": "bench_explanation", "new": "The supply still provides voltage, but the circuit switch is open. Close the switch and check every clip around the loop."},
+        {"id": "l1.c6.checkSupplyZero", "role": "bench_explanation", "new": "Supply voltage is set to 0%. Raise supply voltage above 0% and check that the switch and every clip are closed."},
+        {"id": "l1.c6.successRestored", "role": "bench_explanation", "new": "Fixed. With active supply voltage, the switch closed, and every clip connected, sustained current now flows around the closed loop."},
+
+        {"id": "l1.c7.hintSwitchAndGap", "role": "bench_explanation", "new": "Assisted hint: supply voltage is up, but the loop is still open. Check both the switch and every clip."},
+        {"id": "l1.c7.hintSwitchOnly", "role": "bench_explanation", "new": "Assisted hint: supply voltage is up and clips are closed, so check the circuit switch."},
+
+        {"id": "l1.c8.textSkipped", "role": "teaching_page", "new": "Preview reached via skip. Complete the bench checks without skipping to earn XP. Next puzzle: why copper carries current while plastic blocks it."},
+        {"id": "l1.c8.bestUnaidedSession", "role": "option", "new": "Session best: +30 XP (unaided)"},
+        {"id": "l1.c8.bestAssistedSession", "role": "option", "new": "Session best: +25 XP (assisted)"}
+      ]
+    }
+  ]
+}

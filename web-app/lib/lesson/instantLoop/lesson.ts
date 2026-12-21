@@ -15,7 +15,7 @@ import {
   isPlusSide,
   isRestored,
   openClips,
-  supplyLineHolds,
+  GUIDED_FAULT,
   type Bench,
   type BenchAction,
   type ClipId,
@@ -24,15 +24,16 @@ import {
 
 /**
  * Strings the v4.1 contract does not carry, kept from Leo's and Neon High's earlier approved passes (no battery words,
- * so v4.1 did not reissue them). Listed in the hand-off for Leo to confirm.
+ * so v4.1 did not reissue them). Leo confirmed every one unchanged in the 1e5820d copy resolution (Teaching.md 4);
+ * the key each one answers to is in its comment.
  */
 export const CARRIED = {
   /** l1.c6.prompt (Leo's Card 6 spec, item 558). */
   c6Prompt: "Find and fix the fault.",
-  /** Student guess chips (supplement group 1), as drawn on Sheets A and C. */
+  /** l1.peoe.betUntested / l1.peoe.betDidNotHold (supplement group 1), as drawn on Sheets A and C. */
   betUntested: "Untested",
   betDidNotHold: "Didn't hold",
-  /** Leo's Card 7 revision labels. */
+  /** l1.c7.showHintLabel / l1.c7.replayUnaidedLabel (Leo's Card 7 revision). */
   showHint: "Show hint",
   replayUnaided: "Replay fresh fault (unaided)",
   /** l1.c8.replayLabel (Leo). */
@@ -40,11 +41,13 @@ export const CARRIED = {
   /** l1.replay.* practice lines (supplement group 2). */
   gapUnaided: "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
   practiceAssisted: "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
-  /** l1.c8.thisRun* / best* (supplement group 7). */
+  /** l1.c8.thisRunUnaided / l1.c8.thisRunAssisted (supplement group 7). Best lines use l1.c8.best*Session (QA stores nothing). */
   thisRunUnaided: "This run: +30 XP · Unaided fault check passed",
   thisRunAssisted: "This run: +25 XP · Fault check passed with help",
-  bestUnaided: "Best: +30 XP · Unaided",
-  bestAssisted: "Best: +25 XP · With help",
+  /** l1.c5.liveDone (switchItOn script, confirmed in the 1e5820d copy resolution). */
+  c5LiveDone: "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.",
+  /** l1.c6.wrongSwitchOnly (switchItOn script, confirmed in the 1e5820d copy resolution). */
+  c6WrongSwitchOnly: "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
 } as const;
 
 export const CHARACTER = { student: "Student Ohmie", professor: "Professor Ohmie" } as const;
@@ -305,6 +308,14 @@ export function trackObserve(id: DiscoveryId, progress: Observe, before: Bench, 
     next.done = next.sawHigh && next.sawZero;
     return next;
   }
+  if (id === "c5") {
+    // A power interruption (switch off or supply at 0%) voids any cycle still waiting for its reclose, even if power
+    // comes back before the reclose. Sides already counted stay counted.
+    const powerLost =
+      (action.type === "toggleSwitch" && before.switchClosed && !after.switchClosed) ||
+      (action.type === "setPct" && before.pct > 0 && after.pct === 0);
+    if (powerLost) next.opened = next.opened.filter((item) => next.reclosed.includes(item));
+  }
   if (id === "c5" && action.type === "toggleClip") {
     const clip = action.id;
     if (!after.clips[clip] && before.clips[clip]) {
@@ -411,23 +422,39 @@ export const C5_NUDGE_TEXT: Record<C5Nudge, string> = {
 // ── Card 6 guided fault ───────────────────────────────────────────────────────
 
 export interface Guided {
-  /** l1.c6.wrongBattery shows while its premise holds after the learner checked or moved the supply. */
-  supplyChecked: boolean;
+  /** The learner's last diagnostic move: checking or moving the supply, or flipping the switch. */
+  last: "supply" | "switch" | null;
+  /** Any supply, switch or other-clip edit: the repair is no longer the lone original lampOut fix. */
+  edited: boolean;
   done: boolean;
 }
 
-export const FRESH_GUIDED: Guided = { supplyChecked: false, done: false };
+export const FRESH_GUIDED: Guided = { last: null, edited: false, done: false };
 
 export function trackGuided(progress: Guided, after: Bench, action: BenchAction): Guided {
   if (progress.done) return progress;
-  if (isRestored(after)) return { ...progress, done: true };
-  if (action.type === "checkSupply" || action.type === "setPct") return { ...progress, supplyChecked: true };
-  return progress;
+  const edited =
+    progress.edited ||
+    action.type === "setPct" ||
+    action.type === "toggleSwitch" ||
+    (action.type === "toggleClip" && action.id !== GUIDED_FAULT.openClip);
+  const last = action.type === "checkSupply" || action.type === "setPct" ? "supply" : action.type === "toggleSwitch" ? "switch" : progress.last;
+  return { last, edited, done: isRestored(after) };
+}
+
+/** Card 6 supply-check line (Correction.md 1): one exhaustive, state-true line for the bench as it is now. */
+export function c6SupplyLine(bench: Bench): string {
+  const open = openClips(bench);
+  if (bench.pct === 0) return IL["l1.c6.checkSupplyZero"];
+  if (!bench.switchClosed) return IL["l1.c6.checkSupplySwitchOpen"];
+  if (bench.pct === 100 && open.length === 1 && open[0] === GUIDED_FAULT.openClip) return IL["l1.c6.wrongBattery"];
+  return IL["l1.c6.checkSupplyActiveLoopOpen"];
 }
 
 export function guidedLine(progress: Guided, bench: Bench): string | null {
-  if (progress.done) return IL["l1.c6.success"];
-  if (progress.supplyChecked && supplyLineHolds(bench)) return IL["l1.c6.wrongBattery"];
+  if (progress.done) return progress.edited ? IL["l1.c6.successRestored"] : IL["l1.c6.success"];
+  if (progress.last === "supply") return c6SupplyLine(bench);
+  if (progress.last === "switch" && bench.switchClosed && bench.pct > 0 && openClips(bench).length > 0) return CARRIED.c6WrongSwitchOnly;
   return null;
 }
 
@@ -436,8 +463,11 @@ export function guidedLine(progress: Guided, bench: Bench): string | null {
 /** The hint whose condition holds right now, or null once restored. */
 export function hintFor(bench: Bench): string | null {
   if (isRestored(bench)) return null;
+  const open = openClips(bench).length;
   if (isLoopClosed(bench) && bench.pct === 0) return IL["l1.c7.hintLoopClosedNoPush"];
-  if (bench.pct > 0 && openClips(bench).length > 0) return IL["l1.c7.hintPushOnGapOpen"];
+  if (bench.pct > 0 && bench.switchClosed && open > 0) return IL["l1.c7.hintPushOnGapOpen"];
+  if (bench.pct > 0 && !bench.switchClosed && open > 0) return IL["l1.c7.hintSwitchAndGap"];
+  if (bench.pct > 0 && !bench.switchClosed && open === 0) return IL["l1.c7.hintSwitchOnly"];
   return IL["l1.c7.hintBothOpen"];
 }
 
@@ -465,7 +495,7 @@ export function resultLines(thisRun: RunResult | null, best: RunResult | null): 
   if (!thisRun) return { thisRun: null, best: null };
   return {
     thisRun: thisRun.unaided ? CARRIED.thisRunUnaided : CARRIED.thisRunAssisted,
-    best: best && best.xp > thisRun.xp ? (best.unaided ? CARRIED.bestUnaided : CARRIED.bestAssisted) : null,
+    best: best && best.xp > thisRun.xp ? (best.unaided ? IL["l1.c8.bestUnaidedSession"] : IL["l1.c8.bestAssistedSession"]) : null,
   };
 }
 

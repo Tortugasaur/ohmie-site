@@ -12,6 +12,7 @@ import {
   applyAction,
   benchForFault,
   benchPill,
+  checkFaultFor,
   dealFault,
   isLit,
   isRestored,
@@ -228,6 +229,19 @@ describe("Card 5 side cycles", () => {
     expect(sideCycles(one.progress)).toEqual({ plus: true, minus: false });
   });
 
+  it("voids a pending cycle on a power interruption, even when power returns before the reclose (Teaching P1)", () => {
+    for (const cut of [[SWITCH, SWITCH], [pct(0), pct(100)]] as BenchAction[][]) {
+      const run = observeRun("c5", lit, [toggle("supplyPlus"), ...cut, toggle("supplyPlus")]);
+      expect(sideCycles(run.progress)).toEqual({ plus: false, minus: false });
+    }
+    // A side already counted stays counted through a later interruption.
+    const kept = observeRun("c5", lit, [toggle("lampIn"), toggle("lampIn"), toggle("lampOut"), SWITCH, SWITCH, toggle("lampOut")]);
+    expect(sideCycles(kept.progress)).toEqual({ plus: true, minus: false });
+    // A fresh powered cycle after the interruption still counts.
+    const redo = observeRun("c5", lit, [toggle("lampOut"), pct(0), pct(100), toggle("lampOut"), toggle("lampOut"), toggle("lampOut")]);
+    expect(sideCycles(redo.progress)).toEqual({ plus: false, minus: true });
+  });
+
   it("does not count an opening on a dark lamp or a cycle voided by a second open clip", () => {
     const dark = observeRun("c5", lit, [pct(0), toggle("lampIn"), pct(100), toggle("lampIn")]);
     expect(sideCycles(dark.progress).plus).toBe(false);
@@ -265,19 +279,40 @@ describe("Card 6 guided fault", () => {
     expect(isLit(bench)).toBe(false);
   });
 
-  it("shows the supply line only after a supply check and while its premise holds", () => {
+  const run = (actions: BenchAction[]) => {
     let bench = benchForFault(GUIDED_FAULT);
     let progress = FRESH_GUIDED;
-    expect(guidedLine(progress, bench)).toBeNull();
-    progress = trackGuided(progress, bench, { type: "checkSupply" });
-    expect(guidedLine(progress, bench)).toBe(IL["l1.c6.wrongBattery"]);
-    bench = applyAction(bench, pct(50));
-    progress = trackGuided(progress, bench, pct(50));
-    expect(guidedLine(progress, bench)).toBeNull();
-    bench = applyAction(bench, toggle("lampOut"));
-    progress = trackGuided(progress, bench, toggle("lampOut"));
-    expect(progress.done).toBe(true);
-    expect(guidedLine(progress, bench)).toBe(IL["l1.c6.success"]);
+    for (const action of actions) {
+      bench = applyAction(bench, action);
+      progress = trackGuided(progress, bench, action);
+    }
+    return { bench, progress, line: guidedLine(progress, bench) };
+  };
+
+  it("shows a state-true supply line after a supply check (Correction.md 1)", () => {
+    expect(run([]).line).toBeNull();
+    expect(run([{ type: "checkSupply" }]).line).toBe(IL["l1.c6.wrongBattery"]);
+    expect(run([pct(50)]).line).toBe(IL["l1.c6.checkSupplyActiveLoopOpen"]);
+    expect(run([toggle("lampIn"), { type: "checkSupply" }]).line).toBe(IL["l1.c6.checkSupplyActiveLoopOpen"]);
+    expect(run([{ type: "toggleSwitch" }, { type: "checkSupply" }]).line).toBe(IL["l1.c6.checkSupplySwitchOpen"]);
+    expect(run([pct(0)]).line).toBe(IL["l1.c6.checkSupplyZero"]);
+    expect(run([{ type: "toggleSwitch" }, pct(0)]).line).toBe(IL["l1.c6.checkSupplyZero"]);
+  });
+
+  it("names the lone lampOut repair only when nothing else was edited", () => {
+    expect(run([toggle("lampOut")]).line).toBe(IL["l1.c6.success"]);
+    expect(run([{ type: "checkSupply" }, toggle("lampOut")]).line).toBe(IL["l1.c6.success"]);
+    expect(run([pct(50), toggle("lampOut")]).line).toBe(IL["l1.c6.successRestored"]);
+    expect(run([pct(0), pct(100), toggle("lampOut")]).line).toBe(IL["l1.c6.successRestored"]);
+    expect(run([{ type: "toggleSwitch" }, { type: "toggleSwitch" }, toggle("lampOut")]).line).toBe(IL["l1.c6.successRestored"]);
+    expect(run([toggle("lampIn"), toggle("lampIn"), toggle("lampOut")]).line).toBe(IL["l1.c6.successRestored"]);
+    expect(run([toggle("lampOut"), toggle("lampOut")]).progress.done).toBe(true);
+  });
+
+  it("answers a switch flip with the switch-only line while a gap holds the lamp dark", () => {
+    expect(run([{ type: "toggleSwitch" }, { type: "toggleSwitch" }]).line).toBe(CARRIED.c6WrongSwitchOnly);
+    expect(run([{ type: "toggleSwitch" }]).line).toBeNull();
+    expect(run([pct(0), { type: "toggleSwitch" }, { type: "toggleSwitch" }]).line).toBeNull();
   });
 
   it("never names the gap in the bench pill", () => {
@@ -290,6 +325,42 @@ describe("Card 6 guided fault", () => {
         expect(pill).not.toBe(IL["l1.c5.statusPillOpen"]);
         for (const name of names) expect(pill).not.toContain(name);
       }
+    }
+  });
+});
+
+describe("Card 7 hint branches (Conditional.md 5)", () => {
+  const bench = (switchClosed: boolean, value: number, open: ClipId[] = []) => {
+    const clips = allClips();
+    for (const id of open) clips[id] = false;
+    return makeBench({ switchClosed, pct: value, clips });
+  };
+  it("picks the one hint whose condition holds and never names the open clip", () => {
+    expect(hintFor(bench(true, 0))).toBe(IL["l1.c7.hintLoopClosedNoPush"]);
+    expect(hintFor(bench(true, 50, ["lampIn"]))).toBe(IL["l1.c7.hintPushOnGapOpen"]);
+    expect(hintFor(bench(false, 50, ["lampIn"]))).toBe(IL["l1.c7.hintSwitchAndGap"]);
+    expect(hintFor(bench(false, 50))).toBe(IL["l1.c7.hintSwitchOnly"]);
+    expect(hintFor(bench(false, 0, ["lampIn"]))).toBe(IL["l1.c7.hintBothOpen"]);
+    expect(hintFor(bench(true, 0, ["lampIn"]))).toBe(IL["l1.c7.hintBothOpen"]);
+    expect(hintFor(bench(true, 50))).toBeNull();
+  });
+});
+
+describe("Card 7 deals a fresh compound clip after any earlier compound deal", () => {
+  it("starts with CHECK_FAULT, then avoids every clip dealt this session", () => {
+    expect(checkFaultFor([])).toBe(CHECK_FAULT);
+    for (let i = 0; i < 40; i += 1) {
+      const setup = checkFaultFor(["lampIn", "switchBulb"], () => (i % 10) / 10);
+      expect(setup.variant).toBe("compound");
+      expect(["lampIn", "switchBulb"]).not.toContain(setup.openClip);
+    }
+    expect(checkFaultFor([...CLIP_IDS]).openClip).not.toBeNull();
+  });
+
+  it("replay deals avoid clips dealt earlier in the session while mastery is open", () => {
+    for (let i = 0; i < 40; i += 1) {
+      const setup = dealFault({ variant: "compound", openClip: "supplyMinus" }, () => (i % 10) / 10, { mastery: true, avoid: ["lampIn"] });
+      expect(["lampIn", "supplyMinus"]).not.toContain(setup.openClip);
     }
   });
 });
@@ -361,7 +432,7 @@ describe("Cards 7-8 unaided checks", () => {
     const unaided = { xp: 30, unaided: true };
     const assisted = { xp: 25, unaided: false };
     expect(resultLines(null, null)).toEqual({ thisRun: null, best: null });
-    expect(resultLines(assisted, bestOf(unaided, assisted))).toEqual({ thisRun: CARRIED.thisRunAssisted, best: CARRIED.bestUnaided });
+    expect(resultLines(assisted, bestOf(unaided, assisted))).toEqual({ thisRun: CARRIED.thisRunAssisted, best: IL["l1.c8.bestUnaidedSession"] });
     expect(resultLines(unaided, unaided)).toEqual({ thisRun: CARRIED.thisRunUnaided, best: null });
   });
 });
