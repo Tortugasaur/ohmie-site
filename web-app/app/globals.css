@@ -909,7 +909,8 @@ h2.sio-card-meta:focus { outline: none; }
   .il-root :focus-visible, .il-root .il-hit:focus-visible, .il-option:focus-within { outline-color: Highlight; box-shadow: none; }
   .il-hit { border: 2px solid ButtonText; }
   /* Card 5 legend: clip box borders would cross the numbered badges; the clips stay focusable with the Highlight ring. */
-  .il-bench[data-legend="true"] .il-hit-clip:not(:focus-visible) { border-color: transparent; }
+  /* border-style, not a transparent colour: forced colours repaints border colours as system colours. */
+  .il-bench[data-legend="true"] .il-hit-clip:not(:focus-visible) { border-style: none; }
   /* Progress: system-colour outlines; done is filled, current is filled Highlight and taller, to-do is an outline. */
   .il-root .sio-seg { forced-color-adjust: none; height: 10px; background: Canvas; border: 1.5px solid CanvasText; }
   .il-root .sio-seg[data-state="done"] { background: CanvasText; }
