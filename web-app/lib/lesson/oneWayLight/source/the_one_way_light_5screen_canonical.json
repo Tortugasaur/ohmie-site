@@ -1,0 +1,991 @@
+{
+  "lessons": [
+    {
+      "id": 3,
+      "title": "The One-Way Light (Five-Screen Canonical Teaching Contract)",
+      "pieces": [
+        {
+          "id": "l3.meta.chapter",
+          "role": "option",
+          "new": "Electronics · Path & Loop"
+        },
+        {
+          "id": "l3.meta.title",
+          "role": "option",
+          "new": "The One-Way Light"
+        },
+        {
+          "id": "l3.char.student",
+          "role": "option",
+          "new": "Student Ohmie"
+        },
+        {
+          "id": "l3.char.professor",
+          "role": "option",
+          "new": "Professor Ohmie"
+        },
+        {
+          "id": "l3.runner.continue",
+          "role": "option",
+          "new": "Continue"
+        },
+        {
+          "id": "l3.runner.nextStep",
+          "role": "option",
+          "new": "Next"
+        },
+        {
+          "id": "l3.runner.depthToggle",
+          "role": "option",
+          "new": "Engineering depth"
+        },
+        {
+          "id": "l3.runner.depthLocked",
+          "role": "bench_prompt",
+          "new": "Finish this screen for Engineering depth."
+        },
+        {
+          "id": "l3.runner.upNext",
+          "role": "option",
+          "new": "Up next"
+        },
+        {
+          "id": "l3.runner.nextTitle",
+          "role": "option",
+          "new": "Build a Beacon"
+        },
+        {
+          "id": "l3.runner.nextComingSoon",
+          "role": "bench_prompt",
+          "new": "Continue: Build a Beacon · Coming soon"
+        },
+        {
+          "id": "l3.runner.replayStart",
+          "role": "option",
+          "new": "Replay from start"
+        },
+        {
+          "id": "l3.runner.nextPage",
+          "role": "option",
+          "new": "Next page"
+        },
+        {
+          "id": "l3.runner.exitAria",
+          "role": "option",
+          "new": "Exit to Home"
+        },
+        {
+          "id": "l3.runner.qaBadge",
+          "role": "option",
+          "new": "Private QA preview"
+        },
+        {
+          "id": "l3.runner.soundOnAria",
+          "role": "option",
+          "new": "Turn sound on"
+        },
+        {
+          "id": "l3.runner.soundOffAria",
+          "role": "option",
+          "new": "Turn sound off"
+        },
+        {
+          "id": "l3.runner.progressAria",
+          "role": "option",
+          "new": "Screen {current} of {total}"
+        },
+        {
+          "id": "l3.mode.explore",
+          "role": "option",
+          "new": "Explore"
+        },
+        {
+          "id": "l3.mode.discover",
+          "role": "option",
+          "new": "Discover"
+        },
+        {
+          "id": "l3.mode.model",
+          "role": "option",
+          "new": "Model"
+        },
+        {
+          "id": "l3.mode.guided",
+          "role": "option",
+          "new": "Guided repair"
+        },
+        {
+          "id": "l3.mode.check",
+          "role": "option",
+          "new": "Check"
+        },
+        {
+          "id": "l3.status.lightLit",
+          "role": "option",
+          "new": "Switch on · Light lit"
+        },
+        {
+          "id": "l3.status.lightDarkSwitchOn",
+          "role": "option",
+          "new": "Switch on · Light dark"
+        },
+        {
+          "id": "l3.status.lightOff",
+          "role": "option",
+          "new": "Switch off · Light off"
+        },
+        {
+          "id": "l3.status.controlsLocked",
+          "role": "option",
+          "new": "Controls locked"
+        },
+        {
+          "id": "l3.canvas.batteryPack",
+          "role": "option",
+          "new": "Two AA cells"
+        },
+        {
+          "id": "l3.canvas.symbolPlus",
+          "role": "option",
+          "new": "+"
+        },
+        {
+          "id": "l3.canvas.symbolMinus",
+          "role": "option",
+          "new": "−"
+        },
+        {
+          "id": "l3.canvas.fortBulb",
+          "role": "option",
+          "new": "Fort lamp bulb"
+        },
+        {
+          "id": "l3.canvas.ledTester",
+          "role": "option",
+          "new": "Protected LED tester"
+        },
+        {
+          "id": "l3.canvas.builtInProtection",
+          "role": "option",
+          "new": "Built-in protection"
+        },
+        {
+          "id": "l3.canvas.switchOff",
+          "role": "option",
+          "new": "Switch: off"
+        },
+        {
+          "id": "l3.canvas.switchOn",
+          "role": "option",
+          "new": "Switch: on"
+        },
+        {
+          "id": "l3.canvas.longerLeg",
+          "role": "option",
+          "new": "Longer leg (+)"
+        },
+        {
+          "id": "l3.canvas.shorterLeg",
+          "role": "option",
+          "new": "Shorter leg (−)"
+        },
+        {
+          "id": "l3.canvas.flatRimEdge",
+          "role": "option",
+          "new": "Flat rim edge (−)"
+        },
+        {
+          "id": "l3.s1.paneAria",
+          "role": "option",
+          "new": "Fort bulb and LED tester bench"
+        },
+        {
+          "id": "l3.s1.flipBulbBtn",
+          "role": "option",
+          "new": "Flip fort bulb"
+        },
+        {
+          "id": "l3.s1.ledSwitchAria",
+          "role": "option",
+          "new": "Protected LED tester switch"
+        },
+        {
+          "id": "l3.s1.bulbSwitchAria",
+          "role": "option",
+          "new": "Fort bulb switch"
+        },
+        {
+          "id": "l3.s1.sceneAria",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's fort lamp bulb sits beside a protected LED tester powered by two AA cells."
+        },
+        {
+          "id": "l3.s1.text",
+          "role": "first_page",
+          "new": "Student Ohmie wants a tiny red fort marker light. Flip the fort bulb both ways, then switch on the protected LED tester."
+        },
+        {
+          "id": "l3.s1.prompt",
+          "role": "bench_prompt",
+          "new": "Flip the bulb and power the LED."
+        },
+        {
+          "id": "l3.s1.chipBulbNeeded",
+          "role": "option",
+          "new": "Bulb flip: needed"
+        },
+        {
+          "id": "l3.s1.chipBulbDone",
+          "role": "option",
+          "new": "Bulb flip: done"
+        },
+        {
+          "id": "l3.s1.chipLedNeeded",
+          "role": "option",
+          "new": "LED tester: needed"
+        },
+        {
+          "id": "l3.s1.chipLedDone",
+          "role": "option",
+          "new": "LED tester: done"
+        },
+        {
+          "id": "l3.s1.liveBulbFlipped",
+          "role": "bench_explanation",
+          "new": "Fort bulb flipped around. It stays bright in both directions."
+        },
+        {
+          "id": "l3.s1.liveBulbFlippedOff",
+          "role": "bench_explanation",
+          "new": "Fort bulb flipped while switched off. Turn the bulb switch on to see it light both ways."
+        },
+        {
+          "id": "l3.s1.liveLedLit",
+          "role": "bench_explanation",
+          "new": "Protected LED tester switched on. Built-in protection keeps the tiny red LED safe while it lights up."
+        },
+        {
+          "id": "l3.s1.liveLedOff",
+          "role": "bench_explanation",
+          "new": "Protected LED tester switched off. The red LED went dark."
+        },
+        {
+          "id": "l3.s1.afterBoth",
+          "role": "teaching_page",
+          "new": "The fort bulb stays bright either way, and the protected LED lights cleanly. Test what happens when you flip the LED next."
+        },
+        {
+          "id": "l3.s1.afterBothOff",
+          "role": "teaching_page",
+          "new": "Both tests are logged. You can toggle either switch again, or continue to test flipping the red LED."
+        },
+        {
+          "id": "l3.s1.lockContinue",
+          "role": "bench_prompt",
+          "new": "Test both the bulb and LED first."
+        },
+        {
+          "id": "l3.s2.paneAria",
+          "role": "option",
+          "new": "Protected LED direction test bench"
+        },
+        {
+          "id": "l3.s2.entryLive",
+          "role": "bench_explanation",
+          "new": "Protected LED tester is ready. Pick your prediction before flipping the red LED around."
+        },
+        {
+          "id": "l3.s2.studentGuessLabel",
+          "role": "option",
+          "new": "Student Ohmie's guess"
+        },
+        {
+          "id": "l3.s2.studentChipUntested",
+          "role": "option",
+          "new": "Untested"
+        },
+        {
+          "id": "l3.s2.studentChipDidNotHold",
+          "role": "option",
+          "new": "Didn't hold"
+        },
+        {
+          "id": "l3.s2.studentBet",
+          "role": "bench_explanation",
+          "new": "Student Ohmie thinks the tiny red LED will stay bright when flipped around, just like the fort bulb."
+        },
+        {
+          "id": "l3.s2.studentDidNotHold",
+          "role": "bench_explanation",
+          "new": "Student Ohmie's guess did not hold. Flipping the red LED around turned it completely dark."
+        },
+        {
+          "id": "l3.s2.stepPredict",
+          "role": "option",
+          "new": "Predict"
+        },
+        {
+          "id": "l3.s2.stepWhy",
+          "role": "option",
+          "new": "Why?"
+        },
+        {
+          "id": "l3.s2.stepTest",
+          "role": "option",
+          "new": "Test"
+        },
+        {
+          "id": "l3.s2.stepExplain",
+          "role": "option",
+          "new": "Explain"
+        },
+        {
+          "id": "l3.s2.yourPrediction",
+          "role": "option",
+          "new": "Your prediction"
+        },
+        {
+          "id": "l3.s2.yourReason",
+          "role": "option",
+          "new": "Your reason"
+        },
+        {
+          "id": "l3.s2.predict.stem",
+          "role": "stem",
+          "new": "If you flip the red LED around in the protected tester while the switch is on, what happens?"
+        },
+        {
+          "id": "l3.s2.predict.opt0",
+          "role": "option",
+          "new": "It lights up normally"
+        },
+        {
+          "id": "l3.s2.predict.opt1",
+          "role": "option",
+          "new": "It glows another color"
+        },
+        {
+          "id": "l3.s2.predict.opt2",
+          "role": "option",
+          "new": "It stays dark"
+        },
+        {
+          "id": "l3.s2.predict.opt3",
+          "role": "option",
+          "new": "I am not sure yet"
+        },
+        {
+          "id": "l3.s2.lockPredict",
+          "role": "bench_prompt",
+          "new": "Pick a prediction to continue."
+        },
+        {
+          "id": "l3.s2.why.stem",
+          "role": "stem",
+          "new": "Why do you think that happens?"
+        },
+        {
+          "id": "l3.s2.why.opt0",
+          "role": "option",
+          "new": "Lights work in either direction"
+        },
+        {
+          "id": "l3.s2.why.opt1",
+          "role": "option",
+          "new": "Current passes only one way"
+        },
+        {
+          "id": "l3.s2.why.opt2",
+          "role": "option",
+          "new": "Flipping swaps the LED color"
+        },
+        {
+          "id": "l3.s2.why.opt3",
+          "role": "option",
+          "new": "I want to test and see"
+        },
+        {
+          "id": "l3.s2.commitTest",
+          "role": "option",
+          "new": "Test flipping the LED"
+        },
+        {
+          "id": "l3.s2.lockWhy",
+          "role": "bench_prompt",
+          "new": "Pick a reason to test LED."
+        },
+        {
+          "id": "l3.s2.test.text",
+          "role": "teaching_page",
+          "new": "Flip the red LED in the protected tester while the switch is on, then flip it back to compare both directions."
+        },
+        {
+          "id": "l3.s2.test.prompt",
+          "role": "bench_prompt",
+          "new": "Flip the LED both ways while on."
+        },
+        {
+          "id": "l3.s2.test.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Switch on, then flip the LED."
+        },
+        {
+          "id": "l3.s2.test.nudgeSwitchOn",
+          "role": "bench_explanation",
+          "new": "Flip the tester switch on first so you can compare both LED directions under power."
+        },
+        {
+          "id": "l3.s2.test.nudgeFlipBack",
+          "role": "bench_explanation",
+          "new": "Reversed LED stayed dark. Flip it back around to confirm it lights again in the forward direction."
+        },
+        {
+          "id": "l3.s2.test.lockContinue",
+          "role": "bench_prompt",
+          "new": "Test both LED directions first."
+        },
+        {
+          "id": "l3.s2.test.simNote",
+          "role": "bench_explanation",
+          "new": "Virtual tester only: power off real circuits before turning parts around."
+        },
+        {
+          "id": "l3.s2.flipLedBtn",
+          "role": "option",
+          "new": "Flip LED around"
+        },
+        {
+          "id": "l3.s2.liveReversedDark",
+          "role": "bench_explanation",
+          "new": "LED reversed in the tester. Even with a closed loop, the red LED stays dark."
+        },
+        {
+          "id": "l3.s2.liveForwardLit",
+          "role": "bench_explanation",
+          "new": "LED placed forward in the tester. The red LED lights up right away."
+        },
+        {
+          "id": "l3.s2.fb.bothMatched",
+          "role": "bench_explanation",
+          "new": "Your prediction and reason matched the tester. The red LED only lets current pass one way."
+        },
+        {
+          "id": "l3.s2.fb.outcomeOnly",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the dark LED, though the reason is that an LED blocks reverse current."
+        },
+        {
+          "id": "l3.s2.fb.outcomeUncertainWhy",
+          "role": "bench_explanation",
+          "new": "Your prediction matched the tester, and flipping the LED both ways showed why it stays dark."
+        },
+        {
+          "id": "l3.s2.fb.reasonOnly",
+          "role": "bench_explanation",
+          "new": "Your reason was on track, though the reversed LED stayed completely dark."
+        },
+        {
+          "id": "l3.s2.fb.uncertainWithReason",
+          "role": "bench_explanation",
+          "new": "Testing settled your open guess, and your reason matched how the LED blocks reverse current."
+        },
+        {
+          "id": "l3.s2.fb.uncertainExplored",
+          "role": "bench_explanation",
+          "new": "Testing both directions settled the guess. Unlike the fort bulb, the LED lights in only one direction."
+        },
+        {
+          "id": "l3.s2.fb.neitherMatched",
+          "role": "bench_explanation",
+          "new": "The reversed LED stayed completely dark, surprising both your guess and Student Ohmie."
+        },
+        {
+          "id": "l3.s2.reconcile.stem",
+          "role": "stem",
+          "new": "How does a red LED behave differently from the fort bulb?"
+        },
+        {
+          "id": "l3.s2.reconcile.opt0",
+          "role": "option",
+          "new": "An LED lights only one way"
+        },
+        {
+          "id": "l3.s2.reconcile.opt1",
+          "role": "option",
+          "new": "An LED lights in both directions"
+        },
+        {
+          "id": "l3.s2.badgeFits",
+          "role": "option",
+          "new": "Fits evidence"
+        },
+        {
+          "id": "l3.s2.badgeCheck",
+          "role": "option",
+          "new": "Check evidence"
+        },
+        {
+          "id": "l3.s2.lockReconcile",
+          "role": "bench_prompt",
+          "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "l3.s2.reconcile.explain",
+          "role": "bench_explanation",
+          "new": "An LED is a one-way light. Current passes through it in one direction and gets blocked in reverse, even in a closed loop."
+        },
+        {
+          "id": "l3.s2.eng",
+          "role": "bench_explanation",
+          "new": "LED stands for light-emitting diode. A diode conducts in forward orientation and blocks reverse current. Built-in protection keeps LED current safe."
+        },
+        {
+          "id": "l3.s3.paneAria",
+          "role": "option",
+          "new": "Standard untrimmed LED clue model"
+        },
+        {
+          "id": "l3.s3.entryLive",
+          "role": "bench_explanation",
+          "new": "Magnified untrimmed LED. Inspect all three orientation clues and align the LED with battery plus and minus."
+        },
+        {
+          "id": "l3.s3.text",
+          "role": "teaching_page",
+          "new": "A standard untrimmed LED has built-in direction clues. Inspect all three clues, then align the LED to light the protected tester."
+        },
+        {
+          "id": "l3.s3.prompt",
+          "role": "bench_prompt",
+          "new": "Inspect all three clues and align LED."
+        },
+        {
+          "id": "l3.s3.clueLongBtn",
+          "role": "option",
+          "new": "Inspect longer leg"
+        },
+        {
+          "id": "l3.s3.clueShortBtn",
+          "role": "option",
+          "new": "Inspect shorter leg"
+        },
+        {
+          "id": "l3.s3.clueFlatBtn",
+          "role": "option",
+          "new": "Inspect flat rim edge"
+        },
+        {
+          "id": "l3.s3.flipAlignBtn",
+          "role": "option",
+          "new": "Flip LED orientation"
+        },
+        {
+          "id": "l3.s3.chipCluesNeeded",
+          "role": "option",
+          "new": "Three clues: needed"
+        },
+        {
+          "id": "l3.s3.chipCluesDone",
+          "role": "option",
+          "new": "Three clues: inspected"
+        },
+        {
+          "id": "l3.s3.chipAlignNeeded",
+          "role": "option",
+          "new": "Tester align: needed"
+        },
+        {
+          "id": "l3.s3.chipAlignDone",
+          "role": "option",
+          "new": "Tester align: lit"
+        },
+        {
+          "id": "l3.s3.clueLongCaption",
+          "role": "bench_explanation",
+          "new": "Longer leg: the plus side (anode). Connect this leg toward the battery plus terminal."
+        },
+        {
+          "id": "l3.s3.clueShortCaption",
+          "role": "bench_explanation",
+          "new": "Shorter leg: the minus side (cathode). Connect this leg toward the battery minus terminal."
+        },
+        {
+          "id": "l3.s3.clueFlatCaption",
+          "role": "bench_explanation",
+          "new": "Flat rim edge: marks the minus side on the plastic lip. It stays clear even if the legs are trimmed."
+        },
+        {
+          "id": "l3.s3.nudgeAlign",
+          "role": "bench_explanation",
+          "new": "All three LED clues inspected. Flip the LED so the longer leg meets plus and the flat edge meets minus."
+        },
+        {
+          "id": "l3.s3.nudgeClues",
+          "role": "bench_explanation",
+          "new": "LED aligned and lit. Inspect all three physical clues on the untrimmed LED to finish."
+        },
+        {
+          "id": "l3.s3.lockContinue",
+          "role": "bench_prompt",
+          "new": "Inspect three clues and align LED."
+        },
+        {
+          "id": "l3.s3.explain",
+          "role": "bench_explanation",
+          "new": "Check the longer leg for plus, and match the shorter leg plus flat rim edge to minus before turning an LED circuit on."
+        },
+        {
+          "id": "l3.s3.eng",
+          "role": "bench_explanation",
+          "new": "Engineers call the plus leg the anode and the minus leg the cathode. Always verify the flat rim edge on trimmed parts."
+        },
+        {
+          "id": "l3.s4.paneAria",
+          "role": "option",
+          "new": "Guided reversed LED repair bench"
+        },
+        {
+          "id": "l3.s4.entryLive",
+          "role": "bench_explanation",
+          "new": "Guided repair. Watch Professor Ohmie inspect this dark protected LED loop, then fix the reversed LED."
+        },
+        {
+          "id": "l3.s4.textModel",
+          "role": "teaching_page",
+          "new": "Student Ohmie's protected doorway LED is dark with the switch on. Follow Professor Ohmie's two-step check before touching the parts."
+        },
+        {
+          "id": "l3.s4.step1Label",
+          "role": "option",
+          "new": "Step 1: Confirm closed bare-copper loop"
+        },
+        {
+          "id": "l3.s4.step2Label",
+          "role": "option",
+          "new": "Step 2: Check LED +/- clues"
+        },
+        {
+          "id": "l3.s4.traceBtn",
+          "role": "option",
+          "new": "Watch Professor check"
+        },
+        {
+          "id": "l3.s4.traceBtnAria",
+          "role": "bench_prompt",
+          "new": "Step through Professor Ohmie's LED orientation check"
+        },
+        {
+          "id": "l3.s4.liveModelDone",
+          "role": "bench_explanation",
+          "new": "Professor Ohmie confirmed the switch and bare copper clips are closed, then spotted the flat rim edge pointing at battery plus."
+        },
+        {
+          "id": "l3.s4.textRepair",
+          "role": "teaching_page",
+          "new": "Professor Ohmie confirmed the closed loop and spotted the LED installed backwards, with its flat rim edge toward battery plus."
+        },
+        {
+          "id": "l3.s4.flipLedAria",
+          "role": "option",
+          "new": "Flip doorway LED around"
+        },
+        {
+          "id": "l3.s4.clipPlusAria",
+          "role": "option",
+          "new": "Plus-side tester wire clip"
+        },
+        {
+          "id": "l3.s4.clipMinusAria",
+          "role": "option",
+          "new": "Minus-side tester wire clip"
+        },
+        {
+          "id": "l3.s4.prompt",
+          "role": "bench_prompt",
+          "new": "Flip the reversed LED to light it."
+        },
+        {
+          "id": "l3.s4.promptCloseClip",
+          "role": "bench_prompt",
+          "new": "Reconnect the open clip to light LED."
+        },
+        {
+          "id": "l3.s4.promptFlipAndClip",
+          "role": "bench_prompt",
+          "new": "Reconnect clips and flip the LED."
+        },
+        {
+          "id": "l3.s4.promptSwitchOn",
+          "role": "bench_prompt",
+          "new": "Flip the switch on to light LED."
+        },
+        {
+          "id": "l3.s4.promptSwitchAndFix",
+          "role": "bench_prompt",
+          "new": "Switch on, close clips, and align LED."
+        },
+        {
+          "id": "l3.s4.promptSolved",
+          "role": "bench_prompt",
+          "new": "LED aligned and doorway light lit."
+        },
+        {
+          "id": "l3.s4.wrongOpenClip",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way, but a wire clip is open. Reconnect every clip to close the loop."
+        },
+        {
+          "id": "l3.s4.wrongOpenClipAndReversed",
+          "role": "bench_explanation",
+          "new": "A wire clip is open and the LED is still backwards. Reconnect the clip and flip the LED."
+        },
+        {
+          "id": "l3.s4.wrongSwitchOff",
+          "role": "bench_explanation",
+          "new": "The LED faces the right way with clips closed, but the switch is off. Flip the switch on."
+        },
+        {
+          "id": "l3.s4.wrongSwitchAndFault",
+          "role": "bench_explanation",
+          "new": "The switch is off and the circuit still needs repair. Flip the switch on, close clips, and align the LED."
+        },
+        {
+          "id": "l3.s4.lockContinue",
+          "role": "bench_prompt",
+          "new": "Watch the check, then fix the LED."
+        },
+        {
+          "id": "l3.s4.lockFixLed",
+          "role": "bench_prompt",
+          "new": "Light the doorway LED to continue."
+        },
+        {
+          "id": "l3.s4.success",
+          "role": "bench_explanation",
+          "new": "Fixed. Matching the longer leg to plus and the flat rim edge to minus lit the protected doorway LED."
+        },
+        {
+          "id": "l3.s4.successRestored",
+          "role": "bench_explanation",
+          "new": "Fixed. With the switch on, clips closed, and LED oriented properly, the doorway marker glows."
+        },
+        {
+          "id": "l3.s5.paneAria",
+          "role": "option",
+          "new": "Independent protected LED repair bench"
+        },
+        {
+          "id": "l3.s5.entryLive",
+          "role": "bench_explanation",
+          "new": "Independent check. A protected fort marker light is dark in a new layout. Inspect the loop and LED clues to restore it."
+        },
+        {
+          "id": "l3.s5.text",
+          "role": "teaching_page",
+          "new": "Another protected fort marker light sits dark with battery plus on the opposite side. Check the clips and LED clues to light it."
+        },
+        {
+          "id": "l3.s5.prompt",
+          "role": "bench_prompt",
+          "new": "Diagnose and restore the fort marker LED."
+        },
+        {
+          "id": "l3.s5.neutralInitial",
+          "role": "bench_explanation",
+          "new": "The marker LED is dark. Check the switch, clips, battery plus and minus marks, and LED orientation clues."
+        },
+        {
+          "id": "l3.s5.neutralStillDark",
+          "role": "bench_explanation",
+          "new": "The marker LED is still dark. Check both loop continuity and LED orientation."
+        },
+        {
+          "id": "l3.s5.showHintBtn",
+          "role": "option",
+          "new": "Show hint"
+        },
+        {
+          "id": "l3.s5.moreHelpBtn",
+          "role": "option",
+          "new": "More help"
+        },
+        {
+          "id": "l3.s5.hint1",
+          "role": "bench_explanation",
+          "new": "Hint 1: Confirm the switch and clips are closed, then check whether the longer leg points toward battery plus."
+        },
+        {
+          "id": "l3.s5.hint2Switch",
+          "role": "bench_explanation",
+          "new": "Hint 2: Flip the tester switch on first, then inspect the clips and LED direction."
+        },
+        {
+          "id": "l3.s5.hint2Reversed",
+          "role": "bench_explanation",
+          "new": "Hint 2: The loop is closed, but the flat rim edge faces battery plus. Flip the LED around."
+        },
+        {
+          "id": "l3.s5.hint2Clip",
+          "role": "bench_explanation",
+          "new": "Hint 2: The LED clues already match battery plus and minus. Reconnect the open wire clip instead."
+        },
+        {
+          "id": "l3.s5.hint2Both",
+          "role": "bench_explanation",
+          "new": "Hint 2: Reconnect every open clip and match the LED longer leg to battery plus."
+        },
+        {
+          "id": "l3.s5.solvedUnaided",
+          "role": "bench_explanation",
+          "new": "Doorway marker lit unaided. You read the battery marks and LED clues to restore the circuit without hints."
+        },
+        {
+          "id": "l3.s5.solvedAssisted",
+          "role": "bench_explanation",
+          "new": "Doorway marker lit with hints. Try a fresh layout without hints to prove unaided mastery."
+        },
+        {
+          "id": "l3.s5.solvedAssistedExhausted",
+          "role": "bench_explanation",
+          "new": "Doorway marker lit with hints. Every layout appeared this session, so further rounds stay practice and keep your +25 XP score."
+        },
+        {
+          "id": "l3.s5.solvedPracticeNoHint",
+          "role": "bench_explanation",
+          "new": "Practice marker lit without hints. Because every layout already appeared this session, this repeat stays practice and keeps your prior score."
+        },
+        {
+          "id": "l3.s5.solvedPracticeAssisted",
+          "role": "bench_explanation",
+          "new": "Practice marker lit with hints. Your earlier session score stays kept, and you can practice another layout anytime."
+        },
+        {
+          "id": "l3.s5.solvedPracticeMasteredNoHint",
+          "role": "bench_explanation",
+          "new": "Practice marker lit without hints. Your +30 XP unaided mastery score stays saved."
+        },
+        {
+          "id": "l3.s5.solvedPracticeMasteredAssisted",
+          "role": "bench_explanation",
+          "new": "Practice marker lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+        },
+        {
+          "id": "l3.s5.xpUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided mastery"
+        },
+        {
+          "id": "l3.s5.xpAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Solved with hints"
+        },
+        {
+          "id": "l3.s5.xpPracticeOnly",
+          "role": "bench_prompt",
+          "new": "This run: Practice repeat · Prior score kept"
+        },
+        {
+          "id": "l3.s5.xpPracticeMastered",
+          "role": "bench_prompt",
+          "new": "This run: Extra practice · Prior score kept"
+        },
+        {
+          "id": "l3.s5.xpSkipped",
+          "role": "bench_prompt",
+          "new": "This run: Preview skip · 0 XP"
+        },
+        {
+          "id": "l3.s5.bestUnaided",
+          "role": "option",
+          "new": "Session best: +30 XP (unaided)"
+        },
+        {
+          "id": "l3.s5.bestAssisted",
+          "role": "option",
+          "new": "Session best: +25 XP (assisted)"
+        },
+        {
+          "id": "l3.s5.skippedRecap",
+          "role": "teaching_page",
+          "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs."
+        },
+        {
+          "id": "l3.s5.skippedPriorSolved",
+          "role": "bench_explanation",
+          "new": "Marker LED lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+        },
+        {
+          "id": "l3.s5.tryFreshBtn",
+          "role": "option",
+          "new": "Try a fresh layout"
+        },
+        {
+          "id": "l3.s5.practiceAnotherBtn",
+          "role": "option",
+          "new": "Practice another layout"
+        },
+        {
+          "id": "l3.s5.replayTextFresh",
+          "role": "teaching_page",
+          "new": "A fresh protected fort marker sits dark in a new battery orientation. Check the clips and LED clues without hints."
+        },
+        {
+          "id": "l3.s5.replayTextPractice",
+          "role": "teaching_page",
+          "new": "Practice round: every layout already appeared this session. Restore the marker LED while keeping your earlier score."
+        },
+        {
+          "id": "l3.s5.replayTextPracticeMastered",
+          "role": "teaching_page",
+          "new": "Extra practice: restore this protected marker LED while keeping your unaided mastery score."
+        },
+        {
+          "id": "l3.s5.nextMystery",
+          "role": "teaching_page",
+          "new": "One loose clip slipped right off the tiny LED leg and tangled in the blanket. Next, hold parts firmly on a breadboard."
+        },
+        {
+          "id": "l3.s5.doorwayRestoredLive",
+          "role": "bench_explanation",
+          "new": "The protected red marker LED lit up the entrance of Student Ohmie's blanket fort."
+        }
+      ],
+      "questions": [
+        {
+          "id": "L3_S2_Predict",
+          "kind": "multipleChoice",
+          "stem": "If you flip the red LED around in the protected tester while the switch is on, what happens?",
+          "options": [
+            "It lights up normally",
+            "It glows another color",
+            "It stays dark",
+            "I am not sure yet"
+          ],
+          "correctIndex": 2
+        },
+        {
+          "id": "L3_S2_Why",
+          "kind": "multipleChoice",
+          "stem": "Why do you think that happens?",
+          "options": [
+            "Lights work in either direction",
+            "Current passes only one way",
+            "Flipping swaps the LED color",
+            "I want to test and see"
+          ],
+          "correctIndex": 1
+        },
+        {
+          "id": "L3_S2_Reconcile",
+          "kind": "multipleChoice",
+          "stem": "How does a red LED behave differently from the fort bulb?",
+          "options": [
+            "An LED lights only one way",
+            "An LED lights in both directions"
+          ],
+          "correctIndex": 0
+        }
+      ]
+    }
+  ]
+}

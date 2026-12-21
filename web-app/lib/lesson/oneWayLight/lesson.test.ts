@@ -1,0 +1,652 @@
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy b3ffb572). Every "must
+// never earn credit" case is pinned here before any reviewer sees the build.
+import { describe, expect, it } from "vitest";
+import { L3 } from "./contract";
+import {
+  ASSISTED_XP,
+  CLIP_IDS,
+  CLUE_IDS,
+  FIRST_VARIANT,
+  SCREENS,
+  UNAIDED_XP,
+  VARIANTS,
+  VARIANT_IDS,
+  canAdvance,
+  controlsLive,
+  depthUnlocked,
+  earnsUnaidedMastery,
+  failingParts,
+  isLit,
+  lampLit,
+  plusSide,
+  s1Text,
+  s2FeedbackKey,
+  s2LockLine,
+  s2Nudge,
+  s2Observed,
+  s2Prompt,
+  s3Done,
+  s3Nudge,
+  s4Line,
+  s4LineKey,
+  s4Prompt,
+  s4PromptKey,
+  s5EntryText,
+  s5Hint,
+  s5View,
+  screenDone,
+  startLesson,
+  statusPill,
+  step,
+  testerLit,
+  unseenVariants,
+  variantTester,
+  type Action,
+  type ClipId,
+  type ClueId,
+  type Lesson,
+  type LedWay,
+  type Tester,
+  type VariantId,
+} from "./lesson";
+
+const seeded = (seed: number) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+const run = (state: Lesson, actions: Action[], random: () => number = seeded(7)): Lesson => actions.reduce((s, a) => step(s, a, random), state);
+
+const A = {
+  lamp: { type: "toggleLamp" } as Action,
+  bulb: { type: "flipBulb" } as Action,
+  sw: { type: "toggleSwitch" } as Action,
+  flip: { type: "flipLed" } as Action,
+  advance: { type: "advance" } as Action,
+  next: { type: "continue" } as Action,
+  skip: { type: "skip" } as Action,
+  hint: { type: "hint" } as Action,
+  deal: { type: "deal" } as Action,
+  restart: { type: "restart" } as Action,
+  profAuto: { type: "profTraceAuto" } as Action,
+  profDone: { type: "profTraceDone" } as Action,
+  prof: (instant = false): Action => ({ type: "profTrace", instant }),
+  clip: (clip: ClipId): Action => ({ type: "toggleClip", clip }),
+  predict: (index: number): Action => ({ type: "pickPredict", index }),
+  why: (index: number): Action => ({ type: "pickWhy", index }),
+  reconcile: (index: number): Action => ({ type: "reconcile", index }),
+  inspect: (clue: ClueId): Action => ({ type: "inspect", clue }),
+};
+const LATER: Action[] = [A.advance, A.predict(2), A.why(1), A.reconcile(0), A.inspect("long"), A.prof(), A.profAuto, A.profDone, A.clip("plus"), A.hint, A.deal, A.restart];
+
+const S1_WORK = [A.bulb, A.sw];
+const S2_TO_TEST = [A.predict(2), A.advance, A.why(1), A.advance];
+const S2_WORK = [...S2_TO_TEST, A.flip, A.flip, A.advance, A.reconcile(0)];
+const S3_WORK = [A.inspect("long"), A.inspect("short"), A.inspect("flat"), A.flip];
+const S4_WORK = [A.prof(true), A.prof(true), A.flip];
+const toS2 = () => run(startLesson(), [...S1_WORK, A.next]);
+const toTest = () => run(toS2(), S2_TO_TEST);
+const toS3 = () => run(toS2(), [...S2_WORK, A.next]);
+const toS4 = () => run(toS3(), [...S3_WORK, A.next]);
+const toRepair = () => run(toS4(), [A.prof(true), A.prof(true)]);
+const toS5 = (random = seeded(7), from: Lesson = startLesson()) => run(from, [...S1_WORK, A.next, ...S2_WORK, A.next, ...S3_WORK, A.next, ...S4_WORK, A.next], random);
+/** The right repair for a layout: flip a reversed LED, or close the open minus-side clip. */
+const fixFor = (variant: VariantId): Action[] => (VARIANTS[variant].fault === "reversed" ? [A.flip] : [A.clip("minus")]);
+const solve = (s: Lesson): Lesson => run(s, fixFor(s.attempt!.variant));
+/** Screen 5 on a chosen layout: play hinted rounds until it is dealt (every round is assisted, so nothing is earned). */
+function s5On(variant: VariantId): Lesson {
+  for (let seed = 1; seed < 400; seed += 1) {
+    const random = seeded(seed);
+    let s = toS5(random);
+    for (let i = 0; i < 3 && s.attempt?.variant !== variant; i += 1) s = step(run(s, [A.hint, ...fixFor(s.attempt!.variant)], random), A.deal, random);
+    if (s.attempt?.variant === variant && s.attempt.kind !== "practice") return s;
+  }
+  throw new Error(`could not deal ${variant}`);
+}
+
+describe("Screen 1: fort bulb and protected LED tester", () => {
+  it("starts with the bulb lit, the tester off and Continue locked", () => {
+    const s = startLesson();
+    expect(lampLit(s.lamp)).toBe(true);
+    expect(isLit(s)).toBe(false);
+    expect(statusPill(s)).toBe(L3["l3.status.lightOff"]);
+    expect(s1Text(s)).toBe(L3["l3.s1.text"]);
+    expect(step(s, A.next)).toBe(s);
+  });
+
+  it("never continues after testing only the bulb or only the LED tester", () => {
+    for (const actions of [[A.bulb], [A.bulb, A.bulb, A.lamp, A.lamp], [A.sw], [A.sw, A.sw, A.sw]]) {
+      const s = run(startLesson(), actions);
+      expect(screenDone(s), JSON.stringify(actions)).toBe(false);
+      expect(step(s, A.next)).toBe(s);
+    }
+  });
+
+  it("gives no bulb credit for a flip with the bulb switched off", () => {
+    const s = run(startLesson(), [A.lamp, A.bulb, A.bulb, A.sw]);
+    expect(s.s1).toEqual({ bulbDone: false, ledDone: true });
+    expect(s.live).toBe(L3["l3.s1.liveLedLit"]);
+    expect(run(startLesson(), [A.lamp, A.bulb]).live).toBe(L3["l3.s1.liveBulbFlippedOff"]);
+    expect(step(s, A.next)).toBe(s);
+    const on = run(s, [A.lamp, A.bulb]);
+    expect(on.live).toBe(L3["l3.s1.liveBulbFlipped"]);
+    expect(screenDone(on)).toBe(true);
+  });
+
+  it("opens Continue in either order and keeps it once something is switched off", () => {
+    for (const actions of [S1_WORK, [A.sw, A.bulb]]) {
+      const s = run(startLesson(), actions);
+      expect(screenDone(s)).toBe(true);
+      expect(lampLit(s.lamp)).toBe(true);
+      expect(s1Text(s)).toBe(L3["l3.s1.afterBoth"]);
+      const off = step(s, A.sw);
+      expect(screenDone(off)).toBe(true);
+      expect(s1Text(off)).toBe(L3["l3.s1.afterBothOff"]);
+      expect(step(off, A.next).screen).toBe("s2");
+    }
+  });
+
+  it("never flips the LED or opens a clip here, so Screen 2 stays unspoiled", () => {
+    const s = run(startLesson(), [A.sw]);
+    for (const action of [A.flip, A.clip("minus"), ...LATER]) expect(step(s, action), action.type).toBe(s);
+  });
+});
+
+describe("Screen 2: predict, give a reason, flip the LED, explain", () => {
+  it("carries the tester switch in and locks the bench through Predict and Why?", () => {
+    const off = run(startLesson(), [...S1_WORK, A.sw, A.next]);
+    expect(off.tester).toEqual({ on: false, clips: { plus: true, minus: true }, led: "forward" });
+    for (const s of [toS2(), run(toS2(), [A.predict(0), A.advance])]) {
+      expect(controlsLive(s)).toBe(false);
+      for (const action of [A.flip, A.sw, A.clip("plus"), A.lamp, A.bulb]) expect(step(s, action), action.type).toBe(s);
+    }
+  });
+
+  it("never skips Predict or Why?, and a pick alone never commits", () => {
+    const s = toS2();
+    expect(step(s, A.advance)).toBe(s);
+    for (const index of [-1, 4, 1.5, Number.NaN]) expect(step(s, A.predict(index)), String(index)).toBe(s);
+    // Arrow keys move the radio pick: the step does not change until the step button is pressed.
+    const moved = run(s, [A.predict(0), A.predict(1), A.predict(2), A.predict(3)]);
+    expect(moved.s2).toMatchObject({ step: "predict", predict: 3 });
+    const why = step(moved, A.advance);
+    expect(why.s2.step).toBe("why");
+    expect(step(why, A.advance)).toBe(why);
+    for (const index of [-1, 4, 0.5]) expect(step(why, A.why(index))).toBe(why);
+    expect(step(why, A.predict(2))).toBe(why);
+    expect(step(why, A.reconcile(0))).toBe(why);
+    const picked = run(why, [A.why(0), A.why(2)]);
+    expect(picked.s2).toMatchObject({ step: "why", why: 2 });
+    expect(controlsLive(picked)).toBe(false);
+  });
+
+  it("opens Test without credit for the lit forward LED it starts with", () => {
+    const s = toTest();
+    expect(isLit(s)).toBe(true);
+    expect(s.s2).toMatchObject({ sawReversed: false, sawForward: false });
+    expect(canAdvance(s)).toBe(false);
+    expect(step(s, A.advance)).toBe(s);
+    expect(s.live).toContain(L3["l3.s2.test.simNote"]);
+    expect(s2LockLine(s)).toBe(L3["l3.s2.test.lockContinue"]);
+  });
+
+  it("needs both powered orientations: reversed and dark, then forward and lit", () => {
+    const dark = step(toTest(), A.flip);
+    expect(isLit(dark)).toBe(false);
+    expect(dark.s2).toMatchObject({ sawReversed: true, sawForward: false });
+    expect(s2Nudge(dark)).toBe(L3["l3.s2.test.nudgeFlipBack"]);
+    expect(dark.live).toBe(`${L3["l3.s2.liveReversedDark"]} ${L3["l3.s2.test.nudgeFlipBack"]}`);
+    expect(step(dark, A.advance)).toBe(dark);
+    const lit = step(dark, A.flip);
+    expect(isLit(lit)).toBe(true);
+    expect(s2Observed(lit.s2)).toBe(true);
+    expect(lit.live).toBe(L3["l3.s2.liveForwardLit"]);
+    expect(step(lit, A.advance).s2.step).toBe("explain");
+  });
+
+  it("counts nothing that happens with the switch off", () => {
+    const off = step(toTest(), A.sw);
+    expect(s2Prompt(off)).toBe(L3["l3.s2.test.promptSwitchOn"]);
+    for (const flips of [1, 2, 3, 6]) {
+      const s = run(off, Array.from({ length: flips }, () => A.flip));
+      expect(s.s2, `${flips} flips`).toMatchObject({ sawReversed: false, sawForward: false });
+      expect(s2Nudge(s)).toBe(L3["l3.s2.test.nudgeSwitchOn"]);
+      expect(s.live).toBe(L3["l3.s2.test.nudgeSwitchOn"]);
+      expect(step(s, A.advance)).toBe(s);
+    }
+    // Reversed seen under power, then flipped forward with the switch off: forward is still unseen.
+    const half = run(toTest(), [A.flip, A.sw, A.flip]);
+    expect(half.s2).toMatchObject({ sawReversed: true, sawForward: false });
+    expect(step(half, A.advance)).toBe(half);
+    // Switching back on shows the forward LED lit under power.
+    expect(s2Observed(step(half, A.sw).s2)).toBe(true);
+  });
+
+  it("does not count a lit forward LED seen before the reversed one", () => {
+    const s = run(toTest(), [A.sw, A.sw, A.sw, A.sw]);
+    expect(isLit(s)).toBe(true);
+    expect(s2Observed(s.s2)).toBe(false);
+  });
+
+  it("keeps wrap-up and Engineering depth locked until the reconcile pick, which takes either choice once", () => {
+    const explain = run(toTest(), [A.flip, A.flip, A.advance]);
+    expect(depthUnlocked(explain)).toBe(false);
+    expect(screenDone(explain)).toBe(false);
+    expect(step(explain, A.next)).toBe(explain);
+    expect(s2LockLine(explain)).toBe(L3["l3.s2.lockReconcile"]);
+    for (const index of [-1, 2, 0.5]) expect(step(explain, A.reconcile(index))).toBe(explain);
+    for (const pick of [0, 1]) {
+      const s = step(explain, A.reconcile(pick));
+      expect(s.s2.reconcile).toBe(pick);
+      expect(s.live).toContain(pick === 0 ? L3["l3.s2.badgeFits"] : L3["l3.s2.badgeCheck"]);
+      expect(step(s, A.reconcile(1 - pick))).toBe(s);
+      expect(depthUnlocked(s)).toBe(true);
+      expect(step(s, A.next).screen).toBe("s3");
+    }
+    // Flipping during Explain changes no credit.
+    expect(run(explain, [A.flip, A.sw]).s2).toEqual(explain.s2);
+  });
+
+  it("has one targeted line for each of the sixteen prediction and reason pairs, and none blocks the lesson", () => {
+    const keys = new Set<string>();
+    for (let p = 0; p < 4; p += 1)
+      for (let w = 0; w < 4; w += 1) {
+        keys.add(s2FeedbackKey(p, w));
+        expect(run(toS2(), [A.predict(p), A.advance, A.why(w), A.advance, A.flip, A.flip, A.advance, A.reconcile(1), A.next]).screen).toBe("s3");
+      }
+    expect([...keys].sort()).toEqual(["bothMatched", "neitherMatched", "outcomeOnly", "outcomeUncertainWhy", "reasonOnly", "uncertainExplored", "uncertainWithReason"].map((k) => `l3.s2.fb.${k}`).sort());
+    expect(s2FeedbackKey(2, 1)).toBe("l3.s2.fb.bothMatched");
+    expect(s2FeedbackKey(2, 3)).toBe("l3.s2.fb.outcomeUncertainWhy");
+    expect(s2FeedbackKey(3, 1)).toBe("l3.s2.fb.uncertainWithReason");
+    expect(s2FeedbackKey(3, 3)).toBe("l3.s2.fb.uncertainExplored");
+    expect(s2FeedbackKey(0, 1)).toBe("l3.s2.fb.reasonOnly");
+    expect(s2FeedbackKey(1, 2)).toBe("l3.s2.fb.neitherMatched");
+  });
+});
+
+describe("Screen 3: read the untrimmed LED and align it", () => {
+  it("opens dark with the LED reversed and nothing inspected", () => {
+    const s = toS3();
+    expect(s.s3).toEqual({ inspected: [], last: null, led: "reversed" });
+    expect(statusPill(s)).toBe(L3["l3.status.lightDarkSwitchOn"]);
+    expect(step(s, A.sw)).toBe(s);
+    expect(step(s, A.clip("plus"))).toBe(s);
+  });
+
+  it("never completes on clue inspection alone", () => {
+    const s = run(toS3(), [A.inspect("long"), A.inspect("short"), A.inspect("flat")]);
+    expect(s3Done(s.s3)).toBe(false);
+    expect(s3Nudge(s.s3)).toBe(L3["l3.s3.nudgeAlign"]);
+    expect(depthUnlocked(s)).toBe(false);
+    expect(step(s, A.next)).toBe(s);
+  });
+
+  it("never completes on alignment alone, or with a clue pressed three times", () => {
+    const aligned = step(toS3(), A.flip);
+    expect(isLit(aligned)).toBe(true);
+    expect(s3Nudge(aligned.s3)).toBe(L3["l3.s3.nudgeClues"]);
+    expect(step(aligned, A.next)).toBe(aligned);
+    const same = run(aligned, [A.inspect("long"), A.inspect("long"), A.inspect("long")]);
+    expect(same.s3.inspected).toEqual(["long"]);
+    expect(step(same, A.next)).toBe(same);
+    expect(step(same, { type: "inspect", clue: "dome" as never })).toBe(same);
+  });
+
+  it("completes in either order, and not while the LED is flipped back", () => {
+    for (const actions of [S3_WORK, [A.flip, A.inspect("flat"), A.inspect("short"), A.inspect("long")]]) {
+      const s = run(toS3(), actions);
+      expect(screenDone(s)).toBe(true);
+      expect(depthUnlocked(s)).toBe(true);
+      const back = step(s, A.flip);
+      expect(screenDone(back)).toBe(false);
+      expect(step(back, A.next)).toBe(back);
+      expect(run(back, [A.flip, A.next]).screen).toBe("s4");
+    }
+  });
+});
+
+describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () => {
+  it("opens with the switch on, both clips closed and the LED reversed", () => {
+    const s = toS4();
+    expect(s.tester).toEqual({ on: true, clips: { plus: true, minus: true }, led: "reversed" });
+    expect(statusPill(s)).toBe(L3["l3.status.lightDarkSwitchOn"]);
+  });
+
+  it("never opens the controls or Continue before the worked check has finished", () => {
+    const start = toS4();
+    const step1 = step(start, A.prof());
+    const step2 = step(step1, A.profAuto);
+    for (const s of [start, step1, step2]) {
+      expect(controlsLive(s)).toBe(false);
+      for (const action of [A.flip, A.sw, A.clip("plus"), A.clip("minus"), A.next]) expect(step(s, action), action.type).toBe(s);
+    }
+    expect(controlsLive(step(step2, A.profDone))).toBe(true);
+  });
+
+  it("cannot be rushed: a timed check ignores extra presses and out-of-order events", () => {
+    const start = toS4();
+    expect(step(start, A.profAuto)).toBe(start);
+    expect(step(start, A.profDone)).toBe(start);
+    const step1 = step(start, A.prof());
+    for (const action of [A.prof(), A.prof(true), A.profDone]) expect(step(step1, action)).toBe(step1);
+    const step2 = step(step1, A.profAuto);
+    expect(step2.s4.demoDone).toBe(false);
+    for (const action of [A.prof(), A.profAuto]) expect(step(step2, action)).toBe(step2);
+    const done = step(step2, A.profDone);
+    expect(done.s4.demoDone).toBe(true);
+    expect(step(done, A.profDone)).toBe(done);
+  });
+
+  it("shows both checks as static steps, one press each, under reduced motion", () => {
+    const one = step(toS4(), A.prof(true));
+    expect(one.s4).toMatchObject({ traceStep: 1, instant: true, demoDone: false });
+    expect(controlsLive(one)).toBe(false);
+    const two = step(one, A.prof(true));
+    expect(two.s4).toMatchObject({ traceStep: 2, demoDone: true });
+    expect(two.live).toContain(L3["l3.s4.liveModelDone"]);
+  });
+
+  it("credits only switch on, both clips closed and LED forward, across all sixteen tester states", () => {
+    for (const on of [true, false]) for (const plus of [true, false]) for (const minus of [true, false]) for (const led of ["forward", "reversed"] as LedWay[]) {
+      const tester: Tester = { on, clips: { plus, minus }, led };
+      const lit = on && plus && minus && led === "forward";
+      expect(testerLit(tester), JSON.stringify(tester)).toBe(lit);
+      const s: Lesson = { ...toRepair(), tester };
+      const closed = plus && minus;
+      const line = !on ? (closed && led === "forward" ? "l3.s4.wrongSwitchOff" : "l3.s4.wrongSwitchAndFault") : !closed ? (led === "forward" ? "l3.s4.wrongOpenClip" : "l3.s4.wrongOpenClipAndReversed") : null;
+      const prompt = !on ? (closed && led === "forward" ? "l3.s4.promptSwitchOn" : "l3.s4.promptSwitchAndFix") : !closed ? (led === "forward" ? "l3.s4.promptCloseClip" : "l3.s4.promptFlipAndClip") : "l3.s4.prompt";
+      if (!lit) {
+        expect(s4LineKey(s), JSON.stringify(tester)).toBe(line);
+        expect(s4PromptKey(s)).toBe(prompt);
+      }
+      expect(failingParts(tester).length === 0).toBe(lit);
+    }
+  });
+
+  it("reaches every dark state by play without credit, and is done only when the LED lights", () => {
+    const paths: Action[][] = [[A.sw], [A.clip("plus")], [A.clip("minus")], [A.clip("plus"), A.clip("minus")], [A.sw, A.flip], [A.clip("minus"), A.flip], [A.sw, A.clip("plus"), A.flip]];
+    for (const path of paths) {
+      const s = run(toRepair(), path);
+      expect(s.s4.done, JSON.stringify(path)).toBe(false);
+      expect(isLit(s)).toBe(false);
+      expect(step(s, A.next)).toBe(s);
+    }
+    const detour = run(toRepair(), [A.clip("minus"), A.flip]);
+    expect(s4Line(detour)).toBe(L3["l3.s4.wrongOpenClip"]);
+    expect(s4Prompt(detour)).toBe(L3["l3.s4.promptCloseClip"]);
+    const restored = step(detour, A.clip("minus"));
+    expect(restored.s4).toMatchObject({ done: true, detour: true });
+    expect(s4Line(restored)).toBe(L3["l3.s4.successRestored"]);
+  });
+
+  it("is fixed by flipping the LED, then freezes", () => {
+    const s = run(toS4(), S4_WORK);
+    expect(s.s4).toMatchObject({ done: true, detour: false });
+    expect(s4Line(s)).toBe(L3["l3.s4.success"]);
+    expect(s4Prompt(s)).toBe(L3["l3.s4.promptSolved"]);
+    expect(controlsLive(s)).toBe(false);
+    for (const action of [A.flip, A.sw, A.clip("plus")]) expect(step(s, action), action.type).toBe(s);
+    expect(step(s, A.next).screen).toBe("s5");
+  });
+});
+
+describe("Screen 5: four rotated layouts, no cues", () => {
+  it("has the contract's four variants, none with plus on the left", () => {
+    expect(VARIANTS).toEqual({
+      rightReversed: { plus: "right", fault: "reversed" },
+      bottomReversed: { plus: "bottom", fault: "reversed" },
+      rightClip: { plus: "right", fault: "minusClip" },
+      topReversed: { plus: "top", fault: "reversed" },
+    });
+    expect(variantTester("rightClip")).toEqual({ on: true, clips: { plus: true, minus: false }, led: "forward" });
+    for (const id of ["rightReversed", "bottomReversed", "topReversed"] as VariantId[]) expect(variantTester(id)).toEqual({ on: true, clips: { plus: true, minus: true }, led: "reversed" });
+  });
+
+  it("deals the plus-right reversed layout first: dark, switch on, neutral, unhinted", () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const s = toS5(seeded(seed));
+      expect(s.attempt).toMatchObject({ variant: FIRST_VARIANT, kind: "first", assisted: false, hintLevel: 0, touched: false, solved: false });
+      expect(plusSide(s)).toBe("right");
+      expect(isLit(s)).toBe(false);
+      expect(s5Hint(s)).toBeNull();
+      expect(s5View(s)).toMatchObject({ text: L3["l3.s5.text"], line: L3["l3.s5.neutralInitial"], solved: false, thisRun: null });
+      expect(statusPill(s)).toBe(L3["l3.status.lightDarkSwitchOn"]);
+    }
+  });
+
+  it("stays neutral before a hint whatever the learner does, on every layout", () => {
+    const leak = [L3["l3.s5.hint1"], L3["l3.s5.hint2Switch"], L3["l3.s5.hint2Reversed"], L3["l3.s5.hint2Clip"], L3["l3.s5.hint2Both"]];
+    for (const variant of VARIANT_IDS) {
+      const start = s5On(variant);
+      expect([L3["l3.s5.text"], L3["l3.s5.replayTextFresh"]]).toContain(s5EntryText(start));
+      for (const path of [[A.sw], [A.clip("plus")], [A.sw, A.flip], [A.clip("plus"), A.clip("minus"), A.sw]]) {
+        const s = run(start, path);
+        if (s.attempt?.solved) continue;
+        expect(s5Hint(s)).toBeNull();
+        expect(s5View(s)?.line).toBe(L3["l3.s5.neutralStillDark"]);
+        for (const text of leak) expect(s.live.includes(text)).toBe(false);
+        expect(/revers|backward|wrong|open clip|flat rim/i.test(s.live), s.live).toBe(false);
+      }
+    }
+  });
+
+  it("earns +30 unaided mastery for the right repair on every unseen layout", () => {
+    for (const variant of VARIANT_IDS) {
+      // Fresh session each time: skip-free, hint-free route to this layout is only guaranteed for the first deal,
+      // so later layouts are reached through assisted rounds and then solved clean.
+      const s = solve(s5On(variant));
+      expect(s.attempt?.solved, variant).toBe(true);
+      expect(testerLit(s.tester)).toBe(true);
+      expect(s.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: variant === FIRST_VARIANT ? "first" : "fresh" });
+      expect(earnsUnaidedMastery(s)).toBe(true);
+      expect(s5View(s)).toMatchObject({ line: L3["l3.s5.solvedUnaided"], thisRun: L3["l3.s5.xpUnaided"] });
+      expect(s.live).toContain(L3["l3.s5.doorwayRestoredLive"]);
+    }
+  });
+
+  it("fails a blind LED flip on the clip fault: the minus-side clip has to be closed", () => {
+    const start = s5On("rightClip");
+    expect(start.tester.led).toBe("forward");
+    const flipped = step(start, A.flip);
+    expect(flipped.attempt?.solved).toBe(false);
+    expect(flipped.tester.led).toBe("reversed");
+    // Flipping any number of times never lights it.
+    for (let n = 1; n <= 6; n += 1) expect(run(start, Array.from({ length: n }, () => A.flip)).attempt?.solved).toBe(false);
+    // Flip then close the clip: still dark, because the good LED is now backwards.
+    const worse = step(flipped, A.clip("minus"));
+    expect(worse.attempt?.solved).toBe(false);
+    expect(isLit(worse)).toBe(false);
+    // The plus-side clip and the switch do not fix it either.
+    expect(run(start, [A.clip("plus"), A.clip("plus"), A.sw, A.sw]).attempt?.solved).toBe(false);
+    expect(step(start, A.clip("minus")).result?.outcome).toBe("unaided");
+  });
+
+  it("never lights a reversed layout with an open clip or the switch off", () => {
+    for (const variant of ["rightReversed", "bottomReversed", "topReversed"] as VariantId[]) {
+      const start = s5On(variant);
+      for (const path of [[A.sw, A.flip], [A.clip("plus"), A.flip], [A.clip("minus"), A.flip], [A.sw], [A.clip("minus")]]) {
+        const s = run(start, path);
+        expect(s.attempt?.solved, `${variant} ${JSON.stringify(path)}`).toBe(false);
+        expect(s.result).toBeNull();
+      }
+      expect(run(start, [A.sw, A.flip, A.sw]).result?.outcome).toBe("unaided");
+    }
+  });
+
+  it("latches assisted on either hint, pays +25, and words the second hint by what is wrong", () => {
+    const start = s5On("rightReversed");
+    const one = step(start, A.hint);
+    expect(one.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
+    expect(s5Hint(one)).toEqual({ level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "switch"] });
+    const two = step(one, A.hint);
+    expect(s5Hint(two)).toEqual({ level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] });
+    expect(step(two, A.hint)).toBe(two);
+    expect(s5Hint(step(two, A.sw))?.text).toBe(L3["l3.s5.hint2Switch"]);
+    expect(s5Hint(step(two, A.clip("plus")))).toMatchObject({ text: L3["l3.s5.hint2Both"], parts: ["plusClip", "led"] });
+    expect(s5Hint(run(s5On("rightClip"), [A.hint, A.hint]))).toMatchObject({ text: L3["l3.s5.hint2Clip"], parts: ["minusClip"] });
+    for (const hinted of [one, two]) {
+      const solved = solve(hinted);
+      expect(solved.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+      expect(earnsUnaidedMastery(solved)).toBe(false);
+      expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.solvedAssisted"], thisRun: L3["l3.s5.xpAssisted"], dealLabel: L3["l3.s5.tryFreshBtn"] });
+      expect(step(solved, A.hint)).toBe(solved);
+    }
+  });
+
+  it("keeps the hint latch across a skip and Replay from start", () => {
+    const hinted = step(toS5(), A.hint);
+    const skipped = step(hinted, A.skip);
+    expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    const replayed = toS5(seeded(11), step(skipped, A.restart));
+    expect(replayed.attempt).toMatchObject({ variant: hinted.attempt?.variant, assisted: true, solved: false });
+    const solved = solve(replayed);
+    expect(solved.result?.outcome).toBe("assisted");
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+  });
+
+  it("upgrades an assisted session only with a fresh, unseen, unhinted layout", () => {
+    const assisted = solve(step(toS5(), A.hint));
+    const fresh = step(assisted, A.deal);
+    expect(fresh.attempt).toMatchObject({ kind: "fresh", viaDeal: true, assisted: false, solved: false });
+    expect(fresh.attempt?.variant).not.toBe(assisted.attempt?.variant);
+    expect(fresh.tester).toEqual(variantTester(fresh.attempt!.variant));
+    expect(s5EntryText(fresh)).toBe(L3["l3.s5.replayTextFresh"]);
+    const solved = solve(fresh);
+    expect(solved.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    expect(solved.best).toBe("unaided");
+  });
+
+  it("makes every layout after unaided mastery practice, also across Replay from start", () => {
+    const mastered = solve(toS5());
+    const practice = step(mastered, A.deal);
+    expect(practice.attempt?.kind).toBe("practice");
+    const solved = solve(practice);
+    expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+    expect(solved.best).toBe("unaided");
+    expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.solvedPracticeMasteredNoHint"], thisRun: L3["l3.s5.xpPracticeMastered"], best: L3["l3.s5.bestUnaided"] });
+    expect(s5View(solve(step(step(solved, A.deal), A.hint)))?.line).toBe(L3["l3.s5.solvedPracticeMasteredAssisted"]);
+    const again = toS5(seeded(3), step(solved, A.restart));
+    expect(again.attempt?.kind).toBe("practice");
+    expect(solve(again).result?.outcome).toBe("practice");
+  });
+
+  it("keeps seen layouts across Replay from start, so repeats after all four are practice only", () => {
+    const random = seeded(21);
+    let s = toS5(random);
+    const order: VariantId[] = [];
+    for (let i = 0; i < VARIANT_IDS.length; i += 1) {
+      order.push(s.attempt!.variant);
+      s = run(s, [A.hint, ...fixFor(s.attempt!.variant)], random);
+      expect(s.result?.outcome).toBe("assisted");
+      // Alternate between dealing in place and replaying from the start.
+      if (i < VARIANT_IDS.length - 1) s = i % 2 === 0 ? toS5(random, step(s, A.restart)) : step(s, A.deal, random);
+    }
+    expect([...order].sort()).toEqual([...VARIANT_IDS].sort());
+    expect(unseenVariants(s.seen)).toEqual([]);
+    expect(s5View(s)).toMatchObject({ line: L3["l3.s5.solvedAssistedExhausted"], dealLabel: L3["l3.s5.practiceAnotherBtn"] });
+    const replay = toS5(random, step(s, A.restart));
+    expect(replay.attempt?.kind).toBe("practice");
+    expect(s5EntryText(replay)).toBe(L3["l3.s5.replayTextPractice"]);
+    const solved = solve(replay);
+    expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+    expect(solved.best).toBe("assisted");
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+    expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.solvedPracticeNoHint"], thisRun: L3["l3.s5.xpPracticeOnly"], best: L3["l3.s5.bestAssisted"] });
+    expect(s5View(solve(step(step(solved, A.deal), A.hint)))?.line).toBe(L3["l3.s5.solvedPracticeAssisted"]);
+  });
+
+  it("pays zero for any run with a QA skip and gives the layout back", () => {
+    const skippedRun = run(startLesson(), [A.skip, A.skip, A.skip, A.skip]);
+    expect(skippedRun).toMatchObject({ screen: "s5", skipped: true });
+    const solved = solve(skippedRun);
+    expect(solved.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(solved.best).toBeNull();
+    expect(solved.seen).toEqual([]);
+    expect(earnsUnaidedMastery(solved)).toBe(false);
+    expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.skippedPriorSolved"], thisRun: L3["l3.s5.xpSkipped"], dealLabel: null });
+    expect(step(solved, A.deal)).toBe(solved);
+    // One skipped screen anywhere is enough.
+    expect(solve(run(toS4(), [A.skip])).result?.outcome).toBe("skipped");
+    // An honest replay can still earn it.
+    expect(solve(toS5(seeded(5), step(solved, A.restart))).result).toMatchObject({ outcome: "unaided", xp: UNAIDED_XP });
+  });
+
+  it("ends a skipped Screen 5 without a solve and locks the bench", () => {
+    const s = step(toS5(), A.skip);
+    expect(controlsLive(s)).toBe(false);
+    for (const action of [A.flip, A.sw, A.clip("minus"), A.hint, A.deal, A.skip, A.next]) expect(step(s, action), action.type).toBe(s);
+    expect(s5View(s)).toMatchObject({ text: L3["l3.s5.skippedRecap"], thisRun: L3["l3.s5.xpSkipped"] });
+  });
+
+  it("freezes a solved bench and allows restart only from an ended Screen 5", () => {
+    const open = toS5();
+    for (const action of [A.restart, A.deal, A.next]) expect(step(open, action), action.type).toBe(open);
+    const solved = solve(open);
+    for (const action of [A.flip, A.sw, A.clip("plus"), A.hint, A.next]) expect(step(solved, action), action.type).toBe(solved);
+    expect(step(solved, A.restart)).toMatchObject({ screen: "s1", best: "unaided", seen: solved.seen, deals: solved.deals, skipped: false, attempt: null });
+  });
+
+  it("never deals the same layout twice running", () => {
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const random = seeded(seed);
+      let s = solve(step(toS5(random), A.hint));
+      for (let i = 0; i < 8; i += 1) {
+        const before = s.attempt?.variant;
+        s = step(s, A.deal, random);
+        expect(s.attempt?.variant, `seed ${seed} deal ${i}`).not.toBe(before);
+        s = solve(step(s, A.hint));
+      }
+    }
+  });
+});
+
+describe("the whole model", () => {
+  it("applies two actions in one tick in order, with no hidden state", () => {
+    expect(solve(toS5(seeded(9)))).toEqual(solve(toS5(seeded(9))));
+    expect(run(toS5(), [A.hint, A.flip]).result?.outcome).toBe("assisted");
+    expect(run(toS5(), [A.flip, A.hint]).result?.outcome).toBe("unaided");
+  });
+
+  it("holds its invariants under random play", () => {
+    const actions: Action[] = [
+      A.lamp, A.bulb, A.sw, A.flip, A.advance, A.next, A.hint, A.deal, A.restart, A.prof(), A.prof(true), A.profAuto, A.profDone, A.reconcile(0), A.reconcile(1),
+      ...[0, 1, 2, 3].flatMap((i) => [A.predict(i), A.why(i)]),
+      ...CLUE_IDS.map(A.inspect),
+      ...CLIP_IDS.map(A.clip),
+    ];
+    const rank = { unaided: 2, assisted: 1 } as const;
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const random = seeded(seed);
+      const pool = seed % 3 === 0 ? [...actions, A.skip] : actions;
+      let s = startLesson();
+      const hinted = new Set<number>();
+      for (let i = 0; i < 800; i += 1) {
+        const action = pool[Math.floor(random() * pool.length)];
+        const before = s;
+        s = step(s, action, random);
+        if (action.type === "hint" && s !== before && s.attempt) hinted.add(s.attempt.id);
+        expect(s.live.includes("{"), s.live).toBe(false);
+        expect((s.best ? rank[s.best] : 0) >= (before.best ? rank[before.best] : 0), "best never lowers").toBe(true);
+        if (action.type !== "restart") expect(SCREENS.indexOf(s.screen) >= SCREENS.indexOf(before.screen), "never steps back").toBe(true);
+        if (s.attempt && hinted.has(s.attempt.id)) expect(s.attempt.assisted, "hint latch").toBe(true);
+        if (s.attempt?.solved) expect(testerLit(s.tester), "solved means lit").toBe(true);
+        if (s.screen === "s4" && s.s4.done) expect(testerLit(s.tester)).toBe(true);
+        if (s.result?.outcome === "unaided") {
+          expect(s.attempt).toMatchObject({ assisted: false, solved: true });
+          expect(s.attempt?.kind).not.toBe("practice");
+          expect(s.skipped).toBe(false);
+          expect(s.result.xp).toBe(UNAIDED_XP);
+        }
+        if (s.result && s.result.outcome !== "unaided") expect(s.result.xp).toBe(s.result.outcome === "assisted" ? ASSISTED_XP : 0);
+        if (s.best === "unaided" && before.best !== "unaided") expect(earnsUnaidedMastery(s)).toBe(true);
+        expect(new Set(s.seen).size).toBe(s.seen.length);
+      }
+    }
+  });
+});
