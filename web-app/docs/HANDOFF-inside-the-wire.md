@@ -3,56 +3,36 @@
 Branch `Tortugasaur/web-guest-lesson-desktop`, local only (no push, deploy, production, marketing or iOS). Written
 2026-12-20. Read `docs/HANDOFF-switch-it-on-desktop.md` first for the shared bench, tokens and rules.
 
-## READ FIRST: sequence superseded (coordinator, 2026-12-20, Luigi Q6 and Q11)
+## READ FIRST: state at d89213e (2026-12-20, evening)
 
-The old 18-lesson order is superseded. Desktop Section 1 is now four lessons:
-1. Instant Loop: reuse Switch it on (electronics:0, fixes a5907a1, under re-review).
-2. Inside Copper & Insulation: ONE lesson combining the wire bench below and the material bench, with a two-step +/-
-   push/pull. No salt water, no balloon.
-3. Wire Your First Circuit: battery, resistor, LED polarity, hidden breadboard strips, a working LED.
-4. Ship & Debug: open row, reversed LED, bypass, simulated overvoltage hook.
-Keep existing IDs and progress intact; no standalone salt-water lesson, no old-sequence unlock; no production, billing,
-free access, iOS or canonical content changes; never claim 18 is the new total. Start local preview sequencing and
-reusable components; Leo and Darren specs are forthcoming. Retain current mode and layout pending clarification.
-Everything below was built for the old "Inside the wire" lesson and is meant to be reused for lesson 2 of the new
-Section 1. The Conductors & insulators plan at the end is superseded (its material bench folds into lesson 2, minus
-salt water). Ask Collin which existing lesson id carries each new lesson before registering anything.
+DONE and reported to Collin (reply msg_bef47e431e92; review page
+http://training-pc.tailf7435c.ts.net:8791/desktop-ch1-roadmap-review.html, QA scripts in
+/home/luigi/.orca/chat-scratch/b473b7c1609f401b19166e4d8043fc9a/qa/roadmap.mjs and keys.mjs):
+- `lib/readiness/desktopChapter1.ts` (+ test) is the ONE model for Home's Chapter 1 map, the Courses roadmap, counts,
+  resume, next and Up Next: 15 lessons 4/3/4/4 numbered 1-15 (Leo's order, Collin msgs b2f0c81d1046, 8ca01667fb58):
+  Build Your First Circuit (instant-loop 0, inside-copper-insulation 2, wire-first-circuit 11, ship-and-debug
+  [provenance 28]), Voltage & Current (4, 5, 22), Resistance & Ohm's Law (205, 23, 24, 210), Schematics, Ground & Real
+  Builds (reading-schematics [provenance 10], 43, 15 "Debugging with a meter", 17). Hidden: 1, 3, 10, 18, 25, 26, 27,
+  28, 29 (stale /learn and /try links show Coming soon). Every entry has a desktop key; source ids are references only.
+- Isolated progress: `lib/readiness/desktopPreviewStore.ts` (localStorage `ohmie.desktopPreview.ch1.<key>`, best
+  result kept, `upgradeToUnaided`), `lib/readiness/useDesktopChapter1.ts` (completion hook, desktop-ordered resume).
+  SwitchItOnLesson writes only there (no progress.completeLesson, guestPreviewStore or logWebLessonSession); QA route
+  saves nothing. A test forbids opening any Chapter 1 source lesson without a bespoke (isolated) runner: every new
+  lesson runner MUST write to desktopPreviewStore, never LessonRunner's shared progress.
+- `electronics:0` is "preview" in webReadiness (Instant Loop). Everything else closed until Leo and Darren review.
+- UI: `components/course/DesktopChapterOne.tsx` (roadmap + Home map), `LessonNode.tsx` (shared node, neutral step
+  number on Coming soon), CourseRoadmap renders the desktop chapter for basics in preview builds, `--cta` #1677A8.
+  Exit returns to origin via `from=home`. Next order: `lib/curriculum/nextLesson.ts`. Loader shows desktop titles.
 
-## Mapping decided (Collin, 2026-12-20, msgs f735b4d380af and 357e0fa71d4e): build this, do not re-ask
-
-Desktop-only Section 1 roadmap, preview only:
-1. `0` Instant Loop: source reference electronics:0 (Switch it on bench as built).
-2. `2` Inside Copper & Insulation: source reference electronics:2 (wire bench + material bay, no salt water/balloon).
-3. `11` Wire Your First Circuit: source reference electronics:11 (new bench).
-4. `ship-and-debug`: a distinct desktop-only key (NOT a numeric lesson id) that replaces the old Section 1 review 28;
-   28 is provenance only.
-Rules: do not repurpose 15 (Section 4 debugging) or 17 (Build the flashlight); keep both visible, gray and disabled as
-genuine upcoming lessons. Hide folded 3, 10, 26 and old 28 from this desktop roadmap and guard their stale URLs
-(`/learn/3`, `/learn/10`, `/learn/26`, `/learn/28` and course/roadmap links: Coming soon or redirect, never a runner).
-Isolate preview state: no legacy XP, no completion inheritance, no progress migration, no shared completion writes
-(the desktop preview lessons must not call progress.completeLesson / guestPreviewStore for the iOS ids; keep their
-results in a separate preview store). Keep current mode and layout. No production, billing, free access, iOS or
-canonical content changes; never claim 18 is the total.
-
-Model done: `lib/readiness/desktopSection1.ts` (+ test): `DESKTOP_SECTION_1` entries, hidden 3/10/26/28, upcoming
-15/17, `isHiddenOnDesktopRoadmap`, `desktopPreviewStorageKey`. Not wired anywhere yet.
-
-NEXT FIRST (Collin msg f5ca35e06b8a, 2026-12-20): Leo and Darren PASSED Switch it on at a5907a1. Enable it as
-"Instant Loop" from Home and Courses in the private development preview only (preview builds: dev or
-NEXT_PUBLIC_WEB_PREVIEW_CONTENT=true), with isolated progress (switch SwitchItOnLesson's completion writes from
-progress.completeLesson / guestPreviewStore / logWebLessonSession to the desktop preview store keyed by
-`desktopPreviewStorageKey("instant-loop")`; QA route keeps saving nothing) and the existing QA URL /qa/switch-it-on kept.
-Keep every other lesson disabled. Verify in Playwright Chromium both click paths (Home card and Courses roadmap) and
-the direct link at http://100.92.54.71:5173, then reply to Collin (msg f5ca35e06b8a) with the live URL and screenshot
-evidence under ~/Developer/ohmie-decks/assets/. Then continue the roadmap and revised lessons below.
-
-Remaining work, in order: (a) desktop Section 1 roadmap model (ordered entries with source id or desktop key,
-hidden/folded set, disabled upcoming set) + tests, wired into Home/Courses/CourseRoadmap and the route guards in
-`lib/curriculum/engines.ts` / `LessonExperience`; (b) isolated preview completion store and switch the bespoke runners
-to it; (c) Inside Copper & Insulation runner on the wire bench (design below) plus the material bay with a two-step
-+/- push/pull, no salt water; (d) Wire Your First Circuit bench; (e) Ship & Debug bench (open row, reversed LED,
-bypass, simulated overvoltage hook). Coordinate copy/design with the forthcoming Leo and Darren specs. Each: keyboard,
-reduced motion, 1440/1280/1024 zero scroll, private QA route, stays closed in readiness until reviewed.
+NEXT: Inside Copper & Insulation (source 2) per Leo's revised Section 1 spec
+http://training-pc.tailf7435c.ts.net:8791/ch1-section1-reordered-specs.html and Darren's Part A item 2 (in Collin
+msg_8ca01667fb58): 8 cards, detached wire sample, copper atom pulls, NEW two-step +/- push/pull (Card 3), IN/OUT
+predict, 5 solid samples (copper strip, aluminum foil, rubber, glass, dry wood; no salt water, no balloon), guided
+jacket fault, unaided two-layer classifier with replay variants A/B/C (C at 0% push must never pass), recap Up Next
+Wire Your First Circuit. Reuse the wire bench model and WireInsets below. Register it as a bespoke lesson for
+electronics:2 writing to desktopPreviewStore("inside-copper-insulation"), add a /qa route, keep it closed in readiness.
+Later lessons: derive LED readings from topology, never "dark = zero current"; 6 V - 2 V over 220 ohm = 18.2 mA; use
+20 mA only as the selected virtual part limit; no smoke or damage claims (Collin msg c8c573a2af2c, Leo revision).
 
 ## Done
 
