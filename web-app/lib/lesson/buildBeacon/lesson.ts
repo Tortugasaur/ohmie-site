@@ -608,10 +608,12 @@ export function s4Prompt(state: Lesson): string {
   if (r?.state === "cutoff") return r.wiring.kind === "short" ? L4["l4.s4.promptRemoveShort"] : L4["l4.s4.promptKeepResistor"];
   // The switch is promised only to a board that will light: a protected, forward loop between the battery rails.
   if (r?.wiring.kind === "lit" && !bench.switchOn) return L4["l4.s4.promptSwitchOn"];
-  // Switch off or on: no protection in the LED's path, a loop on the rails without a battery, a rail short.
+  // A rail short with the switch off: the switch is never offered to a board that would trip the cutoff.
+  if (r?.wiring.kind === "short") return L4["l4.s4.promptRemoveShortBeforePower"];
+  // Switch off or on: no protection in the LED's path comes before any word about power; then a protected loop on
+  // the rails without a battery.
   if (r?.wiring.kind === "unprotected" || noProtection(bench)) return L4["l4.s4.promptKeepResistor"];
   if (unpoweredLoop(bench)) return L4["l4.s4.promptPoweredRails"];
-  if (r?.wiring.kind === "short") return L4["l4.s4.prompt"];
   const g = guidedWiring(bench);
   const tray = trayParts(state);
   const ledOut = tray.includes("led");
@@ -668,17 +670,20 @@ export function ledBypassJumper(placed: Placement): JumperId | null {
 }
 
 export function s5Diagnosis(bench: Bench): S5Diagnosis {
-  if (!bench.switchOn || !bench.power) return "switch";
+  if (!bench.power) return "switch";
   const net = nets(bench.placed);
   const plus = net(bench.power.plus);
   const minus = net(bench.power.minus);
-  if (plus === minus) return "short";
   const { led, resistor } = bench.placed;
   const a = led ? net(stripOf(led.a)) : null;
   const c = led ? net(stripOf(led.b)) : null;
   const ledAcrossRails = (a === plus && c === minus) || (a === minus && c === plus);
   const resistorJoined = !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b));
-  if (ledAcrossRails || resistorJoined) return "unprotected";
+  const unprotected = ledAcrossRails || resistorJoined || bareAcrossOtherRails(bench);
+  // Protection before power: with the switch off, a board that would trip the cutoff is never told to switch on.
+  if (!bench.switchOn) return plus === minus ? "short" : unprotected ? "unprotected" : "switch";
+  if (plus === minus) return "short";
+  if (unprotected) return "unprotected";
   if (led && a === c) return stripOf(led.a) === stripOf(led.b) ? (isRail(stripOf(led.a)) ? "ledSameRail" : "ledBypassed") : ledBypassJumper(bench.placed) ? "ledJumperBypassUnique" : "ledJumperBypass";
   // A working loop on the rails the battery is not wired to: named before the generic open line.
   if (unpoweredLoop(bench)) return "unpoweredRails";
@@ -767,20 +772,97 @@ export function bridgedRails(bench: Bench): 0 | 1 | 2 {
   const other = otherPower(bench.power);
   return ([other.plus, other.minus].filter((rail) => feeds[rail].feed === "jumper").length) as 0 | 1 | 2;
 }
-/** The other pair's name on the board, and what a screen reader hears about it (null while nothing is bridged). */
-export const otherRailsLabel = (bench: Bench): string => [L4["l4.canvas.railUnpowered"], L4["l4.canvas.railOneBridged"], L4["l4.canvas.railBothBridged"]][bridgedRails(bench)];
-export const otherRailsAria = (bench: Bench): string | null => [null, L4["l4.canvas.railOneBridgedAria"], L4["l4.canvas.railBothBridgedAria"]][bridgedRails(bench)];
-/** A loop that would work (lit, or protected with the LED reversed) between the rails the battery is not wired to,
- * while those rails are still cut off from the battery. */
+/** Metal joins battery plus straight to battery minus. */
+export function railShort(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const net = nets(bench.placed);
+  return net(bench.power.plus) === net(bench.power.minus);
+}
+/** What jumpers have done to the pair without the battery. one / both: joined to the battery side each rail's own
+ * printed mark names. oneCrossed / bothCrossed: joined to the opposite side. bothPlus / bothMinus: both rails joined
+ * to one battery side. During a rail short every joined rail touches both sides, so only the count is reported. */
+export type OtherRails = "none" | "one" | "oneCrossed" | "both" | "bothCrossed" | "bothPlus" | "bothMinus";
+export function otherRails(bench: Bench): OtherRails {
+  if (!bench.power) return "none";
+  const feeds = railFeeds(bench);
+  const other = otherPower(bench.power);
+  const p = feeds[other.plus];
+  const m = feeds[other.minus];
+  const fed = (p.feed === "jumper" ? 1 : 0) + (m.feed === "jumper" ? 1 : 0);
+  if (fed === 0) return "none";
+  if (railShort(bench)) return fed === 2 ? "both" : "one";
+  if (fed === 1) return (p.feed === "jumper" ? p.carries === "plus" : m.carries === "minus") ? "one" : "oneCrossed";
+  if (p.carries === m.carries) return p.carries === "plus" ? "bothPlus" : "bothMinus";
+  return p.carries === "plus" ? "both" : "bothCrossed";
+}
+const OTHER_RAILS_LABEL: Record<OtherRails, L4Key> = {
+  none: "l4.canvas.railUnpowered",
+  one: "l4.canvas.railOneBridged",
+  oneCrossed: "l4.canvas.railOneCrossed",
+  both: "l4.canvas.railBothBridged",
+  bothCrossed: "l4.canvas.railBothCrossed",
+  bothPlus: "l4.canvas.railBothSamePlus",
+  bothMinus: "l4.canvas.railBothSameMinus",
+};
+const OTHER_RAILS_ARIA: Record<Exclude<OtherRails, "none">, L4Key> = {
+  one: "l4.canvas.railOneBridgedAria",
+  oneCrossed: "l4.canvas.railOneCrossedAria",
+  both: "l4.canvas.railBothBridgedAria",
+  bothCrossed: "l4.canvas.railBothCrossedAria",
+  bothPlus: "l4.canvas.railBothSamePlusAria",
+  bothMinus: "l4.canvas.railBothSameMinusAria",
+};
+/** The other pair's name on the board, and what a screen reader hears about it (null while nothing is bridged). The
+ * words say what each rail really carries: straight, crossed, or both on one battery side. */
+export const otherRailsLabel = (bench: Bench): string => L4[OTHER_RAILS_LABEL[otherRails(bench)]];
+export function otherRailsAria(bench: Bench): string | null {
+  const kind = otherRails(bench);
+  return kind === "none" ? null : L4[OTHER_RAILS_ARIA[kind]];
+}
+/** What to say when a bench change alters what the other pair carries: its new state, once, with the action that
+ * made it. Nothing during a rail short (the cutoff line speaks), and nothing when the pair is as it was. */
+export function otherRailsLive(before: Bench, after: Bench): string | null {
+  if (railShort(after)) return null;
+  const was = railShort(before) ? null : otherRails(before);
+  const now = otherRails(after);
+  if (was === now) return null;
+  if (now === "none") return was === null ? null : L4["l4.canvas.railUnpoweredLive"];
+  return L4[OTHER_RAILS_ARIA[now]];
+}
+/** The same board with the LED turned round. */
+const flippedLed = (placed: Placement): Placement => (placed.led ? { ...placed, led: { a: placed.led.b, b: placed.led.a } } : placed);
+/** A protected loop (the resistor and the LED in series, the LED either way round) between the rails the battery is
+ * not wired to, while those rails are still cut off from the battery. A bare LED across that pair is not a loop: it
+ * would trip the cutoff the moment it was moved to the battery rails the right way round. */
 export function unpoweredLoop(bench: Bench): boolean {
   if (!bench.power || bridgedRails(bench) > 0) return false;
-  const here = wiring(bench.placed, bench.power);
-  if (here.kind !== "dark") return false;
-  const there = wiring(bench.placed, otherPower(bench.power));
-  return there.kind === "lit" || (there.kind === "dark" && there.reason === "reversed");
+  if (wiring(bench.placed, bench.power).kind !== "dark") return false;
+  const other = otherPower(bench.power);
+  return wiring(bench.placed, other).kind === "lit" || wiring(flippedLed(bench.placed), other).kind === "lit";
 }
-/** The LED sits straight across the battery rails (either way round), or the resistor's two ends are joined: there
- * is no protection in the path, whichever way the LED faces. */
+/** The LED sits straight across the pair without the battery (either way round), and the resistor is missing, joined
+ * end to end, or somewhere that does not feed the LED from a battery rail. Connecting that pair to power would put
+ * the LED straight across the battery. */
+export function bareAcrossOtherRails(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const { led, resistor } = bench.placed;
+  if (!led) return false;
+  const net = nets(bench.placed);
+  const plus = net(bench.power.plus);
+  const minus = net(bench.power.minus);
+  const other = otherPower(bench.power);
+  const op = net(other.plus);
+  const om = net(other.minus);
+  const a = net(stripOf(led.a));
+  const c = net(stripOf(led.b));
+  if (op === om || !((a === op && c === om) || (a === om && c === op))) return false;
+  const r1 = resistor ? net(stripOf(resistor.a)) : null;
+  const r2 = resistor ? net(stripOf(resistor.b)) : null;
+  const bridges = (x: StripId, y: StripId) => r1 !== r2 && x !== y && ((r1 === x && r2 === y) || (r1 === y && r2 === x));
+  return ![a, c].some((n) => bridges(plus, n) || bridges(n, minus));
+}
+/** No protection in the LED's path, whichever way it faces: the LED sits straight across the battery rails, the
+ * resistor's two ends are joined, or the LED sits bare across the pair without the battery. */
 export function noProtection(bench: Bench): boolean {
   if (!bench.power) return false;
   const net = nets(bench.placed);
@@ -789,7 +871,7 @@ export function noProtection(bench: Bench): boolean {
   const { led, resistor } = bench.placed;
   const a = led ? net(stripOf(led.a)) : null;
   const c = led ? net(stripOf(led.b)) : null;
-  return (a === plus && c === minus) || (a === minus && c === plus) || (!!led && !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b)));
+  return (a === plus && c === minus) || (a === minus && c === plus) || (!!led && !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b))) || bareAcrossOtherRails(bench);
 }
 
 /** The powered rail pair, named (Screens 4-5). */
@@ -955,8 +1037,10 @@ function stepProbe(state: Lesson, id: HoleId): Lesson {
 }
 
 /** Screens 4-5: the bench changed (a part seated or lifted, the board reset, the switch flipped). */
-function stepBench(state: Lesson, bench: Bench, live: string): Lesson {
+function stepBench(state: Lesson, bench: Bench, said: string): Lesson {
   const lit = reading(bench)?.state === "lit";
+  // A change in what the other rail pair carries is said once, with the action that made it.
+  const live = [said, otherRailsLive(state.bench, bench)].filter(Boolean).join(" ");
   if (state.screen === "s4") {
     const next = { ...state, bench: lit ? { ...bench, hand: null } : bench, s4: { ...state.s4, done: lit } };
     const line = s4Line(next);

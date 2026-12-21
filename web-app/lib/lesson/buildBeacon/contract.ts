@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 01b20471429b38f8f194aad9bba1e748f5f5e29b4aa496eabc853fab09837465. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 1459e7549dcaea3c28b8b0532d80bb63df86f175e0c370783e61f15a1ac9a43b. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -51,6 +51,15 @@ export const L4 = {
   "l4.canvas.railBothBridged": "Side rails bridged",
   "l4.canvas.railOneBridgedAria": "One opposite side rail connects to the battery pack through a jumper.",
   "l4.canvas.railBothBridgedAria": "Both opposite side rails connect to the battery pack through jumpers.",
+  "l4.canvas.railOneCrossed": "One side rail crossed",
+  "l4.canvas.railBothCrossed": "Side rails crossed",
+  "l4.canvas.railBothSamePlus": "Side rails: both +",
+  "l4.canvas.railBothSameMinus": "Side rails: both −",
+  "l4.canvas.railOneCrossedAria": "One bridged side rail connects to the battery side opposite its printed mark.",
+  "l4.canvas.railBothCrossedAria": "Jumpers cross both opposite side rails, so the + rail carries minus and the − rail carries plus.",
+  "l4.canvas.railBothSamePlusAria": "Both opposite side rails connect to battery plus through jumpers, so the − rail carries plus.",
+  "l4.canvas.railBothSameMinusAria": "Both opposite side rails connect to battery minus through jumpers, so the + rail carries minus.",
+  "l4.canvas.railUnpoweredLive": "Opposite side rails are unpowered again.",
   "l4.canvas.seriesResistor": "Protective series resistor",
   "l4.canvas.redLed": "Red LED",
   "l4.canvas.jumperWire": "Insulated jumper wire",
@@ -188,6 +197,7 @@ export const L4 = {
   "l4.s4.promptJumper": "Connect the minus strip to the − rail.",
   "l4.s4.promptSwitchOn": "Flip the switch on to light the beacon.",
   "l4.s4.promptRemoveShort": "Remove the rail short to reset cutoff.",
+  "l4.s4.promptRemoveShortBeforePower": "Remove the rail short before switching on.",
   "l4.s4.promptKeepResistor": "Route the LED through the series resistor.",
   "l4.s4.promptConnectResistorStrip": "Connect LED longer leg to resistor strip.",
   "l4.s4.promptPoweredRails": "Connect the loop to the left battery rails.",
@@ -274,7 +284,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "01b20471429b38f8f194aad9bba1e748f5f5e29b4aa496eabc853fab09837465";
+export const L4_CANONICAL_SHA256 = "1459e7549dcaea3c28b8b0532d80bb63df86f175e0c370783e61f15a1ac9a43b";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

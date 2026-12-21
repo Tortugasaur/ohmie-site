@@ -250,6 +250,51 @@
           "new": "Both opposite side rails connect to the battery pack through jumpers."
         },
         {
+          "id": "l4.canvas.railOneCrossed",
+          "role": "option",
+          "new": "One side rail crossed"
+        },
+        {
+          "id": "l4.canvas.railBothCrossed",
+          "role": "option",
+          "new": "Side rails crossed"
+        },
+        {
+          "id": "l4.canvas.railBothSamePlus",
+          "role": "option",
+          "new": "Side rails: both +"
+        },
+        {
+          "id": "l4.canvas.railBothSameMinus",
+          "role": "option",
+          "new": "Side rails: both −"
+        },
+        {
+          "id": "l4.canvas.railOneCrossedAria",
+          "role": "bench_explanation",
+          "new": "One bridged side rail connects to the battery side opposite its printed mark."
+        },
+        {
+          "id": "l4.canvas.railBothCrossedAria",
+          "role": "bench_explanation",
+          "new": "Jumpers cross both opposite side rails, so the + rail carries minus and the − rail carries plus."
+        },
+        {
+          "id": "l4.canvas.railBothSamePlusAria",
+          "role": "bench_explanation",
+          "new": "Both opposite side rails connect to battery plus through jumpers, so the − rail carries plus."
+        },
+        {
+          "id": "l4.canvas.railBothSameMinusAria",
+          "role": "bench_explanation",
+          "new": "Both opposite side rails connect to battery minus through jumpers, so the + rail carries minus."
+        },
+        {
+          "id": "l4.canvas.railUnpoweredLive",
+          "role": "bench_explanation",
+          "new": "Opposite side rails are unpowered again."
+        },
+        {
           "id": "l4.canvas.seriesResistor",
           "role": "option",
           "new": "Protective series resistor"
@@ -933,6 +978,11 @@
           "id": "l4.s4.promptRemoveShort",
           "role": "bench_prompt",
           "new": "Remove the rail short to reset cutoff."
+        },
+        {
+          "id": "l4.s4.promptRemoveShortBeforePower",
+          "role": "bench_prompt",
+          "new": "Remove the rail short before switching on."
         },
         {
           "id": "l4.s4.promptKeepResistor",

@@ -3,7 +3,7 @@
 // practice, skipped; hint latch; seen setups across Replay from start; the optional fort-bump preview).
 import { describe, expect, it } from "vitest";
 import { L4, L4_QUESTIONS } from "./contract";
-import type { HoleId, PartId } from "./board";
+import { evaluate, nets, stripOf, wiring, type HoleId, type PartId, type Placement } from "./board";
 import {
   ASSISTED_XP,
   DEMO_STEPS,
@@ -24,6 +24,7 @@ import {
   ledBypassJumper,
   fill,
   seatedChip,
+  seatedLine,
   setupAria,
   spanPitches,
   GUIDED_RESISTOR,
@@ -54,6 +55,12 @@ import {
   otherRailsLabel,
   railFeeds,
   unpoweredLoop,
+  bareAcrossOtherRails,
+  noProtection,
+  otherPower,
+  otherRails,
+  otherRailsLive,
+  railShort,
   s5View,
   screenDone,
   startLesson,
@@ -826,9 +833,11 @@ describe("Screen 5: hints never confer unaided mastery", () => {
   ];
   it.each(hint2)("More help for %s", (_name, actions, about, key) => {
     const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }]);
-    // With the switch off, the switch comes first whatever is on the board.
+    // With the switch off, the switch comes first unless switching on would trip the cutoff: a rail short or a
+    // missing protection path is named first (protection before power).
     const off = run(hinted, actions);
-    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
+    if (about === "short" || about === "unprotected") expect(s5Hint(off)).toMatchObject({ level: 2, text: L4[key as keyof typeof L4], about, part: about === "unprotected" ? "resistor" : null });
+    else expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
     const on = step(off, SWITCH);
     expect(s5Diagnosis(on.bench)).toBe(about);
     expect(s5Hint(on)).toMatchObject({ level: 2, text: L4[key as keyof typeof L4], about, part: about === "unprotected" ? "resistor" : about === "short" || about === "open" ? null : "led" });
@@ -1381,7 +1390,9 @@ describe("fourth repair: truthful Screen 4 chip, protection before polarity, rai
     const short = run(base, [noStarter, ...seat("resistor", "a5", "a7"), ...seat("led", "w6", "b5"), ...seat("jumper1", "w9", "x9")]);
     const open = run(base, [noStarter, ...seat("resistor", "a5", "x5"), ...seat("led", "w6", "b7"), ...seat("jumper1", "c8", "d9")]);
     expect(s4Prompt(unprotected)).toBe(L4["l4.s4.promptKeepResistor"]);
-    expect(s4Prompt(short)).toBe(L4["l4.s4.prompt"]);
+    // A rail short with the switch off is told to go before power; the cutoff's own chip is kept for a real cutoff.
+    expect(s4Prompt(short)).toBe(L4["l4.s4.promptRemoveShortBeforePower"]);
+    expect(s4Prompt(step(short, SWITCH))).toBe(L4["l4.s4.promptRemoveShort"]);
     expect(s4Prompt(open)).toBe(L4["l4.s4.prompt"]);
     for (const s of [unprotected, short, open]) {
       expect(s.bench.switchOn).toBe(false);
@@ -1543,5 +1554,250 @@ describe("fourth repair, review notes: a cleared board reads as the starting boa
     // A part in hand is not an empty board.
     const holding = run(atS5(), [...seat("jumper1", "c6", "d7"), { type: "pickPart", part: "led" }, { type: "tapHole", hole: "a6" }]);
     expect(holding.live).not.toContain(L4["l4.s5.neutralInitial"]);
+  });
+});
+
+describe("fifth repair: protection before power, short chips, what the other rails really carry, bridge announcements", () => {
+  const noStarter: Action = { type: "removePart", part: "resistor" };
+  const HINTS: Action[] = [{ type: "hint" }, { type: "hint" }];
+  const atVariant = (variant: VariantId): Lesson => {
+    const s = atS5(seq(VARIANT_IDS.indexOf(variant) / 3 + 0.01));
+    expect(s.attempt?.variant).toBe(variant);
+    return s;
+  };
+  /** The same hole on the board mirrored left to right: left plus rail to right plus rail, a to j. */
+  const MIRROR: Record<string, string> = { w: "y", x: "z", y: "w", z: "x", a: "j", b: "i", c: "h", d: "g", e: "f", f: "e", g: "d", h: "c", i: "b", j: "a" };
+  const mirror = (id: HoleId): HoleId => `${MIRROR[id[0]]}${id.slice(1)}` as HoleId;
+  const count = (text: string, piece: string): number => text.split(piece).length - 1;
+  const RAIL_LINES = ["l4.canvas.railOneBridgedAria", "l4.canvas.railBothBridgedAria", "l4.canvas.railOneCrossedAria", "l4.canvas.railBothCrossedAria", "l4.canvas.railBothSamePlusAria", "l4.canvas.railBothSameMinusAria", "l4.canvas.railUnpoweredLive"] as const;
+  const railLines = (live: string) => RAIL_LINES.filter((key) => live.includes(L4[key]));
+
+  // The resistor missing, where the handover left it, somewhere unrelated, or hanging off one far rail.
+  const STRAY: Array<[string, Action[]]> = [
+    ["the starter resistor", []],
+    ["no resistor", [noStarter]],
+    ["a stray resistor", [noStarter, ...seat("resistor", "a8", "a9")]],
+    ["a resistor hanging off a far rail", [noStarter, ...seat("resistor", "y3", "j3")]],
+    ["a resistor with both ends in one strip", [noStarter, ...seat("resistor", "a8", "b8")]],
+  ];
+  const BARE: Array<[HoleId, HoleId]> = [["z6", "y6"], ["y6", "z6"], ["z5", "y5"], ["y5", "z5"]];
+
+  it.each(STRAY)("Screen 4: a bare LED across the rails without the battery is sent through the resistor, never to power (%s)", (_name, setup) => {
+    for (const [long, flat] of BARE) {
+      const off = run(atS4Build(), [...setup, ...seat("led", long, flat)]);
+      expect(off.bench.switchOn).toBe(false);
+      expect(unpoweredLoop(off.bench)).toBe(false);
+      expect(noProtection(off.bench)).toBe(true);
+      expect(s4Prompt(off)).toBe(L4["l4.s4.promptKeepResistor"]);
+      expect(s4LineKey(off)).toBeNull();
+      const on = step(off, SWITCH);
+      expect(reading(on.bench)?.state).toBe("dark");
+      expect(s4Prompt(on)).toBe(L4["l4.s4.promptKeepResistor"]);
+      expect(s4LineKey(on)).toBe(setup.length === 0 || _name !== "a resistor with both ends in one strip" ? "l4.s4.wrongResistorUnseated" : "l4.s4.wrongSameRowResistor");
+      expect(on.live).not.toContain(L4["l4.s4.wrongUnpoweredRails"]);
+      // With the return jumper down too, every part seated: still the resistor, never the battery rails.
+      const all = run(on, seat("jumper1", "c8", "d9"));
+      expect(s4Prompt(all)).toBe(L4["l4.s4.promptKeepResistor"]);
+      expect(s4LineKey(all)).not.toBe("l4.s4.wrongUnpoweredRails");
+    }
+  });
+
+  it.each(VARIANT_IDS)("Screen 5 (%s): a bare LED across the rails without the battery gets the resistor hint with the switch off and on", (variant) => {
+    const start = atVariant(variant);
+    const m = (id: HoleId) => (variant === "rightPower" ? mirror(id) : id);
+    const strays: Action[][] = [[], seat("resistor", m("a8"), m("a9")), seat("resistor", m("y7"), m("j7")), seat("resistor", m("a8"), m("b8"))];
+    for (const stray of strays) for (const [long, flat] of BARE) {
+      const off = run(start, [...HINTS, ...stray, ...seat("led", m(long), m(flat))]);
+      expect(unpoweredLoop(off.bench)).toBe(false);
+      expect(bareAcrossOtherRails(off.bench) || stray.length === 6).toBe(true);
+      expect(s5Hint(off)).toMatchObject({ level: 2, about: "unprotected", text: L4["l4.s5.hint2Unprotected"], part: "resistor", parts: ["resistor"] });
+      const on = step(off, SWITCH);
+      expect(s5Hint(on)).toMatchObject({ level: 2, about: "unprotected", text: L4["l4.s5.hint2Unprotected"], part: "resistor" });
+      expect(reading(on.bench)?.state).toBe("dark");
+      expect(on.attempt).toMatchObject({ cutoff: false, solved: false });
+    }
+  });
+
+  it("a protected loop on the rails without the battery is still named, in both series orders and both LED directions", () => {
+    const loops: Array<[string, Action[]]> = [
+      ["resistor first, forward", [...seat("resistor", "y6", "j6"), ...seat("led", "i6", "i8"), ...seat("jumper1", "h8", "z8")]],
+      ["resistor first, reversed", [...seat("resistor", "y6", "j6"), ...seat("led", "i8", "i6"), ...seat("jumper1", "h8", "z8")]],
+      ["LED first, forward", [...seat("led", "y6", "j6"), ...seat("resistor", "i6", "i8"), ...seat("jumper1", "h8", "z8")]],
+      ["LED first, reversed", [...seat("led", "j6", "y6"), ...seat("resistor", "i6", "i8"), ...seat("jumper1", "h8", "z8")]],
+      ["LED last onto the far minus rail, reversed", [...seat("resistor", "y6", "j6"), ...seat("led", "z7", "i6")]],
+    ];
+    for (const [name, loop] of loops) {
+      const s4 = run(atS4Build(), [noStarter, ...loop]);
+      expect([name, unpoweredLoop(s4.bench), noProtection(s4.bench)]).toEqual([name, true, false]);
+      expect(s4Prompt(s4)).toBe(L4["l4.s4.promptPoweredRails"]);
+      const on = step(s4, SWITCH);
+      expect(s4LineKey(on)).toBe("l4.s4.wrongUnpoweredRails");
+      expect(s4Prompt(on)).toBe(L4["l4.s4.promptPoweredRails"]);
+      for (const variant of VARIANT_IDS) {
+        const mirrored = variant === "rightPower" ? loop.map((a) => (a.type === "tapHole" ? tap(mirror(a.hole)) : a)) : loop;
+        const s5 = run(atVariant(variant), [...HINTS, SWITCH, ...mirrored]);
+        expect([name, variant, s5Hint(s5)?.about]).toEqual([name, variant, "unpoweredRails"]);
+      }
+    }
+    // A half-built loop that reaches the far pair through the resistor is not bare: the gap is what is missing.
+    const half = run(atS4Build(), [noStarter, ...seat("resistor", "w6", "y6"), ...seat("led", "y7", "z7")]);
+    expect([bareAcrossOtherRails(half.bench), noProtection(half.bench), unpoweredLoop(half.bench)]).toEqual([false, false, false]);
+    expect(isLit(run(half, [...seat("jumper1", "z9", "x9"), SWITCH]))).toBe(true);
+  });
+
+  it("no advice leads into the cutoff: every sampled board, both battery sides, switch off and on", () => {
+    const holes: HoleId[] = ["w2", "x2", "a5", "b5", "a7", "f5", "y4", "z4", "y8", "z8"];
+    const jumperSets: Array<Array<[HoleId, HoleId]>> = [[], [["w9", "x9"]], [["c7", "x9"]], [["w10", "y10"]], [["x10", "z10"]], [["w10", "y10"], ["x10", "z10"]], [["w10", "z10"], ["x10", "y10"]], [["y10", "z10"]], [["w10", "y10"], ["w9", "x9"]]];
+    const s4Base = atS4Build();
+    const s5Left = run(atVariant("standard"), HINTS);
+    const s5Right = run(atVariant("rightPower"), HINTS);
+    const seen = { poweredRails: 0, bare: 0, shortOff: 0, shortOn: 0, s5SwitchHint: 0, s5ShortOff: 0, s5UnprotectedOff: 0 };
+    const ledSets: Array<Placement> = [{}];
+    for (const la of holes) for (const lb of holes) if (la !== lb) ledSets.push({ led: { a: la, b: lb } });
+    const resSets: Array<Placement> = [{}];
+    for (const ra of holes) for (const rb of holes) if (ra < rb) resSets.push({ resistor: { a: ra, b: rb } });
+    for (const led of ledSets) for (const res of resSets) {
+      const used = new Set([led.led?.a, led.led?.b, res.resistor?.a, res.resistor?.b].filter(Boolean));
+      if (used.size < (led.led ? 2 : 0) + (res.resistor ? 2 : 0)) continue;
+      for (const jumpers of jumperSets) {
+        const placed: Placement = { ...led, ...res, ...(jumpers[0] ? { jumper1: { a: jumpers[0][0], b: jumpers[0][1] } } : {}), ...(jumpers[1] ? { jumper2: { a: jumpers[1][0], b: jumpers[1][1] } } : {}) };
+        const tag = JSON.stringify(placed);
+        for (const base of [s4Base, s5Left, s5Right]) {
+          const power = base.bench.power!;
+          const far = otherPower(power);
+          const flipped: Placement = placed.led ? { ...placed, led: { a: placed.led.b, b: placed.led.a } } : placed;
+          const farKinds = [wiring(placed, far).kind, wiring(flipped, far).kind];
+          const wouldTrip = evaluate(placed, power, true).state === "cutoff";
+          for (const switchOn of [false, true]) {
+            const bench = { ...base.bench, placed, switchOn };
+            if (base.screen === "s4") {
+              if (placed.jumper2) continue;
+              const s: Lesson = { ...base, bench };
+              if (isLit(s)) continue;
+              const chip = s4Prompt(s);
+              const short = wiring(placed, power).kind === "short";
+              // The cutoff's chip only for a real cutoff; the before-power chip only with the switch off.
+              if ((chip === L4["l4.s4.promptRemoveShort"]) !== (short && switchOn)) throw new Error(`cutoff short chip: ${tag} on=${switchOn}`);
+              if ((chip === L4["l4.s4.promptRemoveShortBeforePower"]) !== (short && !switchOn)) throw new Error(`before-power short chip: ${tag} on=${switchOn}`);
+              if (short) seen[switchOn ? "shortOn" : "shortOff"] += 1;
+              // A chip that speaks of the switch never sits on a board the switch would trip.
+              if (!switchOn && wouldTrip && (chip === L4["l4.s4.prompt"] || chip === L4["l4.s4.promptSwitchOn"])) throw new Error(`switch offered to a board that trips: ${tag}`);
+              if (chip === L4["l4.s4.promptPoweredRails"] || s4LineKey(s) === "l4.s4.wrongUnpoweredRails") {
+                seen.poweredRails += 1;
+                if (!farKinds.includes("lit") || farKinds.includes("unprotected")) throw new Error(`battery rails advised for a loop that is not protected: ${tag}`);
+              }
+            } else {
+              const s: Lesson = { ...base, bench };
+              if (isLit(s)) continue;
+              const about = s5Diagnosis(bench);
+              if (about === "switch") {
+                seen.s5SwitchHint += 1;
+                if (switchOn || wouldTrip) throw new Error(`switch hint on a board that trips or is on: ${tag}`);
+              }
+              if (!switchOn && about === "short") seen.s5ShortOff += 1;
+              if (!switchOn && about === "unprotected") seen.s5UnprotectedOff += 1;
+              if (about === "unpoweredRails") {
+                seen.poweredRails += 1;
+                if (!farKinds.includes("lit") || farKinds.includes("unprotected")) throw new Error(`battery rails hinted for a loop that is not protected: ${tag}`);
+              }
+            }
+            // A bare LED across the far pair with the resistor missing or touching neither LED strip: the resistor.
+            const net = nets(placed);
+            const strayResistor = !placed.resistor || ![placed.resistor.a, placed.resistor.b].some((h) => placed.led && [net(stripOf(placed.led.a)), net(stripOf(placed.led.b))].includes(net(stripOf(h))));
+            if (placed.led && strayResistor && farKinds.includes("unprotected") && !railShort(bench) && otherRails(bench) === "none") {
+              seen.bare += 1;
+              const s: Lesson = { ...base, bench };
+              if (base.screen === "s4" ? s4Prompt(s) !== L4["l4.s4.promptKeepResistor"] : s5Diagnosis(bench) !== "unprotected") throw new Error(`bare far LED not sent to the resistor: ${tag} on=${switchOn} ${base.screen}`);
+            }
+          }
+        }
+      }
+    }
+    for (const [name, n] of Object.entries(seen)) expect([name, n > 0]).toEqual([name, true]);
+  });
+
+  it("Screen 5 More help with the switch off names a short or a missing resistor before the switch", () => {
+    const hinted = run(atVariant("standard"), HINTS);
+    expect(s5Hint(run(hinted, seat("jumper1", "w9", "x9")))).toMatchObject({ about: "short", text: L4["l4.s5.hint2Short"], parts: ["jumper1"] });
+    expect(s5Hint(run(hinted, seat("led", "w6", "x6")))).toMatchObject({ about: "unprotected", part: "resistor" });
+    expect(s5Hint(run(hinted, seat("led", "x6", "w6")))).toMatchObject({ about: "unprotected", part: "resistor" });
+    expect(s5Hint(run(hinted, [...seat("resistor", "w6", "a6"), ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")]))).toMatchObject({ about: "switch" });
+    expect(s5Hint(hinted)).toMatchObject({ about: "switch" });
+  });
+
+  it("the other rail pair is named by what it really carries: straight, crossed, both on one side", () => {
+    const cases: Array<[string, Array<[HoleId, HoleId]>, string, string | null, string | null]> = [
+      ["nothing", [], "none", "l4.canvas.railUnpowered", null],
+      ["plus to +", [["w2", "y2"]], "one", "l4.canvas.railOneBridged", "l4.canvas.railOneBridgedAria"],
+      ["minus to −", [["x2", "z2"]], "one", "l4.canvas.railOneBridged", "l4.canvas.railOneBridgedAria"],
+      ["plus to −", [["w2", "z2"]], "oneCrossed", "l4.canvas.railOneCrossed", "l4.canvas.railOneCrossedAria"],
+      ["minus to +", [["x2", "y2"]], "oneCrossed", "l4.canvas.railOneCrossed", "l4.canvas.railOneCrossedAria"],
+      ["both straight", [["w2", "y2"], ["x3", "z3"]], "both", "l4.canvas.railBothBridged", "l4.canvas.railBothBridgedAria"],
+      ["both crossed", [["w2", "z2"], ["x3", "y3"]], "bothCrossed", "l4.canvas.railBothCrossed", "l4.canvas.railBothCrossedAria"],
+      ["both plus", [["w2", "y2"], ["w3", "z3"]], "bothPlus", "l4.canvas.railBothSamePlus", "l4.canvas.railBothSamePlusAria"],
+      ["both plus through the far pair", [["w2", "y2"], ["y3", "z3"]], "bothPlus", "l4.canvas.railBothSamePlus", "l4.canvas.railBothSamePlusAria"],
+      ["both minus", [["x2", "y2"], ["x3", "z3"]], "bothMinus", "l4.canvas.railBothSameMinus", "l4.canvas.railBothSameMinusAria"],
+      ["the far pair joined to nothing", [["y2", "z2"]], "none", "l4.canvas.railUnpowered", null],
+      ["both bridged in a rail short", [["w2", "y2"], ["x3", "z3"], ["w9", "x9"]], "both", "l4.canvas.railBothBridged", "l4.canvas.railBothBridgedAria"],
+    ];
+    for (const variant of VARIANT_IDS) {
+      const start = atVariant(variant);
+      const m = (id: HoleId): HoleId => (variant === "rightPower" ? mirror(id) : variant === "covered" ? (`${id[0]}${Number(id.slice(1)) + 4}` as HoleId) : id);
+      for (const [name, jumpers, kind, label, aria] of cases) {
+        const s = run(start, jumpers.flatMap(([a, b], i) => seat(`jumper${i + 1}` as PartId, m(a), m(b))));
+        expect([variant, name, otherRails(s.bench), otherRailsLabel(s.bench), otherRailsAria(s.bench)]).toEqual([variant, name, kind, L4[label as keyof typeof L4], aria ? L4[aria as keyof typeof L4] : null]);
+      }
+    }
+    // The six spoken lines and the seven printed names are all different.
+    expect(new Set(RAIL_LINES.map((key) => L4[key])).size).toBe(RAIL_LINES.length);
+    expect(new Set(cases.map((c) => c[3])).size).toBe(7);
+  });
+
+  it("a change in what the other rails carry is announced once, with the action that made it", () => {
+    const s = atVariant("standard");
+    const one = run(s, seat("jumper1", "w2", "y2"));
+    expect(railLines(one.live)).toEqual(["l4.canvas.railOneBridgedAria"]);
+    expect(count(one.live, L4["l4.canvas.railOneBridgedAria"])).toBe(1);
+    expect(one.live.startsWith(seatedLine("jumper1", { a: "w2", b: "y2" }))).toBe(true);
+    const two = run(one, seat("jumper2", "x3", "z3"));
+    expect(railLines(two.live)).toEqual(["l4.canvas.railBothBridgedAria"]);
+    // Nothing about the rails when they are as they were: the switch, a resistor, a hint.
+    expect(railLines(step(two, SWITCH).live)).toEqual([]);
+    expect(railLines(run(two, seat("resistor", "a6", "a8")).live)).toEqual([]);
+    expect(railLines(step(two, { type: "hint" }).live)).toEqual([]);
+    const back = step(two, { type: "removePart", part: "jumper2" });
+    expect(railLines(back.live)).toEqual(["l4.canvas.railOneBridgedAria"]);
+    const none = step(back, { type: "removePart", part: "jumper1" });
+    expect(railLines(none.live)).toEqual(["l4.canvas.railUnpoweredLive"]);
+    expect(count(none.live, L4["l4.canvas.railUnpoweredLive"])).toBe(1);
+    // Lifting one end of the bridging jumper, then putting it back; Reset board.
+    const lifted = step(one, { type: "moveEnd", part: "jumper1", end: "b" });
+    expect(railLines(lifted.live)).toEqual(["l4.canvas.railUnpoweredLive"]);
+    expect(railLines(step(lifted, { type: "dropHand" }).live)).toEqual(["l4.canvas.railOneBridgedAria"]);
+    expect(railLines(step(two, { type: "clearBoard" }).live)).toEqual(["l4.canvas.railUnpoweredLive"]);
+    // Crossed, both on one side, and a move from straight to crossed.
+    const crossedOne = run(s, seat("jumper1", "w2", "z2"));
+    expect(railLines(crossedOne.live)).toEqual(["l4.canvas.railOneCrossedAria"]);
+    expect(railLines(run(crossedOne, seat("jumper2", "x3", "y3")).live)).toEqual(["l4.canvas.railBothCrossedAria"]);
+    expect(railLines(run(one, seat("jumper2", "w3", "z3")).live)).toEqual(["l4.canvas.railBothSamePlusAria"]);
+    expect(railLines(run(run(s, seat("jumper1", "x2", "y2")), seat("jumper2", "x3", "z3")).live)).toEqual(["l4.canvas.railBothSameMinusAria"]);
+    expect(railLines(run(lifted, [tap("z2")]).live)).toEqual(["l4.canvas.railOneCrossedAria"]);
+    // Suppressed during a rail short, switch off or on; said once when the short is gone.
+    const shorted = run(s, seat("jumper3", "w9", "x9"));
+    const bridgedInShort = run(shorted, seat("jumper1", "w2", "y2"));
+    expect(railLines(bridgedInShort.live)).toEqual([]);
+    expect(railLines(step(bridgedInShort, SWITCH).live)).toEqual([]);
+    expect(railLines(run(two, seat("jumper3", "w9", "x9")).live)).toEqual([]);
+    expect(railLines(step(bridgedInShort, { type: "removePart", part: "jumper3" }).live)).toEqual(["l4.canvas.railOneBridgedAria"]);
+    expect(railLines(step(shorted, { type: "removePart", part: "jumper3" }).live)).toEqual([]);
+    expect(otherRailsLive(shorted.bench, s.bench)).toBeNull();
+    // A jumper that makes the short by crossing the pairs says nothing about the rails either.
+    expect(railLines(run(one, seat("jumper2", "x3", "y3")).live)).toEqual([]);
+    // Mirrored, and on Screen 4.
+    const right = run(atVariant("rightPower"), seat("jumper1", "y2", "x2"));
+    expect(railLines(right.live)).toEqual(["l4.canvas.railOneCrossedAria"]);
+    const s4 = run(atS4Build(), seat("jumper1", "w9", "y9"));
+    expect(railLines(s4.live)).toEqual(["l4.canvas.railOneBridgedAria"]);
+    expect(railLines(step(s4, { type: "removePart", part: "jumper1" }).live)).toEqual(["l4.canvas.railUnpoweredLive"]);
   });
 });
