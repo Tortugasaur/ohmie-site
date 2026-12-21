@@ -238,7 +238,7 @@ export function Bench({ state, label, reduced, act }: { state: Lesson; label: st
   const panel =
     screen === "s1" ? (
       <>
-        <SideView box={LENS} label="lens" x0={LENS.left - 40} x1={LENS.right - 34} tip={118} jacket={48} core={22} jaws={[{ x: bench.right === "tip" ? LENS.right - 96 : LENS.left + 110, onCopper: bench.right === "tip" }]} />
+        <SideView box={LENS} label="lens" x0={LENS.left - 40} x1={LENS.right - 34} tip={118} leftTip={0} jacket={48} core={22} jaws={[{ x: bench.right === "tip" ? LENS.right - 96 : LENS.left + 110, onCopper: bench.right === "tip" }]} />
         <Nook box={NOOK_S1} lit={lit} on={bench.switchClosed} />
       </>
     ) : screen === "s3" ? (

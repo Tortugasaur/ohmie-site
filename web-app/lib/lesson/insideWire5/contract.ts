@@ -1,5 +1,5 @@
 // GENERATED from source/inside_the_wire_5screen_canonical.json by scripts/inside-wire/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 e28e3f93c8fe06cf13c7cd9245c93b5dc5b582e4a524454b5eabb1f9159e252b. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 5a2709338856535c1d1ec143732df9a87b392d07c6abe7a507dd9d8caf1ff6f9. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L2 = {
   "l2.meta.chapter": "Electronics · Path & Loop",
@@ -90,8 +90,8 @@ export const L2 = {
   "l2.s2.lockPredict": "Pick a prediction to continue.",
   "l2.s2.why.stem": "Why do you think that happens?",
   "l2.s2.why.opt0": "Any stiff solid completes the loop",
-  "l2.s2.why.opt1": "Wood blocks current from passing",
-  "l2.s2.why.opt2": "Wood lets partial current through",
+  "l2.s2.why.opt1": "Wood passes too little to light",
+  "l2.s2.why.opt2": "Wood passes enough for dim glow",
   "l2.s2.why.opt3": "I want to test and see",
   "l2.s2.commitTest": "Test the samples",
   "l2.s2.lockWhy": "Pick a reason to test samples.",
@@ -103,12 +103,12 @@ export const L2 = {
   "l2.s2.liveSampleLit": "{sample} clipped across the gap. The lamp lit up, so current passed through it.",
   "l2.s2.liveSampleDark": "{sample} clipped across the gap. The lamp stayed dark, so it blocked current.",
   "l2.s2.liveSampleSwitchOff": "{sample} is in the gap, but the switch is off. Flip the switch on to test it.",
-  "l2.s2.fb.bothMatched": "Your prediction and reason matched the bench. Dry wood blocked current and left the lamp dark.",
-  "l2.s2.fb.outcomeOnly": "Your prediction matched the dark lamp, though dry wood blocked current completely instead of letting it pass.",
+  "l2.s2.fb.bothMatched": "Your prediction and reason matched the bench. Dry wood left the lamp dark.",
+  "l2.s2.fb.outcomeOnly": "Your prediction matched the dark lamp, though the tested samples showed a different reason.",
   "l2.s2.fb.outcomeUncertainWhy": "Your prediction matched the bench, and testing all four samples showed why wood stayed dark.",
   "l2.s2.fb.reasonOnly": "Your reason was on track, though dry wood left the lamp completely dark.",
-  "l2.s2.fb.uncertainWithReason": "Testing settled your open guess, and your reason matched how wood blocked current.",
-  "l2.s2.fb.uncertainExplored": "Testing all four samples settled the guess. Metals lit the lamp while wood and rubber stayed dark.",
+  "l2.s2.fb.uncertainWithReason": "Testing settled your open guess, and your reason matched why dry wood left the lamp dark.",
+  "l2.s2.fb.uncertainExplored": "Testing all four samples settled your guess. Now match what the lamp showed to the pattern below.",
   "l2.s2.fb.neitherMatched": "Dry wood left the lamp completely dark, surprising both you and Student Ohmie.",
   "l2.s2.reconcile.stem": "Which pattern matched the samples that lit the fort lamp?",
   "l2.s2.reconcile.opt0": "Metal samples let current through",
@@ -210,20 +210,21 @@ export const L2 = {
   "l2.s5.hint2Switch": "Hint 2: Flip the fort lamp switch on so you can test which candidate conducts end to end.",
   "l2.s5.hint2Bare": "Hint 2: This cable has bare metal down the middle. Pick a cable whose cover probe stays dark while its bare ends light the lamp.",
   "l2.s5.hint2UntestedCover": "Hint 2: The lamp lit, so test the middle with the cover probe to verify the jacket blocks current.",
+  "l2.s5.hint2Ready": "Hint 2: The bare ends lit the lamp and the cover probe stayed dark. Press Check fort extension to confirm.",
   "l2.s5.hint2Dark": "Hint 2: Check both ends of each cable. Reject any cable with plastic over a tip or a non-metal core, and clip onto bare copper.",
   "l2.s5.solvedUnaided": "Fort nook lit unaided. You chose the insulated copper wire and connected both bare ends without hints.",
   "l2.s5.solvedRecovered": "Fort nook lit after a retry. Try a fresh cable set to prove first-try unaided mastery.",
   "l2.s5.solvedRecoveredExhausted": "Fort nook lit after a retry. Every cable set appeared this session, so further rounds stay practice and keep your +25 XP score.",
   "l2.s5.solvedAssisted": "Fort nook lit with hints. Try a fresh set of cables without hints to prove unaided mastery.",
   "l2.s5.solvedAssistedExhausted": "Fort nook lit with hints. Every cable set appeared this session, so further rounds stay practice and keep your +25 XP score.",
-  "l2.s5.solvedPracticeNoHint": "Practice extension passed without hints. Because every cable set already appeared this session, this repeat stays practice and keeps your prior score.",
-  "l2.s5.solvedPracticeAssisted": "Practice extension passed with hints. Your earlier session score stays saved, and you can practice another set anytime.",
+  "l2.s5.solvedPracticeNoHint": "Practice extension passed without hints. Every cable set already appeared this session, so this round stays practice with 0 new XP.",
+  "l2.s5.solvedPracticeAssisted": "Practice extension passed with hints. Every cable set already appeared this session, so this round stays practice with 0 new XP.",
   "l2.s5.solvedPracticeMasteredNoHint": "Practice extension passed without hints. Your +30 XP unaided mastery score stays saved.",
   "l2.s5.solvedPracticeMasteredAssisted": "Practice extension passed with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "l2.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
   "l2.s5.xpAssisted": "This run: +25 XP · Solved with hints",
   "l2.s5.xpRecovered": "This run: +25 XP · Solved after retry",
-  "l2.s5.xpPracticeOnly": "This run: Practice repeat · Prior score kept",
+  "l2.s5.xpPracticeOnly": "This run: Practice repeat · 0 XP",
   "l2.s5.xpPracticeMastered": "This run: Extra practice · Prior score kept",
   "l2.s5.xpSkipped": "This run: Preview skip · 0 XP",
   "l2.s5.bestUnaided": "Session best: +30 XP (unaided)",
@@ -234,7 +235,7 @@ export const L2 = {
   "l2.s5.tryFreshBtn": "Try a fresh cable set",
   "l2.s5.practiceAnotherBtn": "Practice another cable set",
   "l2.s5.replayTextFresh": "A fresh bundle of four cables sits on the bench. Test them and connect the safe insulated wire without hints.",
-  "l2.s5.replayTextPractice": "Practice round: every cable set already appeared this session. Connect the safe insulated wire while keeping your earlier score.",
+  "l2.s5.replayTextPractice": "Practice round: every cable set already appeared this session. Connect the safe insulated wire for practice without changing your session score.",
   "l2.s5.replayTextPracticeMastered": "Extra practice: test this bundle and connect the safe insulated wire while keeping your unaided mastery score.",
   "l2.s5.nextMystery": "A tiny red LED clipped onto the new copper ends lights one way, but turning it around leaves it dark.",
   "l2.s5.nookRestoredLive": "The safe insulated extension lit the back reading nook of Student Ohmie's blanket fort.",
@@ -242,7 +243,7 @@ export const L2 = {
 
 export type L2Key = keyof typeof L2;
 
-export const L2_CANONICAL_SHA256 = "e28e3f93c8fe06cf13c7cd9245c93b5dc5b582e4a524454b5eabb1f9159e252b";
+export const L2_CANONICAL_SHA256 = "5a2709338856535c1d1ec143732df9a87b392d07c6abe7a507dd9d8caf1ff6f9";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L2_QUESTIONS = {"L2_S2_Predict":{"correctIndex":2,"options":4},"L2_S2_Why":{"correctIndex":1,"options":4},"L2_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

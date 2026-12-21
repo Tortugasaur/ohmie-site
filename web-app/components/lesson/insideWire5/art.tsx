@@ -263,12 +263,13 @@ export function SampleArt({ id, x0, x1, y }: { id: SampleId; x0: number; x1: num
 /**
  * A magnified side view of the wire, cut open lengthwise: the copper core runs inside the jacket's two walls and steps
  * out bare at the tips. Each clip is a pair of jaws resting on whatever surface it grips: the teeth never pierce the
- * plastic.
+ * plastic. leftTip 0 (the Screen 1 lens, a close-up of the right end only) runs the jacket unbroken out of the left
+ * edge of the view: no bare stub and no collar there.
  */
-export function SideView({ box, x0, x1, tip, jacket, core, jaws, probeTips, label }: { box: Box; x0: number; x1: number; tip: number; jacket: number; core: number; jaws: Array<{ x: number; onCopper: boolean }>; probeTips?: number[]; label?: string }) {
+export function SideView({ box, x0, x1, tip, leftTip = tip, jacket, core, jaws, probeTips, label }: { box: Box; x0: number; x1: number; tip: number; leftTip?: number; jacket: number; core: number; jaws: Array<{ x: number; onCopper: boolean }>; probeTips?: number[]; label?: string }) {
   const y = (box.top + box.bottom) / 2 + 6;
   const wall = (jacket - core) / 2;
-  const ja = Math.max(x0 + tip, box.left + 6);
+  const ja = leftTip === 0 ? x0 : Math.max(x0 + leftTip, box.left + 6);
   const jb = x1 - tip;
   return (
     <g className="iw5-sideview" aria-hidden="true" data-view={label}>
@@ -282,10 +283,10 @@ export function SideView({ box, x0, x1, tip, jacket, core, jaws, probeTips, labe
           <line key={x} x1={x} y1={y + core / 2 - 2} x2={x + core * 0.5} y2={y - core / 2 + 2} stroke="#6B3A18" strokeWidth={1.3} opacity={0.6} />
         ))}
         {[y - jacket / 2, y + core / 2].map((top) => (
-          <rect key={top} x={ja} y={top} width={jb - ja} height={wall} fill={SLATE} stroke={INK} strokeWidth={2} />
+          <rect key={top} className="iw5-side-wall" x={ja} y={top} width={jb - ja} height={wall} fill={SLATE} stroke={INK} strokeWidth={2} />
         ))}
         {[ja, jb].filter((x) => x > box.left + 8).map((x) => (
-          <rect key={x} x={x - 3} y={y - jacket / 2 - 3} width={6} height={jacket + 6} fill="#33373E" stroke={SLATE_EDGE} strokeWidth={1.2} />
+          <rect key={x} className="iw5-side-collar" x={x - 3} y={y - jacket / 2 - 3} width={6} height={jacket + 6} fill="#33373E" stroke={SLATE_EDGE} strokeWidth={1.2} />
         ))}
         {jaws.map(({ x, onCopper }) => {
           const reach = onCopper ? core / 2 : jacket / 2;

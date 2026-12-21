@@ -17,6 +17,7 @@ import {
   depthUnlocked,
   earnsUnaidedMastery,
   extensionPasses,
+  s5Hint,
   isLit,
   s1PromptKey,
   s1TextKey,
@@ -865,9 +866,12 @@ describe("Screen 5: pick the fort extension", () => {
       expect(s5HintKey(run(s, [A.wire(slot), A.sw])), `slot ${slot}`).toBe("l2.s5.hint2Switch");
       expect(s5HintKey(run(s, [A.wire(slot), A.clip("left", "tip")])), `slot ${slot}`).toBe("l2.s5.hint2Dark");
     }
-    // The bare wire is named only once its own cover probe has lit, clipped or not.
-    expect(s5HintKey(run(s, [A.wire(slotOf(s, "bare")), A.probe]))).toBe("l2.s5.hint2Bare");
-    expect(s5HintKey(run(s, [A.wire(slotOf(s, "valid")), A.probe]))).toBe("l2.s5.hint2Dark");
+    // Priority: switch off, then lamp lit (untested, exposed, insulated), otherwise the dark-lamp line. A probe taken
+    // while the lamp is dark changes nothing, whichever wire it is.
+    for (const kind of ["bare", "valid"] as const) {
+      expect(s5HintKey(run(s, [A.wire(slotOf(s, kind)), A.probe])), kind).toBe("l2.s5.hint2Dark");
+      expect(s5HintKey(run(s, [A.wire(slotOf(s, kind)), A.clip("left", "tip"), A.clip("right", "tip"), A.probe, A.sw])), kind).toBe("l2.s5.hint2Switch");
+    }
     // Lamp lit, cover untested: the same line for either wire, in every set, asked before or after. After the probe
     // they differ.
     for (const variant of VARIANT_IDS) {
@@ -883,7 +887,100 @@ describe("Screen 5: pick the fort extension", () => {
     for (const kind of ["valid", "bare"] as const) {
       const lit = run(s, [A.wire(slotOf(s, kind)), A.clip("left", "tip"), A.clip("right", "tip")]);
       expect(s5HintKey(lit)).toBe("l2.s5.hint2UntestedCover");
-      expect(s5HintKey(step(lit, A.probe))).toBe(kind === "bare" ? "l2.s5.hint2Bare" : "l2.s5.hint2Dark");
+      expect(s5HintKey(step(lit, A.probe))).toBe(kind === "bare" ? "l2.s5.hint2Bare" : "l2.s5.hint2Ready");
+    }
+  });
+
+  it("tells a lit, insulated, probed wire to confirm with Check, in every set and either order of asking", () => {
+    for (const variant of VARIANT_IDS) {
+      const base = atS5(seq(VARIANT_IDS.indexOf(variant) / 3));
+      expect(base.attempt!.variant).toBe(variant);
+      const ready: Action[] = [A.wire(slotOf(base, "valid")), A.clip("left", "tip"), A.clip("right", "tip"), A.probe];
+      const before = run(base, [A.hint, A.hint, ...ready]);
+      const after = run(base, [...ready, A.hint, A.hint]);
+      for (const s of [before, after]) {
+        expect(extensionPasses(s)).toBe(true);
+        expect(s5HintKey(s), variant).toBe("l2.s5.hint2Ready");
+        expect(s5Hint(s)).toEqual({ level: 2, text: L2["l2.s5.hint2Ready"] });
+        expect(L2["l2.s5.hint2Ready"]).toContain(L2["l2.s5.checkExtensionBtn"]);
+        // The hinted pass still pays +25 XP, never +30.
+        expect(step(s, A.check).result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+      }
+      expect(after.live).toBe(L2["l2.s5.hint2Ready"]);
+      // Moving a clip off, or swapping the wire, drops the ready line again.
+      expect(s5HintKey(step(before, A.clip("left", "jacket")))).toBe("l2.s5.hint2Dark");
+      expect(s5HintKey(step(before, A.wire(slotOf(base, "bare"))))).toBe("l2.s5.hint2Dark");
+    }
+  });
+
+  it("does not bring back a set explored without a Check after an unsolved skip: Replay deals another set", () => {
+    // Honest run to Screen 5, every wire in the gap, lit where it lights, probed. No Check, no hint.
+    const s = atS5();
+    const explore: Action[] = [0, 1, 2, 3].flatMap((slot) => [A.wire(slot), A.clip("left", "tip"), A.clip("right", "tip"), A.probe]);
+    const explored = run(s, explore);
+    expect(explored.attempt).toMatchObject({ explored: true, rejects: 0, assisted: false, solved: false, variant: "set1" });
+    // Free exploration inside the set is untouched: the first Check still pays +30 XP.
+    expect(solve(explored).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    // Next page, then Replay from start and an honest run: a different set, and set1 stays seen.
+    const skipped = step(explored, A.skip);
+    expect(skipped.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
+    expect(s5View(skipped)).toMatchObject({ text: L2["l2.s5.skippedRecap"], thisRun: L2["l2.s5.xpSkipped"], best: null });
+    const back = replayToS5(skipped);
+    expect(back.attempt).toMatchObject({ kind: "fresh", explored: false, selected: null, probe: null, rejects: 0, assisted: false });
+    expect(back.attempt!.variant).not.toBe("set1");
+    expect(back.seen).toEqual(["set1", back.attempt!.variant]);
+    expect(solve(back).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "fresh" });
+    // One wire in the gap is enough to count as explored; a set nobody touched comes back as it was.
+    const one = replayToS5(run(s, [A.wire(0), A.skip]));
+    expect(one.attempt!.variant).not.toBe("set1");
+    const untouched = replayToS5(step(s, A.skip));
+    expect(untouched.attempt).toMatchObject({ variant: "set1", kind: "first", explored: false });
+    expect(untouched.deals).toBe(1);
+    expect(solve(untouched).result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: "first" });
+    // Explored in a run that skipped the early screens, left unsolved: same rule.
+    const qa = run(startLesson(), [A.skip, A.skip, A.skip, A.skip]);
+    const qaBack = replayToS5(run(qa, [...explore, A.skip]));
+    expect(qaBack.attempt!.variant).not.toBe(qa.attempt!.variant);
+    // Explored on all three sets and skipped each time: only practice is left, with no best to cite.
+    let all = explored;
+    for (let i = 0; i < 2; i++) {
+      all = replayToS5(step(all, A.skip));
+      all = run(all, [A.wire(0)]);
+    }
+    all = replayToS5(step(all, A.skip));
+    expect([...all.seen].sort()).toEqual([...VARIANT_IDS]);
+    expect(all.attempt!.kind).toBe("practice");
+    expect(all.best).toBeNull();
+  });
+
+  it("keeps an explored set that a hint or a rejected Check already caps, through an unsolved skip", () => {
+    const s = atS5();
+    const hinted = replayToS5(run(s, [A.wire(0), A.hint, A.skip]));
+    expect(hinted.attempt).toMatchObject({ variant: "set1", assisted: true, explored: true, selected: null });
+    expect(solve(hinted).result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
+    const rejected = replayToS5(run(s, [A.wire(slotOf(s, "nonmetal")), A.check, A.skip]));
+    expect(rejected.attempt).toMatchObject({ variant: "set1", rejects: 1, explored: true, selected: null });
+    expect(solve(rejected).result).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
+  });
+
+  it("names no earlier score in practice after three skipped solves", () => {
+    let all = solve(run(startLesson(), [A.skip, A.skip, A.skip, A.skip]));
+    for (let i = 0; i < 2; i++) all = solve(run(all, [A.restart, A.skip, A.skip, A.skip, A.skip]));
+    expect(all.best).toBeNull();
+    const practice = replayToS5(all);
+    expect(practice.attempt!.kind).toBe("practice");
+    expect(practice.skipped).toBe(false);
+    const entry = s5View(practice)!;
+    expect(entry.text).toBe(L2["l2.s5.replayTextPractice"]);
+    expect(practice.live).toBe(`${L2["l2.s5.replayTextPractice"]} ${L2["l2.s5.neutralInitial"]}`);
+    for (const hint of [false, true]) {
+      const solved = solve(hint ? step(practice, A.hint) : practice);
+      expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+      expect(solved.best).toBeNull();
+      const view = s5View(solved)!;
+      expect(view).toMatchObject({ line: L2[hint ? "l2.s5.solvedPracticeAssisted" : "l2.s5.solvedPracticeNoHint"], thisRun: L2["l2.s5.xpPracticeOnly"], best: null, dealLabel: L2["l2.s5.practiceAnotherBtn"] });
+      // Nothing on screen or in the live region cites a score: none was earned.
+      for (const text of [entry.text, view.line, view.thisRun!, solved.live]) expect(text).not.toMatch(/earlier score|prior score|score stays|session best/i);
     }
   });
 

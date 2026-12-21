@@ -447,12 +447,12 @@
         {
           "id": "l2.s2.why.opt1",
           "role": "option",
-          "new": "Wood blocks current from passing"
+          "new": "Wood passes too little to light"
         },
         {
           "id": "l2.s2.why.opt2",
           "role": "option",
-          "new": "Wood lets partial current through"
+          "new": "Wood passes enough for dim glow"
         },
         {
           "id": "l2.s2.why.opt3",
@@ -512,12 +512,12 @@
         {
           "id": "l2.s2.fb.bothMatched",
           "role": "bench_explanation",
-          "new": "Your prediction and reason matched the bench. Dry wood blocked current and left the lamp dark."
+          "new": "Your prediction and reason matched the bench. Dry wood left the lamp dark."
         },
         {
           "id": "l2.s2.fb.outcomeOnly",
           "role": "bench_explanation",
-          "new": "Your prediction matched the dark lamp, though dry wood blocked current completely instead of letting it pass."
+          "new": "Your prediction matched the dark lamp, though the tested samples showed a different reason."
         },
         {
           "id": "l2.s2.fb.outcomeUncertainWhy",
@@ -532,12 +532,12 @@
         {
           "id": "l2.s2.fb.uncertainWithReason",
           "role": "bench_explanation",
-          "new": "Testing settled your open guess, and your reason matched how wood blocked current."
+          "new": "Testing settled your open guess, and your reason matched why dry wood left the lamp dark."
         },
         {
           "id": "l2.s2.fb.uncertainExplored",
           "role": "bench_explanation",
-          "new": "Testing all four samples settled the guess. Metals lit the lamp while wood and rubber stayed dark."
+          "new": "Testing all four samples settled your guess. Now match what the lamp showed to the pattern below."
         },
         {
           "id": "l2.s2.fb.neitherMatched",
@@ -1045,6 +1045,11 @@
           "new": "Hint 2: The lamp lit, so test the middle with the cover probe to verify the jacket blocks current."
         },
         {
+          "id": "l2.s5.hint2Ready",
+          "role": "bench_explanation",
+          "new": "Hint 2: The bare ends lit the lamp and the cover probe stayed dark. Press Check fort extension to confirm."
+        },
+        {
           "id": "l2.s5.hint2Dark",
           "role": "bench_explanation",
           "new": "Hint 2: Check both ends of each cable. Reject any cable with plastic over a tip or a non-metal core, and clip onto bare copper."
@@ -1077,12 +1082,12 @@
         {
           "id": "l2.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice extension passed without hints. Because every cable set already appeared this session, this repeat stays practice and keeps your prior score."
+          "new": "Practice extension passed without hints. Every cable set already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l2.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice extension passed with hints. Your earlier session score stays saved, and you can practice another set anytime."
+          "new": "Practice extension passed with hints. Every cable set already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l2.s5.solvedPracticeMasteredNoHint",
@@ -1112,7 +1117,7 @@
         {
           "id": "l2.s5.xpPracticeOnly",
           "role": "bench_prompt",
-          "new": "This run: Practice repeat · Prior score kept"
+          "new": "This run: Practice repeat · 0 XP"
         },
         {
           "id": "l2.s5.xpPracticeMastered",
@@ -1167,7 +1172,7 @@
         {
           "id": "l2.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every cable set already appeared this session. Connect the safe insulated wire while keeping your earlier score."
+          "new": "Practice round: every cable set already appeared this session. Connect the safe insulated wire for practice without changing your session score."
         },
         {
           "id": "l2.s5.replayTextPracticeMastered",
@@ -1204,8 +1209,8 @@
           "stem": "Why do you think that happens?",
           "options": [
             "Any stiff solid completes the loop",
-            "Wood blocks current from passing",
-            "Wood lets partial current through",
+            "Wood passes too little to light",
+            "Wood passes enough for dim glow",
             "I want to test and see"
           ],
           "correctIndex": 1

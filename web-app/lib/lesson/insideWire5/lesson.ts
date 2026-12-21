@@ -181,6 +181,9 @@ export interface Attempt {
   /** Show hint was pressed at least once. Never cleared: not by a restart, a skip or anything else. */
   assisted: boolean;
   hintLevel: 0 | 1 | 2;
+  /** A cable of this set has been in the gap. Never cleared. A set explored and then left unsolved by a skip never
+   * comes back as an unseen set (unless a hint or a rejected Check already caps it at +25 XP). */
+  explored: boolean;
   /** Rack slot of the cable lying in the gap. */
   selected: number | null;
   /** Cover probe reading for the cable in the gap, taken since it was put there. Changing the wire clears it. */
@@ -494,9 +497,9 @@ export function s5HintKey(state: Lesson): L2Key | null {
   // Hint 2 reads only what the learner can see on the bench: the switch, the lamp and the probe reading taken on this
   // wire. It never looks at what the cable is, so two lit, unprobed wires get the same line whichever they are.
   if (!state.bench.switchClosed) return "l2.s5.hint2Switch";
-  if (a.probe === "lit") return "l2.s5.hint2Bare";
-  if (isLit(state) && a.probe === null) return "l2.s5.hint2UntestedCover";
-  return "l2.s5.hint2Dark";
+  // Lamp lit: probe the cover, then read the probe. Lit and probed dark is ready to confirm with Check fort extension.
+  if (!isLit(state)) return "l2.s5.hint2Dark";
+  return a.probe === null ? "l2.s5.hint2UntestedCover" : a.probe === "lit" ? "l2.s5.hint2Bare" : "l2.s5.hint2Ready";
 }
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string } | null {
   const key = s5HintKey(state);
@@ -603,7 +606,7 @@ function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Les
   const choices = pool.filter((id) => id !== state.lastDealt);
   const variant = pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, selected: null, probe: null, feedback: "none", rejects: 0, solved: false };
+  const attempt: Attempt = { id: state.deals + 1, variant, kind, viaDeal, assisted: false, hintLevel: 0, explored: false, selected: null, probe: null, feedback: "none", rejects: 0, solved: false };
   return {
     ...state,
     attempt,
@@ -627,8 +630,10 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
       return { ...state, screen, s4: FRESH_S4, bench: { switchClosed: true, left: "jacket", right: "jacket" }, live: L2["l2.s4.entryLive"] };
     case "s5": {
       // An unsolved attempt (left by a skip) comes back as dealt, still assisted if it was, with no wire in the gap
-      // and no probe reading.
-      const pending = state.attempt && !state.attempt.solved ? state.attempt : null;
+      // and no probe reading. One that was explored with no hint and no rejected Check does not come back: its set
+      // has been worked out on the bench, so it stays seen and a new set is dealt (practice once none is left).
+      const left = state.attempt && !state.attempt.solved ? state.attempt : null;
+      const pending = left && (!left.explored || left.assisted || left.rejects > 0) ? left : null;
       const next = pending
         ? { ...state, attempt: { ...pending, viaDeal: false, selected: null, probe: null, feedback: "none" as const }, result: null, bench: { switchClosed: true, left: "open" as const, right: "open" as const } }
         : dealAttempt(state, false, random);
@@ -789,7 +794,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       if (state.screen !== "s5" || !a || !controlsLive(state) || !Number.isInteger(action.slot) || action.slot < 0 || action.slot >= RACK_SIZE || a.selected === action.slot) return state;
       // A new wire starts clean: both clips off, no probe reading, no Check line. Nothing measured on another wire (or
       // on this one before it left the gap) carries over.
-      const next = { ...state, bench: { ...state.bench, left: "open" as const, right: "open" as const }, attempt: { ...a, selected: action.slot, probe: null, feedback: "none" as const } };
+      const next = { ...state, bench: { ...state.bench, left: "open" as const, right: "open" as const }, attempt: { ...a, explored: true, selected: action.slot, probe: null, feedback: "none" as const } };
       return { ...next, live: `${fill(L2["l2.s5.liveWireSelected"], { wire: WIRE_LABELS[action.slot] })} ${statusPill(next)}.` };
     }
     case "check": {

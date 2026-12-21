@@ -419,7 +419,6 @@ export function InsideWire5Lesson() {
                 </div>
               ) : (
                 <button key={option} type="button" className="il-option il-option-btn" data-reconcile={i} onClick={() => act({ type: "reconcile", index: i })}>
-                  <span className="il-radio-ring" aria-hidden="true" />
                   <span>{option}</span>
                 </button>
               );

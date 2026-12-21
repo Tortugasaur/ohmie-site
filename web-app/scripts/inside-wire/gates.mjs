@@ -19,21 +19,31 @@
 //   s3-nudge-by-state        the Screen 3 nudge follows the current switch state
 //   sound-toggle             one fixed "Sound" name, aria-pressed, tooltip for the next action; only the sound
 //                            preference may be stored
-//   s2-pairs                 all 16 prediction and reason pairs x both reconcile picks: line, explanation, depth, rail fit
+//   s2-pairs*                all 16 prediction and reason pairs x both reconcile picks at 1280x640, 1280x720, 1366x768,
+//                            1280x800 (also forced colours), 1280x970 and 1440x900: line, nothing disclosed before the
+//                            pick (screen, accessible names, hidden and live text), plain one-press buttons with no
+//                            radio ring, recap rule, zero overflow with depth closed and open, depth toggle never moves
 //   s5-entry-no-cue          no Professor, no target ring, identical rack cells, observable-only labels
 //   s5-negatives             all three cable sets: unstripped, non-metal, bare (lights the lamp and the cover probe, never
 //                            passes), the same neutral answer for an unprobed insulated and an unprobed bare wire, clip on
 //                            jacket, switch off, stale probe after a wire change, probe independent of switch and clips
 //   s5-*                     unaided / assisted / recovered (+25 after a rejected Check) / practice / skipped outcomes,
-//                            hint latch and seen sets through skip and Replay, Hint 2 from observable state only, three
-//                            sets then practice across Replay, session best never lowered
+//                            hint latch and seen sets through skip and Replay, Hint 2 from observable state only
+//                            (switch off, lit untested, lit exposed, lit insulated = ready to Check, otherwise dark),
+//                            a set explored and skipped unsolved never returns as unseen (apart from the solved skip),
+//                            practice after three skipped solves cites no score, three sets then practice across
+//                            Replay, session best never lowered
+//   assets-audio-icon        every lesson sound is served and decodes, sounds are fetched only with Sound on, the app
+//                            icon is a real 128 px PNG (needs public/curriculum and public/brand, which are local,
+//                            git-ignored assets: link them from the main checkout)
 //   tick-*                   two actions in one tick, double clicks, solved bench locks
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
-//   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768, 1280x800
-//                            and 1440x900: at every screen, sub-step and clip place: hit sizes, 8 px clearance, every
-//                            control hit at its edges, labels clear of controls, rail fit, canonical copy only,
-//                            forbidden content, holder text, 120x46 probe target, teaser rays, Screen 2 recap and
-//                            depth-open fit, screenshots
+//   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768 (also
+//                            forced), 1280x720, 1366x768, 1280x800 (also forced), 1280x970 and 1440x900 (also forced):
+//                            at every screen, sub-step and clip place: hit sizes, 8 px clearance, every control hit at
+//                            its edges, labels clear of controls, rail fit, canonical copy only, forbidden content,
+//                            holder text, 120x46 probe target, teaser rays, Screen 1 lens jacket (dark and lit),
+//                            Screen 2 recap and depth-open fit, screenshots
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -62,7 +72,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/insideWire5/contra
 const COPY = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l2\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(COPY).length;
-if (COPY_KEYS !== 236) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 236`);
+if (COPY_KEYS !== 237) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 237`);
 const L = (key) => {
   if (!(key in COPY)) throw new Error(`missing contract key ${key}`);
   return COPY[key];
@@ -633,6 +643,99 @@ async function teaserRayChecks(t, page, where) {
   t.eq(m.rays.map((r) => r.deg).sort((a, b) => a - b), [-150, -120, -90, -60, -30], `${where}: the rays fan evenly over the top of the dome`);
 }
 
+/** The magnified side views. Screen 1 lens: a close-up of the right end only, so the jacket runs unbroken out of the
+ * left edge (no bare stub, no collar there) and one collar marks where the right tip steps out. Screen 4 mat: the
+ * whole wire, both tips bare, two collars. */
+async function sideViewChecks(t, page, where, view) {
+  const m = await page.evaluate((view) => {
+    const el = document.querySelector(`.iw5-sideview[data-view="${view}"]`);
+    if (!el) return null;
+    const frame = el.querySelector(":scope > rect").getBoundingClientRect();
+    const scale = frame.width / el.querySelector(":scope > rect").width.baseVal.value;
+    const rect = (e) => {
+      const r = e.getBoundingClientRect();
+      return { left: (r.left - frame.left) / scale, right: (frame.right - r.right) / scale };
+    };
+    return { walls: [...el.querySelectorAll(".iw5-side-wall")].map(rect), collars: [...el.querySelectorAll(".iw5-side-collar")].map(rect), width: frame.width / scale, jaws: [...el.querySelectorAll(".iw5-jaws")].map((j) => j.dataset.on) };
+  }, view);
+  if (!t.ok(!!m, `${where}: the ${view} side view is drawn`)) return;
+  if (view === "lens") {
+    t.ok(m.walls.length === 2 && m.walls.every((w) => w.left <= 0), `${where}: the lens jacket runs unbroken out of the left edge (no bare copper there)`, JSON.stringify(m.walls));
+    t.ok(m.walls.every((w) => w.right >= 60), `${where}: the bare right tip still shows in the lens`, JSON.stringify(m.walls));
+    t.ok(m.collars.length === 1 && m.collars[0].left > m.width / 2, `${where}: one collar, at the right end of the jacket, none at the left`, JSON.stringify(m.collars));
+  } else {
+    t.ok(m.walls.length === 2 && m.walls.every((w) => w.left >= 20 && w.right >= 20), `${where}: the Screen 4 close-up keeps both bare tips`, JSON.stringify(m.walls));
+    t.eq(m.collars.length, 2, `${where}: the Screen 4 close-up keeps both collars`);
+  }
+  return m;
+}
+
+/** Screen 2 Explain recap rule: both cards (Student Ohmie's guess with its line, your prediction and reason) stay
+ * after the pick on a full-width window 800 px or taller; narrower or shorter windows drop them. */
+const KEEP_RECAP = ({ width = 1280, height = 640 }) => width > 1100 && height >= 800;
+const explainState = (page) =>
+  page.evaluate(() => {
+    const body = document.querySelector(".il-card-body");
+    const vis = (sel) => {
+      const el = document.querySelector(sel);
+      return !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 1;
+    };
+    return {
+      overflow: Math.round(body.scrollHeight - body.clientHeight),
+      scrollTop: Math.round(body.scrollTop),
+      toggleTop: document.querySelector(".il-depth-toggle")?.getBoundingClientRect().top ?? null,
+      recap: [vis(".il5-step > .il-guess"), vis(".il5-step > .il-guess p"), vis(".il5-step > .il5-echo")],
+      stemInTree: !!document.querySelector("#iw5-reconcile-stem") && getComputedStyle(document.querySelector("#iw5-reconcile-stem")).display !== "none",
+    };
+  });
+/** After the reconcile pick: the rail fits closed and with Engineering depth open, the recap follows the window rule
+ * and never changes with the toggle, and the toggle does not move when pressed. Leaves depth open. */
+async function explainPickedChecks(t, page, d, where, mode) {
+  const keep = KEEP_RECAP(mode);
+  const closed = await explainState(page);
+  t.eq(closed.recap, [keep, keep, keep], `${where}: recap cards ${keep ? "shown with the guess line" : "stepped back"} at ${mode.width ?? 1280} x ${mode.height ?? 640}`);
+  t.ok(closed.overflow <= 1 && closed.scrollTop === 0, `${where}: zero rail overflow with Engineering depth closed`, `${closed.overflow} px`);
+  t.ok(closed.stemInTree, `${where}: the question line stays in the accessibility tree after the pick`);
+  await d.poke(".il-depth-toggle");
+  await d.settle(140);
+  const open = await explainState(page);
+  t.ok(open.overflow <= 1 && open.scrollTop === 0, `${where}: zero rail overflow with Engineering depth open`, `${open.overflow} px`);
+  t.eq(open.recap, closed.recap, `${where}: opening Engineering depth leaves the recap as it was`);
+  t.ok(Math.abs(open.toggleTop - closed.toggleTop) <= 1, `${where}: the Engineering depth toggle does not move when pressed`, `${(open.toggleTop - closed.toggleTop).toFixed(1)} px`);
+  const rs = await railState(page);
+  t.ok(rs.buttonsInView && !rs.pageScroll[1], `${where}: Continue stays in view with depth open`, JSON.stringify(rs));
+}
+/** Before the reconcile pick nothing gives the answer away: not on screen, not in any accessible name, description,
+ * tooltip or live text, and the two choices are plain buttons that differ only in their words. */
+async function noDisclosureChecks(t, page, where) {
+  const m = await page.evaluate(() => {
+    const root = document.querySelector(".iw5-root");
+    const attrs = [...root.querySelectorAll("*")].flatMap((el) => ["aria-label", "aria-description", "aria-roledescription", "title", "alt", "placeholder"].map((a) => el.getAttribute(a)).filter(Boolean));
+    const described = [...root.querySelectorAll("[aria-describedby],[aria-labelledby]")].flatMap((el) => `${el.getAttribute("aria-describedby") ?? ""} ${el.getAttribute("aria-labelledby") ?? ""}`.trim().split(/\s+/)).map((id) => document.getElementById(id)?.textContent ?? "");
+    const btns = [...root.querySelectorAll("[data-reconcile]")].map((b) => ({
+      tag: b.tagName, cls: b.className, role: b.getAttribute("role"), text: b.textContent.trim(), kids: b.children.length,
+      attrs: [...b.attributes].map((a) => a.name).filter((n) => n !== "data-reconcile").sort().join(","),
+      style: ["color", "backgroundColor", "borderTopColor", "borderTopStyle", "borderTopWidth", "fontWeight"].map((k) => getComputedStyle(b)[k]).join("|"),
+    }));
+    return {
+      visible: root.innerText.replace(/\s+/g, " "),
+      // Everything a screen reader could reach: all text in the tree (hidden helper text and live regions included).
+      tree: root.textContent.replace(/\s+/g, " "),
+      attrs: [...attrs, ...described].join(" \u2022 "),
+      btns,
+      rings: root.querySelectorAll(".il-reconcile .il-radio-ring, .il-reconcile input, .il-reconcile [role='radio']").length,
+      fits: root.querySelectorAll("[data-fits], .il-evidence, .il-badge, .il-prof, .il-depth-toggle, .il-depth-text").length,
+    };
+  });
+  const secrets = [L("l2.s2.reconcile.explain"), L("l2.s2.eng"), L("l2.s2.badgeFits"), L("l2.s2.badgeCheck")];
+  t.lacks(m.visible, secrets, `${where}: nothing on screen gives the answer away before the pick`);
+  t.lacks(m.tree, secrets, `${where}: no hidden or live text gives the answer away before the pick`);
+  t.lacks(m.attrs, secrets, `${where}: no accessible name, description or tooltip gives the answer away before the pick`);
+  t.eq(m.fits, 0, `${where}: no badge, explanation or Engineering depth in the page before the pick`);
+  t.eq(m.rings, 0, `${where}: the one-press choices carry no radio ring, radio input or radio role`);
+  t.eq([m.btns.length, m.btns.map((b) => b.text), new Set(m.btns.map((b) => [b.tag, b.cls, b.role, b.kids, b.attrs, b.style].join("~"))).size, m.btns[0]?.tag], [2, [L("l2.s2.reconcile.opt0"), L("l2.s2.reconcile.opt1")], 1, "BUTTON"], `${where}: two plain buttons that differ only in their words`);
+}
+
 function geoChecks(t, g, where, { forced = false } = {}) {
   t.none(g.misses, `${where}: every control's centre, edges and corners hit itself (${g.controls} controls)`);
   t.none(g.overlaps, `${where}: no two controls overlap`);
@@ -942,36 +1045,48 @@ gate("s2-no-credit", {}, async ({ t, page, d, shot }) => {
   await d.waitScreen("s3");
 });
 
-gate("s2-pairs", { reduced: true, timeout: 420000 }, async ({ t, page, d, shot }) => {
-  const want = (p, w) => (p === 2 ? (w === 1 ? "bothMatched" : w === 3 ? "outcomeUncertainWhy" : "outcomeOnly") : p === 3 ? (w === 1 ? "uncertainWithReason" : "uncertainExplored") : w === 1 ? "reasonOnly" : "neitherMatched");
-  const seen = new Set();
-  let first = true;
-  for (let p = 0; p < 4; p += 1)
-    for (let w = 0; w < 4; w += 1)
-      for (const r of [0, 1]) {
-        if (!first) await d.reload();
-        first = false;
-        await d.passS1();
-        await d.toS2Test({ predict: p, why: w });
-        await d.testSamples();
-        await d.primary();
-        let s = await d.snap();
-        const key = `l2.s2.fb.${want(p, w)}`;
-        seen.add(key);
-        const where = `predict ${p}, why ${w}, pick ${r}`;
-        t.eq([s.step, s.pair, s.pairText, s.primary.ready, s.prof], ["explain", key, L(key), false, null], `${where}: ${want(p, w)} line, nothing open yet`);
-        await railFits(t, page, `${where} before the pick`);
-        await d.poke(`[data-reconcile="${r}"]`);
-        s = await d.snap();
-        t.eq([s.prof, s.depthToggle, s.primary.ready, s.evidence.map((e) => e.picked)], [L("l2.s2.reconcile.explain"), true, true, [r === 0, r === 1]], `${where}: explanation, depth and Continue open`);
-        await railFits(t, page, `${where} after the pick`);
-        await d.poke(".il-depth-toggle");
-        const rs = await railState(page);
-        t.ok(rs.buttonsInView && !rs.pageScroll[1], `${where}: Continue stays in view with depth open`, JSON.stringify(rs));
-        if (p === 0 && w === 0 && r === 1) await shot("s2-pair-neither");
-      }
-  t.eq(seen.size, 7, "the sixteen pairs use all seven of Leo's lines");
-});
+// All 16 prediction and reason pairs x both reconcile picks, at every window size the recap rule turns on.
+const PAIR_MODES = [
+  { name: "", width: 1280, height: 640 },
+  { name: "-1280x720", width: 1280, height: 720 },
+  { name: "-1366x768", width: 1366, height: 768 },
+  { name: "-1280x800", width: 1280, height: 800 },
+  { name: "-1280x800-forced", width: 1280, height: 800, forced: true },
+  { name: "-1280x970", width: 1280, height: 970 },
+  { name: "-1440x900", width: 1440, height: 900 },
+];
+for (const mode of PAIR_MODES) {
+  gate(`s2-pairs${mode.name}`, { ...mode, reduced: true, timeout: 480000 }, async ({ t, page, d, shot }) => {
+    const want = (p, w) => (p === 2 ? (w === 1 ? "bothMatched" : w === 3 ? "outcomeUncertainWhy" : "outcomeOnly") : p === 3 ? (w === 1 ? "uncertainWithReason" : "uncertainExplored") : w === 1 ? "reasonOnly" : "neitherMatched");
+    const seen = new Set();
+    let first = true;
+    for (let p = 0; p < 4; p += 1)
+      for (let w = 0; w < 4; w += 1)
+        for (const r of [0, 1]) {
+          if (!first) await d.reload();
+          first = false;
+          await d.passS1();
+          await d.toS2Test({ predict: p, why: w });
+          await d.testSamples();
+          await d.primary();
+          let s = await d.snap();
+          const key = `l2.s2.fb.${want(p, w)}`;
+          seen.add(key);
+          const where = `predict ${p}, why ${w}, pick ${r}`;
+          t.eq([s.step, s.pair, s.pairText, s.primary.ready, s.prof], ["explain", key, L(key), false, null], `${where}: ${want(p, w)} line, nothing open yet`);
+          await railFits(t, page, `${where} before the pick`);
+          await noDisclosureChecks(t, page, where);
+          await d.poke(`[data-reconcile="${r}"]`);
+          s = await d.snap();
+          t.eq([s.prof, s.depthToggle, s.primary.ready, s.evidence.map((e) => e.picked)], [L("l2.s2.reconcile.explain"), true, true, [r === 0, r === 1]], `${where}: explanation, depth and Continue open`);
+          await railFits(t, page, `${where} after the pick`);
+          await explainPickedChecks(t, page, d, where, mode);
+          if (p === 0 && w === 0 && r === 1) await shot("s2-pair-neither");
+          if (p === 3 && w === 0 && r === 0) await shot("s2-pair-uncertain-depth-open");
+        }
+    t.eq(seen.size, 7, "the sixteen pairs use all seven of Leo's lines");
+  });
+}
 
 gate("s3-both-layers-both-states", {}, async ({ t, page, d, shot }) => {
   await d.toS3();
@@ -1521,6 +1636,11 @@ gate("s5-hints-assisted", {}, async ({ t, page, d, shot }) => {
   await railFits(t, page, "s5 hint 2 after a rejected Check");
   await d.connect(shapes.indexOf("pale-tips"));
   t.eq((await d.snap()).hint.text, L("l2.s5.hint2Dark"), "hint 2 on a dark cable");
+  await d.connect(shapes.indexOf("tips"));
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.lit, s.probeChip.reading, s.hint], [true, "dark", { level: "2", text: L("l2.s5.hint2Ready") }], "hint 2 with the lamp lit and the cover probed dark: confirm with Check fort extension");
+  await shot("s5-hint2-ready");
   await d.solve();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l2.s5.solvedAssisted") }, [L("l2.s5.xpAssisted")], L("l2.s5.tryFreshBtn")], "solved after hints: assisted, +25, a fresh set on offer");
@@ -1748,13 +1868,223 @@ gate("s5-hint2-observable", { reduced: true, timeout: 360000 }, async ({ t, page
     await d.connect(shapes.indexOf("tips"));
     await d.probe();
     s = await d.snap();
-    t.eq([s.probeChip.reading, s.hint.text], ["dark", L("l2.s5.hint2Dark")], `set ${set}: safe wire probed dark`);
+    t.eq([s.lit, s.probeChip.reading, s.hint.text], [true, "dark", L("l2.s5.hint2Ready")], `set ${set}: safe wire lit and probed dark: Hint 2 says to confirm with Check`);
+    t.has(s.hint.text, L("l2.s5.checkExtensionBtn"), `set ${set}: the ready hint names the Check button`);
+    t.lacks(s.rail, [L("l2.s5.hint2Dark")], `set ${set}: the dark-lamp hint is gone once the wire is lit and probed safe`);
+    // Any change to the bench drops the ready line again.
+    await d.sw();
+    t.eq((await d.snap()).hint.text, L("l2.s5.hint2Switch"), `set ${set}: switch off after the probe: Hint 2 asks for the switch`);
+    await d.sw();
+    t.eq((await d.snap()).hint.text, L("l2.s5.hint2Ready"), `set ${set}: switch back on: ready again`);
     await d.check();
     s = await d.snap();
     t.eq(s.solved?.outcome, "assisted",`set ${set}: a hinted pass is assisted`);
     if (set < 3) await d.act("deal");
   }
   await copyChecks(t, page, "s5 hint2");
+});
+
+// Leo's repro, asked both ways round: More help first and then the safe wire lit and probed, or the wire first and
+// the hints after. The identical pre-probe hint is preserved.
+gate("s5-hint2-ready", { reduced: true, timeout: 360000 }, async ({ t, page, d, shot }) => {
+  await d.toS5();
+  let shapes = await d.shapes();
+  await d.act("hint");
+  await d.act("hint");
+  await d.connect(shapes.indexOf("tips"));
+  let s = await d.snap();
+  t.eq([s.lit, s.probeChip.reading, s.hint.text], [true, "none", L("l2.s5.hint2UntestedCover")], "More help, safe wire lit, cover unprobed: probe the cover first");
+  await d.probe();
+  s = await d.snap();
+  t.eq([s.lit, s.probeChip.reading, s.hint, s.solved], [true, "dark", { level: "2", text: L("l2.s5.hint2Ready") }, null], "lit and probed dark before Check: Hint 2 prompts the confirmation");
+  t.lacks(s.rail, [L("l2.s5.hint2Dark"), L("l2.s5.hint2UntestedCover"), L("l2.s5.hint2Bare")], "no other Hint 2 line on show");
+  await copyChecks(t, page, "s5 hint2 ready");
+  await railFits(t, page, "s5 hint2 ready");
+  await shot("s5-hint2-ready");
+  await d.check();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l2.s5.xpAssisted")]], "the hinted pass: +25");
+  // Wire first, hints after.
+  await d.act("deal");
+  shapes = await d.shapes();
+  await d.connect(shapes.indexOf("tips"));
+  await d.probe();
+  await d.act("hint");
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint1"), "Show hint on a ready bench: Hint 1 first");
+  await d.act("hint");
+  s = await d.snap();
+  t.eq([s.hint, s.live], [{ level: "2", text: L("l2.s5.hint2Ready") }, L("l2.s5.hint2Ready")], "More help on a ready bench: the ready line, announced");
+  // The bare wire, lit and probed: never the ready line.
+  await d.connect(shapes.indexOf("strand"));
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2UntestedCover"), "bare wire lit, unprobed: the same untested-cover hint");
+  await d.probe();
+  t.eq((await d.snap()).hint.text, L("l2.s5.hint2Bare"), "bare wire lit, probe lit: exposed metal, not ready");
+});
+
+// Explored but unsolved, then Next page: tested apart from the solved skip above. Exploring inside the set stays
+// free, but the set never comes back as unseen.
+gate("s5-explored-skip-replay", { query: "?review=1", reduced: true, timeout: 420000 }, async ({ t, d, shot }) => {
+  // Honest run to Screen 5; every wire in the gap, clipped, probed. No Check, no hint.
+  await d.toS5();
+  const first = (await d.shapes()).join(",");
+  for (let slot = 0; slot < 4; slot += 1) {
+    await d.connect(slot);
+    await d.probe();
+  }
+  let s = await d.snap();
+  t.eq([s.solved, s.hint, s.observation?.check], [null, null, "none"], "all four wires tested and probed: no Check pressed, no hint");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results], [L("l2.s5.skippedRecap"), [L("l2.s5.xpSkipped")]], "Next page on the explored, unsolved set: skipped recap, 0 XP");
+  await shot("s5-explored-skipped");
+  await d.act("restart");
+  await d.toS5();
+  const second = (await d.shapes()).join(",");
+  s = await d.snap();
+  t.ok(second !== first, "Replay from start after the explored skip deals a different cable set", second);
+  t.eq([s.text, s.hint, s.probeChip.reading, s.observation], [L("l2.s5.text"), null, "none", { check: "none", text: L("l2.s5.neutralInitial") }], "the new set starts clean");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l2.s5.xpUnaided")]], "the unseen set, first Check: +30");
+  await shot("s5-explored-skip-then-unseen");
+  // A set nobody touched comes back as it was and can still pay +30.
+  await d.reload();
+  await d.toS5();
+  const untouched = (await d.shapes()).join(",");
+  await d.act("skip");
+  await d.act("restart");
+  await d.toS5();
+  t.eq((await d.shapes()).join(","), untouched, "an untouched set returns after Next page and Replay");
+  await d.solve();
+  t.eq((await d.snap()).solved?.outcome, "unaided", "the untouched set, first Check: +30");
+  // Explored with a hint on show: the capped attempt returns with its set, still +25.
+  await d.reload();
+  await d.toS5();
+  const hinted = (await d.shapes()).join(",");
+  await d.wire(0);
+  await d.act("hint");
+  await d.act("skip");
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([(await d.shapes()).join(","), s.hint?.text], [hinted, L("l2.s5.hint1")], "an explored set with a hint on show returns with its hint");
+  await d.solve();
+  t.eq((await d.snap()).solved?.outcome, "assisted", "and pays +25");
+  // Explored on every set and skipped each time: only practice is left.
+  await d.reload();
+  const sets = new Set();
+  for (let n = 1; n <= 3; n += 1) {
+    await d.toS5();
+    sets.add((await d.shapes()).join(","));
+    await d.wire(n % 4);
+    await d.act("skip");
+    await d.act("restart");
+  }
+  await d.toS5();
+  s = await d.snap();
+  t.eq([sets.size, s.text], [3, L("l2.s5.replayTextPractice")], "three explored and skipped sets, all different, then a practice round");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("l2.s5.xpPracticeOnly")]], "practice pays 0 XP and cites no best");
+});
+
+// Three solved skips leave nothing to earn and nothing earned: the practice round must not cite a score.
+gate("s5-practice-after-skipped-solves", { query: "?review=1", reduced: true, timeout: 420000 }, async ({ t, page, d, shot }) => {
+  const sets = new Set();
+  for (let n = 1; n <= 3; n += 1) {
+    for (let i = 0; i < 4; i += 1) await d.act("skip");
+    await d.waitScreen("s5");
+    await d.settle(120);
+    sets.add((await d.shapes()).join(","));
+    await d.solve();
+    const s = await d.snap();
+    t.eq([s.solved?.outcome, s.results], ["skipped", [L("l2.s5.xpSkipped")]], `skipped solve ${n}: 0 XP, no best`);
+    await d.act("restart");
+  }
+  t.eq(sets.size, 3, "three skipped solves used three different sets");
+  await d.toS5();
+  const NO_SCORE = [L("l2.s5.bestUnaided"), L("l2.s5.bestAssisted"), L("l2.s5.bestRecovered"), "earlier score", "prior score", "Prior score", "score stays", ...XP_WORDS];
+  let s = await d.snap();
+  t.eq([s.text, s.live, s.hintBtn], [L("l2.s5.replayTextPractice"), `${L("l2.s5.replayTextPractice")} ${L("l2.s5.neutralInitial")}`, L("l2.s5.showHintBtn")], "the fourth entry is a practice round");
+  t.lacks(s.rail, NO_SCORE, "practice entry names no score: none was earned");
+  await copyChecks(t, page, "s5 practice with zero best");
+  await shot("s5-practice-zero-best-entry");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l2.s5.solvedPracticeNoHint") }, [L("l2.s5.xpPracticeOnly")], L("l2.s5.practiceAnotherBtn")], "practice solved: 0 XP, one result line, no session best");
+  t.lacks(s.rail, NO_SCORE, "practice result names no score");
+  await railFits(t, page, "s5 practice with zero best, solved");
+  await shot("s5-practice-zero-best-solved");
+  await d.act("deal");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l2.s5.solvedPracticeAssisted") }, [L("l2.s5.xpPracticeOnly")]], "hinted practice: the same 0 XP line");
+  t.lacks(s.rail, NO_SCORE, "hinted practice names no score");
+});
+
+// Local audio and the app icon: every sound the lesson plays is served and decodes, sounds are requested only while
+// Sound is on, and the icon the page links is a real image.
+gate("assets-audio-icon", { reduced: true }, async ({ t, page, d }) => {
+  const got = {};
+  page.on("response", (r) => {
+    const u = new URL(r.url());
+    if (u.pathname.startsWith("/curriculum/sounds/")) got[u.pathname.split("/").pop()] = r.status();
+  });
+  const FILES = ["ff_mode.wav", "ff_probe_dead.wav", "ff_fix.wav", "ff_open.wav", "ff_look.wav", "ff_found.wav", "answer_right.wav", "streak_chime.wav"];
+  const decoded = await page.evaluate(
+    (files) =>
+      Promise.all(
+        files.map(
+          (f) =>
+            new Promise((resolve) => {
+              const a = new Audio(`/curriculum/sounds/${f}`);
+              a.preload = "auto";
+              const done = (ok) => resolve({ f, ok, duration: Number.isFinite(a.duration) ? +a.duration.toFixed(2) : 0, error: a.error?.code ?? null });
+              a.addEventListener("canplaythrough", () => done(true), { once: true });
+              a.addEventListener("error", () => done(false), { once: true });
+              setTimeout(() => done(false), 8000);
+            }),
+        ),
+      ),
+    FILES,
+  );
+  t.none(decoded.filter((x) => !x.ok || x.duration <= 0.02).map((x) => `${x.f}: ok ${x.ok}, ${x.duration} s, error ${x.error}`), "every lesson sound file is served and decodes to real audio");
+  t.note("soundDurations", Object.fromEntries(decoded.map((x) => [x.f, x.duration])));
+  const icon = await page.evaluate(async () => {
+    const links = [...document.querySelectorAll('link[rel~="icon"]')].map((l) => new URL(l.href).pathname);
+    const img = new Image();
+    img.src = "/brand/app-icon-128.png";
+    await img.decode().catch(() => {});
+    const res = await fetch("/brand/app-icon-128.png");
+    return { links, status: res.status, type: res.headers.get("content-type"), w: img.naturalWidth, h: img.naturalHeight };
+  });
+  t.eq([icon.status, icon.type, icon.w, icon.h], [200, "image/png", 128, 128], "the app icon is served as a 128 px PNG");
+  t.ok(icon.links.includes("/brand/app-icon-128.png"), "the page links the app icon", icon.links.join(","));
+  // Sound on: the lesson's own actions fetch their sounds. Start from a known state.
+  let s = await d.snap();
+  if (s.sound.pressed !== "true") await d.act("sound");
+  for (const k of Object.keys(got)) delete got[k];
+  await d.sw(); // off
+  await d.sw(); // on, lamp dark
+  await d.target("tip"); // clip on, lamp lit
+  await d.settle(500);
+  t.ok(["ff_mode.wav", "ff_probe_dead.wav", "ff_fix.wav"].every((f) => got[f] === 200 || got[f] === 206 || got[f] === 304), "with Sound on, the switch and clip sounds are requested and served", JSON.stringify(got));
+  t.none(Object.entries(got).filter(([, status]) => status >= 400).map(([f, status]) => `${f} ${status}`), "no sound request fails");
+  // Sound off: nothing more is requested or played.
+  await d.act("sound");
+  s = await d.snap();
+  t.eq(s.sound.pressed, "false", "Sound switched off");
+  const before = JSON.stringify(got);
+  await d.primary();
+  await d.waitScreen("s2");
+  await d.pick("predict", 2);
+  await d.primary();
+  await d.sw();
+  await d.settle(400);
+  t.eq(JSON.stringify(got), before, "with Sound off, no sound file is requested");
+  await d.act("sound");
+  t.eq((await d.snap()).sound.pressed, "true", "Sound back on");
 });
 
 gate("s5-skip-solve-keeps-seen", { query: "?review=1", reduced: true, timeout: 360000 }, async ({ t, d, shot }) => {
@@ -1980,8 +2310,13 @@ const MODES = [
   { name: "1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true },
   { name: "1024x768", width: 1024, height: 768 },
   { name: "1024x768-forced", width: 1024, height: 768, forced: true },
+  { name: "1280x720", width: 1280, height: 720 },
+  { name: "1366x768", width: 1366, height: 768 },
   { name: "1280x800", width: 1280, height: 800 },
+  { name: "1280x800-forced", width: 1280, height: 800, forced: true },
+  { name: "1280x970", width: 1280, height: 970 },
   { name: "1440x900", width: 1440, height: 900 },
+  { name: "1440x900-forced", width: 1440, height: 900, forced: true },
 ];
 
 for (const mode of MODES) {
@@ -2007,8 +2342,12 @@ for (const mode of MODES) {
     };
     // Screen 1
     await stop("s1-dark", 1);
+    let lens = await sideViewChecks(t, page, "s1-dark", "lens");
+    t.eq(lens?.jaws, ["jacket"], "s1-dark: the lens shows the clip resting on the jacket");
     await d.target("tip");
     await stop("s1-lit", 1);
+    lens = await sideViewChecks(t, page, "s1-lit", "lens");
+    t.eq(lens?.jaws, ["copper"], "s1-lit: the lens shows the clip on bare copper");
     await d.sw();
     await stop("s1-switch-off", 1);
     await d.sw();
@@ -2032,21 +2371,10 @@ for (const mode of MODES) {
     }
     await d.primary();
     await stop("s2-explain", 2);
+    await noDisclosureChecks(t, page, "s2-explain");
     await d.poke('[data-reconcile="0"]');
     await stop("s2-explained", 2);
-    // The recap cards (Student Ohmie's guess, your prediction and reason) stay after the pick on a full-width window
-    // taller than 700 px; narrow or short windows drop them.
-    const recap = await page.evaluate(() => [".il5-step > .il-guess", ".il5-step > .il5-echo"].map((sel) => {
-      const el = document.querySelector(sel);
-      return !!el && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
-    }));
-    const keepRecap = mode.width > 1100 && mode.height > 700;
-    t.eq(recap, [keepRecap, keepRecap], `s2-explained: recap cards ${keepRecap ? "visible" : "stepped back"} at ${mode.width} x ${mode.height}`);
-    await d.poke(".il-depth-toggle");
-    await d.settle(120);
-    const rs = await railState(page);
-    t.ok(rs.buttonsInView && !rs.pageScroll[1], "s2 depth open: Continue stays in view", JSON.stringify(rs));
-    t.ok(rs.overflow <= 1, "s2 depth open: zero rail overflow with Engineering depth expanded", `${rs.overflow} px`);
+    await explainPickedChecks(t, page, d, "s2-explained", mode);
     await shot("s2-depth-open");
     await d.primary();
     await d.waitScreen("s3");
