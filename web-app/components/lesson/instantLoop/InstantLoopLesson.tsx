@@ -406,6 +406,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             upgradeCompletion();
           }
           if (!replay.active) setCard7Solved(true);
+        } else if (!nextAttempt.solved && action.type !== "checkSupply" && !isLit(after)) {
+          parts.push(IL["l1.c7.neutralAfterChange"]);
         }
         setAttempt(nextAttempt);
         setBench(after);
@@ -447,10 +449,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             parts.push(c3DoneLive(before, after, action));
           }
           if (id === "c5") {
-            const was = sideCycles(observe);
-            const now = sideCycles(next);
-            if (now.plus && !was.plus) parts.push(IL["l1.c5.sideProgress.plusCounted"]);
-            if (now.minus && !was.minus) parts.push(IL["l1.c5.sideProgress.minusCounted"]);
+            parts.length = 0;
+            parts.push(CARRIED.c5LiveDone);
           }
         } else if (id === "c3") {
           const a = c3Nudge(observe, before);
@@ -557,7 +557,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   // ── Bench pane ─────────────────────────────────────────────────────────────────
   let stage: ReactNode;
   if (card.id === "c1") {
-    stage = <FortScene lit={bench.switchClosed} onToggle={() => onAction({ type: "toggleSwitch" })} switchLabel={IL["l1.bench.supplySwitchAria"]} zooming={zooming} />;
+    stage = <FortScene lit={bench.switchClosed} onToggle={() => onAction({ type: "toggleSwitch" })} switchLabel={IL["l1.c1.switchAria"]} zooming={zooming} />;
   } else if (card.id === "c2") {
     stage = (
       <LampCutaway
@@ -567,7 +567,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         paused={paused}
         reduced={reduced}
         onToggle={() => onAction({ type: "toggleSwitch" })}
-        switchLabel={IL["l1.bench.supplySwitchAria"]}
+        switchLabel={IL["l1.c1.switchAria"]}
       />
     );
   } else {
@@ -699,7 +699,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     rail = (
       <>
         <Heading headingRef={headingRef} chips={<ModeChip label="Explore" />} position={`Card 1 of ${CARDS.length}`} positionLong={positionLong} />
-        <p className="il-text">{IL["l1.c1.text"]}</p>
+        {c1Lit ? null : <p className="il-text">{IL["l1.c1.text"]}</p>}
         {c1Lit ? (
           <>
             <StudentGuess chip={CARRIED.betUntested} text={IL["l1.c1.studentBet"]} />
