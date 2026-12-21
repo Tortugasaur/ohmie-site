@@ -140,8 +140,8 @@ export function CardArt({ way, lit }: { way: LedWay; lit: boolean }) {
   const outline = `M 8 0 L ${CARD_W - c.corner} 0 L ${CARD_W} ${c.corner} L ${CARD_W} ${CARD_H - 8} Q ${CARD_W} ${CARD_H} ${CARD_W - 8} ${CARD_H} L 8 ${CARD_H} Q 0 ${CARD_H} 0 ${CARD_H - 8} L 0 8 Q 0 0 8 0 Z`;
   return (
     <g className="owl-card" data-asset="led-test-card" aria-hidden="true">
-      <path d={outline} fill="#EDE8DC" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
-      <rect x={c.cradle.left} y={c.cradle.top} width={c.cradle.right - c.cradle.left} height={c.cradle.bottom - c.cradle.top} rx={8} fill="#DDD6C6" stroke="#A9A08C" strokeWidth={1.2} />
+      <path className="owl-board" d={outline} fill="#EDE8DC" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+      <rect className="owl-cradle" x={c.cradle.left} y={c.cradle.top} width={c.cradle.right - c.cradle.left} height={c.cradle.bottom - c.cradle.top} rx={8} fill="#DDD6C6" stroke="#A9A08C" strokeWidth={1.2} />
       <rect className="owl-window" x={c.window.left} y={c.window.top} width={c.window.right - c.window.left} height={c.window.bottom - c.window.top} rx={6} fill="#F7F4EC" stroke="#8C8577" strokeWidth={1.4} />
       <g className="owl-plus-path">
         {copperStrip(c.stripIn.left, c.stripIn.right, c.row)}
@@ -303,6 +303,8 @@ export function Doorway({ x, y, w, h, lit }: { x: number; y: number; w: number; 
         <path d="M 0 20 L 130 30 L 64 150 L 0 150 Z" fill={lit ? "#5568A8" : "#2F3B66"} stroke="#141A33" strokeWidth={2} strokeLinejoin="round" />
         <path d="M 260 20 L 130 30 L 196 150 L 260 150 Z" fill={lit ? "#6A7BB8" : "#394677"} stroke="#141A33" strokeWidth={2} strokeLinejoin="round" />
         <path d="M 0 20 L 130 30 L 260 20" fill="none" stroke="#C9B48A" strokeWidth={2.5} />
+        {/* Forced colours only: a plain plate behind the marker and its rays, so both read against one known surface. */}
+        <circle className="owl-marker-plate" cx={marker.cx} cy={marker.cy} r={marker.r + 4 + 11 * (small ? 1.4 : 1) + 5} fill="none" />
         {lit
           ? RAY_ANGLES.map((deg, i) => {
               const a = (deg * Math.PI) / 180;
@@ -332,7 +334,7 @@ export function Teaser({ x, y, w, h }: { x: number; y: number; w: number; h: num
             <rect x={1} y={1} width={218} height={148} rx={8} />
           </clipPath>
         </defs>
-        <rect x={1} y={1} width={218} height={148} rx={8} fill="#FFFFFF" />
+        <rect className="owl-teaser-bg" x={1} y={1} width={218} height={148} rx={8} fill="#FFFFFF" />
         <g clipPath="url(#owl-teaser-clip)">
         {/* The amber lead with built-in protection, ending in a clip that has slipped off the leg. */}
         <path d="M 8 112 L 30 112" fill="none" stroke={COLORS.plusEdge} strokeWidth={11} />

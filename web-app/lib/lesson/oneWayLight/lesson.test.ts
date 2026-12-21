@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 40a6e4a2). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 94b0c950). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -23,6 +23,7 @@ import {
   POS_WORDS,
   S5_CLIP_NAMES,
   CLIP_NAMES,
+  CLUE_CAPTIONS,
   fill,
   isLit,
   lampLit,
@@ -99,6 +100,13 @@ const A = {
   reconcile: (index: number): Action => ({ type: "reconcile", index }),
   inspect: (clue: ClueId): Action => ({ type: "inspect", clue }),
 };
+/** Every kind of action, for random play. */
+const ALL_ACTIONS: Action[] = [
+  A.lamp, A.bulb, A.sw, A.sw, A.flip, A.advance, A.next, A.skip, A.hint, A.nextMarker, A.deal, A.restart, A.prof(), A.prof(true), A.profAuto, A.profDone, A.reconcile(0), A.reconcile(1),
+  ...[0, 1, 2, 3].flatMap((i) => [A.predict(i), A.why(i)]),
+  ...(["long", "short", "flat"] as const).map((clue) => A.inspect(clue)),
+  ...(["plus", "minus"] as const).map((clip) => A.clip(clip)),
+];
 const LATER: Action[] = [A.advance, A.predict(2), A.why(1), A.reconcile(0), A.inspect("long"), A.prof(), A.profAuto, A.profDone, A.clip("plus"), A.hint, A.nextMarker, A.deal, A.restart];
 
 const S1_WORK = [A.bulb, A.sw];
@@ -145,7 +153,7 @@ function s5Marker(variant: VariantId): Lesson {
 }
 /** No verdict and no named fault. Position words are fine ("flat rim edge on left"). */
 const VERDICT = /revers|backward|wrong|correct|properly|right way|open clip|faces|toward|went dark|instead/i;
-const HINTS = [L3["l3.s5.hint1"], L3["l3.s5.hint2Switch"], L3["l3.s5.hint2Reversed"], L3["l3.s5.hint2Clip"], L3["l3.s5.hint2Both"]];
+const HINTS = [L3["l3.s5.hint1"], L3["l3.s5.hint2Switch"], L3["l3.s5.hint2Reversed"], L3["l3.s5.hint2Clip"], L3["l3.s5.hint2Clips"], L3["l3.s5.hint2Both"]];
 
 describe("Screen 1: fort bulb and protected LED tester", () => {
   it("starts with the bulb lit, the tester off and Continue locked", () => {
@@ -739,7 +747,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     expect(fresh.attempt?.pair).not.toBe(assisted.attempt?.pair);
     expect(fresh.tester).toEqual(variantTester(variantOf(fresh)));
     expect(s5EntryText(fresh)).toBe(L3["l3.s5.replayTextFresh"]);
-    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} ${L3["l3.s5.neutralInitial"]}`);
+    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
     // A dark test on the fresh pair does not upgrade; the session best stays the first +25.
     const again = solve(step(fresh, A.sw));
     expect(again.result?.outcome).toBe("recovered");
@@ -795,7 +803,8 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       const open: string[] = [...(t.clips.plus ? [] : ["plusClip"]), ...(t.clips.minus ? [] : ["minusClip"])];
       const reversed = t.led === "reversed";
       if (open.length && reversed) return { level: 2, text: L3["l3.s5.hint2Both"], parts: [...open, "led"] };
-      if (open.length) return { level: 2, text: L3["l3.s5.hint2Clip"], parts: open };
+      // One open clip is named in the singular, two in the plural: the words count what the frames show.
+      if (open.length) return { level: 2, text: open.length === 2 ? L3["l3.s5.hint2Clips"] : L3["l3.s5.hint2Clip"], parts: open };
       if (reversed) return { level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] };
       return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
     };
@@ -923,8 +932,141 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     const mastered = solve(step(solve(toS5(seeded(4))), A.deal, seeded(4)));
     expect(s5View(mastered)).toMatchObject({ line: L3["l3.s5.solvedPracticeMasteredNoHint"], thisRun: L3["l3.s5.xpPracticeMastered"], best: L3["l3.s5.bestUnaided"] });
     expect(s5EntryText(step(mastered, A.deal, seeded(4)))).toBe(L3["l3.s5.replayTextPracticeMastered"]);
-    // With mastery in hand a skip promises no XP either.
-    expect(s5View(step(step(mastered, A.deal, seeded(4)), A.skip))).toMatchObject({ text: L3["l3.s5.skippedRecapExhausted"], best: L3["l3.s5.bestUnaided"] });
+    // With mastery in hand a skip promises no XP either, and never says the pairs ran out.
+    expect(s5View(step(step(mastered, A.deal, seeded(4)), A.skip))).toMatchObject({ text: L3["l3.s5.skippedRecapMastered"], best: L3["l3.s5.bestUnaided"] });
+  });
+
+  it("after unaided mastery a skip keeps the +30 wording and never claims every pair appeared, on both routes", () => {
+    const EXHAUSTED: string[] = [L3["l3.s5.skippedRecapExhausted"], L3["l3.s5.skippedPriorSolvedExhausted"], L3["l3.s5.solvedPracticeNoHint"], L3["l3.s5.solvedPracticeAssisted"], L3["l3.s5.replayTextPractice"]];
+    const claimsAll = (state: Lesson) => {
+      const view = s5View(state);
+      return [state.live, view?.text, view?.line].some((text) => !!text && (EXHAUSTED.includes(text) || /every (marker )?pair/i.test(text)));
+    };
+    const skipS1toS4 = (from: Lesson, random: () => number) => run(from, [A.skip, A.skip, A.skip, A.skip], random);
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const random = seeded(seed);
+      // +30 on pair one: one pair seen, two never shown.
+      const mastered = solve(toS5(random));
+      expect(mastered).toMatchObject({ best: "unaided", seen: [FIRST_PAIR], result: { outcome: "unaided", xp: UNAIDED_XP } });
+      expect(unseenPairs(mastered.seen)).toHaveLength(2);
+
+      // Route A: Practice another marker pair, then Next page on Screen 5.
+      const practice = step(mastered, A.deal, random);
+      expect(practice.attempt?.kind).toBe("practice");
+      const skippedA = step(practice, A.skip);
+      expect(skippedA.seen, `seed ${seed}`).toEqual([FIRST_PAIR]);
+      expect(skippedA.live).toBe(L3["l3.s5.skippedRecapMastered"]);
+      expect(s5View(skippedA)).toEqual({ text: L3["l3.s5.skippedRecapMastered"], line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: L3["l3.s5.bestUnaided"], dealLabel: null, progress: null, nextMarker: false });
+      expect(claimsAll(skippedA), skippedA.live).toBe(false);
+      expect(skippedA).toMatchObject({ best: "unaided", result: { outcome: "skipped", xp: 0 } });
+
+      // Route B: Replay from start, skip Screens 1 to 4, then light the practice pair.
+      const entered = skipS1toS4(step(mastered, A.restart), random);
+      expect(entered).toMatchObject({ screen: "s5", skipped: true, seen: [FIRST_PAIR], attempt: { kind: "practice" } });
+      const solvedB = solve(entered);
+      expect(solvedB.seen, `seed ${seed}`).toEqual([FIRST_PAIR]);
+      expect(solvedB).toMatchObject({ best: "unaided", result: { outcome: "skipped", xp: 0 } });
+      expect(s5View(solvedB)).toMatchObject({ line: L3["l3.s5.skippedPriorSolvedMastered"], solved: true, thisRun: L3["l3.s5.xpSkipped"], best: L3["l3.s5.bestUnaided"], dealLabel: null });
+      expect(solvedB.live.includes(L3["l3.s5.skippedPriorSolvedMastered"])).toBe(true);
+      expect(claimsAll(solvedB), solvedB.live).toBe(false);
+      // The same route, skipped again on Screen 5 instead of solved.
+      const skippedB = step(entered, A.skip);
+      expect(skippedB.live).toBe(L3["l3.s5.skippedRecapMastered"]);
+      expect(claimsAll(skippedB)).toBe(false);
+
+      // Mastery is the reason even once every pair has been shown: +30 on the last unseen pair, then a skip.
+      let late = solve(step(toS5(random), A.hint));
+      late = solve(step(toS5(random, step(late, A.restart)), A.sw));
+      late = solve(toS5(random, step(late, A.restart)));
+      expect(late).toMatchObject({ best: "unaided", result: { outcome: "unaided" } });
+      expect(unseenPairs(late.seen)).toEqual([]);
+      expect(step(step(late, A.deal, random), A.skip).live).toBe(L3["l3.s5.skippedRecapMastered"]);
+    }
+    // Genuine exhaustion keeps its own words: three pairs shown and no +30.
+    const random = seeded(5);
+    let used = toS5(random);
+    for (let i = 0; i < PAIR_IDS.length; i += 1) used = toS5(random, step(step(used, A.skip), A.restart));
+    expect(used).toMatchObject({ best: null, attempt: { kind: "practice" } });
+    expect(step(used, A.skip).live).toBe(L3["l3.s5.skippedRecapExhausted"]);
+    expect(s5View(solve(skipS1toS4(step(step(used, A.skip), A.restart), random)))?.line).toBe(L3["l3.s5.skippedPriorSolvedExhausted"]);
+    // +25 with every pair shown is exhaustion too, never the mastered words.
+    let assisted = solve(step(toS5(random, startLesson()), A.hint));
+    for (let i = 1; i < PAIR_IDS.length; i += 1) assisted = step(toS5(random, step(assisted, A.restart)), A.skip);
+    expect(assisted.best).toBe("assisted");
+    expect(assisted.live).toBe(L3["l3.s5.skippedRecapExhausted"]);
+  });
+
+  it("names two open clips in the plural and one in the singular, with the switch off or on, and announces each change", () => {
+    for (const variant of ["bottomClip", "rightClip", "topClip"] as const) {
+      for (const powered of [false, true]) {
+        // LED forward, minus clip open, hint 2 up.
+        const one = run(s5Marker(variant), powered ? [A.sw, A.hint, A.hint] : [A.hint, A.hint]);
+        expect(one.tester).toMatchObject({ on: powered, led: "forward", clips: { plus: true, minus: false } });
+        expect(s5Hint(one)).toEqual({ level: 2, text: L3["l3.s5.hint2Clip"], parts: ["minusClip"] });
+        // The plus clip opens too: both framed, both named, and the new words announced after the clip line.
+        const two = step(one, A.clip("plus"));
+        expect(s5Hint(two), `${variant} ${powered}`).toEqual({ level: 2, text: L3["l3.s5.hint2Clips"], parts: ["plusClip", "minusClip"] });
+        expect(two.live).toBe(`${L3["l3.s5.clipPlusAria"]} disconnected. The red LED remains dark. ${L3["l3.s5.hint2Clips"]}`);
+        // The other power state: the same words and frames, and the switch itself announces no hint.
+        const toggled = step(two, A.sw);
+        expect(s5Hint(toggled)).toEqual(s5Hint(two));
+        expect(HINTS.some((h) => toggled.live.includes(h))).toBe(false);
+        // One clip closes: back to the singular, framing only the clip still open, announced.
+        for (const clip of ["plus", "minus"] as const) {
+          const back = step(two, A.clip(clip));
+          const left = clip === "plus" ? "minusClip" : "plusClip";
+          expect(s5Hint(back), `${variant} ${powered} ${clip}`).toEqual({ level: 2, text: L3["l3.s5.hint2Clip"], parts: [left] });
+          expect(back.live.endsWith(L3["l3.s5.hint2Clip"]), back.live).toBe(true);
+          expect(back.live.includes(L3["l3.s5.hint2Clips"])).toBe(false);
+          expect(back.said).toBe(two.said + 1);
+        }
+        // Both clips open and the LED reversed: the both-faults words, never the clips-only ones.
+        expect(s5Hint(step(two, A.flip))).toEqual({ level: 2, text: L3["l3.s5.hint2Both"], parts: ["plusClip", "minusClip", "led"] });
+      }
+    }
+  });
+
+  it("announces every new pair as a pair that starts powered off, the dark test once, and off again after it", () => {
+    const first = toS5(seeded(2));
+    expect(first.live).toBe(L3["l3.s5.entryLive"]);
+    expect(first.live).toContain("Marker 1 of 2");
+    expect(first.live).toContain("powered off");
+    expect(first.live).not.toMatch(/\ba (protected )?(fort )?marker light\b/i);
+    // Marker 2 of the pair.
+    const m2 = step(solveMarker(first), A.nextMarker);
+    expect(m2.live).toBe(`Marker 2 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    // A fresh pair and a practice pair, dealt in place or entered after Replay from start.
+    const random = seeded(2);
+    const fresh = step(solve(step(toS5(random), A.hint)), A.deal, random);
+    expect(fresh.attempt?.kind).toBe("fresh");
+    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    const practice = step(solve(fresh), A.deal, random);
+    expect(practice.attempt?.kind).toBe("practice");
+    expect(practice.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    const replayed = toS5(random, step(solve(practice), A.restart));
+    expect(replayed.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    for (const s of [first, m2, fresh, practice, replayed]) {
+      expect(s.tester.on).toBe(false);
+      expect(s5View(s)).toMatchObject({ line: L3["l3.s5.neutralInitial"], progress: `Marker ${s.attempt!.marker + 1} of 2` });
+    }
+    for (const variant of VARIANT_IDS) {
+      const start = s5Marker(variant);
+      // The dark test says that the LED stayed dark exactly once.
+      const dark = step(start, A.sw);
+      expect(dark.live).toBe(`${L3["l3.s5.liveSwitchOnDark"]} ${L3["l3.s5.neutralStillDark"]}`);
+      expect(dark.live.match(/dark/g)).toHaveLength(1);
+      expect(dark.live).not.toMatch(/went dark|still dark|stays dark/);
+      expect(s5View(dark)?.line).toBe(L3["l3.s5.neutralStillDark"]);
+      // Off again: the switch line, and the rail goes back to a line that is true of a bench that was tested.
+      const off = step(dark, A.sw);
+      expect(off.live).toBe(L3["l3.s5.liveSwitchOff"]);
+      expect(s5View(off)?.line).toBe(L3["l3.s5.neutralInitial"]);
+      expect(L3["l3.s5.neutralInitial"]).not.toMatch(/starts/);
+      // A second dark test is announced again, word for word.
+      const again = step(off, A.sw);
+      expect(again.live).toBe(dark.live);
+      expect(again.said).toBe(dark.said + 2);
+    }
   });
 
   it("pays zero for any run with a QA skip, and the pair it showed stays used up", () => {
@@ -1083,6 +1225,55 @@ describe("the whole model", () => {
 });
 
 describe("announcements follow what actually changed", () => {
+  it("counts every announcement, so the same words twice in a row are said twice", () => {
+    // Screen 1: the bulb flipped twice, lit and unlit.
+    let s = startLesson();
+    expect(s.said).toBe(0);
+    const flip1 = step(s, A.bulb);
+    const flip2 = step(flip1, A.bulb);
+    expect([flip1.live, flip2.live]).toEqual([L3["l3.s1.liveBulbFlipped"], L3["l3.s1.liveBulbFlipped"]]);
+    expect([flip1.said, flip2.said]).toEqual([1, 2]);
+    const off1 = run(startLesson(), [A.lamp, A.bulb]);
+    const off2 = step(off1, A.bulb);
+    expect([off1.live, off2.live]).toEqual([L3["l3.s1.liveBulbFlippedOff"], L3["l3.s1.liveBulbFlippedOff"]]);
+    expect(off2.said).toBe(off1.said + 1);
+    // Screen 2: the LED flipped twice with the switch off.
+    const test = toTest();
+    const dark = test.tester.on ? step(test, A.sw) : test;
+    const s2a = step(dark, A.flip);
+    const s2b = step(s2a, A.flip);
+    expect(s2a.live).toBe(s2b.live);
+    expect(s2a.live.startsWith(L3["l3.s2.liveFlippedSwitchOff"])).toBe(true);
+    expect(s2b.said).toBe(s2a.said + 1);
+    // Screen 3: a clue pressed again reads again; only the first press counts it.
+    for (const clue of ["long", "short", "flat"] as const) {
+      const once = step(toS3(), A.inspect(clue));
+      const twice = step(once, A.inspect(clue));
+      expect([once.live, twice.live], clue).toEqual([CLUE_CAPTIONS[clue], CLUE_CAPTIONS[clue]]);
+      expect(twice.said, clue).toBe(once.said + 1);
+      expect(twice.s3.inspected).toEqual([clue]);
+    }
+    // An action that changes nothing says nothing, and a radio pick or Replay from start is silent.
+    s = toS2();
+    expect(step(s, A.flip)).toBe(s);
+    expect(step(s, A.predict(1)).said).toBe(s.said);
+    expect(step(step(s, A.predict(1)), A.advance).said).toBe(s.said + 1);
+    const ended = solve(toS5());
+    const restarted = step(ended, A.restart);
+    expect([restarted.live, restarted.said]).toEqual(["", ended.said]);
+    // Under random play the count goes up by exactly one for every action that changes the line's turn.
+    const random = seeded(11);
+    let state = startLesson();
+    for (let i = 0; i < 4000; i += 1) {
+      const action = ALL_ACTIONS[Math.floor(random() * ALL_ACTIONS.length)];
+      const next = step(state, action, random);
+      const silent = action.type === "pickPredict" || action.type === "pickWhy" || action.type === "restart";
+      expect(next.said - state.said, action.type).toBe(next === state || silent ? 0 : 1);
+      if (next !== state && !silent) expect(next.live.length, action.type).toBeGreaterThan(0);
+      state = next;
+    }
+  });
+
   it("Screen 1: each station has its own status line and its own switch lines", () => {
     const start = startLesson();
     expect(s1Status(start)).toEqual({ bulb: L3["l3.s1.bulbStatusOn"], led: L3["l3.s1.ledStatusOff"] });

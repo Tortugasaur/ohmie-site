@@ -49,12 +49,23 @@
 @media (forced-colors: active) {
   /* Lit and dark differ by fill as well as by rays: a lit dome is Highlight with a Canvas core; a dark one is an
      empty outline. */
-  .owl-dome[data-lit="true"], .owl-rim[data-lit="true"] { fill: Highlight; stroke: CanvasText; }
-  .owl-dome[data-lit="false"], .owl-rim[data-lit="false"] { fill: Canvas; stroke: CanvasText; }
+  .owl-dome[data-lit="true"] { fill: Highlight; stroke: CanvasText; }
+  .owl-dome[data-lit="false"] { fill: Canvas; stroke: CanvasText; }
+  /* The rim never fills: its outline and flat edge sit between two page-colour surfaces, lit or dark. */
+  .owl-rim { fill: Canvas; stroke: CanvasText; }
   .owl-core { fill: Canvas; }
   /* The flat rim edge takes the text colour, like the rest of the LED's outline. */
   .owl-flat { stroke: CanvasText; }
   .owl-ray { stroke: CanvasText; }
+  /* Every surface the LED, its flat edge or its rays are drawn on is the page colour with a text-colour outline, in
+     either forced scheme: the tester card, its cradle and window, the loupe, the underneath inset and its collar, the
+     teaser card, and a plate behind the doorway marker. Legs, clue leads and the leg-tip line take the text colour. */
+  .owl-board, .owl-cradle, .owl-window, .owl-loupe-bg, .owl-inset-bg, .owl-collar, .owl-teaser-bg, .owl-marker-plate { fill: Canvas; fill-opacity: 1; stroke: CanvasText; }
+  .owl-marker-plate { stroke-width: 2px; }
+  .owl-teaser-border { stroke: CanvasText; }
+  .owl-leg, .owl-leg-end { fill: CanvasText; stroke: Canvas; }
+  .owl-baseline, .owl-clue-lead { stroke: CanvasText; }
+  .owl-clue-dot { fill: CanvasText; }
   .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
@@ -66,8 +77,9 @@
 
 /* Screen 2 Explain: after the pick the recap cards (Student Ohmie's guess, your prediction and reason) stay on at
    1280 x 800 and taller. On a narrow rail or a window under 790 px tall (1280 x 720, 1366 x 768) they step back, so
-   the rail never scrolls with the Engineering depth closed or open. */
-@media (min-width: 1101px) and (min-height: 790px) {
+   the rail never scrolls with the Engineering depth closed or open. Forced colours draw a border on every card, so
+   there the cards come back from 800 px of height. */
+@media (min-width: 1101px) and (min-height: 790px) and (forced-colors: none), (min-width: 1101px) and (min-height: 800px) and (forced-colors: active) {
   .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il-guess { display: block; }
   .owl-root.il5-root .il5-step[data-step="explain"][data-picked="true"] > .il5-echo { display: flex; }
 }

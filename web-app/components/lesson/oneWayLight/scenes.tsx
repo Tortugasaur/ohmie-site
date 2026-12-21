@@ -262,11 +262,11 @@ function UndersideInset({ active }: { active: boolean }) {
   const dy = Math.sqrt(r * r - cut * cut);
   return (
     <g className="owl-underside" data-asset="led-underneath-inset" data-active={active ? "true" : "false"} aria-hidden="true">
-      <rect x={x} y={y} width={size} height={size} rx={10} fill="#FFFFFF" stroke={active ? COLORS.trace : COLORS.labelEdge} strokeWidth={active ? 2.4 : 1.4} />
-      <path d={`M ${cx + cut} ${cy - dy} A ${r} ${r} 0 1 0 ${cx + cut} ${cy + dy} Z`} fill="#D9A7A0" stroke="#8C5A54" strokeWidth={2} strokeLinejoin="round" />
+      <rect className="owl-inset-bg" x={x} y={y} width={size} height={size} rx={10} fill="#FFFFFF" stroke={active ? COLORS.trace : COLORS.labelEdge} strokeWidth={active ? 2.4 : 1.4} />
+      <path className="owl-collar" d={`M ${cx + cut} ${cy - dy} A ${r} ${r} 0 1 0 ${cx + cut} ${cy + dy} Z`} fill="#D9A7A0" stroke="#8C5A54" strokeWidth={2} strokeLinejoin="round" />
       <line className="owl-flat" x1={cx + cut} y1={cy - dy} x2={cx + cut} y2={cy + dy} stroke={active ? COLORS.trace : "#8C5A54"} strokeWidth={active ? 4.5 : 2.6} strokeLinecap="round" />
-      <circle cx={cx - 12} cy={cy} r={4.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1.4} />
-      <circle cx={cx + 12} cy={cy} r={4.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1.4} />
+      <circle className="owl-leg-end" cx={cx - 12} cy={cy} r={4.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1.4} />
+      <circle className="owl-leg-end" cx={cx + 12} cy={cy} r={4.5} fill="#B8BEC6" stroke="#5E646D" strokeWidth={1.4} />
     </g>
   );
 }
@@ -296,7 +296,7 @@ export function ClueScene({ label, inspected, last, led, lit, onInspect, onFlip 
     <Stage width={STAGE_W} height={STAGE_H} label={label} overlay={overlay} className="owl-scene">
       {/* The loupe: one untrimmed LED, magnified, longer leg on the left as on the tester beside it. */}
       <g className="owl-loupe" aria-hidden="true">
-        <rect x={loupe.left} y={loupe.top} width={loupe.right - loupe.left} height={loupe.bottom - loupe.top} rx={20} fill="#FFFFFF" fillOpacity={0.72} stroke={INK} strokeWidth={1.6} />
+        <rect className="owl-loupe-bg" x={loupe.left} y={loupe.top} width={loupe.right - loupe.left} height={loupe.bottom - loupe.top} rx={20} fill="#FFFFFF" fillOpacity={0.72} stroke={INK} strokeWidth={1.6} />
         {/* A faint line at the shorter leg's tip: the longer leg runs past it. */}
         <line className="owl-baseline" x1={m.axis - 46} y1={m.shortTip} x2={m.axis + 46} y2={m.shortTip} stroke="#8C8577" strokeWidth={1.2} strokeDasharray="4 4" />
         <LedArt spec={m} way="forward" lit={false} unit={2} />
@@ -309,8 +309,8 @@ export function ClueScene({ label, inspected, last, led, lit, onInspect, onFlip 
           const t = clueTargets[id];
           return (
             <g key={id} className="owl-clue-mark" data-clue={id} data-state={done ? "done" : "todo"} data-active={last === id ? "true" : "false"}>
-              <line x1={p.x} y1={p.y} x2={t.x} y2={t.y} stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray={done ? undefined : "3 3"} />
-              <circle cx={t.x} cy={t.y} r={4} fill={COLORS.trace} />
+              <line className="owl-clue-lead" x1={p.x} y1={p.y} x2={t.x} y2={t.y} stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray={done ? undefined : "3 3"} />
+              <circle className="owl-clue-dot" cx={t.x} cy={t.y} r={4} fill={COLORS.trace} />
               <circle cx={p.x} cy={p.y} r={last === id ? 16 : 14} fill={done ? COLORS.trace : "#FFFFFF"} stroke={COLORS.trace} strokeWidth={last === id ? 3 : 1.8} strokeDasharray={done ? undefined : "3 3"} />
               <Label x={p.x} y={p.y} dy="0.36em" textAnchor="middle" size={13} fontWeight={800} fill={done ? "#FFFFFF" : COLORS.trace}>
                 {done ? "✓" : "?"}

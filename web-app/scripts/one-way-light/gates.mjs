@@ -54,9 +54,11 @@
 //                            forced+reduced): rail overflow, progress line, canonical copy only, nothing forbidden
 //                            (voltage, values, meters, schematic symbols, electrons), screenshots of every screen
 
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
@@ -82,7 +84,17 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/oneWayLight/contra
 const L3 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l3\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L3).length;
-if (COPY_KEYS !== 245) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 245`);
+if (COPY_KEYS !== 248) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 248`);
+/** The commit the gates ran against, for the evidence: the short SHA, marked when the lesson's files differ from it. */
+const GIT = (() => {
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: here, encoding: "utf8" }).trim();
+    const dirty = git("status", "--porcelain", "--", "../..").length > 0;
+    return { sha: git("rev-parse", "HEAD"), dirty, label: `${git("rev-parse", "--short", "HEAD")}${dirty ? "+uncommitted" : ""}` };
+  } catch {
+    return { sha: "unknown", dirty: true, label: "unknown" };
+  }
+})();
 const L = (key) => {
   if (!(key in L3)) throw new Error(`missing contract key ${key}`);
   return L3[key];
@@ -101,7 +113,7 @@ const clampLine = (plus) => fill(L("l3.s5.clampPosAria"), { plusPos: POS[plus], 
 const legValues = (long) => ({ longPos: POS[long], shortPos: POS[OPPOSITE[long]] });
 const ledLine = (long) => fill(L("l3.s5.ledPosAria"), legValues(long));
 const SCREEN_OF = (n) => fill(L("l3.runner.progressAria"), { current: String(n), total: "5" });
-const HINT_TEXTS = ["l3.s5.hint1", "l3.s5.hint2Switch", "l3.s5.hint2Reversed", "l3.s5.hint2Clip", "l3.s5.hint2Both"].map(L);
+const HINT_TEXTS = ["l3.s5.hint1", "l3.s5.hint2Switch", "l3.s5.hint2Reversed", "l3.s5.hint2Clip", "l3.s5.hint2Clips", "l3.s5.hint2Both"].map(L);
 const PREDICT_KEY = 2;
 const WHY_KEY = 1;
 const UNSURE = 3;
@@ -195,11 +207,13 @@ const MULBERRY = (seed) => {
 
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7 }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     reducedMotion: reduced ? "reduce" : "no-preference",
     forcedColors: forced ? "active" : "none",
+    // With forced colours the scheme picks the system palette: light (Canvas white) or dark (Canvas black).
+    colorScheme: scheme,
   });
   const blocked = [];
   const writes = [];
@@ -270,6 +284,10 @@ function driver(page, { reduced = false } = {}) {
         rays: all(".owl-loop .owl-ray").length,
         bulb: station ? { lit: station.dataset.lit === "true", flipped: station.dataset.flipped === "true" } : null,
         live: txt('[data-live="true"]'),
+        said: Number(q('[data-live="true"]')?.dataset.said ?? -1),
+        liveLines: all('[data-live="true"] > *').length,
+        stepName: q(".il5-step")?.getAttribute("aria-labelledby") ? (document.getElementById(q(".il5-step").getAttribute("aria-labelledby"))?.textContent.replace(/\s+/g, " ").trim() ?? null) : null,
+        stepRole: q(".il5-step")?.getAttribute("role") ?? null,
         heading: txt(".il5-heading .sr-only"),
         mode: txt(".il5-heading .il-phase"),
         progress: q(".sio-progress")?.getAttribute("aria-label") ?? null,
@@ -765,6 +783,199 @@ async function positionChecks(t, page, d, where) {
 }
 
 // ── Screens 1 to 4: nothing earns credit by accident ──────────────────────────
+
+// ── Forced colours: measured contrast ─────────────────────────────────────────
+
+/** A screenshot's pixels (8-bit RGB or RGBA PNG, not interlaced). */
+function decodePng(buf) {
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const idat = [];
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at);
+    const type = buf.toString("latin1", at + 4, at + 8);
+    const data = buf.subarray(at + 8, at + 8 + len);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      if (data[8] !== 8 || (data[9] !== 2 && data[9] !== 6) || data[12] !== 0) throw new Error(`unsupported PNG: depth ${data[8]}, colour type ${data[9]}, interlace ${data[12]}`);
+      channels = data[9] === 6 ? 4 : 3;
+    } else if (type === "IDAT") idat.push(data);
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    const line = y * (stride + 1) + 1;
+    for (let x = 0; x < stride; x += 1) {
+      const a = x >= channels ? px[y * stride + x - channels] : 0;
+      const b = y > 0 ? px[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? px[(y - 1) * stride + x - channels] : 0;
+      let v = raw[line + x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const pa = Math.abs(b - c);
+        const pb = Math.abs(a - c);
+        const pc = Math.abs(a + b - 2 * c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      px[y * stride + x] = v & 255;
+    }
+  }
+  const pixel = (x, y) => {
+    const i = Math.min(height - 1, Math.max(0, y)) * stride + Math.min(width - 1, Math.max(0, x)) * channels;
+    return [px[i], px[i + 1], px[i + 2]];
+  };
+  return { width, height, pixel };
+}
+
+const luminance = ([r, g, b]) => {
+  const lin = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+/** WCAG contrast ratio of two colours. */
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+const MIN_CONTRAST = 3;
+
+/**
+ * In the page: every LED outline that carries meaning (the flat rim edge, the rim, the dome) and every ray, with
+ * the point to sample on its stroke and points just outside it on the surface it is drawn on. CSS px.
+ */
+function contrastTargets(page) {
+  return page.evaluate(() => {
+    const list = [];
+    const place = (el) => (el.closest(".owl-underside") ? "inset" : el.closest(".owl-loupe") ? "loupe" : el.closest(".owl-teaser") ? "teaser" : el.closest(".owl-doorway") ? "doorway" : "bench");
+    const pt = (el, x, y) => {
+      const m = el.getScreenCTM();
+      return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    };
+    const widthPx = (el) => {
+      const m = el.getScreenCTM();
+      return parseFloat(getComputedStyle(el).strokeWidth) * Math.hypot(m.a, m.b);
+    };
+    const num = (el, a) => parseFloat(el.getAttribute(a));
+    const inView = ([x, y]) => x >= 2 && y >= 2 && x < innerWidth - 2 && y < innerHeight - 2;
+    const push = (kind, el, on, outs) => {
+      if (![on, ...outs].every(inView)) return;
+      list.push({ kind, place: place(el), lit: el.closest("[data-lit]")?.dataset.lit === "true", on, outs, stroke: getComputedStyle(el).stroke, width: +widthPx(el).toFixed(2) });
+    };
+    /** A line: its middle, and points on both sides of it at three places along it. */
+    const line = (kind, el) => {
+      const a = pt(el, num(el, "x1"), num(el, "y1"));
+      const b = pt(el, num(el, "x2"), num(el, "y2"));
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const n = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+      const off = widthPx(el) / 2 + 2.5;
+      const outs = [0.3, 0.5, 0.7].flatMap((f) => {
+        const p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        return [[p[0] + n[0] * off, p[1] + n[1] * off], [p[0] - n[0] * off, p[1] - n[1] * off]];
+      });
+      push(kind, el, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], outs);
+    };
+    /** A point on an outline, and the point just outside it, away from the shape's centre. */
+    const outward = (el, centre, edge) => {
+      const c = pt(el, ...centre);
+      const on = pt(el, ...edge);
+      const len = Math.hypot(on[0] - c[0], on[1] - c[1]) || 1;
+      const off = widthPx(el) / 2 + 2;
+      return { on, out: [on[0] + ((on[0] - c[0]) / len) * off, on[1] + ((on[1] - c[1]) / len) * off] };
+    };
+    const art = "svg.il-art";
+    for (const el of document.querySelectorAll(`${art} .owl-flat`)) line("flat edge", el);
+    for (const el of document.querySelectorAll(`${art} .owl-ray`)) line("ray", el);
+    for (const el of document.querySelectorAll(`${art} rect.owl-rim`)) {
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => num(el, a));
+      // The stepped end of the rim, on the longer leg's side.
+      const s = outward(el, [x + w / 2, y + h / 2], [x, y + h / 2]);
+      push("rim outline", el, s.on, [s.out]);
+    }
+    for (const el of document.querySelectorAll(`${art} .owl-dome`)) {
+      let cx;
+      let cy;
+      let r;
+      if (el.tagName === "circle") [cx, cy, r] = ["cx", "cy", "r"].map((a) => num(el, a));
+      else {
+        const n = el.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+        r = n[4];
+        cx = n[0] + r;
+        cy = n[3];
+      }
+      // Between the rays, on the round top.
+      const samples = [-51, -77, -129].map((deg) => outward(el, [cx, cy], [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)]));
+      push("dome outline", el, samples[0].on, samples.map((s) => s.out));
+    }
+    const system = Object.fromEntries(
+      ["Canvas", "CanvasText", "Highlight"].map((name) => {
+        const probe = document.createElement("span");
+        probe.style.color = name;
+        document.body.appendChild(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return [name, c];
+      }),
+    );
+    const surfaces = [...document.querySelectorAll(`${art} .owl-board, ${art} .owl-cradle, ${art} .owl-window, ${art} .owl-loupe-bg, ${art} .owl-inset-bg, ${art} .owl-collar, ${art} .owl-teaser-bg, ${art} .owl-marker-plate`)].map((el) => {
+      const cs = getComputedStyle(el);
+      return { name: el.getAttribute("class"), fill: cs.fill, fillOpacity: cs.fillOpacity, stroke: cs.stroke };
+    });
+    return { list, system, surfaces, forced: matchMedia("(forced-colors: active)").matches, dark: matchMedia("(prefers-color-scheme: dark)").matches };
+  });
+}
+
+const rgbOf = (css) => (css.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => Math.round(Number(v)));
+
+/**
+ * Forced colours, measured on the screenshot: every flat rim edge, rim, dome outline and ray reads at least 3:1
+ * against the pixels around it, and every surface they are drawn on is Canvas with a CanvasText outline.
+ * A stroke thinner than two pixels is anti-aliased, so the stroke's colour is the strongest pixel of the 3 x 3 on it.
+ * Most of the points around a part must pass (a ray may cross another outline at one of them).
+ */
+async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
+  const probe = await contrastTargets(page);
+  const png = decodePng(await page.screenshot());
+  const canvas = rgbOf(probe.system.Canvas);
+  t.ok(probe.forced && (scheme === "dark" ? luminance(canvas) < 0.1 : luminance(canvas) > 0.8), `${where}: forced colours are on with the ${scheme} palette`, JSON.stringify(probe.system));
+  t.none(
+    probe.surfaces.filter((s) => s.fill !== probe.system.Canvas || s.stroke !== probe.system.CanvasText || Number(s.fillOpacity) !== 1).map((s) => `${s.name} fill ${s.fill} stroke ${s.stroke}`),
+    `${where}: every surface under the LED is Canvas with a CanvasText outline (${probe.surfaces.length} surfaces)`,
+  );
+  const groups = {};
+  for (const tg of probe.list) {
+    const outs = tg.outs.map(([x, y]) => png.pixel(Math.round(x), Math.round(y)));
+    const around = [];
+    for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) around.push(png.pixel(Math.round(tg.on[0]) + dx, Math.round(tg.on[1]) + dy));
+    const ratios = (c) => outs.map((o) => contrast(c, o));
+    const score = (c) => ratios(c).sort((a, b) => a - b)[Math.floor(outs.length / 2)];
+    const on = around.reduce((best, c) => (score(c) > score(best) ? c : best));
+    const r = ratios(on);
+    const passing = r.filter((v) => v >= MIN_CONTRAST).length;
+    const key = `${tg.kind}, ${tg.place}${tg.lit ? ", lit" : ", dark"}`;
+    const g = (groups[key] ??= { count: 0, worst: Infinity, fails: [], colours: new Set(), strokes: new Set() });
+    g.count += 1;
+    // The contrast against the surface the part sits on: the middle value of its samples.
+    const typical = score(on);
+    g.worst = Math.min(g.worst, typical);
+    g.colours.add(`${hex(on)} on ${[...new Set(outs.map(hex))].join("/")}`);
+    g.strokes.add(tg.stroke);
+    if (passing < Math.ceil(r.length * 0.6) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
+  }
+  for (const [key, g] of Object.entries(groups)) {
+    t.none(g.fails, `${where}: ${key} is CanvasText and at least ${MIN_CONTRAST}:1 against what is around it (${g.count} measured, least ${g.worst.toFixed(2)}:1, ${[...g.colours].slice(0, 3).join("; ")})`);
+  }
+  const kinds = Object.keys(groups);
+  for (const want of expect) t.ok(kinds.some((k) => k.startsWith(want)), `${where}: measured ${want}`, kinds.join(" | "));
+  return Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { count: g.count, least: +g.worst.toFixed(2), colours: [...g.colours] }]));
+}
 
 gate("s1-no-credit", {}, async ({ t, d, shot }) => {
   let s = await d.snap();
@@ -1457,13 +1668,14 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, page,
 // gives the hint new words. Following the hints never asks for a power test that would come up dark.
 gate("s5-hints", { timeout: 540000 }, async ({ t, d, page, shot }) => {
   await d.toS5();
-  const HINT2 = { both: L("l3.s5.hint2Both"), clip: L("l3.s5.hint2Clip"), reversed: L("l3.s5.hint2Reversed"), ready: L("l3.s5.hint2Switch") };
+  const HINT2 = { both: L("l3.s5.hint2Both"), clip: L("l3.s5.hint2Clip"), clips: L("l3.s5.hint2Clips"), reversed: L("l3.s5.hint2Reversed"), ready: L("l3.s5.hint2Switch") };
   /** What hint 2 must say and frame for the bench in the snapshot. */
   const want = (s) => {
     const open = s.open.map((id) => `hint:${id}Clip`);
     const reversed = s.way === "reversed";
     if (open.length && reversed) return { text: HINT2.both, rings: [...open, "hint:led"].sort() };
-    if (open.length) return { text: HINT2.clip, rings: open.sort() };
+    // The words count the framed clips: one open clip in the singular, two in the plural.
+    if (open.length) return { text: open.length === 2 ? HINT2.clips : HINT2.clip, rings: open.sort() };
     if (reversed) return { text: HINT2.reversed, rings: ["hint:led"] };
     return { text: HINT2.ready, rings: ["hint:switch"] };
   };
@@ -1511,6 +1723,22 @@ gate("s5-hints", { timeout: 540000 }, async ({ t, d, page, shot }) => {
       s = await change(() => d.clip("plus"), `${variant} off, plus clip closed`);
       s = await change(() => d.clip("minus"), `${variant} off, clips closed again`);
     } else {
+      // LED forward and both clips open, with the switch off and on: both framed, both named; one closed again, the
+      // words go back to the one clip that is still open, and each change of words is announced.
+      s = await change(() => d.clip("plus"), `${variant} off, LED forward, both clips open`);
+      t.eq([s.hint?.text, s.rings, s.way, s.sw], [HINT2.clips, ["hint:minusClip", "hint:plusClip"], "forward", false], `${variant} off: two open clips are both framed and named in the plural`);
+      t.eq(s.live, `${fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP.plus })} ${HINT2.clips}`, `${variant} off: the plural hint is announced after the clip line`);
+      if (benches < 4) await shot(`${variant}-hint2-two-clips-off`);
+      s = await change(() => d.clip("minus"), `${variant} off, minus clip closed, plus still open`);
+      t.eq([s.hint?.text, s.rings], [HINT2.clip, ["hint:plusClip"]], `${variant} off: one clip closed, the hint is singular and frames the plus clip`);
+      s = await change(() => d.clip("minus"), `${variant} off, both clips open again`);
+      s = await change(() => d.sw(), `${variant} both clips open, switched on dark`);
+      t.eq([s.hint?.text, s.rings, s.sw, s.live], [HINT2.clips, ["hint:minusClip", "hint:plusClip"], true, DARK_TEST], `${variant} on: the same plural words and frames under power, and the dark test says nothing of the hint`);
+      if (benches < 4) await shot(`${variant}-hint2-two-clips-on`);
+      s = await change(() => d.clip("plus"), `${variant} on, plus clip closed`);
+      t.eq([s.hint?.text, s.rings], [HINT2.clip, ["hint:minusClip"]], `${variant} on: one clip closed, the hint is singular and frames the minus clip`);
+      t.eq(s.live, `${fill(L("l3.clip.liveConnectedDark"), { clip: S5_CLIP.plus })} ${HINT2.clip}`, `${variant} on: the change to the singular is announced after the clip line`);
+      s = await change(() => d.sw(), `${variant} switched off again, one clip open`);
       s = await change(() => d.flip(), `${variant} off, LED turned round`);
       s = await change(() => d.clip("plus"), `${variant} off, LED reversed and both clips open`);
       s = await change(() => d.clip("plus"), `${variant} off, plus clip closed`);
@@ -1628,6 +1856,229 @@ gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly"), L("l3.s5.bestAssisted")]], "practice at +25 is ordinary practice: 0 XP this run, best +25 kept");
 });
 
+// A skip after unaided mastery, on both routes: the rail and the live region keep the +30 wording and never say that
+// every pair appeared while two pairs were never shown. Genuine exhaustion keeps its own words (s5-skip-exhausted).
+gate("s5-skip-mastered", { query: "?review=1", timeout: 540000 }, async ({ t, d, page, shot }) => {
+  const EXHAUSTED = ["l3.s5.skippedRecapExhausted", "l3.s5.skippedPriorSolvedExhausted", "l3.s5.solvedPracticeNoHint", "l3.s5.solvedPracticeAssisted", "l3.s5.replayTextPractice", "l3.s5.solvedRecoveredExhausted", "l3.s5.solvedAssistedExhausted"].map(L);
+  const everyPair = /every (marker )?pair/i;
+  const honest = (s, where) => {
+    t.lacks(`${s.rail} | ${s.live}`, EXHAUSTED, `${where}: no used-up line in the rail or the live region`);
+    t.ok(!everyPair.test(`${s.rail} ${s.live}`), `${where}: nothing says every pair appeared`, `${s.rail} / ${s.live}`);
+  };
+  const shown = new Set();
+  const bench = async () => shown.add(VARIANT_OF((await rendered(page)).battery, (await d.snap()).open));
+  // +30 on pair one.
+  await d.toS5();
+  await bench();
+  await d.solvePair();
+  let s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.deal], ["unaided", [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn")], "pair one lit first try without hints: unaided, +30");
+
+  // Route A: Practice another marker pair, then Next page.
+  await d.act("deal");
+  await bench();
+  s = await d.snap();
+  t.eq([s.text, s.live, s.marker?.n, s.sw], [L("l3.s5.replayTextPracticeMastered"), `${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, "1", false], "route A: the practice pair is announced as extra practice, marker 1 of 2, powered off");
+  honest(s, "route A, practice pair dealt");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.live, s.results, s.deal, s.restart, s.marker], [L("l3.s5.skippedRecapMastered"), L("l3.s5.skippedRecapMastered"), [L("l3.s5.xpSkipped"), L("l3.s5.bestUnaided")], null, true, null], "route A: the skip shows and announces the mastered recap, 0 XP this run, session best +30 kept");
+  honest(s, "route A, skipped");
+  t.ok(shown.size <= 4, "route A: at most two of the three pairs were ever shown", [...shown].join(","));
+  await shot("route-a-practice-skip");
+
+  // Route B: Replay from start, skip Screens 1 to 4, light the practice pair.
+  await d.act("restart");
+  for (const next of ["s2", "s3", "s4", "s5"]) {
+    await d.act("skip");
+    await d.waitScreen(next);
+  }
+  await bench();
+  s = await d.snap();
+  t.eq([s.text, s.live], [L("l3.s5.replayTextPracticeMastered"), `${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`], "route B: after the skips the pair is extra practice, announced as marker 1 of 2, powered off");
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolvedMastered") }, [L("l3.s5.xpSkipped"), L("l3.s5.bestUnaided")], null, true], "route B: both markers lit after skipped screens: the mastered line, 0 XP this run, session best +30 kept");
+  t.ok(s.live.includes(L("l3.s5.skippedPriorSolvedMastered")), "route B: the mastered line is announced", s.live);
+  honest(s, "route B, solved after skips");
+  await shot("route-b-skip-then-solve");
+
+  // Route B again, skipped on Screen 5 instead of solved.
+  await d.act("restart");
+  for (const next of ["s2", "s3", "s4", "s5"]) {
+    await d.act("skip");
+    await d.waitScreen(next);
+  }
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.live, s.results], [L("l3.s5.skippedRecapMastered"), L("l3.s5.skippedRecapMastered"), [L("l3.s5.xpSkipped"), L("l3.s5.bestUnaided")]], "all five screens skipped after mastery: the mastered recap");
+  honest(s, "all skipped after mastery");
+
+  // A clean replay after all that is still extra practice with the score kept: mastery was not lost or paid twice.
+  await d.act("restart");
+  await d.toS5();
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredNoHint") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "a clean replay after mastery: extra practice, prior score kept");
+  honest(s, "clean replay after mastery");
+
+  // A new session: +25 with a hint on pair one, then a skip. An unseen pair is left, so XP is still offered.
+  await d.reload();
+  await d.toS5();
+  await d.act("hint");
+  await d.solvePair();
+  await d.act("deal");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.live, s.results], [L("l3.s5.skippedRecap"), L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped"), L("l3.s5.bestAssisted")]], "+25 session, second pair skipped: XP still offered, never the mastered or the used-up words");
+});
+
+// What Screen 5 says as things arrive: every pair as marker 1 of 2 and powered off, the dark test once, off again
+// after a test, the next marker.
+gate("s5-announcements", { timeout: 300000 }, async ({ t, d, shot }) => {
+  await d.toS5();
+  let s = await d.snap();
+  t.eq([s.live, s.marker, s.sw, s.observation], [L("l3.s5.entryLive"), { n: "1", text: MARKER(1) }, false, L("l3.s5.neutralInitial")], "first entry: the approved entry line, marker 1 of 2 on the rail, switch off");
+  t.ok(s.live.includes(MARKER(1)) && /powered off/.test(s.live) && !/\ba (protected )?(fort )?marker light\b/i.test(s.live), "first entry says marker 1 of 2 and powered off, and no longer speaks of one marker light", s.live);
+  await shot("s5-entry");
+  // The dark test: the LED staying dark is said once.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.live, s.observation, s.pill], [DARK_TEST, L("l3.s5.neutralStillDark"), L("l3.status.lightDarkSwitchOn")], "dark test: one line for the switch and one for the dark LED");
+  t.eq([(s.live.match(/dark/g) ?? []).length, /went dark|still dark|stays dark/.test(s.live)], [1, false], "dark test: dark is said once, and never went dark");
+  const saidAfterDark = s.said;
+  // Off again after the test: the switch line, and a rail line that is true of a bench that was tested.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.live, s.observation, s.pill, s.said], [L("l3.s5.liveSwitchOff"), L("l3.s5.neutralInitial"), L("l3.status.lightOff"), saidAfterDark + 1], "off after the test: the switch-off line; the rail says the marker is powered off");
+  t.ok(!/starts/.test(s.observation), "the powered-off line does not say the marker starts off after it was tested", s.observation);
+  // A second dark test is announced again, with the same words.
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.live, s.said], [DARK_TEST, saidAfterDark + 2], "a second dark test is announced again");
+  await d.sw();
+  await d.solve();
+  await d.act("next-marker");
+  s = await d.snap();
+  t.eq([s.live, s.marker, s.sw], [`${MARKER(2)}. ${L("l3.s5.neutralInitial")}`, { n: "2", text: MARKER(2) }, false], "marker 2: announced as marker 2 of 2, powered off");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], "two dark tests then both lit: a recovery, +25");
+  // A fresh pair dealt in place, and a practice pair after +30.
+  await d.act("deal");
+  s = await d.snap();
+  t.eq([s.live, s.text, s.marker?.n, s.sw], [`${L("l3.s5.replayTextFresh")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, L("l3.s5.replayTextFresh"), "1", false], "a fresh pair: announced with marker 1 of 2 and powered off");
+  await d.solvePair();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the fresh pair lit first try: unaided, +30");
+  await d.act("deal");
+  s = await d.snap();
+  t.eq([s.live, s.marker?.n, s.sw], [`${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, "1", false], "a practice pair after mastery: announced with marker 1 of 2 and powered off");
+  await d.solvePair();
+  await d.act("restart");
+  await d.toS5();
+  s = await d.snap();
+  t.eq([s.live, s.focus], [`${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, "owl-heading"], "Screen 5 entered again after Replay from start: the same announcement, focus on the heading");
+});
+
+// The same words twice in a row are announced twice: every action that says something puts a new line in the polite
+// region (a DOM mutation, which is what a screen reader hears), and an action that says nothing leaves it alone.
+gate("live-repeat", { reduced: true, timeout: 300000 }, async ({ t, d, page }) => {
+  await page.evaluate(() => {
+    const region = document.querySelector('[data-live="true"]');
+    window.__owlRegion = region;
+    window.__owlMuts = [];
+    new MutationObserver((records) => {
+      for (const r of records) window.__owlMuts.push({ type: r.type, added: [...r.addedNodes].map((n) => n.textContent), removed: r.removedNodes.length });
+    }).observe(region, { childList: true, subtree: true, characterData: true });
+  });
+  const take = () =>
+    page.evaluate(() => {
+      const region = document.querySelector('[data-live="true"]');
+      const muts = window.__owlMuts.splice(0);
+      return { muts, same: region === window.__owlRegion, live: region.getAttribute("aria-live"), tag: region.tagName, lines: region.children.length, text: region.textContent.trim(), said: Number(region.dataset.said) };
+    });
+  /** Do the same thing twice: the same words, and a new line in the region both times. */
+  const twice = async (how, where, want) => {
+    await take();
+    await how();
+    await d.settle(120);
+    const first = await take();
+    await how();
+    await d.settle(120);
+    const second = await take();
+    t.eq([first.text, second.text], [want, want], `${where}: the same words both times`);
+    t.ok(first.muts.some((m) => m.added.includes(want)), `${where}: the first press puts the line in the live region`, JSON.stringify(first.muts));
+    t.ok(second.muts.some((m) => m.added.includes(want)), `${where}: the second press puts the same line in again (a new node, so it is read again)`, JSON.stringify(second.muts));
+    t.eq([second.said - first.said, second.lines, second.same, second.live, second.tag], [1, 1, true, "polite", "DIV"], `${where}: one more announcement, one line in the region, the region itself kept, polite`);
+  };
+  /** Something that says nothing: no mutation at all. */
+  const silent = async (how, where) => {
+    await take();
+    const before = await d.snap();
+    await how();
+    await d.settle(120);
+    const after = await take();
+    t.eq([after.muts, after.said], [[], before.said], `${where}: nothing is announced`);
+  };
+  let s = await d.snap();
+  t.eq([s.live ?? "", s.liveLines, s.said], ["", 0, 0], "before the first action the live region is empty");
+  // Screen 1: the bulb flipped twice while lit, twice while off.
+  await twice(() => d.flipBulb(), "s1 lit bulb flipped twice", L("l3.s1.liveBulbFlipped"));
+  await d.lamp();
+  await twice(() => d.flipBulb(), "s1 unlit bulb flipped twice", L("l3.s1.liveBulbFlippedOff"));
+  await d.lamp();
+  await d.sw();
+  await silent(() => page.mouse.click(5, 300), "s1 a click on nothing");
+  await d.primary();
+  await d.waitScreen("s2");
+  // Screen 2: a radio pick is silent; a locked control is silent; the LED flipped twice with the switch off.
+  await silent(() => d.pick("predict", 1), "s2 a prediction pick");
+  await silent(() => d.flip(), "s2 the locked flip button before Test");
+  await d.pick("predict", 2);
+  await d.primary();
+  await d.pick("why", 1);
+  await d.primary();
+  if ((await d.snap()).sw) await d.sw();
+  await twice(() => d.flip(), "s2 LED flipped twice with the switch off", `${L("l3.s2.liveFlippedSwitchOff")} ${L("l3.s2.test.nudgeSwitchOn")}`);
+  await d.sw();
+  if ((await d.snap()).way === "forward") await d.flip();
+  await d.flip();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  // Screen 3: each clue inspected twice in a row.
+  await twice(() => d.clue("long"), "s3 longer leg inspected twice", L("l3.s3.clueLongCaption"));
+  await twice(() => d.clue("short"), "s3 shorter leg inspected twice", L("l3.s3.clueShortCaption"));
+  // The third clue's first press also carries the nudge, so its repeat is the second and third press.
+  await d.clue("flat");
+  await twice(() => d.clue("flat"), "s3 flat rim edge inspected again, twice", L("l3.s3.clueFlatCaption"));
+  s = await d.snap();
+  t.eq(s.clues, { long: true, short: true, flat: true }, "s3: each clue still counts once");
+  await d.flip();
+  await d.primary();
+  await d.waitScreen("s4");
+  await silent(() => d.flip(), "s4 the locked LED before Professor's check");
+  await d.profCheck();
+  await d.flip();
+  await silent(() => d.flip(), "s4 the locked LED after the repair");
+  await d.primary();
+  await d.waitScreen("s5");
+  // Screen 5: two dark tests with a switch-off between them; each is a new line.
+  await take();
+  await d.sw();
+  const dark1 = await take();
+  await d.sw();
+  await d.sw();
+  const dark2 = await take();
+  t.eq([dark1.text, dark2.text], [DARK_TEST, DARK_TEST], "s5 two dark tests: the same words");
+  t.ok(dark2.muts.filter((m) => m.added.includes(DARK_TEST)).length === 1 && dark2.said === dark1.said + 2, "s5 the second dark test is a new line in the region", JSON.stringify(dark2.muts));
+  await d.sw();
+  await d.solve();
+  await silent(() => d.flip(), "s5 the locked LED on a lit marker");
+});
+
 // Assets: every sound the lesson can play and the app icons are served, and the lesson's own requests all succeed.
 gate("assets", {}, async ({ t, d, page, session }) => {
   const runner = readFileSync(join(here, "../../components/lesson/oneWayLight/OneWayLightLesson.tsx"), "utf8");
@@ -1712,6 +2163,7 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
     await d.settle(80);
   };
   const PRIMARY = '[data-primary="true"]';
+  let s0;
   await press('[data-control="flip-bulb"]', "Space");
   await press('[data-control="led-switch"]', "Space");
   await press(PRIMARY);
@@ -1721,7 +2173,8 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await press(PRIMARY);
-  t.eq((await d.snap()).focus, "step", "a new Screen 2 step puts focus on its prompt");
+  s0 = await d.snap();
+  t.eq([s0.focus, s0.stepRole, s0.stepName], ["step", "group", L("l3.s2.why.stem")], "a new Screen 2 step puts focus on its prompt, named by the step's own question and nothing more");
   await d.tabTo('input[name="owl-why"]');
   await page.keyboard.press("ArrowDown");
   await press(PRIMARY);
@@ -2024,8 +2477,21 @@ for (const size of [
   { id: "1366x768", width: 1366, height: 768, recap: false },
   { id: "1280x800", width: 1280, height: 800, recap: true },
   { id: "1440x900", width: 1440, height: 900, recap: true },
+  // The edges of the recap rule: one px under and at its width and height, and forced colours in both palettes, where
+  // every card has a border and the recap needs 800 px of height.
+  { id: "1100x790", width: 1100, height: 790, recap: false },
+  { id: "1280x789", width: 1280, height: 789, recap: false },
+  { id: "1101x790", width: 1101, height: 790, recap: true },
+  { id: "1101x790-forced", width: 1101, height: 790, recap: false, forced: true },
+  { id: "1101x790-forced-dark", width: 1101, height: 790, recap: false, forced: true, scheme: "dark" },
+  { id: "1101x799-forced", width: 1101, height: 799, recap: false, forced: true },
+  { id: "1101x800-forced", width: 1101, height: 800, recap: true, forced: true },
+  { id: "1280x800-forced-dark", width: 1280, height: 800, recap: true, forced: true, scheme: "dark" },
+  { id: "1280x720-forced", width: 1280, height: 720, recap: false, forced: true },
+  { id: "1366x768-forced-dark", width: 1366, height: 768, recap: false, forced: true, scheme: "dark" },
+  { id: "1440x900-forced", width: 1440, height: 900, recap: true, forced: true },
 ]) {
-  gate(`s2-rail-${size.id}`, { width: size.width, height: size.height, timeout: 420000 }, async ({ t, d, page, shot }) => {
+  gate(`s2-rail-${size.id}`, { width: size.width, height: size.height, forced: !!size.forced, scheme: size.scheme ?? "light", timeout: 420000 }, async ({ t, d, page, shot }) => {
     const look = () =>
       page.evaluate(() => {
         const body = document.querySelector(".il-card-body");
@@ -2060,6 +2526,7 @@ for (const size of [
           professor: whole(document.querySelector(".il-prof-text")),
           depthToggle: whole(document.querySelector(".il-depth-toggle")),
           depthText: document.querySelector(".il-depth-text") ? whole(document.querySelector(".il-depth-text")) : null,
+          depthWords: document.querySelector(".il-depth-text")?.textContent.trim() ?? null,
           primary: inView(document.querySelector('[data-primary="true"]')),
           cards,
         };
@@ -2068,6 +2535,7 @@ for (const size of [
       t.ok(v.overflow <= 0 && v.scrollTop === 0 && !v.more, `${where}: 0 px inner overflow, not scrolled, no more-below fade`, `scrollHeight ${v.scrollHeight} / clientHeight ${v.clientHeight}, scrollTop ${v.scrollTop}, more ${v.more}`);
       t.eq([v.heading, v.steps, v.stepNames, v.primary], [true, true, true, true], `${where}: heading, step bar and Continue whole and on screen`);
       t.eq([v.professor, v.depthToggle, v.depthText], [true, true, open ? true : null], `${where}: Professor's line and the Engineering depth ${open ? "text" : "toggle"} whole and on screen`);
+      if (open) t.eq(v.depthWords, L("l3.s2.eng"), `${where}: the Engineering depth is the approved line, the tester's built-in protection`);
       const shown = [".il-guess", ".il5-echo"].map((sel) => !!v.cards[sel] && v.cards[sel].display !== "none" && v.cards[sel].h >= 20 && v.cards[sel].whole && v.cards[sel].opacity === "1");
       if (size.recap) t.eq(shown, [true, true], `${where}: Student Ohmie's guess and the recap stay on screen`);
       else t.eq([".il-guess", ".il5-echo"].map((sel) => !v.cards[sel] || v.cards[sel].display === "none"), [true, true], `${where}: the recap cards step back at this height`);
@@ -2195,49 +2663,88 @@ for (const reduced of [false, true]) {
   });
 }
 
-// Forced colours: the flat rim edge takes the text colour on every screen, lit and dark.
-gate("fix-forced-flat", { forced: true, reduced: true }, async ({ t, d, page, shot }) => {
-  const textColor = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "CanvasText";
-    document.body.appendChild(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
+// Forced colours, both palettes: the flat rim edge takes the text colour on every screen, lit and dark, and every
+// flat edge, rim, dome outline and ray is measured on the screenshot against the surface it is drawn on (the tester
+// card and cradle, the loupe, the underneath inset, the doorway plate, the teaser).
+for (const scheme of ["light", "dark"]) {
+  gate(`fix-forced-flat${scheme === "dark" ? "-dark" : ""}`, { forced: true, reduced: true, scheme, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    const textColor = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "CanvasText";
+      document.body.appendChild(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    });
+    const flats = () => page.evaluate(() => [...document.querySelectorAll(".owl-flat")].map((el) => ({ stroke: getComputedStyle(el).stroke, in: el.closest(".owl-underside") ? "inset" : el.closest(".owl-loupe") ? "loupe" : el.closest(".owl-teaser") ? "teaser" : "bench" })));
+    const measured = {};
+    const look = async (where, min = 1, expect = ["flat edge, bench"]) => {
+      await d.settle(160);
+      const list = await flats();
+      t.ok(list.length >= min, `${where}: ${min} flat edge${min > 1 ? "s" : ""} drawn`, JSON.stringify(list));
+      t.none(list.filter((f) => f.stroke !== textColor).map((f) => `${f.in} ${f.stroke}`), `${where}: every flat edge is CanvasText (${textColor})`);
+      measured[where] = await forcedContrast(t, page, where, { scheme, expect });
+    };
+    const LIT = ["flat edge, bench, lit", "ray, bench, lit", "rim outline, bench, lit", "dome outline, bench, lit"];
+    const DARK = ["flat edge, bench, dark", "rim outline, bench, dark", "dome outline, bench, dark"];
+    await look("s1 dark", 1, DARK);
+    await shot("s1-dark");
+    await d.flipBulb();
+    await d.sw();
+    await look("s1 lit", 1, LIT);
+    await shot("s1-lit");
+    await d.primary();
+    await d.waitScreen("s2");
+    await d.toS2Test();
+    await look("s2 forward lit", 1, LIT);
+    await shot("s2-lit");
+    await d.flip();
+    await look("s2 reversed", 1, DARK);
+    await shot("s2-reversed-dark");
+    await d.flip();
+    await d.primary();
+    await d.poke('[data-reconcile="0"]');
+    await d.primary();
+    await d.waitScreen("s3");
+    await look("s3 loupe, inset and bench", 3, [...DARK, "flat edge, loupe", "flat edge, inset", "rim outline, loupe", "dome outline, loupe"]);
+    await shot("s3-dark");
+    await d.clue("flat");
+    await look("s3 flat clue inspected", 3, ["flat edge, inset", "flat edge, loupe"]);
+    await shot("s3-forced-flat");
+    await d.clue("long");
+    await d.clue("short");
+    await d.flip();
+    await look("s3 aligned and lit", 3, [...LIT, "flat edge, inset", "flat edge, loupe"]);
+    await shot("s3-lit");
+    await d.primary();
+    await d.waitScreen("s4");
+    await look("s4 dark", 1, [...DARK, "dome outline, doorway, dark"]);
+    await shot("s4-dark");
+    await d.profCheck();
+    await d.flip();
+    await look("s4 lit", 1, [...LIT, "dome outline, doorway, lit", "ray, doorway, lit"]);
+    await shot("s4-lit");
+    await d.primary();
+    await d.waitScreen("s5");
+    await look("s5 marker 1 dark", 1, [...DARK, "dome outline, doorway, dark"]);
+    await shot("s5-marker1-dark");
+    await d.sw();
+    await d.act("hint");
+    await d.act("hint");
+    await look("s5 marker 1 dark, switched on, hint 2", 1, DARK);
+    await shot("s5-marker1-hint2");
+    await d.solve();
+    await look("s5 marker 1 lit", 1, [...LIT, "dome outline, doorway, lit", "ray, doorway, lit"]);
+    await shot("s5-marker1-lit");
+    await d.act("next-marker");
+    await look("s5 marker 2 dark", 1, DARK);
+    await shot("s5-marker2-dark");
+    await d.solve();
+    await look("s5 solved with teaser", 2, [...LIT, "flat edge, teaser", "dome outline, teaser", "ray, doorway, lit"]);
+    await shot("s5-forced-flat");
+    t.note("contrast", measured);
   });
-  const flats = () => page.evaluate(() => [...document.querySelectorAll(".owl-flat")].map((el) => ({ stroke: getComputedStyle(el).stroke, in: el.closest(".owl-underside") ? "inset" : el.closest(".owl-loupe") ? "loupe" : el.closest(".owl-teaser") ? "teaser" : "bench" })));
-  const look = async (where, min = 1) => {
-    await d.settle(120);
-    const list = await flats();
-    t.ok(list.length >= min, `${where}: ${min} flat edge${min > 1 ? "s" : ""} drawn`, JSON.stringify(list));
-    t.none(list.filter((f) => f.stroke !== textColor).map((f) => `${f.in} ${f.stroke}`), `${where}: every flat edge is CanvasText (${textColor})`);
-  };
-  await look("s1 dark");
-  await d.flipBulb();
-  await d.sw();
-  await look("s1 lit");
-  await d.primary();
-  await d.waitScreen("s2");
-  await d.toS2Test();
-  await d.flip();
-  await look("s2 reversed");
-  await d.flip();
-  await d.primary();
-  await d.poke('[data-reconcile="0"]');
-  await d.primary();
-  await d.waitScreen("s3");
-  await look("s3 loupe, inset and bench", 3);
-  await d.clue("flat");
-  await look("s3 flat clue inspected", 3);
-  await shot("s3-forced-flat");
-  await d.passS3();
-  await look("s4");
-  await d.passS4();
-  await look("s5");
-  await d.solvePair();
-  await look("s5 solved with teaser", 2);
-  await shot("s5-forced-flat");
-});
+}
 
 // ── Geometry at 1280x640 in four modes ────────────────────────────────────────
 
@@ -2246,10 +2753,11 @@ const MODES = [
   { id: "reduced", reduced: true, forced: false },
   { id: "forced", reduced: false, forced: true },
   { id: "forced-reduced", reduced: true, forced: true },
+  { id: "forced-dark", reduced: false, forced: true, scheme: "dark" },
 ];
 
 for (const mode of MODES) {
-  gate(`geo-${mode.id}`, { width: 1280, height: 640, reduced: mode.reduced, forced: mode.forced, timeout: 420000 }, async ({ t, d, page, shot }) => {
+  gate(`geo-${mode.id}`, { width: 1280, height: 640, reduced: mode.reduced, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 420000 }, async ({ t, d, page, shot }) => {
     const fills = {};
     const look = async (where, { ended = false } = {}) => {
       await d.settle(mode.reduced ? 60 : 420);
@@ -2350,7 +2858,13 @@ const PLAYS = [
   { id: "1280x640-reduced", width: 1280, height: 640, reduced: true },
   { id: "1280x640-forced", width: 1280, height: 640, forced: true },
   { id: "1280x640-forced-reduced", width: 1280, height: 640, reduced: true, forced: true },
+  { id: "1280x640-forced-dark", width: 1280, height: 640, forced: true, scheme: "dark" },
+  { id: "1280x640-forced-dark-reduced", width: 1280, height: 640, reduced: true, forced: true, scheme: "dark" },
+  { id: "1280x800-forced", width: 1280, height: 800, forced: true },
+  { id: "1280x800-forced-dark", width: 1280, height: 800, forced: true, scheme: "dark" },
   { id: "1024x768", width: 1024, height: 768 },
+  { id: "1101x790", width: 1101, height: 790 },
+  { id: "1180x700", width: 1180, height: 700 },
   { id: "1280x720", width: 1280, height: 720 },
   { id: "1366x768", width: 1366, height: 768 },
   { id: "1280x800", width: 1280, height: 800 },
@@ -2358,8 +2872,9 @@ const PLAYS = [
 ];
 
 for (const play of PLAYS) {
-  gate(`play-${play.id}`, { ...play, timeout: 420000 }, async ({ t, d, page, shot }) => {
+  gate(`play-${play.id}`, { ...play, timeout: 540000 }, async ({ t, d, page, shot }) => {
     const sizes = {};
+    const measured = {};
     const stop = async (name, n) => {
       await d.settle(play.reduced ? 60 : 420);
       const s = await d.snap();
@@ -2371,6 +2886,8 @@ for (const play of PLAYS) {
       capsuleCheck(t, s, name);
       sizes[name] = { scale: g.scale, minBig: g.minBig, minSmall: g.minSmall, minGap: g.minGap, minLabel: g.minLabel.px };
       await shot(name);
+      // Forced colours: every flat edge, rim, dome outline and ray on this stop, measured on the screenshot.
+      if (play.forced) measured[name] = await forcedContrast(t, page, name, { scheme: play.scheme ?? "light", expect: ["flat edge, bench", "rim outline, bench", "dome outline, bench", ...(s.lit ? ["ray, bench, lit"] : [])] });
       return s;
     };
     await stop("s1-start", 1);
@@ -2462,6 +2979,7 @@ for (const play of PLAYS) {
     s = await stop("s1-after-replay", 1);
     t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1 with the tester off");
     t.note("sizes", sizes);
+    if (play.forced) t.note("contrast", measured);
   });
 }
 
@@ -2479,7 +2997,7 @@ const browser = await chromium.launch({ executablePath: CHROME });
 const results = [];
 const queue = [...selected];
 const started = Date.now();
-console.log(`The One-Way Light gates: ${selected.length} gates, ${JOBS} at a time, host ${HOST}, copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`);
+console.log(`The One-Way Light gates at ${GIT.label}: ${selected.length} gates, ${JOBS} at a time, host ${HOST}, copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`);
 await Promise.all(
   Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
     while (queue.length) {
@@ -2497,11 +3015,11 @@ results.sort((a, b) => selected.findIndex((g) => g.name === a.name) - selected.f
 const total = results.reduce((n, r) => n + r.passes, 0);
 const failed = results.reduce((n, r) => n + r.fails, 0);
 const summary = [
-  `The One-Way Light gates ${new Date().toISOString()} host ${HOST} copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`,
+  `The One-Way Light gates ${new Date().toISOString()} commit ${GIT.sha}${GIT.dirty ? " plus uncommitted lesson changes" : " (lesson files clean)"} host ${HOST} copy SHA ${COPY_SHA} (${COPY_KEYS} keys)`,
   ...results.map((r) => `${r.fails ? "FAIL" : "PASS"} ${r.name.padEnd(28)} ${r.passes} pass ${r.fails} fail ${r.secs} s`),
   `${failed ? "FAILED" : "ALL PASS"}: ${results.length} gates, ${total} checks passed, ${failed} failed, ${((Date.now() - started) / 1000).toFixed(0)} s`,
 ].join("\n");
 writeFileSync(join(OUT, "summary.txt"), `${summary}\n`);
-writeFileSync(join(OUT, "summary.json"), `${JSON.stringify({ host: HOST, copySha: COPY_SHA, copyKeys: COPY_KEYS, results }, null, 2)}\n`);
+writeFileSync(join(OUT, "summary.json"), `${JSON.stringify({ commit: GIT.sha, commitLabel: GIT.label, uncommitted: GIT.dirty, host: HOST, copySha: COPY_SHA, copyKeys: COPY_KEYS, results }, null, 2)}\n`);
 console.log(summary.split("\n").at(-1));
 process.exit(failed ? 1 : 0);

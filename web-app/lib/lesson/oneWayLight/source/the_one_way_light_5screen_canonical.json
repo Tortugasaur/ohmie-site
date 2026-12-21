@@ -642,7 +642,7 @@
         {
           "id": "l3.s2.eng",
           "role": "bench_explanation",
-          "new": "LED stands for light-emitting diode. A diode conducts in forward orientation and blocks reverse current. Built-in protection keeps LED current safe."
+          "new": "LED stands for light-emitting diode. A diode conducts in forward orientation and blocks reverse current. The tester's built-in protection keeps LED current safe."
         },
         {
           "id": "l3.s3.paneAria",
@@ -1002,7 +1002,7 @@
         {
           "id": "l3.s5.liveSwitchOnDark",
           "role": "bench_explanation",
-          "new": "Marker switch turned on. The marker LED stays dark."
+          "new": "Marker switch turned on."
         },
         {
           "id": "l3.s5.liveSwitchOff",
@@ -1012,7 +1012,7 @@
         {
           "id": "l3.s5.entryLive",
           "role": "bench_explanation",
-          "new": "Independent check. A protected fort marker light is dark in a new layout. Inspect the loop and LED clues to restore it."
+          "new": "Independent check. Marker 1 of 2 starts powered off in a new layout. Inspect clips and LED clues, then switch on to test."
         },
         {
           "id": "l3.s5.text",
@@ -1042,12 +1042,12 @@
         {
           "id": "l3.s5.neutralInitial",
           "role": "bench_explanation",
-          "new": "The marker starts powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on."
+          "new": "The marker is powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on."
         },
         {
           "id": "l3.s5.neutralStillDark",
           "role": "bench_explanation",
-          "new": "The marker LED is still dark. Check both loop continuity and LED orientation."
+          "new": "The marker LED stayed dark with the switch on. Check both loop continuity and LED orientation."
         },
         {
           "id": "l3.s5.showHintBtn",
@@ -1078,6 +1078,11 @@
           "id": "l3.s5.hint2Clip",
           "role": "bench_explanation",
           "new": "Hint 2: The LED clues already match battery plus and minus. Reconnect the open wire clip instead."
+        },
+        {
+          "id": "l3.s5.hint2Clips",
+          "role": "bench_explanation",
+          "new": "Hint 2: The LED clues already match battery plus and minus. Reconnect both open wire clips instead."
         },
         {
           "id": "l3.s5.hint2Both",
@@ -1185,6 +1190,11 @@
           "new": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
+          "id": "l3.s5.skippedRecapMastered",
+          "role": "teaching_page",
+          "new": "Skipped in preview. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP."
+        },
+        {
           "id": "l3.s5.skippedPriorSolved",
           "role": "bench_explanation",
           "new": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
@@ -1193,6 +1203,11 @@
           "id": "l3.s5.skippedPriorSolvedExhausted",
           "role": "bench_explanation",
           "new": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
+          "id": "l3.s5.skippedPriorSolvedMastered",
+          "role": "bench_explanation",
+          "new": "Both markers lit after a preview skip. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.tryFreshBtn",

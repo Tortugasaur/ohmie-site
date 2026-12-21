@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 40a6e4a2) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy 94b0c950) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -196,6 +196,9 @@ export interface Lesson {
   best: "unaided" | "assisted" | "recovered" | null;
   /** Polite live-region text for the latest change. */
   live: string;
+  /** How many announcements this session has made. It goes up with every action that says something, so the same
+   * words said twice in a row are still two announcements (the component re-reads the line when this changes). */
+  said: number;
 }
 
 export type Action =
@@ -249,6 +252,7 @@ export function startLesson(): Lesson {
     deals: 0,
     best: null,
     live: "",
+    said: 0,
   };
 }
 
@@ -476,7 +480,8 @@ export function failingParts(tester: Tester): PartId[] {
 
 /** Screen 5 hint for the tester as it stands (only after the learner asked), with the parts it frames on the stage.
  * Hint 1 frames battery plus and the LED whatever is wrong. Hint 2 names what still needs a change, the same with the
- * switch off or on: an open clip and a reversed LED together, then an open clip, then a reversed LED. It sends the
+ * switch off or on: an open clip and a reversed LED together, then both clips open, then one open clip, then a
+ * reversed LED. It sends the
  * learner to the switch only when the bench is off with both clips closed and the LED forward, so no hint ever asks
  * for a power test that would come up dark. The frames are the parts the words name. */
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: PartId[] } | null {
@@ -487,17 +492,26 @@ export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: Part
   const openClips: PartId[] = [...(tester.clips.plus ? [] : (["plusClip"] as const)), ...(tester.clips.minus ? [] : (["minusClip"] as const))];
   const reversed = tester.led === "reversed";
   if (openClips.length > 0 && reversed) return { level: 2, text: L3["l3.s5.hint2Both"], parts: [...openClips, "led"] };
-  if (openClips.length > 0) return { level: 2, text: L3["l3.s5.hint2Clip"], parts: openClips };
+  if (openClips.length > 0) return { level: 2, text: openClips.length > 1 ? L3["l3.s5.hint2Clips"] : L3["l3.s5.hint2Clip"], parts: openClips };
   if (reversed) return { level: 2, text: L3["l3.s5.hint2Reversed"], parts: ["led"] };
   // Clips closed and LED forward: all that is left is the power test. (With the switch on the marker is lit.)
   return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
 }
 
-/** XP can still be earned this session: unaided mastery is not in hand and an unseen pair is left to deal. */
-export const xpStillOpen = (state: Pick<Lesson, "best" | "seen">): boolean => state.best !== "unaided" && unseenPairs(state.seen).length > 0;
 
-/** The skipped recap on Screen 5. It promises XP for a clean replay only while XP can still be earned. */
-export const s5SkippedRecap = (state: Pick<Lesson, "best" | "seen">): string => (xpStillOpen(state) ? L3["l3.s5.skippedRecap"] : L3["l3.s5.skippedRecapExhausted"]);
+/** Why a skipped run pays nothing more. mastered: +30 is already in hand, whatever pairs are left (it never says the
+ * pairs ran out). open: an unseen pair is left, so a clean replay can still earn XP. exhausted: every pair appeared. */
+export type SkipReason = "mastered" | "open" | "exhausted";
+export const skipReason = (state: Pick<Lesson, "best" | "seen">): SkipReason => (state.best === "unaided" ? "mastered" : unseenPairs(state.seen).length > 0 ? "open" : "exhausted");
+
+const SKIPPED_RECAP: Record<SkipReason, L3Key> = { mastered: "l3.s5.skippedRecapMastered", open: "l3.s5.skippedRecap", exhausted: "l3.s5.skippedRecapExhausted" };
+const SKIPPED_PRIOR_SOLVED: Record<SkipReason, L3Key> = { mastered: "l3.s5.skippedPriorSolvedMastered", open: "l3.s5.skippedPriorSolved", exhausted: "l3.s5.skippedPriorSolvedExhausted" };
+
+/** The skipped recap on Screen 5. It promises XP for a clean replay only while XP can still be earned, and says every
+ * pair appeared only when every pair did. */
+export const s5SkippedRecap = (state: Pick<Lesson, "best" | "seen">): string => L3[SKIPPED_RECAP[skipReason(state)]];
+/** Both markers lit in a run that skipped an earlier screen. */
+export const s5SkippedPriorSolved = (state: Pick<Lesson, "best" | "seen">): string => L3[SKIPPED_PRIOR_SOLVED[skipReason(state)]];
 
 export interface S5View {
   /** Teaching line at the top of the rail. */
@@ -529,6 +543,14 @@ export function s5EntryText(state: Lesson): string {
   return a.kind === "fresh" ? L3["l3.s5.replayTextFresh"] : L3["l3.s5.text"];
 }
 
+/** What a new pair says as it arrives: the pair, that marker 1 of 2 is on the bench, and that it is powered off. The
+ * session's first pair has one line for all three. */
+export function s5DealLive(state: Lesson): string {
+  const a = state.attempt;
+  if (!a) return "";
+  return a.kind === "first" ? L3["l3.s5.entryLive"] : `${s5EntryText(state)} ${s5Progress(a)}. ${L3["l3.s5.neutralInitial"]}`;
+}
+
 export function s5View(state: Lesson): S5View | null {
   const a = state.attempt;
   if (state.screen !== "s5") return null;
@@ -547,7 +569,7 @@ export function s5View(state: Lesson): S5View | null {
   }
   const done = { text, solved: true, progress, nextMarker: false };
   // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
-  if (outcome === "skipped") return { ...done, line: xpStillOpen(state) ? L3["l3.s5.skippedPriorSolved"] : L3["l3.s5.skippedPriorSolvedExhausted"], thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
+  if (outcome === "skipped") return { ...done, line: s5SkippedPriorSolved(state), thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
   const unseenLeft = unseenPairs(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
@@ -607,7 +629,7 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s5": {
       // Always a new deal: a pair ended by a skip is used up and never comes back as a fresh pair.
       const entered = { ...dealAttempt(state, false, random), screen };
-      return { ...entered, live: entered.attempt?.kind === "first" ? L3["l3.s5.entryLive"] : `${s5EntryText(entered)} ${L3["l3.s5.neutralInitial"]}` };
+      return { ...entered, live: s5DealLive(entered) };
     }
     default:
       return { ...state, screen };
@@ -691,7 +713,18 @@ function stepTesterChange(state: Lesson, tester: Tester, change: Change): Lesson
   return { ...next, live: [said, view?.line, L3["l3.s5.doorwayRestoredLive"], view?.thisRun].filter(Boolean).join(" ") };
 }
 
+/** Actions that change the lesson without saying anything: a radio pick, and Replay from start (which clears the line). */
+const SILENT: ReadonlySet<Action["type"]> = new Set(["pickPredict", "pickWhy", "restart"]);
+
+/** One action. Every action that changes the lesson and says something counts as one more announcement, also when
+ * its words are the same as the last ones (a clue inspected twice, a bulb flipped twice). */
 export function step(state: Lesson, action: Action, random: () => number = Math.random): Lesson {
+  const next = apply(state, action, random);
+  if (next === state) return state;
+  return SILENT.has(action.type) ? next : { ...next, said: state.said + 1 };
+}
+
+function apply(state: Lesson, action: Action, random: () => number): Lesson {
   switch (action.type) {
     case "toggleLamp": {
       if (state.screen !== "s1") return state;
@@ -807,7 +840,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "deal": {
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;
       const next = dealAttempt(state, true, random);
-      return { ...next, live: `${s5EntryText(next)} ${L3["l3.s5.neutralInitial"]}` };
+      return { ...next, live: s5DealLive(next) };
     }
     case "continue": {
       if (state.screen === "s5" || !screenDone(state)) return state;
@@ -826,7 +859,7 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       // or skipped, is used up: the next visit deals an unseen pair, or practice.
       if (state.screen !== "s5" || !(state.attempt?.solved || state.result)) return state;
       const fresh = startLesson();
-      return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best };
+      return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best, said: state.said };
     }
     default:
       return state;

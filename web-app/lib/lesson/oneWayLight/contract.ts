@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 40a6e4a21ef7ce072410d6fc1557d46a2350e0044a5ed9b31bb67597c100105d. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 94b0c9507b86b30ba8e8423a124f6a5f11db373025cc6e6fbedabf07fae0d553. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -129,7 +129,7 @@ export const L3 = {
   "l3.s2.badgeCheck": "Check evidence",
   "l3.s2.lockReconcile": "Pick the explanation that fits.",
   "l3.s2.reconcile.explain": "An LED is a one-way light. Current passes through it in one direction and gets blocked in reverse, even in a closed loop.",
-  "l3.s2.eng": "LED stands for light-emitting diode. A diode conducts in forward orientation and blocks reverse current. Built-in protection keeps LED current safe.",
+  "l3.s2.eng": "LED stands for light-emitting diode. A diode conducts in forward orientation and blocks reverse current. The tester's built-in protection keeps LED current safe.",
   "l3.s3.paneAria": "Standard untrimmed LED clue model",
   "l3.s3.entryLive": "Magnified untrimmed LED. Inspect all three orientation clues and align the LED with battery plus and minus.",
   "l3.s3.text": "A standard untrimmed LED has built-in direction clues. Inspect all three clues, then align the LED to light the protected tester.",
@@ -201,22 +201,23 @@ export const L3 = {
   "l3.s5.liveFlippedWentDark": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED went dark.",
   "l3.s5.liveFlippedDark": "LED flipped. Longer leg on {longPos}, flat rim edge on {shortPos}. The marker LED remains dark.",
   "l3.s5.liveSwitchOnLit": "Marker switch turned on. The marker LED lit up.",
-  "l3.s5.liveSwitchOnDark": "Marker switch turned on. The marker LED stays dark.",
+  "l3.s5.liveSwitchOnDark": "Marker switch turned on.",
   "l3.s5.liveSwitchOff": "Marker switch turned off. The marker LED is dark.",
-  "l3.s5.entryLive": "Independent check. A protected fort marker light is dark in a new layout. Inspect the loop and LED clues to restore it.",
+  "l3.s5.entryLive": "Independent check. Marker 1 of 2 starts powered off in a new layout. Inspect clips and LED clues, then switch on to test.",
   "l3.s5.text": "Restore two fort marker lights with battery plus in new spots. Inspect clips and LED clues while powered off, then switch on to test.",
   "l3.s5.prompt": "Check clips and LED, then switch on.",
   "l3.s5.markerProgress": "Marker {current} of {total}",
   "l3.s5.nextMarkerBtn": "Next marker",
   "l3.s5.marker1DoneLive": "Marker 1 lit. Move on to Marker 2 to finish the fort doorway check.",
-  "l3.s5.neutralInitial": "The marker starts powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on.",
-  "l3.s5.neutralStillDark": "The marker LED is still dark. Check both loop continuity and LED orientation.",
+  "l3.s5.neutralInitial": "The marker is powered off. Inspect the clips, battery plus and minus marks, and LED orientation clues, then switch on.",
+  "l3.s5.neutralStillDark": "The marker LED stayed dark with the switch on. Check both loop continuity and LED orientation.",
   "l3.s5.showHintBtn": "Show hint",
   "l3.s5.moreHelpBtn": "More help",
   "l3.s5.hint1": "Hint 1: Check both wire clips and make sure the LED longer leg points toward battery plus before testing with the switch on.",
   "l3.s5.hint2Switch": "Hint 2: Both clips are closed and the LED clues match battery plus and minus. Flip the switch on to test.",
   "l3.s5.hint2Reversed": "Hint 2: Both wire clips are connected, but the flat rim edge faces battery plus. Flip the LED around.",
   "l3.s5.hint2Clip": "Hint 2: The LED clues already match battery plus and minus. Reconnect the open wire clip instead.",
+  "l3.s5.hint2Clips": "Hint 2: The LED clues already match battery plus and minus. Reconnect both open wire clips instead.",
   "l3.s5.hint2Both": "Hint 2: Reconnect every open clip and match the LED longer leg to battery plus.",
   "l3.s5.solvedUnaided": "Both doorway markers lit unaided on the first power test. You read the battery marks, clips, and LED clues without hints.",
   "l3.s5.solvedRecovered": "Both doorway markers lit after a dark test. Try a fresh pair to prove first-try unaided mastery.",
@@ -238,8 +239,10 @@ export const L3 = {
   "l3.s5.bestRecovered": "Session best: +25 XP (retry)",
   "l3.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: loose clips slipping off tiny LED legs.",
   "l3.s5.skippedRecapExhausted": "Preview reached via skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l3.s5.skippedRecapMastered": "Skipped in preview. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP.",
   "l3.s5.skippedPriorSolved": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
   "l3.s5.skippedPriorSolvedExhausted": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l3.s5.skippedPriorSolvedMastered": "Both markers lit after a preview skip. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP.",
   "l3.s5.tryFreshBtn": "Try a fresh marker pair",
   "l3.s5.practiceAnotherBtn": "Practice another marker pair",
   "l3.s5.replayTextFresh": "A fresh pair of fort markers waits powered off. Check clips and LED clues on both, then switch on without hints.",
@@ -251,7 +254,7 @@ export const L3 = {
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "40a6e4a21ef7ce072410d6fc1557d46a2350e0044a5ed9b31bb67597c100105d";
+export const L3_CANONICAL_SHA256 = "94b0c9507b86b30ba8e8423a124f6a5f11db373025cc6e6fbedabf07fae0d553";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

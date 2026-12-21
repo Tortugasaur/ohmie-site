@@ -108,6 +108,9 @@ const S2_STEPS: Array<{ id: S2Step; label: string }> = [
   { id: "explain", label: L3["l3.s2.stepExplain"] },
 ];
 
+/** The line that names each Screen 2 step when focus moves to it. */
+const S2_STEP_NAME: Record<S2Step, string> = { predict: "owl-predict-stem", why: "owl-why-stem", test: "owl-test-text", explain: "owl-reconcile-stem" };
+
 const PANE_ARIA = {
   s1: L3["l3.s1.paneAria"],
   s2: L3["l3.s2.paneAria"],
@@ -498,7 +501,9 @@ export function OneWayLightLesson() {
       body = (
         <>
           {summary(true)}
-          <p className="il-text">{L3["l3.s2.test.text"]}</p>
+          <p className="il-text" id="owl-test-text">
+            {L3["l3.s2.test.text"]}
+          </p>
           <Prompt text={s2Prompt(state)} done={s2Observed(s2)} />
           {nudgeLine(s2Nudge(state))}
         </>
@@ -553,7 +558,9 @@ export function OneWayLightLesson() {
             </li>
           ))}
         </ol>
-        <div className="il5-step" data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} tabIndex={-1} ref={stepRef}>
+        {/* Focus lands here on a new step. Named by the step's own question, so a screen reader hears that line and
+            not every word in the step. */}
+        <div className="il5-step" role="group" aria-labelledby={S2_STEP_NAME[s2.step]} data-step={s2.step} data-picked={s2.reconcile !== null ? "true" : undefined} tabIndex={-1} ref={stepRef}>
           {body}
         </div>
         {depth(L3["l3.s2.eng"])}
@@ -735,9 +742,11 @@ export function OneWayLightLesson() {
       <main className="sio-main il-main">
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}
-          <p className="sr-only" aria-live="polite" data-live="true">
-            {state.live}
-          </p>
+          {/* One polite region. Its line is a new node for every announcement, so the same words said twice in a row
+              (a clue inspected again, a bulb flipped again) are read twice. */}
+          <div className="sr-only" aria-live="polite" data-live="true" data-said={state.said}>
+            {state.live ? <p key={state.said}>{state.live}</p> : null}
+          </div>
         </section>
         <aside className="sio-rail" aria-labelledby="owl-heading">
           <div className="sio-card il-card" key={benchKey}>
