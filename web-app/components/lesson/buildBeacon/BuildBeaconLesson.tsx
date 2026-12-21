@@ -143,9 +143,13 @@ export function BuildBeaconLesson() {
     if (after === before) return before;
     latest.current = after;
     setState(after);
-    setNote(null);
-    // A new announcement only when the action made one: a choice that leaves the line alone repeats nothing.
-    if (after.live !== before.live || !QUIET_ACTIONS.has(action.type)) setSaid((n) => n + 1);
+    // A new announcement only when the action made one: a choice that leaves the line alone repeats nothing, and a
+    // bench note said before it (a keyboard step over the trench) stays as it is rather than giving way to an old
+    // line.
+    if (after.live !== before.live || !QUIET_ACTIONS.has(action.type)) {
+      setNote(null);
+      setSaid((n) => n + 1);
+    }
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt. A
@@ -268,7 +272,7 @@ export function BuildBeaconLesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={announce} />
+      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), otherRailsAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={announce} />
     </div>
   );
 
@@ -563,7 +567,7 @@ export function BuildBeaconLesson() {
             {view.dealLabel}
           </button>
         ) : null}
-        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true" aria-description={L4["l4.runner.nextLockedAria"]}>
+        <button type="button" className="sio-btn sio-btn-leaf" data-action="coming-soon" aria-disabled="true" aria-label={L4["l4.runner.nextLockedAria"]}>
           {L4["l4.runner.nextComingSoon"]}
         </button>
         <button type="button" className="sio-btn sio-btn-quiet" data-action="restart" onClick={() => act({ type: "restart" })}>

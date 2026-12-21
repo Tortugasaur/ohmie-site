@@ -8,7 +8,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { COLORS, Label, Stage } from "@/components/lesson/instantLoop5/art";
-import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, colOf, hole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
+import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, colOf, hole, isHole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
 import { L4 } from "@/lib/lesson/buildBeacon/contract";
 import {
   BOARD_H,
@@ -55,7 +55,9 @@ import {
   partLabel,
   placePrompt,
   bridgedRails,
+  otherRails,
   otherRailsLabel,
+  railShort,
   powerLabel,
   railFeeds,
   probeReading,
@@ -100,7 +102,9 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const cells = useRef(new Map<HoleId, HTMLButtonElement>());
   const menuRef = useRef<HTMLDivElement | null>(null);
   /** Where focus goes after the pressed control leaves the dock. */
-  const wantFocus = useRef<"grid" | "menu" | null>(null);
+  const wantFocus = useRef<"grid" | "menu" | "slot" | null>(null);
+  /** What opened the part actions: a hole or part on the board, or the part's dock slot. Escape goes back there. */
+  const menuFrom = useRef<{ from: "grid" | "slot"; part: PartId | null }>({ from: "grid", part: null });
 
   const building = (screen === "s4" || screen === "s5") && !!bench.power;
   const solved = screen === "s5" && !!state.attempt?.solved;
@@ -110,6 +114,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const dock = !building ? (screen === "s3" ? "none" : "tester") : solved ? "vignette" : "tray";
   const hint = s5Hint(state);
   const feeds = railFeeds(bench);
+  const shorted = railShort(bench);
   const powerSide = bench.power ? (bench.power.plus === "LP" ? "left" : "right") : null;
   const r = reading(bench);
   const lit = r?.state === "lit";
@@ -123,6 +128,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
     wantFocus.current = null;
     if (want === "grid") cells.current.get(cursor)?.focus();
     else if (want === "menu") menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    else if (want === "slot") cells.current.get(cursor)?.closest(".il-stage")?.querySelector<HTMLButtonElement>(`.l4-slot[data-part="${menuFrom.current.part}"]`)?.focus();
   });
 
   /** A dock action whose button goes away: run it and send focus to the hole grid. */
@@ -133,11 +139,23 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   };
 
   /** Open a seated part's actions (or close them when they are already open). */
-  const toggleMenu = (part: PartId | null) => {
+  const toggleMenu = (part: PartId | null, from: "grid" | "slot" = "grid") => {
     if (part && menuPart !== part) {
       wantFocus.current = "menu";
+      menuFrom.current = { from, part };
       setMenu(part);
     } else setMenu(null);
+  };
+  /** Escape inside the part actions: close them and go back to what opened them. */
+  const closeMenu = () => {
+    wantFocus.current = menuFrom.current.from;
+    setMenu(null);
+  };
+  /** Escape on the tray: close a seated part's open actions, or put back the part in hand. Focus stays put. */
+  const onTrayKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape") return;
+    if (menuPart) setMenu(null);
+    else if (bench.hand) act({ type: "dropHand" });
   };
 
   /** Where a pointer press landed on the board (board units); null for a key press. */
@@ -173,11 +191,15 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
     }
     if (!isGridKey(event.key)) return;
     event.preventDefault();
-    const next = gridMove(cursor, event.key);
-    if (next === cursor) return;
+    // Arrows step from the hole that has focus. Under the fort clip that is not the tab stop (which rests on the
+    // first open row), so every covered hole can be reached and left one step at a time.
+    const focused = (event.target as HTMLElement).dataset?.hole;
+    const from: HoleId = isHole(focused) ? focused : cursorAt;
+    const next = gridMove(from, event.key);
+    if (next === from) return;
     setCursor(next);
     cells.current.get(next)?.focus();
-    if (crossedTrench(cursor, next)) announce(fill(L4["l4.canvas.trenchCrossedLive"], { hole: holeLabel(next) }));
+    if (crossedTrench(from, next)) announce(fill(L4["l4.canvas.trenchCrossedLive"], { hole: holeLabel(next) }));
   };
 
   // ── Art ────────────────────────────────────────────────────────────────────────
@@ -252,6 +274,18 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
                 <Label x={x} y={18} size={14} textAnchor="middle" fontWeight={800} fill={powered === false ? COLORS.inkSoft : plus ? COLORS.plusEdge : COLORS.minusEdge}>
                   {plus ? L4["l4.canvas.symbolPlus"] : L4["l4.canvas.symbolMinus"]}
                 </Label>
+                {fed?.feed === "jumper" && fed.carries && !shorted ? (
+                  // What a jumper-fed rail really carries, as a sign on a dark disc at the head of its stripe: a shape,
+                  // not a colour. A rail that carries the side opposite its printed mark gets a second ring.
+                  <g className="l4-carry" data-carry={fed.carries} data-carry-crossed={fed.carries === railMark(rail) ? "false" : "true"}>
+                    <path className="l4-fc-line" d={`M ${x + RAIL_STRIPE_DX[rail]} 19 V ${TOP_BAND + 4}`} stroke={INK} strokeWidth={3} />
+                    {fed.carries === railMark(rail) ? null : <circle className="l4-carry-ring" cx={x + RAIL_STRIPE_DX[rail]} cy={12} r={10.4} fill="none" stroke={INK} strokeWidth={1.4} />}
+                    <circle className="l4-carry-disc" cx={x + RAIL_STRIPE_DX[rail]} cy={12} r={8} fill={INK} />
+                    <Label className="l4-carry-mark" x={x + RAIL_STRIPE_DX[rail]} y={16.6} size={13} textAnchor="middle" fontWeight={800} fill="#FFFFFF">
+                      {fed.carries === "plus" ? L4["l4.canvas.symbolPlus"] : L4["l4.canvas.symbolMinus"]}
+                    </Label>
+                  </g>
+                ) : null}
               </g>
             );
           })}
@@ -356,10 +390,12 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
               const clear = railNameSpot(side, bench.blocked, parts.map(([, seat]) => seat), railNameLength(text));
               // No clear stretch: the name is left out rather than laid over parts. The chip above the board, the
               // stripes, the lead ferrules and the hole names still say which pair has the battery.
-              if (!clear) return null;
+              // While More help outlines the battery rails, their name steps aside: the outline's inner edges run
+              // through its corridor.
+              if (!clear || (powered && hintRails.length > 0)) return null;
               const at = clear;
               return (
-                <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear="true" data-powered={powered ? "true" : "false"} data-bridged={powered ? undefined : String(bridgedRails(bench))} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
+                <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear="true" data-powered={powered ? "true" : "false"} data-bridged={powered ? undefined : String(bridgedRails(bench))} data-rails-kind={powered ? undefined : otherRails(bench)} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
                   {text}
                 </Label>
               );
@@ -407,7 +443,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
     // Every part of the kit keeps its slot. On the tray it is picked up; in hand it is put back; seated it shows
     // where it sits and opens its actions. While the bench is locked the slots rest.
     dockControls = (
-      <div role="group" aria-label={L4["l4.canvas.partsTrayAria"]} className="l4-traygroup" data-tray="true">
+      <div role="group" aria-label={L4["l4.canvas.partsTrayAria"]} className="l4-traygroup" data-tray="true" onKeyDown={onTrayKey}>
         {kit.map((part, i) => {
           const seat = bench.placed[part];
           const inHand = bench.hand?.part === part;
@@ -416,7 +452,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           const cued = live && hintParts.includes(part) && !seat ? "true" : undefined;
           if (seat) {
             return (
-              <button key={part} type="button" className="l4-ctl l4-slot l4-seated-slot" data-part={part} data-slot="seated" aria-label={seatedLine(part, seat)} aria-expanded={live ? menuPart === part : undefined} aria-disabled={resting} style={place(layout, slotOf(i))} onClick={() => live && toggleMenu(part)}>
+              <button key={part} type="button" className="l4-ctl l4-slot l4-seated-slot" data-part={part} data-slot="seated" aria-label={seatedLine(part, seat)} aria-expanded={live ? menuPart === part : undefined} aria-disabled={resting} style={place(layout, slotOf(i))} onClick={() => live && toggleMenu(part, "slot")}>
                 <span aria-hidden="true" className="l4-slot-mark">
                   ✓
                 </span>
@@ -451,7 +487,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
     if (live && bench.hand) {
       actionRow = (
         <>
-          <button type="button" className="l4-ctl l4-cancel l4-action" data-action="cancel-place" style={place(layout, actionSlot(layout, 0, 4))} onClick={() => dockAct({ type: "dropHand" })}>
+          <button type="button" className="l4-ctl l4-cancel l4-action" data-action="cancel-place" style={place(layout, actionSlot(layout, 0, 4))} onClick={() => dockAct({ type: "dropHand" })} onKeyDown={(event) => event.key === "Escape" && dockAct({ type: "dropHand" })}>
             {L4["l4.action.cancelPlace"]}
           </button>
           <p className="l4-placing" data-placing={bench.hand.part} style={place(layout, actionSlot(layout, 1, 4, 3))}>
@@ -469,7 +505,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
         { id: "remove", text: L4["l4.action.removePart"], action: { type: "removePart", part } },
       ];
       actionRow = (
-        <div role="group" aria-label={seatedLine(part, bench.placed[part]!)} data-menu={part} ref={menuRef} className="l4-menu" onKeyDown={(event) => event.key === "Escape" && dockAct({ type: "dropHand" })}>
+        <div role="group" aria-label={seatedLine(part, bench.placed[part]!)} data-menu={part} ref={menuRef} className="l4-menu" onKeyDown={(event) => event.key === "Escape" && closeMenu()}>
           {items.map((item, i) => (
             <button key={item.id} type="button" className="l4-ctl l4-menu-item l4-action" data-action={item.id} aria-description={item.about} style={place(layout, actionSlot(layout, i, items.length))} onClick={() => dockAct(item.action)}>
               {item.text}
@@ -537,6 +573,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           aria-label={L4["l4.canvas.switchAria"]}
           aria-disabled={!live || undefined}
           style={place(layout, layout.switch)}
+          onKeyDown={onTrayKey}
           onClick={() => act({ type: "toggleSwitch" })}>
           <span className="l4-switch-knob" aria-hidden="true" />
           <span>{bench.switchOn ? L4["l4.canvas.switchOn"] : L4["l4.canvas.switchOff"]}</span>
@@ -690,10 +727,10 @@ function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; s
       <path className="l4-fc-line l4-led-flat" d={`M ${flat.x - side.x * 8} ${flat.y - side.y * 8} L ${flat.x + side.x * 8} ${flat.y + side.y * 8}`} stroke={BOARD_COLORS.ledFlat} strokeWidth={3.4} strokeLinecap="round" />
       <Pin at={seat.a} />
       <Pin at={seat.b} />
-      <Label x={a.x + side.x * 13 - ux * 2} y={a.y + side.y * 13 - uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.plusEdge}>
+      <Label x={a.x + side.x * 13 - ux * 2} y={a.y + side.y * 13 - uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.plusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
         {L4["l4.canvas.symbolPlus"]}
       </Label>
-      <Label x={b.x + side.x * 13 + ux * 2} y={b.y + side.y * 13 + uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.minusEdge}>
+      <Label x={b.x + side.x * 13 + ux * 2} y={b.y + side.y * 13 + uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.minusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
         {L4["l4.canvas.symbolMinus"]}
       </Label>
     </g>

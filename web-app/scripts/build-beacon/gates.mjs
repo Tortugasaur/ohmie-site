@@ -78,7 +78,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/buildBeacon/contra
 const L4 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l4\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L4).length;
-if (COPY_KEYS !== 268) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 268`);
+if (COPY_KEYS !== 278) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 278`);
 const L = (key) => {
   if (!(key in L4)) throw new Error(`missing contract key ${key}`);
   return L4[key];
@@ -327,7 +327,8 @@ function driver(page, { reduced = false } = {}) {
   const poke = async (selector) => {
     const loc = page.locator(selector).first();
     let box = await loc.boundingBox();
-    if (box && box.y + box.height > page.viewportSize().height) {
+    const view = page.viewportSize();
+    if (box && (box.y + box.height > view.height || box.y < 0 || box.x < 0 || box.x + box.width > view.width)) {
       await loc.scrollIntoViewIfNeeded();
       box = await loc.boundingBox();
     }
@@ -1674,7 +1675,9 @@ gate("s5-hint2-lines", { query: "?review=1", reduced: true, timeout: 300000 }, a
     if ((await d.snap()).seated.length) await d.act("reset-board");
     for (const [part, h1, h2] of build(b)) await d.place(part, h1, h2);
     s = await d.snap();
-    t.eq([s.hint.text, s.hintCues], [L("l4.s5.hint2Switch"), ["switch"]], `${name}, switch off: the switch comes first`);
+    // Protection before power: a board the switch would trip is told about its short or its missing resistor first.
+    if (about === "short" || about === "unprotected") t.eq([s.hint.text, s.hintAbout, s.hintCues.includes("switch")], [L(key), about, false], `${name}, switch off: the ${about} line comes before the switch, and the switch is not marked`);
+    else t.eq([s.hint.text, s.hintCues], [L("l4.s5.hint2Switch"), ["switch"]], `${name}, switch off: the switch comes first`);
     await d.act("switch");
     s = await d.snap();
     const holesNamed = named ? named(b) : null;
@@ -3200,7 +3203,7 @@ gate("s4-switch-chip-truthful", { query: "?review=1", reduced: true }, async ({ 
   const SWITCH_ON = L("l4.s4.promptSwitchOn");
   const boards = [
     ["unprotected: resistor a5-x5, LED w6-x6, jumper c8-d9", [["resistor", "a5", "x5"], ["led", "w6", "x6"], ["jumper1", "c8", "d9"]], L("l4.s4.promptKeepResistor"), "cutoff"],
-    ["rail short: resistor a5-a7, LED w6-b5, jumper w9-x9", [["resistor", "a5", "a7"], ["led", "w6", "b5"], ["jumper1", "w9", "x9"]], L("l4.s4.prompt"), "cutoff"],
+    ["rail short: resistor a5-a7, LED w6-b5, jumper w9-x9", [["resistor", "a5", "a7"], ["led", "w6", "b5"], ["jumper1", "w9", "x9"]], L("l4.s4.promptRemoveShortBeforePower"), "cutoff"],
     ["open: resistor a5-x5, LED w6-b7, jumper c8-d9", [["resistor", "a5", "x5"], ["led", "w6", "b7"], ["jumper1", "c8", "d9"]], L("l4.s4.prompt"), "dark"],
   ];
   for (const [where, parts, want, onState] of boards) {
@@ -3214,13 +3217,31 @@ gate("s4-switch-chip-truthful", { query: "?review=1", reduced: true }, async ({ 
     s = await d.snap();
     t.eq([s.benchState, s.ledLit, s.primary.ready], [onState, "false", false], `${where}, switch on: ${onState}, never lit, Continue locked`);
     t.ok(s.prompt !== SWITCH_ON, `${where}, switch on: the chip still does not promise light`, s.prompt);
+    // The cutoff's own chip only on a real cutoff; the before-power chip only with the switch off.
+    if (where.startsWith("rail short")) {
+      t.eq([s.prompt, s.cutoffMark], [L("l4.s4.promptRemoveShort"), true], `${where}, switch on: the cutoff chip`);
+      await d.act("switch");
+      t.eq((await d.snap()).prompt, L("l4.s4.promptRemoveShortBeforePower"), `${where}, switch off again: remove the short before switching on`);
+    } else t.lacks(s.prompt, [L("l4.s4.promptRemoveShortBeforePower")], `${where}, switch on: no before-power chip`);
     await s4Lift(d, page);
   }
-  // A board that will light: the chip names the switch, and the switch lights it.
+  // The reviewed board: the starter resistor, the LED from row 3, and the jumper from rail to rail. Every step's part
+  // is seated, and the chip never offers the switch.
+  await d.place("resistor", "w3", "a3");
+  await d.place("led", "b3", "b5");
+  await d.place("jumper1", "w9", "x9");
+  let s = await d.snap();
+  t.eq([s.sw.on, s.prompt], [false, L("l4.s4.promptRemoveShortBeforePower")], "starter resistor, LED b3-b5, jumper +9 to −9, switch off: remove the short before switching on");
+  t.lacks(s.rail, [SWITCH_ON, L("l4.s4.prompt")], "nothing on the rail sends that board to the switch");
+  await shot("short-before-power");
+  await d.act("switch");
+  s = await d.snap();
+  t.eq([s.benchState, s.prompt, s.s4line], ["cutoff", L("l4.s4.promptRemoveShort"), L("l4.s4.wrongShort")], "switched on anyway: the cutoff, with the cutoff's chip and line");
+  await s4Lift(d, page);
   await d.place("resistor", "w3", "a3");
   await d.place("led", "b3", "b5");
   await d.place("jumper1", "c5", "x5");
-  let s = await d.snap();
+  s = await d.snap();
   t.eq([s.sw.on, s.prompt], [false, SWITCH_ON], "a complete protected loop, switch off: the chip says to flip the switch");
   await d.act("switch");
   s = await d.snap();
@@ -3372,11 +3393,11 @@ gate("rail-feeds-crossed", { query: "?review=1", reduced: true, seed: 4 }, async
   const b = await d.board();
   await d.place("jumper1", `w${b.r[0]}`, `z${b.r[0]}`);
   let g = await railProbe(page);
-  t.eq([g.rails.RM.feed, g.rails.RM.carries, g.rails.RM.stroke === g.rails.LP.stroke, g.rails.RP.feed, g.names.right.text, g.aria], ["jumper", "plus", true, "none", L("l4.canvas.railOneBridged"), L("l4.canvas.railOneBridgedAria")], "plus to the far minus rail: that rail carries plus, in the plus colour");
+  t.eq([g.rails.RM.feed, g.rails.RM.carries, g.rails.RM.stroke === g.rails.LP.stroke, g.rails.RP.feed, g.names.right.text, g.aria], ["jumper", "plus", true, "none", L("l4.canvas.railOneCrossed"), L("l4.canvas.railOneCrossedAria")], "plus to the far minus rail: that rail carries plus, in the plus colour, and is named crossed");
   await d.place("jumper2", `x${b.r[1]}`, `y${b.r[1]}`);
   g = await railProbe(page);
   t.eq([g.rails.RM.carries, g.rails.RP.carries, g.rails.RM.stroke === g.rails.LP.stroke, g.rails.RP.stroke === g.rails.LM.stroke, g.rails.RP.dashed, g.rails.RM.dashed], ["plus", "minus", true, true, false, false], "crossed feeds: the far minus rail carries plus and the far plus rail carries minus, each solid in the colour it carries");
-  t.eq([g.names.right.text, g.aria], [L("l4.canvas.railBothBridged"), L("l4.canvas.railBothBridgedAria")], "crossed feeds are named bridged (the copy has no separate crossed line)");
+  t.eq([g.names.right.text, g.aria], [L("l4.canvas.railBothCrossed"), L("l4.canvas.railBothCrossedAria")], "crossed feeds are named crossed, on the board and for a screen reader");
   const s = await d.snap();
   t.eq([s.benchState, s.cutoffMark], ["off", false], "no short: each far rail joins one battery rail");
   await shot("crossed-feeds");
