@@ -96,7 +96,7 @@ const pairKey = (p, w) => {
 const PREDICT = [0, 1, 2, 3].map((i) => L(`l4.s2.predict.opt${i}`));
 const WHY = [0, 1, 2, 3].map((i) => L(`l4.s2.why.opt${i}`));
 const RECONCILE = [0, 1].map((i) => L(`l4.s2.reconcile.opt${i}`));
-const HINT2 = ["l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2Polarity", "l4.s5.hint2Open"].map(L);
+const HINT2 = ["l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2LedJumperBypassUnique", "l4.s5.hint2LedJumperBypass", "l4.s5.hint2Polarity", "l4.s5.hint2Open"].map(L);
 const SETUP_TEXT = { standard: L("l4.s5.text"), covered: L("l4.s5.textCovered"), rightPower: L("l4.s5.textRightPower") };
 const SETUP_ARIA = { standard: L("l4.s5.setupLeftRailsAria"), covered: L("l4.s5.setupClipRailsAria"), rightPower: L("l4.s5.setupRightRailsAria") };
 /** What must not be on the page, in any text, accessible name or live line, before the Screen 2 reconcile pick. */
@@ -159,11 +159,12 @@ const MULBERRY = (seed) => {
 
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, query = "", seed = 7 }) {
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7 }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     reducedMotion: reduced ? "reduce" : "no-preference",
     forcedColors: forced ? "active" : "none",
+    colorScheme: scheme,
   });
   const blocked = [];
   const writes = [];
@@ -1284,7 +1285,7 @@ gate("s5-outcomes", { reduced: true, timeout: 400000 }, async ({ t, d, page, sho
   await d.place("jumper1", `${b.g[2]}${b.r[2]}`, `${b.M}${b.r[2]}`);
   s = await d.snap();
   t.eq(s.hint.text, L("l4.s5.hint2Polarity"), "hint 2 follows the board: reversed LED");
-  t.ok(HINT2.includes(s.hint.text), "hint 2 is one of the six canonical lines");
+  t.ok(HINT2.includes(s.hint.text), "hint 2 is one of the eight canonical lines");
   await d.menu(`${b.g[1]}${b.r[0]}`, "flip");
   await d.settle(150);
   s = await d.snap();
@@ -1613,7 +1614,28 @@ const HINT_CASES = [
   ["both resistor ends in one strip", (b) => [["resistor", `${b.g[0]}${b.r[0]}`, `${b.g[1]}${b.r[0]}`], ["led", `${b.P}${b.r[0]}`, `${b.g[2]}${b.r[0]}`], ["jumper1", `${b.g[3]}${b.r[0]}`, `${b.M}${b.r[1]}`]], "unprotected", "l4.s5.hint2Unprotected", () => ["part:resistor"]],
   ["a jumper across the resistor", (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["jumper2", `${b.P}${b.r[1]}`, `${b.g[1]}${b.r[0]}`], ["led", `${b.g[2]}${b.r[0]}`, `${b.g[2]}${b.r[2]}`], ["jumper1", `${b.g[3]}${b.r[2]}`, `${b.M}${b.r[2]}`]], "unprotected", "l4.s5.hint2Unprotected", () => ["part:resistor"]],
   ["both LED legs in one strip", (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[2]}${b.r[0]}`]], "ledBypassed", "l4.s5.hint2LedBypassed", () => ["part:led"]],
-  ["a jumper across the LED", (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`], ["jumper2", `${b.g[2]}${b.r[0]}`, `${b.g[2]}${b.r[2]}`], ["jumper1", `${b.g[3]}${b.r[2]}`, `${b.M}${b.r[2]}`]], "ledBypassed", "l4.s5.hint2LedBypassed", () => ["part:led"]],
+  [
+    "one jumper across the LED",
+    (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`], ["jumper2", `${b.g[2]}${b.r[0]}`, `${b.g[2]}${b.r[2]}`], ["jumper1", `${b.g[3]}${b.r[2]}`, `${b.M}${b.r[2]}`]],
+    "ledJumperBypassUnique",
+    "l4.s5.hint2LedJumperBypassUnique",
+    () => ["part:jumper2"],
+    (b) => ({ hole1: `${b.g[2]}${b.r[0]}`, hole2: `${b.g[2]}${b.r[2]}` }),
+  ],
+  [
+    "two jumpers across the LED",
+    (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`], ["jumper2", `${b.g[2]}${b.r[0]}`, `${b.g[2]}${b.r[2]}`], ["jumper3", `${b.g[3]}${b.r[0]}`, `${b.g[3]}${b.r[2]}`]],
+    "ledJumperBypass",
+    "l4.s5.hint2LedJumperBypass",
+    () => ["part:led"],
+  ],
+  [
+    "a two-jumper chain across the LED",
+    (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`], ["jumper2", `${b.g[2]}${b.r[0]}`, `${b.far[0]}${b.r[4]}`], ["jumper3", `${b.far[1]}${b.r[4]}`, `${b.g[3]}${b.r[2]}`]],
+    "ledJumperBypass",
+    "l4.s5.hint2LedJumperBypass",
+    () => ["part:led"],
+  ],
   ["a protected loop with the LED reversed", (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[2]}`, `${b.g[1]}${b.r[0]}`], ["jumper1", `${b.g[2]}${b.r[2]}`, `${b.M}${b.r[2]}`]], "polarity", "l4.s5.hint2Polarity", () => ["part:led"]],
   ["an open gap", (b) => [["resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`], ["led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`], ["jumper1", `${b.g[2]}${b.r[3]}`, `${b.M}${b.r[2]}`]], "open", "l4.s5.hint2Open", () => []],
 ];
@@ -1627,7 +1649,7 @@ gate("s5-hint2-lines", { query: "?review=1", reduced: true, timeout: 300000 }, a
   await d.act("hint");
   s = await d.snap();
   t.eq([s.hint.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Switch"), "switch", ["switch"]], "More help on an empty board with the switch off: the switch, and only the switch, is marked");
-  for (const [name, build, about, key, cues] of HINT_CASES) {
+  for (const [name, build, about, key, cues, named] of HINT_CASES) {
     // Built with the switch off, the switch still comes first.
     await d.setSwitch(false);
     if ((await d.snap()).seated.length) await d.act("reset-board");
@@ -1636,8 +1658,12 @@ gate("s5-hint2-lines", { query: "?review=1", reduced: true, timeout: 300000 }, a
     t.eq([s.hint.text, s.hintCues], [L("l4.s5.hint2Switch"), ["switch"]], `${name}, switch off: the switch comes first`);
     await d.act("switch");
     s = await d.snap();
-    t.eq([s.hint.text, s.hintAbout, s.hintCues, s.ledLit === "true", s.solved], [L(key), about, cues(b), false, null], `${name}: ${key}, with its cue and no credit`);
-    t.lacks(s.hint.text, [..."abcdefghij"].flatMap((c) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ` ${c}${n}`)).concat(["row 1", "row 5"]), `${name}: the line names no hole and no row`);
+    const holesNamed = named ? named(b) : null;
+    t.eq([s.hint.text, s.hintAbout, s.hintCues, s.ledLit === "true", s.solved], [holesNamed ? fill(L(key), holesNamed) : L(key), about, cues(b), false, null], `${name}: ${key}, with its cue and no credit`);
+    const holeWords = [..."abcdefghij"].flatMap((c) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `${c}${n}`));
+    const said = holeWords.filter((h) => new RegExp(`(^|[^a-z0-9])${h}([^0-9]|$)`).test(s.hint.text));
+    // Only the one-jumper line names holes, and only that jumper's two.
+    t.eq([said.sort(), /row \d/.test(s.hint.text)], [holesNamed ? [holesNamed.hole1, holesNamed.hole2].sort() : [], false], `${name}: the line names ${holesNamed ? "that jumper's two holes and nothing else" : "no hole and no row"}`);
     t.eq(s.cues, [], `${name}: no guided strip cue on Screen 5`);
   }
   // The reviewers' case: a reversed LED straight across the rails gets the protection line, and flipping it (which
@@ -1649,7 +1675,7 @@ gate("s5-hint2-lines", { query: "?review=1", reduced: true, timeout: 300000 }, a
   await d.menu(`${b.M}${b.r[0]}`, "flip");
   s = await d.snap();
   t.eq([s.hint.text, s.pill, s.observation?.text], [L("l4.s5.hint2Unprotected"), L("l4.status.cutoffTripped"), L("l4.s5.rejectUnprotected")], "flipped: the cutoff trips and More help still asks for the resistor");
-  t.ok(HINT2.length === 6 && new Set(HINT2).size === 6, "six distinct More help lines");
+  t.ok(HINT2.length === 8 && new Set(HINT2).size === 8, "eight distinct More help lines");
 });
 
 gate("s5-recovered", { reduced: true, timeout: 300000 }, async ({ t, d, shot }) => {
@@ -2052,26 +2078,536 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page, shot }) => {
   t.eq([s.screen, s.focus], ["s1", "l4-heading"], "Replay from start by keyboard");
 });
 
+// ── Second repair: mastery through skipped runs, bypass hints, depth fit, contrast ────
+
+gate("leo-test-a", { reduced: true, query: "?review=1", timeout: 400000 }, async ({ t, d, shot }) => {
+  // Three hinted setups, Replay skipping Screens 1 to 4, a practice solve, then a normal replay: never +30.
+  await d.toS5();
+  const variants = [];
+  let s;
+  for (let round = 0; round < 3; round += 1) {
+    variants.push((await d.board()).variant);
+    await d.act("hint");
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved?.outcome, s.results], ["assisted", [L("l4.s5.xpAssisted")]], `setup ${round + 1} with a hint: assisted, +25`);
+    if (round < 2) {
+      await d.act("deal");
+      await d.settle(120);
+    }
+  }
+  t.eq([...variants].sort(), ["covered", "rightPower", "standard"], "all three setups were dealt");
+  t.eq([s.solved.line, s.deal], [L("l4.s5.solvedAssistedExhausted"), L("l4.s5.practiceAnotherBtn")], "after the third: every setup has appeared, only practice is offered");
+  await d.act("restart");
+  await d.settle(150);
+  await d.skipTo("s5");
+  s = await d.snap();
+  t.eq([s.text, s.seated, s.hint], [L("l4.s5.replayTextPractice"), [], null], "Replay skipping Screens 1 to 4: the board is a practice round");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "skipped", line: L("l4.s5.skippedPriorSolvedExhausted") }, [L("l4.s5.xpSkipped"), L("l4.s5.bestAssisted")], null, true], "a practice solve in a skipped run: the exhausted line, 0 XP, the +25 best kept, Replay only");
+  t.lacks(s.rail, ["+30", L("l4.s5.skippedPriorSolved")], "no +30 and no promise of XP on a later run");
+  await shot("skipped-practice-solve");
+  for (let again = 0; again < 2; again += 1) {
+    await d.act("restart");
+    await d.settle(150);
+    await d.toS5();
+    s = await d.snap();
+    t.eq([s.text, s.hint, s.seated], [L("l4.s5.replayTextPractice"), null, []], `clean replay ${again + 1}: still a practice round, no setup handed back`);
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l4.s5.solvedPracticeNoHint") }, [L("l4.s5.xpPracticeOnly"), L("l4.s5.bestAssisted")], L("l4.s5.practiceAnotherBtn")], `clean replay ${again + 1}: a no-hint solve stays practice, 0 new XP, best +25`);
+    t.lacks(s.rail, ["+30", L("l4.s5.solvedUnaided")], `clean replay ${again + 1}: no +30 anywhere`);
+    t.lacks(s.live, ["+30"], `clean replay ${again + 1}: no +30 announced`);
+  }
+  await shot("clean-replay-practice");
+  await d.act("deal");
+  await d.settle(120);
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["practice", [L("l4.s5.xpPracticeOnly"), L("l4.s5.bestAssisted")]], "another board after that is practice too");
+});
+
+gate("leo-test-b", { reduced: true, query: "?review=1", seed: 1, timeout: 400000 }, async ({ t, d, shot }) => {
+  // A hint and a powered y6-z6 short on the right-rails setup, skip Screen 5, replay skipping Screens 1 to 4, solve
+  // the pending board, replay normally and hint-solve the other two: the right-rails setup is never fresh again.
+  await d.toS5();
+  const first = await d.board();
+  t.eq(first.variant, "rightPower", "this seed deals the right-rails setup first");
+  await d.act("hint");
+  await d.act("switch");
+  await d.place("jumper1", "y6", "z6");
+  let s = await d.snap();
+  t.eq([s.pill, s.observation?.text, s.hint?.level], [L("l4.status.cutoffTripped"), L("l4.s5.rejectShort"), "1"], "hint taken, then a powered short from y6 to z6 trips the cutoff");
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results, s.restart], [L("l4.s5.skippedRecap"), [L("l4.s5.xpSkipped")], true], "QA skip on Screen 5: the recap, 0 XP, no best line");
+  await d.act("restart");
+  await d.settle(150);
+  await d.skipTo("s5");
+  const pending = await d.board();
+  s = await d.snap();
+  t.eq([pending.variant, s.seated, s.sw.on, s.hint?.level ?? null], ["rightPower", [], false, "1"], "Replay skipping Screens 1 to 4: the same right-rails board returns empty, its hint still on record");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "skipped", line: L("l4.s5.skippedPriorSolved") }, [L("l4.s5.xpSkipped")], null], "solving the pending board in the skipped run pays 0 XP and shows no best line");
+  t.lacks(s.rail, XP_WORDS.concat([L("l4.s5.bestUnaided"), L("l4.s5.bestAssisted"), L("l4.s5.bestRecovered")]), "no XP words and no session best");
+  await shot("pending-solved-in-skipped-run");
+  await d.act("restart");
+  await d.settle(150);
+  await d.toS5();
+  const second = await d.board();
+  s = await d.snap();
+  t.ok(second.variant !== "rightPower", "a normal replay deals a different setup: the right-rails one is not handed back", second.variant);
+  t.eq([s.text, s.hint, s.cutoffMark], [SETUP_TEXT[second.variant], null, false], "the new board opens clean, with its own setup line");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l4.s5.solvedAssisted") }, [L("l4.s5.xpAssisted")], L("l4.s5.tryFreshBtn")], "second setup with a hint: +25, one fresh setup left");
+  await d.act("deal");
+  await d.settle(120);
+  const third = await d.board();
+  s = await d.snap();
+  t.ok(third.variant !== "rightPower" && third.variant !== second.variant, "the fresh deal is the third setup, not the right-rails one", third.variant);
+  t.eq(s.text, L("l4.s5.replayTextFresh"), "it is a fresh setup");
+  await d.act("hint");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l4.s5.solvedAssistedExhausted") }, [L("l4.s5.xpAssisted")], L("l4.s5.practiceAnotherBtn")], "third setup with a hint: every setup has appeared, only practice is offered");
+  const later = [];
+  for (let round = 0; round < 4; round += 1) {
+    await d.act("deal");
+    await d.settle(120);
+    const b = await d.board();
+    later.push(b.variant);
+    s = await d.snap();
+    t.eq(s.text, L("l4.s5.replayTextPractice"), `later deal ${round + 1} (${b.variant}): a practice round, never fresh`);
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l4.s5.solvedPracticeNoHint") }, [L("l4.s5.xpPracticeOnly"), L("l4.s5.bestAssisted")]], `later deal ${round + 1}: a no-hint solve is practice, 0 new XP`);
+    t.lacks(s.rail, ["+30"], `later deal ${round + 1}: no +30`);
+  }
+  t.note("variants", [first.variant, second.variant, third.variant, ...later]);
+  await shot("right-rails-never-fresh");
+});
+
+gate("leo-zero-best", { reduced: true, query: "?review=1", timeout: 400000 }, async ({ t, d, shot }) => {
+  // Every setup used up in skipped runs: practice with no best line and no saved-score wording.
+  const BEST = [L("l4.s5.bestUnaided"), L("l4.s5.bestAssisted"), L("l4.s5.bestRecovered")];
+  const variants = [];
+  let s;
+  for (let round = 0; round < 3; round += 1) {
+    await d.skipTo("s5");
+    variants.push((await d.board()).variant);
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.solved, s.results, s.deal], [{ outcome: "skipped", line: L(round < 2 ? "l4.s5.skippedPriorSolved" : "l4.s5.skippedPriorSolvedExhausted") }, [L("l4.s5.xpSkipped")], null], `skipped run ${round + 1}: 0 XP, ${round < 2 ? "the skip line" : "the exhausted line once the last setup is used"}`);
+    t.lacks(s.rail, XP_WORDS.concat(BEST), `skipped run ${round + 1}: no XP words and no session best`);
+    await d.act("restart");
+    await d.settle(150);
+  }
+  t.eq([...variants].sort(), ["covered", "rightPower", "standard"], "three skipped runs used all three setups");
+  await d.toS5();
+  const b = await d.board();
+  s = await d.snap();
+  t.eq(s.text, L("l4.s5.replayTextPractice"), "a full run after that opens on a practice round");
+  // A cutoff on a practice board changes nothing: the wording follows this round's hints alone.
+  await d.act("switch");
+  await d.place("jumper3", `${b.P}${b.r[4]}`, `${b.M}${b.r[4]}`);
+  s = await d.snap();
+  t.eq(s.pill, L("l4.status.cutoffTripped"), "a powered rail short trips the cutoff on the practice board");
+  await d.act("reset-board");
+  await d.setSwitch(false);
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l4.s5.solvedPracticeNoHint") }, [L("l4.s5.xpPracticeOnly")]], "the practice solve: the no-hint line, 0 new XP, and no session best line at all");
+  t.lacks(s.rail, XP_WORDS.concat(BEST), "no XP words and no session best with a zero best");
+  t.ok(![s.text, s.solved.line, ...s.results].some((line) => /mastery|saved|Prior score/.test(line)), "no mastery or saved-score wording with a zero best");
+  await shot("zero-best-practice");
+  await d.act("deal");
+  await d.settle(120);
+  await d.act("skip");
+  s = await d.snap();
+  t.eq([s.text, s.results, s.restart], [L("l4.s5.skippedRecapExhausted"), [L("l4.s5.xpSkipped")], true], "skipping a practice board: the exhausted recap, which promises nothing");
+  t.has(s.live, L("l4.s5.skippedRecapExhausted"), "and it is announced");
+});
+
+gate("s5-hint2-astra", { reduced: true, query: "?review=1", seed: 4 }, async ({ t, d, shot }) => {
+  // The reviewer's exact board: resistor +3 to a3, LED b3 to b5, jumpers c3 to c5 and d5 to −5.
+  await d.skipTo("s5");
+  const b = await d.board();
+  t.eq(b.variant, "standard", "this seed deals the standard setup");
+  await d.place("resistor", "w3", "a3");
+  await d.place("led", "b3", "b5");
+  await d.place("jumper1", "c3", "c5");
+  await d.place("jumper2", "d5", "x5");
+  await d.act("hint");
+  await d.act("hint");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.ledLit === "true", s.pill], [fill(L("l4.s5.hint2LedJumperBypassUnique"), { hole1: "c3", hole2: "c5" }), "ledJumperBypassUnique", ["part:jumper1"], false, L("l4.status.beaconDark")], "More help names the one jumper, c3 to c5, and marks it; the beacon is dark");
+  t.lacks(s.hint.text, [L("l4.s5.hint2LedBypassed"), "five-hole strip"], "it does not say the LED's legs share a strip");
+  await shot("named-jumper");
+  await d.menu("c3", "remove");
+  await d.settle(150);
+  s = await d.snap();
+  t.eq([s.ledLit, s.pill, s.seated], ["true", L("l4.status.beaconLit"), ["jumper2", "led", "resistor"]], "removing that jumper alone lights the beacon");
+  await shot("lit-after-removal");
+});
+
+// Contrast: WCAG relative luminance of sRGB colours.
+const lum = ([r, g, b]) => {
+  const f = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+const rgbOf = (css) => {
+  const m = /rgba?\(([^)]+)\)/.exec(css ?? "");
+  if (!m) return null;
+  const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+  return { rgb: p.slice(0, 3), a: p[3] ?? 1 };
+};
+const blend = (fg, bg, a) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+
+/** Every painted shape and label of the stage art (the fort entrance picture apart), with its computed paints. */
+function paintProbe(page) {
+  return page.evaluate(() => {
+    const sys = {};
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    for (const name of ["Canvas", "CanvasText", "Highlight", "GrayText", "ButtonFace", "ButtonText"]) {
+      probe.style.color = name;
+      sys[name] = getComputedStyle(probe).color;
+    }
+    probe.remove();
+    const out = [];
+    const SHAPES = "rect,circle,path,line,ellipse,polygon,polyline,text";
+    const scan = (svg, surfaceOf) => {
+      for (const el of svg.querySelectorAll(SHAPES)) {
+        if (el.closest("defs,clipPath,pattern,mask,marker,.l4-vignette")) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 && box.height === 0) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") continue;
+        let opacity = 1;
+        for (let n = el; n && n !== svg.parentElement; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity);
+        if (opacity === 0) continue;
+        const name = `${el.tagName}.${(el.getAttribute("class") || "").split(" ").join(".") || "-"}${el.closest("[data-seated]") ? `@${el.closest("[data-seated]").dataset.seated}` : ""}${el.closest(".l4-tester") ? "@tester" : ""}${el.closest(".l4-holder") ? "@holder" : ""}${el.closest(".l4-clip") ? "@clip" : ""}${el.closest('.l4-face[data-open="true"]') ? "@openface" : ""}`;
+        const base = { name, text: el.tagName === "text", opacity, surface: surfaceOf(el) };
+        if (cs.fill !== "none") out.push({ ...base, kind: "fill", paint: cs.fill, alpha: Number(cs.fillOpacity) });
+        if (cs.stroke !== "none" && parseFloat(cs.strokeWidth) > 0) out.push({ ...base, kind: "stroke", paint: cs.stroke, alpha: Number(cs.strokeOpacity), width: parseFloat(cs.strokeWidth) });
+      }
+    };
+    const art = document.querySelector(".l4-stage svg.il-art");
+    scan(art, () => sys.Canvas);
+    for (const glyph of document.querySelectorAll(".l4-glyph")) scan(glyph, (el) => getComputedStyle(el.closest("button") ?? el.closest(".l4-ctl") ?? document.body).backgroundColor);
+    // What the art sits on: the first painted background up the tree.
+    let backdrop = null;
+    for (let n = art.parentElement; n && !backdrop; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (bg !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(bg)) backdrop = bg;
+    }
+    return { sys, backdrop, paints: out };
+  });
+}
+
+/** Forced colours: every paint on the art is a system colour; every mark has 3:1 against the surface it sits on,
+ * every label 4.5:1. The face lifted for the cutaway is faded on purpose and is measured apart. */
+async function contrastChecks(t, page, where) {
+  const { sys, backdrop, paints } = await paintProbe(page);
+  const canvas = rgbOf(sys.Canvas).rgb;
+  const system = new Set(Object.values(sys));
+  t.eq(backdrop, sys.Canvas, `${where}: the art sits on the system Canvas colour`);
+  const fixed = new Set();
+  const weak = new Set();
+  let worst = { mark: Infinity, text: Infinity };
+  let n = 0;
+  for (const p of paints) {
+    const c = rgbOf(p.paint);
+    const surface = rgbOf(p.surface)?.rgb ?? canvas;
+    if (!c) {
+      fixed.add(`${p.name} ${p.kind} ${p.paint}`);
+      continue;
+    }
+    if (!system.has(p.paint)) fixed.add(`${p.name} ${p.kind} ${p.paint}`);
+    if (p.name.includes("@openface")) continue;
+    const shown = blend(c.rgb, surface, c.a * p.alpha * p.opacity);
+    const r = ratio(shown, surface);
+    if (r < 1.02) continue; // painted in the surface colour: a surface or a halo
+    n += 1;
+    const need = p.text && p.kind === "fill" ? 4.5 : 3;
+    if (p.text && p.kind === "fill") worst.text = Math.min(worst.text, r);
+    else worst.mark = Math.min(worst.mark, r);
+    if (r < need) weak.add(`${p.name} ${p.kind} ${p.paint} ${r.toFixed(2)}:1 (needs ${need})`);
+  }
+  t.none([...fixed], `${where}: every paint on the art is a system colour`);
+  t.none([...weak], `${where}: every mark has 3:1 and every label 4.5:1 against its surface (${n} paints)`);
+  return { worstMark: Number(worst.mark.toFixed(2)), worstText: Number(worst.text.toFixed(2)), paints: n, sys };
+}
+
+/** Colours of rendered pixels, read from a screenshot. */
+async function pixelsAt(page, points) {
+  const b64 = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ({ b64, points }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext("2d");
+      g.drawImage(bmp, 0, 0);
+      return points.map(([x, y]) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3));
+    },
+    { b64, points },
+  );
+}
+
+/** Screen points on named marks of the empty board: a hole recess, the bare board between four holes, a rail stripe,
+ * a battery lead, a cutaway copper strip, a tester ray. Null where the mark is not drawn. */
+function markPoints(page) {
+  return page.evaluate(() => {
+    const centre = (sel) => {
+      const e = document.querySelector(sel);
+      if (!e) return null;
+      const b = e.getBoundingClientRect();
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    const along = (sel, at = 0.5) => {
+      const e = document.querySelector(sel);
+      if (!e || !e.getTotalLength) return null;
+      const p = e.getPointAtLength(e.getTotalLength() * at).matrixTransform(e.getScreenCTM());
+      return [p.x, p.y];
+    };
+    const a = centre('[data-hole="a7"]');
+    const b = centre('[data-hole="b8"]');
+    const c = centre('[data-hole="b7"]');
+    return {
+      recess: a,
+      board: a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null,
+      betweenHoles: a && c ? [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2] : null,
+      railStripe: along('[data-rail][data-powered="true"] .l4-rail-stripe') ?? along(".l4-rail-stripe"),
+      lead: along(".l4-lead-wire", 0.3),
+      testerRay: along(".l4-tester-ray"),
+      ledRay: along(".l4-rays path"),
+      cutaway: document.querySelector("[data-board]")?.dataset.cutaway === "true",
+    };
+  });
+}
+
+/** The same marks, measured on the rendered pixels: each against the bare board beside it. */
+async function pixelChecks(t, page, where) {
+  const m = await markPoints(page);
+  const names = (m.cutaway ? ["betweenHoles"] : ["recess", "railStripe", "lead"]).concat(["testerRay", "ledRay"]).filter((k) => m[k]);
+  const sysCanvas = rgbOf(await page.evaluate(() => {
+    const e = document.createElement("span");
+    e.style.color = "Canvas";
+    document.body.append(e);
+    const c = getComputedStyle(e).color;
+    e.remove();
+    return c;
+  })).rgb;
+  const px = await pixelsAt(page, [m.board, ...names.map((k) => m[k])]);
+  const surface = m.cutaway ? sysCanvas : px[0];
+  if (!m.cutaway) t.ok(ratio(px[0], sysCanvas) < 1.05, `${where}: the bare board's pixels are the system Canvas colour`, JSON.stringify([px[0], sysCanvas]));
+  const measured = {};
+  names.forEach((k, i) => {
+    const r = ratio(px[i + 1], surface);
+    measured[k === "betweenHoles" ? "copper" : k] = Number(r.toFixed(2));
+    t.ok(r >= 3, `${where}: ${k === "betweenHoles" ? "cutaway copper" : k} pixels have 3:1 against the board pixels`, `${r.toFixed(2)}:1 ${JSON.stringify(px[i + 1])} on ${JSON.stringify(surface)}`);
+  });
+  return measured;
+}
+
+// Engineering depth open in a short window: the rail does not scroll and the heading stays on screen.
+const DEPTH_MODES = [
+  { tag: "normal" },
+  { tag: "forced-light", forced: true },
+  { tag: "forced-dark", forced: true, scheme: "dark" },
+];
+for (const size of [
+  { width: 1280, height: 640 },
+  { width: 1280, height: 720 },
+  { width: 1366, height: 768 },
+]) {
+  for (const mode of DEPTH_MODES) {
+    gate(`depth-fit-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1" }, async ({ t, d, page, shot }) => {
+      const fit = async (where) => {
+        const m = await page.evaluate(() => {
+          const rail = document.querySelector(".il-card-body");
+          const rb = rail.getBoundingClientRect();
+          const hb = document.querySelector("#l4-heading").getBoundingClientRect();
+          const db = document.querySelector(".il-depth-text")?.getBoundingClientRect();
+          return { scroll: rail.scrollHeight, client: rail.clientHeight, top: rail.scrollTop, docScroll: document.documentElement.scrollHeight, inner: innerHeight, heading: { top: hb.top, bottom: hb.bottom, h: hb.height }, depthBottom: db ? db.bottom : null, railBottom: rb.bottom };
+        });
+        t.ok(m.scroll <= m.client && m.top === 0, `${where}: the rail has 0 px of overflow`, `${m.scroll}/${m.client}, scrolled ${m.top}`);
+        t.ok(m.docScroll <= m.inner, `${where}: the page does not scroll`, `${m.docScroll}/${m.inner}`);
+        t.ok(m.heading.h > 0 && m.heading.top >= 0 && m.heading.bottom <= m.inner, `${where}: the heading is on screen`, JSON.stringify(m.heading));
+        t.ok(m.depthBottom !== null && m.depthBottom <= m.railBottom + 0.5, `${where}: the open depth line ends inside the rail`, `${m.depthBottom} vs ${m.railBottom}`);
+        t.note(where, `${m.scroll}/${m.client}`);
+      };
+      await d.act("skip");
+      await d.waitScreen("s2");
+      // The pair that overflowed in review: predict 2, why 0.
+      await d.pick("predict", 2);
+      await d.primary();
+      await d.pick("why", 0);
+      await d.primary();
+      await d.s2Readings();
+      await d.primary();
+      await d.poke('[data-reconcile="0"]');
+      await d.poke(".il-depth-toggle");
+      let s = await d.snap();
+      t.eq([s.pair, s.depthText], [pairKey(2, 0), L("l4.s2.eng")], "Screen 2, pair (2, 0): Engineering depth is open");
+      await fit("Screen 2 depth open");
+      await copyChecks(t, page, "Screen 2 depth open");
+      await shot("s2-depth-open");
+      await d.primary();
+      await d.waitScreen("s3");
+      await d.act("cutaway");
+      for (const zone of ["row", "trench", "rail"]) await d.poke(`[data-zone-btn="${zone}"]`);
+      await d.poke(".il-depth-toggle");
+      s = await d.snap();
+      t.ok(!!s.depthText && s.depthText !== L("l4.s2.eng"), "Screen 3: Engineering depth is open", s.depthText ?? "none");
+      await fit("Screen 3 depth open");
+      await copyChecks(t, page, "Screen 3 depth open");
+      if (mode.forced) t.note("contrast", await contrastChecks(t, page, "Screen 3 depth open"));
+      await shot("s3-depth-open");
+    });
+  }
+}
+
+// Stacked dock: a seated slot's text keeps clear of its border.
+for (const mode of DEPTH_MODES) {
+  gate(`stacked-slots-1024x768-${mode.tag}`, { width: 1024, height: 768, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    const b = await d.board();
+    t.eq((await d.snap()).layout, "stacked", "1024x768 is the stacked layout");
+    await d.place("resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`);
+    await d.place("led", `${b.g[1]}${b.r[0]}`, `${b.g[1]}${b.r[2]}`);
+    await d.place("jumper1", `${b.g[2]}${b.r[2]}`, `${b.M}${b.r[2]}`);
+    await d.place("jumper2", `${b.g[3]}${b.r[3]}`, `${b.far[1]}${b.r[4]}`);
+    await d.place("jumper3", `${b.far[2]}${b.r[3]}`, `${b.far[3]}${b.r[4]}`);
+    const slots = await page.evaluate(() =>
+      [...document.querySelectorAll(".l4-seated-slot")].map((slot) => {
+        const sb = slot.getBoundingClientRect();
+        const cs = getComputedStyle(slot);
+        const inner = { l: sb.left + parseFloat(cs.borderLeftWidth), r: sb.right - parseFloat(cs.borderRightWidth), t: sb.top + parseFloat(cs.borderTopWidth), b: sb.bottom - parseFloat(cs.borderBottomWidth) };
+        let gap = Infinity;
+        const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) gap = Math.min(gap, r.left - inner.l, inner.r - r.right, r.top - inner.t, inner.b - r.bottom);
+        }
+        return { part: slot.dataset.part, gap: Number(gap.toFixed(2)), w: sb.width, h: sb.height, fits: slot.scrollHeight <= slot.clientHeight + 1 && slot.scrollWidth <= slot.clientWidth + 1 };
+      }),
+    );
+    t.eq(slots.length, 5, "five seated slots");
+    for (const slot of slots) t.ok(slot.gap >= 2 && slot.fits, `${slot.part}: the seated slot's text sits at least 2 px inside its border`, JSON.stringify(slot));
+    t.note("slots", slots);
+    if (mode.forced) t.note("contrast", await contrastChecks(t, page, "all parts seated"));
+    await shot("seated-slots");
+  });
+}
+
+// A rail pair's name stays readable with a jumper lying across it.
+for (const [mode, setup, seed] of DEPTH_MODES.flatMap((m) => [[m, "standard", 4], [m, "covered", 7], [m, "rightPower", 1]])) {
+  gate(`rail-name-over-jumper-${setup}-${mode.tag}`, { forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    t.eq((await d.board()).variant, setup, `this seed deals the ${setup} setup`);
+    /** Pixels inside each rail name's box that carry the label's own colour. */
+    const ink = async () => {
+      const labels = await page.evaluate(() =>
+        [...document.querySelectorAll("[data-rail-name]")].map((e) => {
+          const b = e.getBoundingClientRect();
+          return { side: e.dataset.railName, box: [Math.floor(b.x), Math.floor(b.y), Math.ceil(b.width), Math.ceil(b.height)], fill: getComputedStyle(e).fill, afterParts: [...document.querySelectorAll("[data-seated]")].every((p) => p.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) };
+        }),
+      );
+      const b64 = (await page.screenshot()).toString("base64");
+      const masks = await page.evaluate(
+        async ({ b64, labels }) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const c = new OffscreenCanvas(bmp.width, bmp.height);
+          const g = c.getContext("2d");
+          g.drawImage(bmp, 0, 0);
+          return labels.map(({ box, fill }) => {
+            const want = /rgba?\(([^)]+)\)/.exec(fill)[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+            const data = g.getImageData(...box).data;
+            const mask = [];
+            for (let i = 0; i < data.length; i += 4) mask.push(Math.abs(data[i] - want[0]) + Math.abs(data[i + 1] - want[1]) + Math.abs(data[i + 2] - want[2]) < 90 ? 1 : 0);
+            return mask;
+          });
+        },
+        { b64, labels },
+      );
+      return labels.map((l, i) => ({ ...l, mask: masks[i] }));
+    };
+    const before = await ink();
+    t.eq(before.map((l) => l.side).sort(), ["left", "right"], "both rail pairs are named");
+    // The reviewer's jumper, g6 to z6, and its mirror on the left rails.
+    await d.place("jumper1", "g6", "z6");
+    await d.place("jumper2", "d6", "w6");
+    const overlap = await page.evaluate(() => {
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return [...document.querySelectorAll("[data-rail-name]")].map((e) => [e.dataset.railName, [...document.querySelectorAll("[data-seated] .l4-jacket")].some((j) => hit(j.getBoundingClientRect(), e.getBoundingClientRect()))]);
+    });
+    t.note("jumperBoxMeetsLabelBox", overlap);
+    const after = await ink();
+    for (const l of after) {
+      const was = before.find((x) => x.side === l.side);
+      const total = was.mask.reduce((n, v) => n + v, 0);
+      const kept = was.mask.reduce((n, v, i) => n + (v && l.mask[i] ? 1 : 0), 0);
+      const now = l.mask.reduce((n, v) => n + v, 0);
+      t.ok(l.afterParts, `${l.side} rail name is painted after every seated part`);
+      t.ok(total > 40 && kept >= total * 0.97, `${l.side} rail name keeps its glyph pixels with a jumper across it`, `${kept}/${total}`);
+      t.ok(now <= total * 1.6, `${l.side} rail name is not swallowed by the jumper's colour (its halo keeps the gaps)`, `${now} label-coloured pixels in the box, ${total} before`);
+      t.note(`${l.side}Ink`, { before: total, kept, after: now });
+    }
+    if (mode.forced) t.note("contrast", await contrastChecks(t, page, "jumpers across the rail names"));
+    await shot("rail-names-over-jumpers");
+  });
+}
+
 // ── Full playthroughs ─────────────────────────────────────────────────────────
 
 const PLAYS = [
-  { name: "play-1280x640", width: 1280, height: 640 },
-  { name: "play-1280x640-reduced", width: 1280, height: 640, reduced: true },
-  { name: "play-1280x640-forced", width: 1280, height: 640, forced: true },
-  { name: "play-1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true },
-  { name: "play-1024x768", width: 1024, height: 768 },
-  { name: "play-1280x800", width: 1280, height: 800 },
-  { name: "play-1440x900", width: 1440, height: 900 },
+  { name: "play-1280x640", width: 1280, height: 640, seed: 7 },
+  { name: "play-1280x640-reduced", width: 1280, height: 640, reduced: true, seed: 20 },
+  { name: "play-1280x640-forced", width: 1280, height: 640, forced: true, seed: 33 },
+  { name: "play-1280x640-forced-reduced", width: 1280, height: 640, forced: true, reduced: true, seed: 46 },
+  { name: "play-1024x768", width: 1024, height: 768, seed: 59 },
+  { name: "play-1280x800", width: 1280, height: 800, seed: 72 },
+  { name: "play-1440x900", width: 1440, height: 900, seed: 85 },
+  // Dark forced colours (the system palette inverted), and the windows between the short and the tall ones.
+  { name: "play-1280x640-forced-dark", width: 1280, height: 640, forced: true, scheme: "dark", seed: 1 },
+  { name: "play-1280x640-forced-dark-reduced", width: 1280, height: 640, forced: true, scheme: "dark", reduced: true, seed: 4 },
+  { name: "play-1024x768-forced-dark", width: 1024, height: 768, forced: true, scheme: "dark", seed: 7 },
+  { name: "play-1024x768-forced", width: 1024, height: 768, forced: true, seed: 2 },
+  { name: "play-1280x720", width: 1280, height: 720, seed: 3 },
+  { name: "play-1366x768", width: 1366, height: 768, seed: 5 },
 ];
 for (const [index, play] of PLAYS.entries()) {
   // Different seeds so the playthroughs between them meet all three Screen 5 setups.
-  gate(play.name, { ...play, seed: 7 + index * 13, timeout: 300000 }, async ({ t, d, page, shot, opts }) => {
+  void index;
+  gate(play.name, { ...play, timeout: 300000 }, async ({ t, d, page, shot, opts }) => {
     const sizes = {};
+    const contrast = {};
+    const pixels = {};
     const stop = async (name, screenNo) => {
       const s = await d.snap();
       t.eq([s.progress, s.heading, s.h1], [fill(L("l4.runner.progressAria"), { current: String(screenNo), total: "5" }), fill(L("l4.runner.progressAria"), { current: String(screenNo), total: "5" }), [L("l4.meta.title")]], `${name}: progress line and one h1`);
       sizes[name] = geoChecks(t, await geoProbe(page), name);
       await copyChecks(t, page, name);
+      if (opts.forced) {
+        // Both forced palettes: computed paints at every stop, rendered pixels where the named marks are in the clear.
+        // Entrances fade in over 180 to 240 ms: measure the settled picture.
+        if (!opts.reduced) await page.waitForTimeout(320);
+        const c = await contrastChecks(t, page, name);
+        contrast[name] = [c.worstMark, c.worstText, c.paints];
+        contrast.system = c.sys;
+        if (["s1-entry", "s1-connected", "s3-cutaway", "s4-entry", "s4-lit", "s5-entry", "s5-solved"].includes(name)) pixels[name] = await pixelChecks(t, page, name);
+      }
       await shot(name);
       return s;
     };
@@ -2200,6 +2736,10 @@ for (const [index, play] of PLAYS.entries()) {
     s = await stop("s1-after-replay", 1);
     t.eq([s.screen, s.pill], ["s1", L("l4.canvas.breadboard")], "Replay from start returns to a bare Screen 1");
     t.note("sizes", sizes);
+    if (opts.forced) {
+      t.note("contrast", contrast);
+      t.note("pixels", pixels);
+    }
   });
 }
 
