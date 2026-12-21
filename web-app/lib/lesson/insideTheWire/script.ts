@@ -1,15 +1,11 @@
-// "Inside the wire" (Electronics lesson id 2) desktop cards. Teaching copy is Lesson Leo's final spec for Collin item
-// 564 (~/Developer/ohmie-decks/ch1-next2-desktop-specs.html, 2026-12-20), word for word. Strings marked
-// `// web copy, not Leo's` fill gaps and need his pass. Caps (D-1877): teaching <= 25 words, explanations <= 30,
-// prompts <= 8, stems <= 20, options <= 6. Pinned by script.test.ts.
-
 // "Inside Copper & Insulation" (desktop Chapter 1 lesson 2, source Electronics id 2) teaching copy.
 //
 // Lesson Leo's revised Section 1 spec (2026-12-20, http://training-pc.tailf7435c.ts.net:8791/ch1-section1-reordered-specs.html)
 // merges "Inside the wire" with the solid half of "Conductors & insulators": Cards 1, 2, 4 and 6 keep his Inside the
 // wire copy word for word, Card 3 (+/- push/pull), Card 5 (five solid samples) and the recap are his new lines, and
 // Card 7 reuses his two-layer classifier lines from the earlier Conductors & insulators spec (salt water and the wet
-// cloth cut). Strings marked `// web copy, not Leo's` fill gaps and need his pass. Caps: D-1877.
+// cloth cut). Strings marked `// web copy, not Leo's` fill gaps and need his pass. Caps (D-1877): teaching <= 25
+// words, explanations <= 30, prompts <= 8, stems <= 20, options <= 6. Pinned by wireBench.test.ts (wireCopyBudgets).
 
 import { MATERIALS, conducts, lampReading, probeReading, type ClassifierState } from "./materials";
 

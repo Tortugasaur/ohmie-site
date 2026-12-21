@@ -3,7 +3,31 @@
 Branch `Tortugasaur/web-guest-lesson-desktop`, local only (no push, deploy, production, marketing or iOS). Written
 2026-12-20. Read `docs/HANDOFF-switch-it-on-desktop.md` first for the shared bench, tokens and rules.
 
-## READ FIRST: state at d89213e (2026-12-20, evening)
+## READ FIRST: state after Inside Copper & Insulation (2026-12-20, late)
+
+DONE (commit "feat(web-app): Inside Copper & Insulation desktop lesson behind private QA route"): desktop Chapter 1
+lesson 2 runs at `/qa/inside-copper-insulation` (saves nothing). `electronics:2` is registered as bespoke
+`insideCopperInsulation` (`components/lesson/insideTheWire/InsideCopperLesson.tsx`, insets in `MaterialInsets.tsx` +
+`WireInsets.tsx`) and writes only to `desktopPreviewStore("inside-copper-insulation")`; it stays CLOSED in readiness
+until Leo and Darren review. Model: `lib/lesson/insideTheWire/materials.ts` (Card 3 push/pull, 5 solid samples + bay,
+two-layer classifier A/B/C; C never passes at 0% push in either order) with `materials.test.ts`; copy in `script.ts`
+(web-copy strings marked); glue in `wireLesson.ts`. Verified in Chromium: mouse walk at 1440x900, 1280x800, 1024x768
+(zero page scroll, no console errors), keyboard-only with reduced motion, QA saves no key, /learn/2 and /try?lesson=2
+show Coming soon. Review page: http://training-pc.tailf7435c.ts.net:8791/inside-copper-review.html. QA scripts:
+/home/luigi/.orca/chat-scratch/365f52f598cb0db06e9bde6faee41a46/qa/icw-mouse.mjs, icw-keys.mjs, icw-closed.mjs.
+
+Quality rules (Collin msg_3f12ee69b18f, /home/luigi/.orca/bots/coordinator-collin/memory/ohmie-quality.md): every new
+string goes through Humanizer (Neon High), every visual gets independent Astra and Fable design takes, all electronics
+engineering gets separate Astra and Fable audits. Collin runs them; do not duplicate. Flag new text, visuals and
+engineering changes for coverage before acceptance.
+
+NEXT: Wire Your First Circuit (source 11), then Ship & Debug (desktop key, provenance 28) per Leo's spec
+http://training-pc.tailf7435c.ts.net:8791/ch1-section1-reordered-specs.html sections 3-4 and Darren's Part B (Collin
+msg_8ca01667fb58). Grade by topology; never "dark = zero current" (same-strip bypass at 3 V = 13.6 mA, 6 V doubled
+battery = 18.2 mA, 20 mA only as the selected virtual part limit, no smoke or damage claims). Add the Ship & Debug
+teaser (Leo's L3 Card 8 Up Next) to `desktopChapter1.ts`.
+
+## Earlier state at d89213e (2026-12-20, evening)
 
 DONE and reported to Collin (reply msg_bef47e431e92; review page
 http://training-pc.tailf7435c.ts.net:8791/desktop-ch1-roadmap-review.html, QA scripts in
