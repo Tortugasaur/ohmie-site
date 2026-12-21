@@ -26,6 +26,7 @@ import {
   isLit,
   isRestored,
   makeBench,
+  openClips,
   readoutLive,
   readoutVisual,
   sliderValueText,
@@ -576,6 +577,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         socketCallout={card.id === "c3" && phase === "predict"}
         card4={card.id === "c4" && !replay.active ? { drifting: c4Drifting, markerKey: `c4-${c4Run}` } : null}
         clipCallouts={card.id === "c5" && !replay.active}
+        clipLegend={card.id === "c5" && !replay.active && disc.observed && openClips(bench).length === 0}
       />
     );
   }

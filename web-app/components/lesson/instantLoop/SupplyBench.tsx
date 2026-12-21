@@ -50,6 +50,16 @@ const CLIP_CALLOUT: Record<ClipId, { x: number; y: number; anchor: "start" | "en
   supplyMinus: { x: 20, y: 362, anchor: "start" },
 };
 
+/** Card 5 completed (Sheet C v4.3 C6): every clip numbered 1-6 from supply +, with its place and side. */
+const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start" | "end" }; badge: Pt }> = {
+  supplyPlus: { box: { x: 20, y: 170, anchor: "start" }, badge: { x: 222, y: 230 } },
+  lampIn: { box: { x: 20, y: 56, anchor: "start" }, badge: { x: 274, y: 143 } },
+  lampOut: { box: { x: 620, y: 56, anchor: "end" }, badge: { x: 368, y: 143 } },
+  switchBulb: { box: { x: 492, y: 138, anchor: "end" }, badge: { x: 564, y: 150 } },
+  switchSupply: { box: { x: 492, y: 296, anchor: "end" }, badge: { x: 564, y: 330 } },
+  supplyMinus: { box: { x: 20, y: 364, anchor: "start" }, badge: { x: 222, y: 341 } },
+};
+
 const GAP = CLIP_GAP;
 
 /** "Plus-side clip at bulb supply end" → title "Plus-side clip", place "Bulb supply end" (verified names, split). */
@@ -110,6 +120,8 @@ export interface SupplyBenchProps {
   card4?: { drifting: boolean; markerKey: string } | null;
   /** Card 5: clip callouts (teaching only; never during fault finding). */
   clipCallouts?: boolean;
+  /** Card 5 completed with every clip closed: all six clips numbered and named. */
+  clipLegend?: boolean;
 }
 
 export function SupplyBench(props: SupplyBenchProps) {
@@ -306,7 +318,23 @@ export function SupplyBench(props: SupplyBenchProps) {
         </g>
       ) : null}
 
-      {props.clipCallouts && clips
+      {props.clipLegend && clips
+        ? CLIP_IDS.map((id, i) => {
+            const place = CLIP_LEGEND[id];
+            const parts = clipParts(id);
+            return (
+              <g key={id} aria-hidden="true">
+                <Callout x={place.box.x} y={place.box.y} w={150} anchor={place.box.anchor} title={`${i + 1}. ${parts.place}`} sub={parts.title} to={CLIP_POINTS[id]} />
+                <circle cx={place.badge.x} cy={place.badge.y} r={9} fill="#FFFFFF" stroke={COLORS.ink} strokeWidth={1.6} />
+                <text x={place.badge.x} y={place.badge.y + 4} textAnchor="middle" fontSize={11.5} fontWeight={800} fill={COLORS.ink}>
+                  {i + 1}
+                </text>
+              </g>
+            );
+          })
+        : null}
+
+      {props.clipCallouts && !props.clipLegend && clips
         ? (open.length === 1 ? [open[0], open[0] === "lampIn" ? "lampOut" : open[0] === "lampOut" ? "lampIn" : isPlusSide(open[0]) ? "lampOut" : "lampIn"] : open.length === 0 ? ["lampIn", "lampOut"] : [])
             .map((id) => id as ClipId)
             .map((id) => {
