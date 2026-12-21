@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { L4, L4_CANONICAL_SHA256, L4_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1";
+const APPROVED_SHA256 = "3c41ccf966bc959196d3e285b2d8861872bea08c8d539429208cc8928681125a";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/buildBeacon");
 const uiDir = join(root, "components/lesson/buildBeacon");
@@ -40,7 +40,7 @@ describe("canonical copy", () => {
   });
 
   it("generates contract.ts key for key and value for value", () => {
-    expect(pieces).toHaveLength(253);
+    expect(pieces).toHaveLength(259);
     expect(Object.keys(L4)).toEqual(pieces.map((p) => p.id));
     for (const piece of pieces) expect((L4 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
   });

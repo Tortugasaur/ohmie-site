@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 3c41ccf966bc959196d3e285b2d8861872bea08c8d539429208cc8928681125a. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -169,15 +169,16 @@ export const L4 = {
   "l4.s4.paneAria": "Guided protected LED beacon build",
   "l4.s4.entryLive": "Guided build. Watch Professor Ohmie wire a protected red LED beacon, then finish placing the LED and return jumper.",
   "l4.s4.textModel": "Moving off the tester means adding the supplied protective series resistor yourself. Watch Professor Ohmie model the beacon path first.",
-  "l4.s4.step1Label": "Step 1: Resistor from + rail",
+  "l4.s4.step1Label": "Step 1: Resistor across two strips",
   "l4.s4.step2Label": "Step 2: LED across two strips",
-  "l4.s4.step3Label": "Step 3: Return to − rail",
+  "l4.s4.step3Label": "Step 3: Loop closed between rails",
   "l4.s4.traceBtn": "Watch Professor build",
   "l4.s4.traceBtnAria": "Step through Professor Ohmie's protected beacon build",
   "l4.s4.liveModelDone": "Professor Ohmie showed the series resistor feeding row 3, the LED bridging row 3 to row 5, and a jumper returning to minus.",
   "l4.s4.textBuild": "The protective series resistor connects the plus rail to row 3. Place the red LED and return jumper, then switch on.",
+  "l4.s4.textBuildCustom": "Wire the protective series resistor and forward red LED in one loop between the left power rails, then switch on.",
   "l4.s4.prompt": "Wire LED and jumper, then switch on.",
-  "l4.s4.promptLed": "Place the red LED across two rows.",
+  "l4.s4.promptLed": "Place the red LED across two strips.",
   "l4.s4.promptJumper": "Connect the minus strip to the − rail.",
   "l4.s4.promptSwitchOn": "Flip the switch on to light the beacon.",
   "l4.s4.promptRemoveShort": "Remove the rail short to reset cutoff.",
@@ -185,12 +186,14 @@ export const L4 = {
   "l4.s4.promptConnectResistorStrip": "Connect LED longer leg to resistor strip.",
   "l4.s4.promptSolved": "Protected red LED beacon lit.",
   "l4.s4.wrongSameRowLed": "Both LED legs sit in the same five-hole row, bypassing the LED. Place the legs in two separate strips.",
+  "l4.s4.wrongSameRailLed": "Both LED legs sit in the same power rail, bypassing the LED. Place the legs on two separate strips.",
   "l4.s4.wrongReversedLed": "The LED is backwards. Match its longer leg to the resistor's strip and its flat rim edge toward minus.",
   "l4.s4.wrongRowMismatch": "One part misses the shared row. Plug the LED longer leg into row 3 and the return jumper into the shorter leg's strip.",
   "l4.s4.wrongUnprotected": "Safety cutoff tripped. Route current through the supplied protective series resistor instead of wiring the LED straight to the power rails.",
   "l4.s4.wrongShort": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails together.",
   "l4.s4.wrongSameRowResistor": "Both resistor legs sit in one five-hole strip, bypassing protection. Place the resistor across two separate strips.",
-  "l4.s4.wrongResistorUnseated": "Keep the supplied series resistor bridged from the powered plus rail to an open five-hole strip.",
+  "l4.s4.wrongSameRailResistor": "Both resistor legs sit in the same power rail, bypassing protection. Place the resistor across two separate strips.",
+  "l4.s4.wrongResistorUnseated": "Place the supplied protective resistor in series with the red LED across two separate strips.",
   "l4.s4.wrongSwitchOff": "Your protected beacon loop is complete, but the switch is off. Flip the switch on to light the LED.",
   "l4.s4.lockContinue": "Watch the build, then wire the beacon.",
   "l4.s4.lockBuild": "Light the guided beacon to continue.",
@@ -217,8 +220,9 @@ export const L4 = {
   "l4.s5.hint2Short": "Hint 2: Remove the direct wire path connecting the plus and minus power rails together.",
   "l4.s5.hint2Unprotected": "Hint 2: Place the supplied protective series resistor in line with the red LED before matching polarity.",
   "l4.s5.hint2LedBypassed": "Hint 2: Both LED legs sit in the same five-hole strip, bypassing the LED. Place its legs in two separate strips.",
+  "l4.s5.hint2LedSameRail": "Hint 2: Both LED legs sit in the same power rail, bypassing the LED. Place its legs on two separate strips.",
   "l4.s5.hint2LedJumperBypassUnique": "Hint 2: The jumper from {hole1} to {hole2} bridges both LED legs, bypassing the LED. Remove or move that jumper.",
-  "l4.s5.hint2LedJumperBypass": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its rows.",
+  "l4.s5.hint2LedJumperBypass": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its legs.",
   "l4.s5.hint2Polarity": "Hint 2: Your parts connect in series, but the LED is reversed. Flip it so the longer leg faces the plus side.",
   "l4.s5.hint2Open": "Hint 2: Check that each connecting lead shares a five-hole strip on the same side of the trench, and both rails join the loop.",
   "l4.s5.solvedUnaided": "Entrance beacon lit unaided. Your layout formed a protected series loop without hints or safety cutoffs.",
@@ -241,8 +245,10 @@ export const L4 = {
   "l4.s5.bestRecovered": "Session best: +25 XP (after cutoff)",
   "l4.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: bumping the fort knocks the beacon out.",
   "l4.s5.skippedRecapExhausted": "Preview reached via skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l4.s5.skippedRecapMastered": "Skipped in preview. Your +30 XP unaided mastery score is saved, so further rounds stay practice with 0 new XP.",
   "l4.s5.skippedPriorSolved": "Protected beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
   "l4.s5.skippedPriorSolvedExhausted": "Protected beacon lit after a preview skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP.",
+  "l4.s5.skippedPriorSolvedMastered": "Protected beacon lit after a preview skip. Your +30 XP unaided mastery score is saved, and extra rounds stay practice.",
   "l4.s5.tryFreshBtn": "Try a fresh board setup",
   "l4.s5.practiceAnotherBtn": "Practice another layout",
   "l4.s5.replayTextFresh": "A fresh breadboard setup waits on the bench. Assemble any valid protected red LED beacon without hints.",
@@ -259,7 +265,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1";
+export const L4_CANONICAL_SHA256 = "3c41ccf966bc959196d3e285b2d8861872bea08c8d539429208cc8928681125a";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

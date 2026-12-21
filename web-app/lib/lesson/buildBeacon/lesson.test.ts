@@ -16,6 +16,10 @@ import {
   probeReading,
   s4Cues,
   s4Steps,
+  s4BuildText,
+  shortJumpers,
+  unseenVariants,
+  S4_STEP_LABELS,
   s5Diagnosis,
   ledBypassJumper,
   fill,
@@ -498,14 +502,18 @@ describe("Screen 4: steps and cues follow the board's connectivity", () => {
     const led = run(atS4Build(), seat("led", "c3", "c5"));
     expect(s4Steps(led).steps).toEqual(["done", "done", "current"]);
     expect(s4Steps(run(led, seat("jumper1", "e5", "x5"))).steps).toEqual(["done", "done", "done"]);
-    // A jumper that misses the LED's strip, an LED that misses the resistor's strip, a reversed LED: not ticked.
+    // Each part across two strips is ticked for what it is; the loop is ticked only when it is really closed: not
+    // with a jumper that misses the LED's strip, an LED that misses the resistor's strip, or a reversed LED.
     expect(s4Steps(run(led, seat("jumper1", "e6", "x5"))).steps).toEqual(["done", "done", "current"]);
-    expect(s4Steps(run(atS4Build(), seat("led", "c4", "c5"))).steps).toEqual(["done", "current", "todo"]);
-    expect(s4Steps(run(atS4Build(), [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5")])).steps).toEqual(["done", "current", "todo"]);
-    // Taking the resistor out unticks everything after it, whatever else is seated.
+    expect(s4Steps(run(atS4Build(), seat("led", "c4", "c5"))).steps).toEqual(["done", "done", "current"]);
+    expect(s4Steps(run(atS4Build(), [...seat("led", "c5", "c3"), ...seat("jumper1", "e5", "x5")])).steps).toEqual(["done", "done", "current"]);
+    // A part with both legs in one strip, or in one rail, is not across two strips.
+    expect(s4Steps(run(atS4Build(), seat("led", "c4", "d4"))).steps).toEqual(["done", "current", "todo"]);
+    expect(s4Steps(run(atS4Build(), seat("led", "x3", "x7"))).steps).toEqual(["done", "current", "todo"]);
+    // Taking the resistor out unticks its step and the loop; the LED stays across its two strips.
     const noResistor = run(led, [...seat("jumper1", "e5", "x5"), { type: "removePart", part: "resistor" }]);
-    expect(s4Steps(noResistor).steps).toEqual(["current", "todo", "todo"]);
-    expect(s4Steps(run(led, [{ type: "moveEnd", part: "resistor", end: "b" }])).steps).toEqual(["current", "todo", "todo"]);
+    expect(s4Steps(noResistor).steps).toEqual(["current", "done", "todo"]);
+    expect(s4Steps(run(led, [{ type: "moveEnd", part: "resistor", end: "b" }])).steps).toEqual(["current", "done", "todo"]);
     // The finished build is all ticked.
     expect(s4Steps(run(atS4Build(), S4_BUILD))).toEqual({ phase: "build", steps: ["done", "done", "done"] });
   });
@@ -779,9 +787,9 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     let s = atS5();
     s = step(s, { type: "hint" });
     expect(s.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
-    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null, part: null });
+    expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null, part: null, parts: [] });
     s = step(s, { type: "hint" });
-    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null });
+    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
     expect(s.live).toBe(L4["l4.s5.hint2Switch"]);
     expect(step(s, { type: "hint" })).toBe(s);
     for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2LedJumperBypass", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const)
@@ -815,7 +823,7 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }]);
     // With the switch off, the switch comes first whatever is on the board.
     const off = run(hinted, actions);
-    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null });
+    expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
     const on = step(off, SWITCH);
     expect(s5Diagnosis(on.bench)).toBe(about);
     expect(s5Hint(on)).toMatchObject({ level: 2, text: L4[key as keyof typeof L4], about, part: about === "unprotected" ? "resistor" : about === "short" || about === "open" ? null : "led" });
@@ -832,7 +840,7 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     const s = run(hinted, [...seat("resistor", "w3", "a3"), ...seat("led", "b3", "b5"), ...seat("jumper1", "c3", "c5"), ...seat("jumper2", "d5", "x5"), SWITCH]);
     expect(s5Diagnosis(s.bench)).toBe("ledJumperBypassUnique");
     expect(ledBypassJumper(s.bench.placed)).toBe("jumper1");
-    expect(s5Hint(s)).toEqual({ level: 2, text: fill(L4["l4.s5.hint2LedJumperBypassUnique"], { hole1: "c3", hole2: "c5" }), about: "ledJumperBypassUnique", part: "jumper1" });
+    expect(s5Hint(s)).toEqual({ level: 2, text: fill(L4["l4.s5.hint2LedJumperBypassUnique"], { hole1: "c3", hole2: "c5" }), about: "ledJumperBypassUnique", part: "jumper1", parts: ["jumper1"] });
     expect(s5Hint(s)?.text).not.toMatch(/\{/);
     // Lifting that jumper alone lights the beacon (still assisted).
     const fixed = step(s, { type: "removePart", part: "jumper1" });
@@ -1230,6 +1238,130 @@ describe("mastery never comes back through a skipped run", () => {
     expect(s5View(again)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredNoHint"], thisRun: L4["l4.s5.xpPracticeMastered"], best: L4["l4.s5.bestUnaided"] });
     const hinted = solve(run(again, [{ type: "deal" }, { type: "hint" }]));
     expect(s5View(hinted)).toMatchObject({ line: L4["l4.s5.solvedPracticeMasteredAssisted"], thisRun: L4["l4.s5.xpPracticeMastered"] });
+  });
+});
+
+describe("third repair: rails, either series order, bypass wording, mastered skips", () => {
+  const ledFirst: Action[] = [{ type: "removePart", part: "resistor" }, ...seat("resistor", "x6", "a6"), ...seat("led", "w4", "b6")];
+
+  it("Screen 4 names a power rail as a rail and a half-row as a five-hole strip", () => {
+    for (const [a, b] of [["x3", "x7"], ["w5", "w8"]] as const) {
+      const s = run(atS4Build(), [...seat("led", a, b), SWITCH]);
+      expect(s4LineKey(s)).toBe("l4.s4.wrongSameRailLed");
+      expect(s4Prompt(s)).toBe(L4["l4.s4.promptLed"]);
+      expect(isLit(s)).toBe(false);
+    }
+    expect(s4LineKey(run(atS4Build(), [...seat("led", "c4", "d4"), SWITCH]))).toBe("l4.s4.wrongSameRowLed");
+    const railResistor = run(atS4Build(), [{ type: "removePart", part: "resistor" }, ...seat("resistor", "w2", "w3"), SWITCH]);
+    expect(s4LineKey(railResistor)).toBe("l4.s4.wrongSameRailResistor");
+    const rowResistor = run(atS4Build(), [{ type: "removePart", part: "resistor" }, ...seat("resistor", "a3", "b3"), SWITCH]);
+    expect(s4LineKey(rowResistor)).toBe("l4.s4.wrongSameRowResistor");
+    expect(L4["l4.s4.wrongSameRailLed"]).not.toMatch(/five-hole/);
+    expect(L4["l4.s4.wrongSameRailResistor"]).not.toMatch(/five-hole/);
+  });
+
+  it("Screen 4 LED-first build: the checklist, the line and the Professor's text agree with the board, switch off and on", () => {
+    const base = atS4Build();
+    expect(s4BuildText(base)).toBe(L4["l4.s4.textBuild"]);
+    const off = run(base, ledFirst);
+    expect(s4Steps(off).steps).toEqual(["done", "done", "done"]);
+    expect(s4LineKey(off)).toBe("l4.s4.wrongSwitchOff");
+    expect(s4Prompt(off)).toBe(L4["l4.s4.promptSwitchOn"]);
+    expect(s4BuildText(off)).toBe(L4["l4.s4.textBuildCustom"]);
+    expect(off.s4.done).toBe(false);
+    const on = step(off, SWITCH);
+    expect(on.s4.done).toBe(true);
+    expect(isLit(on)).toBe(true);
+    expect(s4Steps(on).steps).toEqual(["done", "done", "done"]);
+    expect(s4BuildText(on)).toBe(L4["l4.s4.textBuildCustom"]);
+    expect(s4BuildText(on)).not.toMatch(/row 3/);
+    for (const label of S4_STEP_LABELS) expect(label).not.toMatch(/from \+|to −/);
+    // Partway: the resistor alone on the minus side is across two strips; the loop is not closed.
+    const partway = run(base, ledFirst.slice(0, 4));
+    expect(s4Steps(partway).steps).toEqual(["done", "current", "todo"]);
+    expect(s4BuildText(partway)).toBe(L4["l4.s4.textBuildCustom"]);
+    // Resistor-first, the supplied order, reads the same way.
+    const resistorFirst = run(base, [...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5")]);
+    expect(s4Steps(resistorFirst).steps).toEqual(["done", "done", "done"]);
+    expect(s4LineKey(resistorFirst)).toBe("l4.s4.wrongSwitchOff");
+    expect(s4BuildText(resistorFirst)).toBe(L4["l4.s4.textBuild"]);
+    // A reversed LED in the LED-first order gets the reversed line, never the resistor line.
+    const reversed = run(base, [{ type: "removePart", part: "resistor" }, ...seat("resistor", "x6", "a6"), ...seat("led", "b6", "w4"), ...seat("jumper1", "e9", "f9"), SWITCH]);
+    expect(s4LineKey(reversed)).toBe("l4.s4.wrongReversedLed");
+    // A resistor that touches neither LED leg, with every part down, gets the order-neutral resistor line.
+    const apart = run(base, [{ type: "removePart", part: "resistor" }, ...seat("resistor", "g8", "g9"), ...seat("led", "w4", "b6"), ...seat("jumper1", "c6", "h2"), SWITCH]);
+    expect(s4LineKey(apart)).toBe("l4.s4.wrongResistorUnseated");
+  });
+
+  it("Screen 5 tells one rail from one strip, on powered and unpowered rails", () => {
+    const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }, SWITCH]);
+    for (const [a, b] of [["w1", "w10"], ["y1", "y10"], ["x5", "x7"]] as const) {
+      const s = run(hinted, seat("led", a, b));
+      expect(s5Hint(s)).toMatchObject({ about: "ledSameRail", part: "led", text: L4["l4.s5.hint2LedSameRail"] });
+      expect(isLit(s)).toBe(false);
+    }
+    expect(s5Hint(run(hinted, seat("led", "b3", "c3")))).toMatchObject({ about: "ledBypassed", text: L4["l4.s5.hint2LedBypassed"] });
+    expect(L4["l4.s5.hint2LedSameRail"]).not.toMatch(/five-hole/);
+  });
+
+  it("Screen 5 bypass across the trench speaks of the LED's legs, not its rows", () => {
+    const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }, SWITCH]);
+    const s = run(hinted, [...seat("led", "b3", "f3"), ...seat("jumper1", "c3", "e8"), ...seat("jumper2", "d8", "g3")]);
+    expect(s5Hint(s)).toMatchObject({ about: "ledJumperBypass", part: "led", text: L4["l4.s5.hint2LedJumperBypass"] });
+    expect(L4["l4.s5.hint2LedJumperBypass"]).toMatch(/between its legs/);
+    expect(L4["l4.s5.hint2LedJumperBypass"]).not.toMatch(/rows/);
+  });
+
+  it("a rail short marks the wire that makes it", () => {
+    const hinted = run(atS5(), [{ type: "hint" }, { type: "hint" }, SWITCH]);
+    const one = run(hinted, seat("jumper1", "w9", "x9"));
+    expect(s5Hint(one)).toMatchObject({ about: "short", part: null, parts: ["jumper1"] });
+    expect(shortJumpers(one.bench)).toEqual(["jumper1"]);
+    // A chain of two: lifting either clears it, so both are marked. Two separate shorts: no single wire, rails only.
+    const chain = run(hinted, [...seat("jumper1", "w9", "a9"), ...seat("jumper2", "b9", "x9")]);
+    expect(s5Hint(chain)?.parts).toEqual(["jumper1", "jumper2"]);
+    const twice = run(hinted, [...seat("jumper1", "w9", "x9"), ...seat("jumper2", "w8", "x8")]);
+    expect(s5Hint(twice)).toMatchObject({ about: "short", parts: [] });
+  });
+
+  it("a skip after +30 speaks of mastery, never of exhaustion, while setups are still unseen", () => {
+    const FULL: Action[] = [...S1_WORK, CONT, ...S2_WORK(), CONT, ...S3_WORK, CONT, ...S4_WORK, CONT];
+    const SKIP4: Action[] = Array.from({ length: 4 }, () => ({ type: "skip" }) as Action);
+    const mastered = solve(atS5());
+    expect(mastered.best).toBe("unaided");
+    expect(mastered.seen).toHaveLength(1);
+    // A: Practice another layout, then skip Screen 5 unsolved.
+    const recap = run(mastered, [{ type: "deal" }, { type: "skip" }]);
+    expect(recap.seen.length).toBeLessThan(3);
+    expect(s5View(recap)).toMatchObject({ text: L4["l4.s5.skippedRecapMastered"], thisRun: L4["l4.s5.xpSkipped"], best: L4["l4.s5.bestUnaided"] });
+    expect(recap.live).toBe(L4["l4.s5.skippedRecapMastered"]);
+    // B: Replay from start, skip Screens 1 to 4, solve the next board.
+    const skippedSolve = solve(run(mastered, [{ type: "restart" }, ...SKIP4]));
+    expect(skippedSolve.seen.length).toBeLessThan(3);
+    expect(skippedSolve.result).toMatchObject({ outcome: "skipped", xp: 0 });
+    expect(s5View(skippedSolve)).toMatchObject({ line: L4["l4.s5.skippedPriorSolvedMastered"], thisRun: L4["l4.s5.xpSkipped"], best: L4["l4.s5.bestUnaided"], dealLabel: null });
+    expect(skippedSolve.best).toBe("unaided");
+    for (const key of ["l4.s5.skippedRecapMastered", "l4.s5.skippedPriorSolvedMastered"] as const) expect(L4[key]).not.toMatch(/Every board setup/);
+    // Mastery still wins once every setup has appeared.
+    let all = mastered;
+    for (let i = 0; i < 3; i += 1) all = solve(step(all, { type: "deal" }));
+    expect(unseenVariants(all.seen)).toHaveLength(0);
+    expect(s5View(solve(run(all, [{ type: "restart" }, ...SKIP4])))?.line).toBe(L4["l4.s5.skippedPriorSolvedMastered"]);
+    // Exhaustion without mastery keeps the exhausted lines (covered by Test A and zero best above).
+    const clean = solve(run(skippedSolve, [{ type: "restart" }, ...FULL]));
+    expect(clean.result).toMatchObject({ outcome: "practice", xp: 0 });
+    expect(clean.best).toBe("unaided");
+  });
+
+  it("Reset board with nothing seated does nothing, part in hand or not", () => {
+    const fresh = atS5();
+    expect(step(fresh, { type: "clearBoard" })).toBe(fresh);
+    const holding = step(fresh, { type: "pickPart", part: "led" });
+    expect(step(holding, { type: "clearBoard" })).toBe(holding);
+    expect(holding.attempt?.touched).toBe(false);
+    expect(s5View(holding)?.line).toBe(L4["l4.s5.neutralInitial"]);
+    const oneLeg = step(holding, tap("b3"));
+    expect(step(oneLeg, { type: "clearBoard" })).toBe(oneLeg);
   });
 });
 

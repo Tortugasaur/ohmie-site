@@ -842,7 +842,7 @@
         {
           "id": "l4.s4.step1Label",
           "role": "option",
-          "new": "Step 1: Resistor from + rail"
+          "new": "Step 1: Resistor across two strips"
         },
         {
           "id": "l4.s4.step2Label",
@@ -852,7 +852,7 @@
         {
           "id": "l4.s4.step3Label",
           "role": "option",
-          "new": "Step 3: Return to − rail"
+          "new": "Step 3: Loop closed between rails"
         },
         {
           "id": "l4.s4.traceBtn",
@@ -875,6 +875,11 @@
           "new": "The protective series resistor connects the plus rail to row 3. Place the red LED and return jumper, then switch on."
         },
         {
+          "id": "l4.s4.textBuildCustom",
+          "role": "teaching_page",
+          "new": "Wire the protective series resistor and forward red LED in one loop between the left power rails, then switch on."
+        },
+        {
           "id": "l4.s4.prompt",
           "role": "bench_prompt",
           "new": "Wire LED and jumper, then switch on."
@@ -882,7 +887,7 @@
         {
           "id": "l4.s4.promptLed",
           "role": "bench_prompt",
-          "new": "Place the red LED across two rows."
+          "new": "Place the red LED across two strips."
         },
         {
           "id": "l4.s4.promptJumper",
@@ -920,6 +925,11 @@
           "new": "Both LED legs sit in the same five-hole row, bypassing the LED. Place the legs in two separate strips."
         },
         {
+          "id": "l4.s4.wrongSameRailLed",
+          "role": "bench_explanation",
+          "new": "Both LED legs sit in the same power rail, bypassing the LED. Place the legs on two separate strips."
+        },
+        {
           "id": "l4.s4.wrongReversedLed",
           "role": "bench_explanation",
           "new": "The LED is backwards. Match its longer leg to the resistor's strip and its flat rim edge toward minus."
@@ -945,9 +955,14 @@
           "new": "Both resistor legs sit in one five-hole strip, bypassing protection. Place the resistor across two separate strips."
         },
         {
+          "id": "l4.s4.wrongSameRailResistor",
+          "role": "bench_explanation",
+          "new": "Both resistor legs sit in the same power rail, bypassing protection. Place the resistor across two separate strips."
+        },
+        {
           "id": "l4.s4.wrongResistorUnseated",
           "role": "bench_explanation",
-          "new": "Keep the supplied series resistor bridged from the powered plus rail to an open five-hole strip."
+          "new": "Place the supplied protective resistor in series with the red LED across two separate strips."
         },
         {
           "id": "l4.s4.wrongSwitchOff",
@@ -1080,6 +1095,11 @@
           "new": "Hint 2: Both LED legs sit in the same five-hole strip, bypassing the LED. Place its legs in two separate strips."
         },
         {
+          "id": "l4.s5.hint2LedSameRail",
+          "role": "bench_explanation",
+          "new": "Hint 2: Both LED legs sit in the same power rail, bypassing the LED. Place its legs on two separate strips."
+        },
+        {
           "id": "l4.s5.hint2LedJumperBypassUnique",
           "role": "bench_explanation",
           "new": "Hint 2: The jumper from {hole1} to {hole2} bridges both LED legs, bypassing the LED. Remove or move that jumper."
@@ -1087,7 +1107,7 @@
         {
           "id": "l4.s5.hint2LedJumperBypass",
           "role": "bench_explanation",
-          "new": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its rows."
+          "new": "Hint 2: A jumper path connects both sides of the LED together, bypassing it. Remove the bridge between its legs."
         },
         {
           "id": "l4.s5.hint2Polarity",
@@ -1200,6 +1220,11 @@
           "new": "Preview reached via skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
+          "id": "l4.s5.skippedRecapMastered",
+          "role": "teaching_page",
+          "new": "Skipped in preview. Your +30 XP unaided mastery score is saved, so further rounds stay practice with 0 new XP."
+        },
+        {
           "id": "l4.s5.skippedPriorSolved",
           "role": "bench_explanation",
           "new": "Protected beacon lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
@@ -1208,6 +1233,11 @@
           "id": "l4.s5.skippedPriorSolvedExhausted",
           "role": "bench_explanation",
           "new": "Protected beacon lit after a preview skip. Every board setup already appeared this session, so further rounds stay practice with 0 new XP."
+        },
+        {
+          "id": "l4.s5.skippedPriorSolvedMastered",
+          "role": "bench_explanation",
+          "new": "Protected beacon lit after a preview skip. Your +30 XP unaided mastery score is saved, and extra rounds stay practice."
         },
         {
           "id": "l4.s5.tryFreshBtn",

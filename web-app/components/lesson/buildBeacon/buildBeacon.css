@@ -218,7 +218,10 @@
   .l4-ferrule { fill: Canvas; stroke: CanvasText; }
   .l4-tester-lamp { fill: Canvas; stroke: CanvasText; }
   .l4-led[data-lit="true"] .l4-body, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
-  .l4-led[data-lit="true"] .l4-led-core { fill: Canvas; }
+  /* On the Highlight fill of the lit LED and of the switch when on, marks take HighlightText. */
+  .l4-led[data-lit="true"] .l4-led-core { fill: HighlightText; }
+  .l4-stage .il-art .l4-led[data-lit="true"] .l4-led-flat { stroke: HighlightText; }
+  .l4-switch[data-on="true"] .l4-switch-knob::after { background: HighlightText; }
   .l4-tester-ray, .l4-rays path { stroke: CanvasText; }
   .l4-cutoff path { stroke: CanvasText; fill: Canvas; }
   /* A tray button's small picture sits on the button's own face. */

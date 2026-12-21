@@ -41,6 +41,7 @@ import {
   s3ZonesDone,
   s4Line,
   s4LockLine,
+  s4BuildText,
   s4Prompt,
   s4Steps,
   s5Hint,
@@ -109,6 +110,13 @@ export function BuildBeaconLesson() {
   const latest = useRef(state);
   /** A bench announcement that is not a model change (a keyboard step over the trench). */
   const [note, setNote] = useState<string | null>(null);
+  /** Counts announcements: the live region's text is put in afresh each time, so the same line said twice in a row is
+   * a new node both times and is spoken both times. */
+  const [said, setSaid] = useState(0);
+  const announce = useCallback((text: string | null) => {
+    setNote(text);
+    setSaid((n) => n + 1);
+  }, []);
   const [depthOpen, setDepthOpen] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -133,6 +141,7 @@ export function BuildBeaconLesson() {
     latest.current = after;
     setState(after);
     setNote(null);
+    setSaid((n) => n + 1);
     hadFocus.current = !!rootRef.current?.contains(document.activeElement);
 
     // Focus: a new screen, a fresh deal or a restart goes to the heading; a new Screen 2 step goes to its prompt. A
@@ -254,7 +263,7 @@ export function BuildBeaconLesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={setNote} />
+      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={announce} />
     </div>
   );
 
@@ -463,7 +472,7 @@ export function BuildBeaconLesson() {
     rail = (
       <>
         {heading}
-        <Professor text={s4.demoDone ? L4["l4.s4.textBuild"] : L4["l4.s4.textModel"]} />
+        <Professor text={s4.demoDone ? s4BuildText(state) : L4["l4.s4.textModel"]} />
         <ol className="il5-prof-steps" data-phase={steps.phase}>
           {S4_STEP_LABELS.map((label, i) => {
             const stepState = steps.steps[i];
@@ -591,8 +600,10 @@ export function BuildBeaconLesson() {
       <main className="sio-main il-main">
         <section className="sio-bench-pane" aria-label={PANE_ARIA[screen]}>
           {benchPane}
-          <p className="sr-only" aria-live="polite" data-live="true">
-            {note ?? state.live}
+          <p className="sr-only" aria-live="polite" aria-atomic="true" data-live="true">
+            <span key={said} data-said={said}>
+              {note ?? state.live}
+            </span>
           </p>
         </section>
         <aside className="sio-rail" aria-labelledby="l4-heading">

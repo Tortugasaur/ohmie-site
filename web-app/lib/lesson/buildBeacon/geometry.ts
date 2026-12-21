@@ -100,6 +100,35 @@ export function railPairLabel(side: "left" | "right", blocked: readonly number[]
   return { x: side === "left" ? (COL_X.w + COL_X.x) / 2 : (COL_X.y + COL_X.z) / 2, y: (rowY(rows[0]) + rowY(rows[rows.length - 1])) / 2 };
 }
 
+/** Printed length of a rail pair's name at its 11 px size, with a little air (board-local px). */
+export const railNameLength = (text: string): number => text.length * 5.6 + 10;
+/** Where a rail pair's name goes with parts on the board: on the same line between its two columns, moved to the
+ * clear stretch nearest its usual place, so no part or wire that crosses the pair lies under it. Null when no clear
+ * stretch is long enough (the name then stays put and is painted over the parts on its halo). */
+export function railNameSpot(side: "left" | "right", blocked: readonly number[], seats: ReadonlyArray<{ a: HoleId; b: HoleId }>, length: number): Pt | null {
+  const home = railPairLabel(side, blocked);
+  const cover = coverBox(blocked);
+  const top = cover ? cover.y + cover.h + 10 : TOP_BAND + 2;
+  const bottom = rowY(ROWS.length) + HOLE_RECESS / 2 + 2;
+  // A part crosses the line between the two columns when its legs sit on either side of it. A jumper's arc and a
+  // part's body stand off the straight line between the legs: keep a hole pitch clear around the crossing.
+  const busy = seats
+    .map(({ a, b }) => [holePoint(a), holePoint(b)] as const)
+    .filter(([p, q]) => (p.x - home.x) * (q.x - home.x) < 0)
+    .map(([p, q]) => p.y + ((home.x - p.x) / (q.x - p.x)) * (q.y - p.y))
+    .sort((m, n) => m - n);
+  const edges = [top, ...busy.flatMap((y) => [y - PITCH / 2, y + PITCH / 2]), bottom];
+  let best: Pt | null = null;
+  for (let i = 0; i < edges.length; i += 2) {
+    const from = Math.max(top, edges[i]);
+    const to = Math.min(bottom, edges[i + 1]);
+    if (to - from < length) continue;
+    const y = Math.min(to - length / 2, Math.max(from + length / 2, home.y));
+    if (!best || Math.abs(y - home.y) < Math.abs(best.y - home.y)) best = { x: home.x, y };
+  }
+  return best;
+}
+
 // ── Stage layouts ─────────────────────────────────────────────────────────────
 
 export type LayoutId = "landscape" | "stacked";

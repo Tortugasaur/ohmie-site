@@ -67,7 +67,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/buildBeacon/contra
 const L4 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l4\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L4).length;
-if (COPY_KEYS !== 253) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 253`);
+if (COPY_KEYS !== 259) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 259`);
 const L = (key) => {
   if (!(key in L4)) throw new Error(`missing contract key ${key}`);
   return L4[key];
@@ -1056,7 +1056,7 @@ gate("s4-wrong-lines", { query: "?review=1", reduced: true }, async ({ t, d, pag
   // Reversed LED in a complete loop.
   await d.place("led", "b5", "b3");
   s = await d.snap();
-  t.eq([s.prompt, s.profSteps], [L("l4.s4.promptConnectResistorStrip"), ["done", "current", "todo"]], "a reversed LED is not step 2: the prompt asks for the longer leg on the resistor's strip");
+  t.eq([s.prompt, s.profSteps], [L("l4.s4.promptConnectResistorStrip"), ["done", "done", "current"]], "a reversed LED is across two strips but closes no loop: the prompt asks for the longer leg on the resistor's strip");
   await d.place("jumper1", "c5", "x5");
   s = await locked("reversed LED in a complete loop");
   t.eq([s.s4line, s.pill], [L("l4.s4.wrongReversedLed"), L("l4.status.beaconDark")], "the reversed-LED line shows");
@@ -1483,7 +1483,7 @@ gate("s4-truthful-steps", { query: "?review=1", reduced: true }, async ({ t, d, 
   // The LED in the wrong strip is not step 2.
   await d.place("led", "c4", "c5");
   s = await d.snap();
-  t.eq([s.profSteps, s.prompt], [["done", "current", "todo"], L("l4.s4.promptConnectResistorStrip")], "an LED that misses the resistor's strip leaves step 2 open");
+  t.eq([s.profSteps, s.prompt], [["done", "done", "current"], L("l4.s4.promptConnectResistorStrip")], "an LED that misses the resistor's strip is across two strips but leaves the loop open");
   await d.menu("c4", "move-a");
   s = await d.snap();
   t.eq(s.cues, ["L3"], "with the LED's longer leg lifted, the cue marks the whole strip the resistor feeds");
@@ -1496,7 +1496,7 @@ gate("s4-truthful-steps", { query: "?review=1", reduced: true }, async ({ t, d, 
   t.eq([s.menu, s.seatedSlots.resistor.open, s.selected], [{ part: "resistor", items: ["move-a", "move-b", "remove"] }, "true", 1], "the seated slot opens the resistor's actions and marks it on the board");
   await d.poke('[data-menu] [data-action="remove"]');
   s = await d.snap();
-  t.eq([s.profSteps, s.tray, s.slots], [["current", "todo", "todo"], ["resistor", "jumper1"], ["resistor:tray", "led:seated", "jumper1:tray"]], "without the resistor no step is ticked, whatever else is seated");
+  t.eq([s.profSteps, s.tray, s.slots], [["current", "done", "todo"], ["resistor", "jumper1"], ["resistor:tray", "led:seated", "jumper1:tray"]], "without the resistor no step is ticked, whatever else is seated");
   await d.act("switch");
   s = await d.snap();
   t.eq(s.s4line, L("l4.s4.wrongResistorUnseated"), "switching on names the missing resistor");
@@ -1607,8 +1607,8 @@ gate("part-body-press", { query: "?review=1", reduced: true }, async ({ t, d, pa
 
 const HINT_CASES = [
   // [name, build(b), about, key, cues(b)]
-  ["a rail short", (b) => [["jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`]], "short", "l4.s5.hint2Short", () => ["rail:", "rail:"]],
-  ["a rail short beside an unprotected, reversed LED", (b) => [["jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`], ["led", `${b.M}${b.r[1]}`, `${b.P}${b.r[1]}`]], "short", "l4.s5.hint2Short", () => ["rail:", "rail:"]],
+  ["a rail short", (b) => [["jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`]], "short", "l4.s5.hint2Short", () => ["part:jumper1", "rail:", "rail:"]],
+  ["a rail short beside an unprotected, reversed LED", (b) => [["jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`], ["led", `${b.M}${b.r[1]}`, `${b.P}${b.r[1]}`]], "short", "l4.s5.hint2Short", () => ["part:jumper1", "rail:", "rail:"]],
   ["a forward LED straight across the rails", (b) => [["led", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`]], "unprotected", "l4.s5.hint2Unprotected", () => ["resistor"]],
   ["a reversed LED straight across the rails", (b) => [["led", `${b.M}${b.r[0]}`, `${b.P}${b.r[0]}`]], "unprotected", "l4.s5.hint2Unprotected", () => ["resistor"]],
   ["both resistor ends in one strip", (b) => [["resistor", `${b.g[0]}${b.r[0]}`, `${b.g[1]}${b.r[0]}`], ["led", `${b.P}${b.r[0]}`, `${b.g[2]}${b.r[0]}`], ["jumper1", `${b.g[3]}${b.r[0]}`, `${b.M}${b.r[1]}`]], "unprotected", "l4.s5.hint2Unprotected", () => ["part:resistor"]],

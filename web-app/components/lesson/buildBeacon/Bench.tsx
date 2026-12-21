@@ -30,6 +30,8 @@ import {
   leadPath,
   partNear,
   polylineD,
+  railNameLength,
+  railNameSpot,
   railPairLabel,
   rowY,
   span,
@@ -178,7 +180,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   // More help (Screen 5, hint 2) points at what its line is about and prescribes nothing: the switch, the powered
   // rails, or the part the line names (for a one-jumper bypass, that jumper).
   const about = hint?.level === 2 ? hint.about : null;
-  const hintPart: PartId | null = hint?.level === 2 ? hint.part : null;
+  const hintParts: PartId[] = hint?.level === 2 ? hint.parts : [];
   const hintRails: RailId[] = about === "short" && bench.power ? [bench.power.plus, bench.power.minus] : [];
   const note = building && !bench.hand && !menuPart ? extensionNote(bench) : null;
   const zone = screen === "s3" ? state.s3.zone : null;
@@ -246,11 +248,6 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
               {col}
             </Label>
           ))}
-          {ROWS.map((row) => (
-            <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={cutaway ? INK : COLORS.inkSoft} className="l4-rownum" stroke={cutaway ? "#FBFAF6" : undefined} strokeWidth={cutaway ? 4 : undefined} paintOrder="stroke">
-              {row}
-            </Label>
-          ))}
           {ROWS.flatMap((row) =>
             COLS.map((col) => {
               const p = holePoint(hole(col, row));
@@ -276,7 +273,10 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           return <rect key={strip} className="l4-cue" data-cue={strip} x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="rgba(46, 168, 230, 0.12)" stroke={COLORS.target} strokeWidth={2.5} />;
         })}
         {hintRails.map((rail) => {
-          const b = stripBox(rail);
+          // The cue outlines the rail's open holes: under a fort clip it starts below the clip.
+          const whole = stripBox(rail);
+          const topY = cover ? cover.y + cover.h + 10 : whole.y - 7;
+          const b = { ...whole, y: topY + 7, h: whole.y + whole.h - topY - 7 };
           return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="none" stroke={COLORS.target} strokeWidth={2.5} strokeDasharray="6 5" />;
         })}
         {cover ? (
@@ -293,7 +293,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
         ) : null}
         <g aria-hidden="true" data-parts="true">
           {parts.map(([part, seat]) => (
-            <PartArt key={part} part={part} seat={seat} lit={lit} selected={menuPart === part} hinted={hintPart === part} />
+            <PartArt key={part} part={part} seat={seat} lit={lit} selected={menuPart === part} hinted={hintParts.includes(part)} />
           ))}
           {bench.hand
             ? ([bench.hand.a, bench.hand.b].filter(Boolean) as HoleId[]).map((id) => {
@@ -321,16 +321,27 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             );
           })}
         </g>
+        {/* Row numbers are painted after the parts, each on a halo of the trench colour, so a wire across the trench
+            never hides a number. Rows under the fort clip have none. */}
+        <g aria-hidden="true" data-row-numbers="true">
+          {ROWS.filter((row) => !bench.blocked.includes(row)).map((row) => (
+            <Label key={row} x={TRENCH.x + TRENCH.w / 2} y={rowY(row) + 4} size={11} textAnchor="middle" fontWeight={700} fill={cutaway ? INK : COLORS.inkSoft} className="l4-rownum" data-rownum={row} stroke={cutaway ? "#FBFAF6" : "#EFEBE1"} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">
+              {row}
+            </Label>
+          ))}
+        </g>
         {powerSide ? (
-          // The rail pair names are painted over the parts, on a halo of board colour, so a part or jumper crossing
-          // the rails never hides a letter.
+          // Each rail pair's name moves to a clear stretch of its pair, away from any part or wire that crosses the
+          // rails. With no clear stretch it stays put, painted over the parts on a halo of board colour.
           <g aria-hidden="true" data-rail-names="true">
             {(["left", "right"] as const).map((side) => {
-              const at = railPairLabel(side, bench.blocked);
               const powered = side === powerSide;
+              const text = powered ? (powerLabel(bench) ?? "") : L4["l4.canvas.railUnpowered"];
+              const clear = railNameSpot(side, bench.blocked, parts.map(([, seat]) => seat), railNameLength(text));
+              const at = clear ?? railPairLabel(side, bench.blocked);
               return (
-                <Label key={side} className="l4-rail-name" data-rail-name={side} data-powered={powered ? "true" : "false"} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
-                  {powered ? powerLabel(bench) : L4["l4.canvas.railUnpowered"]}
+                <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear={clear ? "true" : "false"} data-powered={powered ? "true" : "false"} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>
+                  {text}
                 </Label>
               );
             })}
@@ -383,7 +394,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           const inHand = bench.hand?.part === part;
           const onTray = tray.includes(part);
           const resting = !live || undefined;
-          const cued = live && hintPart === part && !seat ? "true" : undefined;
+          const cued = live && hintParts.includes(part) && !seat ? "true" : undefined;
           if (seat) {
             return (
               <button key={part} type="button" className="l4-ctl l4-slot l4-seated-slot" data-part={part} data-slot="seated" aria-label={seatedLine(part, seat)} aria-expanded={live ? menuPart === part : undefined} aria-disabled={resting} style={place(layout, slotOf(i))} onClick={() => live && toggleMenu(part)}>
@@ -412,7 +423,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           );
         })}
         {screen === "s5" ? (
-          <button type="button" className="l4-ctl l4-reset" data-action="reset-board" style={place(layout, layout.slots.reset)} aria-disabled={!live || parts.length === 0 || undefined} onClick={() => act({ type: "clearBoard" })}>
+          <button type="button" className="l4-ctl l4-reset" data-action="reset-board" style={place(layout, layout.slots.reset)} aria-disabled={!live || parts.length === 0 || undefined} onClick={() => (live && parts.length > 0 ? act({ type: "clearBoard" }) : undefined)}>
             {L4["l4.s5.clearBoardBtn"]}
           </button>
         ) : null}
@@ -643,7 +654,7 @@ function PartArt({ part, seat, lit, selected, hinted }: { part: PartId; seat: Se
       ) : null}
       <circle className="l4-body l4-fc-surface" cx={mid.x} cy={mid.y} r={15} fill={lit ? "#FF5A4D" : BOARD_COLORS.led} stroke={BOARD_COLORS.ledEdge} strokeWidth={1.8} />
       {lit ? <circle className="l4-led-core" cx={mid.x} cy={mid.y} r={6} fill="#FFE9E3" /> : null}
-      <path className="l4-fc-line" d={`M ${flat.x - side.x * 8} ${flat.y - side.y * 8} L ${flat.x + side.x * 8} ${flat.y + side.y * 8}`} stroke={BOARD_COLORS.ledEdge} strokeWidth={3.4} strokeLinecap="round" />
+      <path className="l4-fc-line l4-led-flat" d={`M ${flat.x - side.x * 8} ${flat.y - side.y * 8} L ${flat.x + side.x * 8} ${flat.y + side.y * 8}`} stroke={BOARD_COLORS.ledEdge} strokeWidth={3.4} strokeLinecap="round" />
       <Pin at={seat.a} />
       <Pin at={seat.b} />
       <Label x={a.x + side.x * 13 - ux * 2} y={a.y + side.y * 13 - uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.plusEdge}>

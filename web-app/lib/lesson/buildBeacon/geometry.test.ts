@@ -21,6 +21,8 @@ import {
   jumperD,
   leadFerrule,
   partNear,
+  railNameLength,
+  railNameSpot,
   railPairLabel,
   MAX_SCALE,
   PITCH,
@@ -344,5 +346,29 @@ describe("keyboard movement on the hole grid", () => {
       if (crossedTrench(id, next)) expect(sameStrip(id, next)).toBe(false);
     }
     expect(colOf("e4")).toBe("e");
+  });
+});
+
+describe("rail pair names keep clear of parts that cross the rails", () => {
+  const LEFT = "Left rails powered (+ / −)";
+  const len = railNameLength(LEFT);
+  it("stays home on an empty board and moves to a clear stretch when a part crosses", () => {
+    expect(railNameSpot("left", [], [], len)).toEqual(railPairLabel("left"));
+    for (const seats of [[{ a: "w6", b: "a6" }], [{ a: "w9", b: "x9" }], [{ a: "w6", b: "a6" }, { a: "w9", b: "x9" }]] as const) {
+      for (const blocked of [[], [1, 2, 3, 4]]) {
+        const at = railNameSpot("left", blocked, seats, len);
+        if (blocked.length && seats.length === 2) {
+          expect(at).toBeNull();
+          continue;
+        }
+        expect(at).not.toBeNull();
+        for (const seat of seats) expect(Math.abs(at!.y - rowY(Number(seat.a.slice(1))))).toBeGreaterThanOrEqual(len / 2 + PITCH / 2);
+        if (blocked.length) expect(at!.y - len / 2).toBeGreaterThanOrEqual(coverBox(blocked)!.y + coverBox(blocked)!.h);
+        expect(at!.y + len / 2).toBeLessThanOrEqual(rowY(10) + PITCH / 2);
+      }
+    }
+    // A part that stays on one side of the pair's centre line does not move the name.
+    expect(railNameSpot("left", [], [{ a: "x5", b: "c5" }, { a: "g6", b: "z6" }], len)).toEqual(railPairLabel("left"));
+    expect(railNameSpot("right", [], [{ a: "g6", b: "z6" }], railNameLength("Unpowered side rail"))!.y).not.toBe(railPairLabel("right").y);
   });
 });

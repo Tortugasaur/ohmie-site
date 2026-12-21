@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PINNED_SHA256 = "74274e82028fd04c31d3671c82cb052354d03cbebbb4b59087d74c640e5ad6f1";
+export const PINNED_SHA256 = "3c41ccf966bc959196d3e285b2d8861872bea08c8d539429208cc8928681125a";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../lib/lesson/buildBeacon");
 export const canonicalPath = join(root, "source/build_a_beacon_5screen_canonical.json");
 export const contractPath = join(root, "contract.ts");
