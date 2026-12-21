@@ -23,31 +23,31 @@ import {
 } from "./bench";
 
 /**
- * Strings the v4.1 contract does not carry, kept from Leo's and Neon High's earlier approved passes (no battery words,
- * so v4.1 did not reissue them). Leo confirmed every one unchanged in the 1e5820d copy resolution (Teaching.md 4);
- * the key each one answers to is in its comment.
+ * Strings kept from Leo's and Neon High's earlier approved passes (v4.1 did not reissue them; Leo confirmed every one
+ * unchanged in the 1e5820d copy resolution, Teaching.md 4). Since round 3 they live in the canonical copy JSON with
+ * that provenance, so these are plain aliases of their contract keys.
  */
 export const CARRIED = {
   /** l1.c6.prompt (Leo's Card 6 spec, item 558). */
-  c6Prompt: "Find and fix the fault.",
+  c6Prompt: IL["l1.c6.prompt"],
   /** l1.peoe.betUntested / l1.peoe.betDidNotHold (supplement group 1), as drawn on Sheets A and C. */
-  betUntested: "Untested",
-  betDidNotHold: "Didn't hold",
+  betUntested: IL["l1.peoe.betUntested"],
+  betDidNotHold: IL["l1.peoe.betDidNotHold"],
   /** l1.c7.showHintLabel / l1.c7.replayUnaidedLabel (Leo's Card 7 revision). */
-  showHint: "Show hint",
-  replayUnaided: "Replay fresh fault (unaided)",
+  showHint: IL["l1.c7.showHintLabel"],
+  replayUnaided: IL["l1.c7.replayUnaidedLabel"],
   /** l1.c8.replayLabel (Leo). */
-  replayLabel: "Troubleshoot another fault",
+  replayLabel: IL["l1.c8.replayLabel"],
   /** l1.replay.* practice lines (supplement group 2). */
-  gapUnaided: "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
-  practiceAssisted: "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+  gapUnaided: IL["l1.replay.gapUnaided"],
+  practiceAssisted: IL["l1.replay.practiceAssisted"],
   /** l1.c8.thisRunUnaided / l1.c8.thisRunAssisted (supplement group 7). Best lines use l1.c8.best*Session (QA stores nothing). */
-  thisRunUnaided: "This run: +30 XP · Unaided fault check passed",
-  thisRunAssisted: "This run: +25 XP · Fault check passed with help",
+  thisRunUnaided: IL["l1.c8.thisRunUnaided"],
+  thisRunAssisted: IL["l1.c8.thisRunAssisted"],
   /** l1.c5.liveDone (switchItOn script, confirmed in the 1e5820d copy resolution). */
-  c5LiveDone: "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.",
+  c5LiveDone: IL["l1.c5.liveDone"],
   /** l1.c6.wrongSwitchOnly (switchItOn script, confirmed in the 1e5820d copy resolution). */
-  c6WrongSwitchOnly: "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
+  c6WrongSwitchOnly: IL["l1.c6.wrongSwitchOnly"],
 } as const;
 
 export const CHARACTER = { student: "Student Ohmie", professor: "Professor Ohmie" } as const;
@@ -471,28 +471,50 @@ export function hintFor(bench: Bench): string | null {
   return IL["l1.c7.hintBothOpen"];
 }
 
-/** The solved line names what was fixed: both rules only on a compound fault. */
+/** The solved line names what was fixed: both rules only on a compound fault; a practice-only repeat says practice. */
 export function solvedText(setup: FaultSetup, assisted: boolean): string {
+  if (setup.practiceOnly) return assisted ? IL["l1.replay.practiceOnlySolvedAssisted"] : IL["l1.replay.practiceOnlySolvedNoHint"];
   if (setup.variant === "compound") return assisted ? IL["l1.c7.solvedAssisted"] : IL["l1.c7.solvedUnaided"];
   if (assisted) return CARRIED.practiceAssisted;
   return setup.variant === "zeroSupply" ? IL["l1.replay.pushUnaided"] : CARRIED.gapUnaided;
 }
 
-/** Only an unassisted solve of a compound fault (both rules) certifies unaided mastery. */
+/** Only an unassisted solve of a fresh compound fault (both rules) certifies unaided mastery; never a practice repeat. */
 export function earnsMastery(attempt: FaultAttempt<FaultSetup>): boolean {
-  return hasUnaidedMastery(attempt) && isMasteryCheck(attempt.setup);
+  return hasUnaidedMastery(attempt) && isMasteryCheck(attempt.setup) && !attempt.setup.practiceOnly;
+}
+
+/** The fault intro for a dealt setup: practice-only repeats say so (visible and live). */
+export function faultIntro(setup: FaultSetup, text: string): string {
+  return setup.practiceOnly ? IL["l1.replay.practiceOnlyText"] : text;
+}
+
+/**
+ * The replay button (Card 7 after an assisted solve, the replay rail after a solve, Card 8): never promises a fresh
+ * unaided fault once all six compound setups appeared while mastery is still open (l1.c7.replayPracticeLabel).
+ */
+export function replayLabel(options: { mastery: boolean; unseen: number; promiseFresh: boolean }): string {
+  if (!options.mastery && options.unseen === 0) return IL["l1.c7.replayPracticeLabel"];
+  return options.promiseFresh ? CARRIED.replayUnaided : CARRIED.replayLabel;
 }
 
 export interface RunResult {
   xp: number;
   unaided: boolean;
+  /** This run's Card 7 was a practice-only repeat: no XP, the session best stays as it was. */
+  practice?: boolean;
 }
+
+export const PRACTICE_RUN: RunResult = { xp: 0, unaided: false, practice: true };
 
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
 
 export function resultLines(thisRun: RunResult | null, best: RunResult | null): { thisRun: string | null; best: string | null } {
   if (!thisRun) return { thisRun: null, best: null };
+  const bestLine = best && !best.practice ? (best.unaided ? IL["l1.c8.bestUnaidedSession"] : IL["l1.c8.bestAssistedSession"]) : null;
+  // A practice repeat earns nothing and keeps the earlier score, so the session best is always shown beside it.
+  if (thisRun.practice) return { thisRun: IL["l1.c8.thisRunPracticeOnly"], best: bestLine };
   return {
     thisRun: thisRun.unaided ? CARRIED.thisRunUnaided : CARRIED.thisRunAssisted,
     best: best && best.xp > thisRun.xp ? (best.unaided ? IL["l1.c8.bestUnaidedSession"] : IL["l1.c8.bestAssistedSession"]) : null,
@@ -500,6 +522,8 @@ export function resultLines(thisRun: RunResult | null, best: RunResult | null): 
 }
 
 export function bestOf(a: RunResult | null, b: RunResult | null): RunResult | null {
+  if (a?.practice) a = null;
+  if (b?.practice) b = null;
   if (!a) return b;
   if (!b) return a;
   return { xp: Math.max(a.xp, b.xp), unaided: a.unaided || b.unaided };

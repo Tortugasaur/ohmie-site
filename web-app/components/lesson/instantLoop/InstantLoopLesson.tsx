@@ -21,6 +21,8 @@ import {
   benchForFault,
   checkFaultFor,
   benchPill,
+  markPractice,
+  unseenCompound,
   clipStateLine,
   dealFault,
   driftLevel,
@@ -47,6 +49,7 @@ import {
   CHARACTER,
   FRESH_DISCOVERY,
   FRESH_GUIDED,
+  PRACTICE_RUN,
   UNAIDED_XP,
   VERDICT_TEXT,
   bestOf,
@@ -57,6 +60,7 @@ import {
   canCommit,
   commit,
   earnsMastery,
+  faultIntro,
   guidedLine,
   hintFor,
   lockLine,
@@ -66,6 +70,7 @@ import {
   pickReconcile,
   pickWhy,
   reconcileRows,
+  replayLabel,
   resultLines,
   sideCycles,
   solvedText,
@@ -189,6 +194,8 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const skipped = useRef(false);
   const sessionBest = useRef<RunResult | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  /** Card entry and a fresh deal move focus to the heading in the same commit (layout effect), not a frame later. */
+  const focusHeading = useRef(false);
   const observeRef = useRef<HTMLParagraphElement | null>(null);
   const c4Elapsed = useRef(0);
   const zoomTimer = useRef<number | null>(null);
@@ -234,9 +241,10 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   // Card 4 live feedback follows the strip as each step is reached; the result line waits for the glow.
   useEffect(() => {
     if (card.id !== "c4" || !disc.committed) return;
+    // Step 2 stays the announced step through drift and heating; Step 3 (visible glow) only once the bulb glows, the
+    // same moment the strip marks it current (Leo r2).
     if (c4Phase === "drift") setLive(`${IL["l1.c4.stripT1Title"]}. ${IL["l1.c4.stripT1Body"]}.`);
-    else if (c4Phase === "heating") setLive(`${IL["l1.c4.stripT2Title"]}. ${IL["l1.c4.stripT2Body"]}.`);
-    else if (c4Phase === "glow") setLive(IL["l1.c4.liveDone"]);
+    else if (c4Phase === "glow") setLive(`${IL["l1.c4.stripT2Title"]}. ${IL["l1.c4.liveDone"]}`);
   }, [c4Phase, card.id, disc.committed]);
 
   // ── Card entry ─────────────────────────────────────────────────────────────────
@@ -244,6 +252,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     (index: number, current: Bench, liveText?: string) => {
       const next = CARDS[index];
       let nextBench = setupFor(next, current);
+      let practiceEntry: string | null = null;
       setCardIndex(index);
       setDisc(FRESH_DISCOVERY);
       setObserve(null);
@@ -256,6 +265,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       if (next.id === "c7") {
         const reuse = attempt && !attempt.solved && card7Setup.current !== null && attempt.setup === card7Setup.current;
         const keep = reuse ? attempt : startAttempt(checkFaultFor(dealtCompound.current.filter(isClipId)), attemptId.current++);
+        practiceEntry = keep.setup.practiceOnly ? faultIntro(keep.setup, IL["l1.c7.text"]) : null;
         if (!reuse) {
           card7Setup.current = keep.setup;
           dealtCompound.current = [...dealtCompound.current, keep.setup.openClip];
@@ -279,10 +289,10 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
               : next.id === "c5"
                 ? IL["l1.c5.entryLit"]
                 : next.id === "c7"
-                  ? IL["l1.c7.neutralInitial"]
+                  ? [practiceEntry, IL["l1.c7.neutralInitial"]].filter(Boolean).join(" ")
                   : null;
       setLive(liveText ?? entryLive ?? "");
-      requestAnimationFrame(() => headingRef.current?.focus());
+      focusHeading.current = true;
     },
     [attempt],
   );
@@ -292,6 +302,11 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     (unaided: boolean): { thisRun: RunResult; best: RunResult | null } | null => {
       if (completion) return { thisRun: completion, best };
       if (!mayRecordCompletion({ checkPassed: card7Solved, skipped: skipped.current })) return null;
+      // This run's Card 7 repeated an exhausted compound setup: practice only, no XP, earlier best kept (Leo r2).
+      if (card7Setup.current?.practiceOnly && !unaided) {
+        setCompletion(PRACTICE_RUN);
+        return { thisRun: PRACTICE_RUN, best: sessionBest.current };
+      }
       const result: RunResult = { xp: unaided ? UNAIDED_XP : ASSISTED_XP, unaided };
       setCompletion(result);
       playSfx("complete");
@@ -305,7 +320,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
   const upgradeCompletion = useCallback(() => {
     setCompletion((c) => {
-      if (!c || c.unaided) return c;
+      if (!c || c.unaided || c.practice) return c;
       const upgraded: RunResult = { xp: UNAIDED_XP, unaided: true };
       sessionBest.current = bestOf(sessionBest.current, upgraded);
       setBest(sessionBest.current);
@@ -344,14 +359,16 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   // ── Replay ───────────────────────────────────────────────────────────────────
   const dealFresh = useCallback(() => {
     const previous = replay.previous ?? attempt?.setup ?? null;
-    const setup = dealFault(previous, Math.random, { mastery: !mastery, avoid: dealtCompound.current.filter(isClipId) });
-    if (setup.variant === "compound") dealtCompound.current = [...dealtCompound.current, setup.openClip];
+    const dealt = dealtCompound.current;
+    const setup = markPractice(dealFault(previous, Math.random, { mastery: !mastery, avoid: dealt.filter(isClipId) }), dealt, mastery);
+    if (setup.variant === "compound") dealtCompound.current = [...dealt, setup.openClip];
     const fresh = startAttempt(setup, attemptId.current++);
+    latest.current = { ...latest.current, attempt: fresh, bench: benchForFault(setup) };
     setAttempt(fresh);
     setBench(benchForFault(setup));
     setReplay({ active: true, previous: setup, count: replay.count + 1 });
-    setLive(`${IL["l1.replay.text"]} ${IL["l1.c7.neutralInitial"]}`);
-    requestAnimationFrame(() => headingRef.current?.focus());
+    setLive(`${faultIntro(setup, IL["l1.replay.text"])} ${IL["l1.c7.neutralInitial"]}`);
+    focusHeading.current = true;
   }, [attempt, mastery, replay.count, replay.previous]);
 
   const leaveReplay = useCallback(() => {
@@ -384,6 +401,10 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   const onAction = useCallback(
     (action: BenchAction) => {
       if (locked) return;
+      // Locks read the latest state, not the render: a solve and a second edit in the same tick must leave the solved
+      // lamp lit and locked (Neon blocker 2).
+      if (unaided && latest.current.attempt?.solved) return;
+      if (!replay.active && card.id === "c6" && latest.current.guided.done) return;
       const { bench: before, observe, guided, attempt } = latest.current;
       const after = applyAction(before, action);
       latest.current = { ...latest.current, bench: after };
@@ -518,6 +539,18 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     }
     focusSummary.current = true;
   }, [disc.committed, disc.observed]);
+  /** Card 4 animated: Replay turn-on replays Step 2 to first glow from a fresh marker at A; the Observe and Reconcile
+   * latches are untouched (Leo r2). */
+  const onReplayGlow = useCallback(() => {
+    c4Elapsed.current = 0;
+    setC4Run((n) => n + 1);
+    setC4Phase("drift");
+  }, []);
+  useLayoutEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    headingRef.current?.focus();
+  });
   useLayoutEffect(() => {
     if (!focusSummary.current) return;
     focusSummary.current = false;
@@ -541,11 +574,15 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     [disc, discovery, phase, sound],
   );
 
+  /** Help records on the latest attempt at once, so a bench action in the same tick keeps it assisted (Neon blocker 3). */
   const onHelp = useCallback(() => {
-    if (!attempt || attempt.solved) return;
-    setAttempt(requestHelp(attempt));
-    setLive(hintFor(bench) ?? "");
-  }, [attempt, bench]);
+    const current = latest.current.attempt;
+    if (!current || current.solved) return;
+    const next = requestHelp(current);
+    latest.current.attempt = next;
+    setAttempt(next);
+    setLive(hintFor(latest.current.bench) ?? "");
+  }, []);
 
   useEffect(() => {
     const el = railRef.current;
@@ -572,6 +609,11 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
   // ── Derived view state ─────────────────────────────────────────────────────────
   const c4Drifting = card.id === "c4" && c4Phase !== "off";
+  /** Card 4 animated: the whole comparison (electrons, ringed marker, ghost, leader) freezes at first glow (Leo r2), so
+   * a long Reconcile dwell never walks the marker along the 3 m wire. Replay turn-on runs it again. */
+  const c4Frozen = card.id === "c4" && !replay.active && c4Phase === "glow" && !reduced;
+  /** Card 8 recap: the bench is a still picture, so its stage and slider leave the Tab order; Pause stays operable. */
+  const benchInert = card.id === "c8" && !replay.active;
   const glow =
     card.id === "c4" ? (c4Phase === "glow" ? 1 : 0) : lampGlow(bench);
   const drift = card.id === "c4" ? (c4Drifting ? 1 : 0) : driftLevel(bench);
@@ -640,8 +682,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         clips={!(card.id === "c3" || card.id === "c4") || replay.active}
         locked={locked}
         readoutButton={card.id !== "c3"}
-        paused={paused}
+        paused={paused || c4Frozen}
         reduced={reduced}
+        inert={benchInert}
         label={benchLabel}
         switchLabel={IL["l1.bench.supplySwitchAria"]}
         onAction={onAction}
@@ -675,7 +718,13 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       </span>,
     );
   }
-  if (paused && electronsShown && !reduced) {
+  if (c4Frozen) {
+    chips.push(
+      <span key="frozen" className="il-chip il-chip-paused">
+        {IL["l1.c4.frozenChip"]}
+      </span>,
+    );
+  } else if (paused && electronsShown && !reduced) {
     chips.push(
       <span key="paused" className="il-chip il-chip-paused">
         {IL["l1.motion.pausedChip"]}
@@ -693,9 +742,6 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       className={`il-bench ${card.id === "c1" ? "il-bench-dark" : ""}`}
       data-card={card.id}
       data-legend={card.id === "c5" && !replay.active && disc.observed && openClips(bench).length === 0 ? "true" : undefined}
-      // Card 8 recap: the bench is a still picture (every control disabled), so it leaves the Tab order and the
-      // recap buttons come first (Fable: ten disabled stops preceded them).
-      inert={card.id === "c8" && !replay.active ? true : undefined}
     >
       <div className="il-bench-top">
         <span className="il-pill" data-lit={lampOn ? "true" : "false"}>
@@ -718,13 +764,15 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       {card.id === "c3" && !replay.active ? <p className="il-banner">{IL["l1.c3.supplySwap"]}</p> : null}
       {stage}
       {card.id === "c4" ? <C4Strip phase={phase ?? "predict"} c4={c4Phase} /> : null}
-      {card.id === "c4" && reduced && c4Phase !== "off" ? <p className="il-caption">{IL["l1.c4.staticCompare"]}</p> : null}
-      {card.id === "c4" && reduced && c4Phase === "drift" ? (
-        <button type="button" className="sio-btn sio-btn-primary il-show-glow" aria-label={IL["l1.c4.showGlowAria"]} onClick={onShowGlow}>
-          {IL["l1.c4.showGlowButton"]}
-        </button>
+      {sliderShown ? (
+        <SupplySlider
+          bench={bench}
+          locked={sliderLocked}
+          inert={benchInert}
+          onSet={(pct) => onAction({ type: "setPct", pct })}
+          onStep={(delta) => onAction({ type: "stepPct", delta })}
+        />
       ) : null}
-      {sliderShown ? <SupplySlider bench={bench} locked={sliderLocked} onSet={(pct) => onAction({ type: "setPct", pct })} /> : null}
       {entryCaption && card.id === "c2" && phase === "predict" ? <p className="il-caption">{entryCaption}</p> : null}
       {electronsShown ? (
         <div className="il-legend-row">
@@ -734,11 +782,20 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
             </span>
             {drift > 0 ? IL["l1.c2.legendOn"] : IL["l1.c2.legendOff"]}
           </p>
+          {/* One button in one place: Pause / Play, or Replay turn-on while Card 4 is frozen at first glow, so focus
+              stays on it when it changes. */}
           {!reduced ? (
-            <button type="button" className="il-pause" aria-label={paused ? IL["l1.motion.playLabel"] : IL["l1.motion.pauseLabel"]} onClick={() => setPaused((p) => !p)}>
-              <span aria-hidden="true">{paused ? "▶ " : "❚❚ "}</span>
-              {paused ? IL["l1.motion.playButtonText"] : IL["l1.motion.pauseButtonText"]}
-            </button>
+            c4Frozen ? (
+              <button type="button" className="il-pause" aria-label={IL["l1.c4.replayGlowAria"]} onClick={onReplayGlow}>
+                <span aria-hidden="true">↻ </span>
+                {IL["l1.c4.replayGlowButton"]}
+              </button>
+            ) : (
+              <button type="button" className="il-pause" aria-label={paused ? IL["l1.motion.playLabel"] : IL["l1.motion.pauseLabel"]} onClick={() => setPaused((p) => !p)}>
+                <span aria-hidden="true">{paused ? "▶ " : "❚❚ "}</span>
+                {paused ? IL["l1.motion.playButtonText"] : IL["l1.motion.pauseButtonText"]}
+              </button>
+            )
           ) : null}
         </div>
       ) : null}
@@ -751,11 +808,12 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
 
   let rail: ReactNode;
   let primary: ReactNode = null;
+  const unseen = unseenCompound(dealtCompound.current).length;
   if (replay.active && attempt) {
     rail = (
       <CheckBody
         heading={<Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeCheck"]} />} position={position} positionLong={positionLong} />}
-        text={IL["l1.replay.text"]}
+        text={faultIntro(attempt.setup, IL["l1.replay.text"])}
         prompt={IL["l1.replay.prompt"]}
         attempt={attempt}
         bench={bench}
@@ -766,7 +824,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
       <div className="il-primary il-primary-stack">
         {attempt.solved ? (
           <button type="button" className="sio-btn sio-btn-primary" onClick={dealFresh}>
-            {attempt.solvedAssisted ? CARRIED.replayUnaided : CARRIED.replayLabel}
+            {replayLabel({ mastery, unseen, promiseFresh: attempt.solvedAssisted })}
           </button>
         ) : null}
         <button type="button" className="sio-btn sio-btn-quiet" onClick={leaveReplay}>
@@ -796,8 +854,9 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   } else if (discovery && phase) {
     rail = (
       <DiscoveryBody
-          c4PausedAdvance={card.id === "c4" && !reduced && paused && (c4Phase === "drift" || c4Phase === "heating")}
-          c4Running={card.id === "c4" && c4Phase !== "off"}
+        c4PausedAdvance={card.id === "c4" && !reduced && paused && (c4Phase === "drift" || c4Phase === "heating")}
+        c4Running={card.id === "c4" && c4Phase !== "off"}
+        c4StaticStep={card.id === "c4" && reduced && c4Phase === "drift" ? onShowGlow : null}
         card={discovery}
         state={disc}
         phase={phase}
@@ -853,7 +912,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
     rail = (
       <CheckBody
         heading={<Heading headingRef={headingRef} chips={<ModeChip label={IL["l1.runner.modeCheck"]} />} position={position} positionLong={positionLong} />}
-        text={IL["l1.c7.text"]}
+        text={faultIntro(attempt.setup, IL["l1.c7.text"])}
         prompt={IL["l1.c7.prompt"]}
         attempt={attempt}
         bench={bench}
@@ -861,7 +920,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
         footer={
           attempt.solved && attempt.solvedAssisted ? (
             <button type="button" className="sio-btn sio-btn-quiet il-btn-secondary" onClick={dealFresh}>
-              {CARRIED.replayUnaided}
+              {replayLabel({ mastery, unseen, promiseFresh: true })}
             </button>
           ) : null
         }
@@ -903,7 +962,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
           )
         ) : null}
         <button type="button" className="sio-btn sio-btn-primary" onClick={dealFresh}>
-          {CARRIED.replayLabel}
+          {replayLabel({ mastery, unseen, promiseFresh: false })}
         </button>
         <button type="button" className="sio-btn sio-btn-quiet" onClick={replayLesson}>
           {IL["l1.runner.replayLesson"]}
@@ -1141,7 +1200,11 @@ function DiscoveryBody({
   onReconcile,
   c4PausedAdvance = false,
   c4Running = false,
+  c4StaticStep = null,
 }: {
+  /** Card 4 reduced motion, switched on: the static dark drift step, explained here in the rail with its Show filament
+   * glow action, so the stage keeps one size and the bulb stays clear at short heights (Astra blocker 1). */
+  c4StaticStep?: (() => void) | null;
   /** Card 4 paused before glow in normal motion: l1.c4.pausedAdvancePrompt replaces the switch prompt (Correction.md 3). */
   c4PausedAdvance?: boolean;
   /** Card 4 switch already on: the "flip switch on" prompt is stale, so it is not shown (Astra Card 4 item 3). */
@@ -1209,6 +1272,14 @@ function DiscoveryBody({
 
   const rows = reconcileRows(card, state);
   const picked = state.reconcile !== null;
+  const staticStep = c4StaticStep ? (
+    <div className="il-static-step">
+      <p className="il-note">{IL["l1.c4.staticCompare"]}</p>
+      <button type="button" className="sio-btn sio-btn-primary il-show-glow" aria-label={IL["l1.c4.showGlowAria"]} onClick={c4StaticStep}>
+        {IL["l1.c4.showGlowButton"]}
+      </button>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -1220,7 +1291,9 @@ function DiscoveryBody({
           </p>
           {prompt ? <Prompt text={prompt} /> : null}
           {nudgeAmber ? <p className="il-feedback" data-tone="hint">{nudgeAmber}</p> : null}
+          {staticStep}
           {card.id === "c3" ? <p className="il-note">{IL["l1.c3.simCaveat"]}</p> : null}
+          {card.id === "c5" ? <p className="il-note">{IL["l1.c5.simBoundary"]}</p> : null}
         </>
       ) : null}
       {card.id === "c2" ? (
@@ -1230,6 +1303,7 @@ function DiscoveryBody({
       ) : null}
       {evidence ? (
         <>
+          {staticStep}
           <Summary card={card} state={state} />
           {!picked ? (
             <p className="il-stem" id={`${card.id}-reconcile-stem`}>
@@ -1263,6 +1337,7 @@ function DiscoveryBody({
             <>
               <Professor text={card.explain} boxed />
               {card.id === "c3" ? <p className="il-note">{IL["l1.c3.simCaveat"]}</p> : null}
+              {card.id === "c5" ? <p className="il-note">{IL["l1.c5.simBoundary"]}</p> : null}
               <div className="il-depth">
                 <button type="button" className="il-depth-toggle" aria-expanded={depthOpen} onClick={onDepth}>
                   <span aria-hidden="true">{depthOpen ? "▾ " : "▸ "}</span>
@@ -1333,7 +1408,8 @@ function CheckBody({
 
 function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
   const committed = phase !== "predict";
-  const active = c4 === "off" ? 1 : c4 === "drift" ? 2 : 3;
+  // Step 2 stays current through drift and heating; Step 3 only once the bulb visibly glows (Leo r2, Astra blocker 2).
+  const active = c4 === "off" ? 1 : c4 === "glow" ? 3 : 2;
   const steps = [
     { title: IL["l1.c4.stripT0Title"], body: IL["l1.c4.stripT0Body"] },
     { title: IL["l1.c4.stripT1Title"], body: IL["l1.c4.stripT1Body"] },
@@ -1375,7 +1451,20 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
   );
 }
 
-function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean; onSet: (pct: number) => void }) {
+function SupplySlider({
+  bench,
+  locked,
+  inert = false,
+  onSet,
+  onStep,
+}: {
+  bench: Bench;
+  locked: boolean;
+  inert?: boolean;
+  onSet: (pct: number) => void;
+  /** Relative steps go through the bench action on the latest setting (two presses in one tick both count). */
+  onStep: (delta: number) => void;
+}) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
   const fromPointer = (clientX: number) => {
@@ -1385,19 +1474,15 @@ function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean;
   };
   const onKey = (event: ReactKeyboardEvent) => {
     if (locked) return;
-    const map: Record<string, number> = {
-      ArrowLeft: bench.pct - 5,
-      ArrowDown: bench.pct - 5,
-      ArrowRight: bench.pct + 5,
-      ArrowUp: bench.pct + 5,
-      PageDown: bench.pct - 10,
-      PageUp: bench.pct + 10,
-      Home: 0,
-      End: 100,
-    };
-    if (!(event.key in map)) return;
-    event.preventDefault();
-    onSet(map[event.key]);
+    const steps: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -10, PageUp: 10 };
+    const ends: Record<string, number> = { Home: 0, End: 100 };
+    if (event.key in steps) {
+      event.preventDefault();
+      onStep(steps[event.key]);
+    } else if (event.key in ends) {
+      event.preventDefault();
+      onSet(ends[event.key]);
+    }
   };
   const onDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (locked) return;
@@ -1406,7 +1491,7 @@ function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean;
     fromPointer(event.clientX);
   };
   return (
-    <div className="il-slider" data-locked={locked ? "true" : "false"}>
+    <div className="il-slider" data-locked={locked ? "true" : "false"} inert={inert || undefined}>
       <div className="il-slider-head">
         <span id="il-slider-label">{IL["l1.c3.sliderAria"]}</span>
         <span className="il-slider-value" aria-hidden="true">
@@ -1414,7 +1499,7 @@ function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean;
         </span>
       </div>
       <div className="il-slider-row">
-        <button type="button" className="il-step" tabIndex={-1} aria-hidden="true" disabled={locked || bench.pct === 0} onClick={() => onSet(bench.pct - 5)}>
+        <button type="button" className="il-step" tabIndex={-1} aria-hidden="true" disabled={locked || bench.pct === 0} onClick={() => onStep(-5)}>
           −
         </button>
         <div
@@ -1441,7 +1526,7 @@ function SupplySlider({ bench, locked, onSet }: { bench: Bench; locked: boolean;
           <span className="il-track-fill" style={{ width: `${bench.pct}%` }} />
           <span className="il-thumb" style={{ left: `${bench.pct}%` }} />
         </div>
-        <button type="button" className="il-step" tabIndex={-1} aria-hidden="true" disabled={locked || bench.pct === 100} onClick={() => onSet(bench.pct + 5)}>
+        <button type="button" className="il-step" tabIndex={-1} aria-hidden="true" disabled={locked || bench.pct === 100} onClick={() => onStep(5)}>
           +
         </button>
       </div>

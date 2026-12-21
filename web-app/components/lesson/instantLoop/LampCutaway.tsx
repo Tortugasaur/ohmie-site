@@ -30,6 +30,9 @@ import {
  * the "Series connection" box below it at any stage scale (Design.md P2 #8; test in callouts.test.ts). */
 export const HOLDER_CALLOUT = { x: 14, y: 288, w: 186, to: { x: 244, y: 446 }, exit: "side" } as const;
 export const BRIDGE_CALLOUT = { x: 14, y: 346, w: 192, to: { x: 112, y: 476 } } as const;
+/** Card 2 left-stem drift chevron (length 40, vertical) and its e⁻ badge, kept above HOLDER_CALLOUT at every scale. */
+export const LEFT_STEM_CHEVRON = { x: 252, y: 262 } as const;
+export const LEFT_STEM_BADGE = { x: 240, y: 228 } as const;
 export const LAMP_W = 600;
 export const LAMP_H = 612;
 
@@ -183,8 +186,9 @@ export function LampCutaway({
           <Electrons circuit={circuit} spacing={17} drift={drift} speed={26} paused={paused} reduced={reduced} ticks={paused || reduced} marker={null} />
           {on ? (
             <g aria-hidden="true">
-              <DriftChevron x={252} y={330} angle={90} length={40} />
-              <EBadge x={240} y={296} />
+              {/* Left stem: chevron and e⁻ sit above the holder callout, which grows at short heights (Astra, Darren P2-1). */}
+              <DriftChevron x={LEFT_STEM_CHEVRON.x} y={LEFT_STEM_CHEVRON.y} angle={90} length={40} />
+              <EBadge x={LEFT_STEM_BADGE.x} y={LEFT_STEM_BADGE.y} />
               <DriftChevron x={348} y={330} angle={-90} length={40} />
               <EBadge x={360} y={364} />
               <DriftChevron x={410} y={596} angle={0} length={60} tag />

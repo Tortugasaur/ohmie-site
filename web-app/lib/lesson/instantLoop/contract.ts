@@ -1,6 +1,6 @@
-// GENERATED verbatim from Leo's v4.1 Instant Loop contract (Gemini Neon High with Humanizer): the Astra recheck,
-// the canvas addendum, the W1-W6 supplement and the Sheet B-C 3-key addendum, then the two 1e5820d overlays
-// (final copy resolution, conditional supplement v2) applied last. Do not edit by hand; regenerate.
+// GENERATED from source/instant_loop_l1_canonical.json by scripts/instant-loop/build-copy.mjs. Do not edit by hand.
+// Canonical copy SHA-256 f951f7e6bd9dd066b2afdccab512ffc97dcab63c9a5b3379c074eb6ae520bc28. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte;
+// per-key provenance (source file, replaced values) lives in the canonical JSON.
 
 export const IL = {
   "l1.c1.text": "Student Ohmie is trying to read inside a dark blanket fort. Flip the switch on the lamp base to light the fort lamp.",
@@ -236,7 +236,18 @@ export const IL = {
   "l1.c3.chipHighTestedAria": "90 percent or higher: tested",
   "l1.c3.chipZeroNeededAria": "0 percent: needed",
   "l1.c3.chipZeroTestedAria": "0 percent: tested",
-  // Overlays (item 564 review round 1e5820d): final copy resolution + conditional supplement v2.
+  "l1.c6.prompt": "Find and fix the fault.",
+  "l1.peoe.betUntested": "Untested",
+  "l1.peoe.betDidNotHold": "Didn't hold",
+  "l1.c7.showHintLabel": "Show hint",
+  "l1.c7.replayUnaidedLabel": "Replay fresh fault (unaided)",
+  "l1.c8.replayLabel": "Troubleshoot another fault",
+  "l1.replay.gapUnaided": "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
+  "l1.replay.practiceAssisted": "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+  "l1.c8.thisRunUnaided": "This run: +30 XP · Unaided fault check passed",
+  "l1.c8.thisRunAssisted": "This run: +25 XP · Fault check passed with help",
+  "l1.c5.liveDone": "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.",
+  "l1.c6.wrongSwitchOnly": "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
   "l1.c1.switchAria": "Fort lamp switch",
   "l1.c4.bulbCalloutGlow": "Still drifting (bulb lit)",
   "l1.c4.showGlowButton": "Show filament glow",
@@ -267,6 +278,19 @@ export const IL = {
   "l1.c8.textSkipped": "Preview reached via skip. Complete the bench checks without skipping to earn XP. Next puzzle: why copper carries current while plastic blocks it.",
   "l1.c8.bestUnaidedSession": "Session best: +30 XP (unaided)",
   "l1.c8.bestAssistedSession": "Session best: +25 XP (assisted)",
+  "l1.c4.bulbCalloutFirstGlow": "Drifting at first glow",
+  "l1.c4.markerCalloutFirstGlow": "Barely shifted at first glow",
+  "l1.c4.frozenChip": "Frozen at first glow",
+  "l1.c4.replayGlowButton": "Replay turn-on",
+  "l1.c4.replayGlowAria": "Replay switch-on drift and glow comparison",
+  "l1.c5.simBoundary": "Virtual bench only: power off real circuits before rewiring clips.",
+  "l1.c7.replayPracticeLabel": "Practice another fault",
+  "l1.replay.practiceOnlyText": "Practice fault: all six setups have already appeared this session. Restore the bench lamp to practice while keeping your earlier score.",
+  "l1.replay.practiceOnlySolvedNoHint": "Practice lamp lit without hints. Because every compound setup already appeared this session, this repeat stays practice and keeps your prior score.",
+  "l1.replay.practiceOnlySolvedAssisted": "Practice lamp lit with hints. Your earlier session score stays kept, and you can practice another fault anytime.",
+  "l1.c8.thisRunPracticeOnly": "This run: Practice repeat · Prior score kept",
 } as const;
 
 export type IlKey = keyof typeof IL;
+
+export const IL_CANONICAL_SHA256 = "f951f7e6bd9dd066b2afdccab512ffc97dcab63c9a5b3379c074eb6ae520bc28";

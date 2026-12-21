@@ -1,0 +1,82 @@
+{
+  "lessons": [
+    {
+      "id": 1,
+      "title": "Instant Loop strings carried from earlier Leo and Neon High passes (CARRIED in lesson.ts at 9bc0131; confirmed unchanged in Leo's 1e5820d copy resolution, Teaching.md 4)",
+      "pieces": [
+        {
+          "id": "l1.c6.prompt",
+          "role": "bench_prompt",
+          "new": "Find and fix the fault.",
+          "carriedAs": "CARRIED.c6Prompt"
+        },
+        {
+          "id": "l1.peoe.betUntested",
+          "role": "option",
+          "new": "Untested",
+          "carriedAs": "CARRIED.betUntested"
+        },
+        {
+          "id": "l1.peoe.betDidNotHold",
+          "role": "option",
+          "new": "Didn't hold",
+          "carriedAs": "CARRIED.betDidNotHold"
+        },
+        {
+          "id": "l1.c7.showHintLabel",
+          "role": "option",
+          "new": "Show hint",
+          "carriedAs": "CARRIED.showHint"
+        },
+        {
+          "id": "l1.c7.replayUnaidedLabel",
+          "role": "option",
+          "new": "Replay fresh fault (unaided)",
+          "carriedAs": "CARRIED.replayUnaided"
+        },
+        {
+          "id": "l1.c8.replayLabel",
+          "role": "option",
+          "new": "Troubleshoot another fault",
+          "carriedAs": "CARRIED.replayLabel"
+        },
+        {
+          "id": "l1.replay.gapUnaided",
+          "role": "bench_explanation",
+          "new": "The lamp is lit. Closing that open clip restored one unbroken loop so charges can drift around the circuit.",
+          "carriedAs": "CARRIED.gapUnaided"
+        },
+        {
+          "id": "l1.replay.practiceAssisted",
+          "role": "bench_explanation",
+          "new": "The lamp is lit (assisted). Try another practice fault without hints to test yourself unaided.",
+          "carriedAs": "CARRIED.practiceAssisted"
+        },
+        {
+          "id": "l1.c8.thisRunUnaided",
+          "role": "bench_prompt",
+          "new": "This run: +30 XP · Unaided fault check passed",
+          "carriedAs": "CARRIED.thisRunUnaided"
+        },
+        {
+          "id": "l1.c8.thisRunAssisted",
+          "role": "bench_prompt",
+          "new": "This run: +25 XP · Fault check passed with help",
+          "carriedAs": "CARRIED.thisRunAssisted"
+        },
+        {
+          "id": "l1.c5.liveDone",
+          "role": "bench_explanation",
+          "new": "The lamp is lit with the loop closed. Earlier, a gap on either side stopped steady current around the loop.",
+          "carriedAs": "CARRIED.c5LiveDone"
+        },
+        {
+          "id": "l1.c6.wrongSwitchOnly",
+          "role": "bench_explanation",
+          "new": "The switch is closed, but charges still cannot drift. Inspect the wires on both sides of the bulb for a break.",
+          "carriedAs": "CARRIED.c6WrongSwitchOnly"
+        }
+      ]
+    }
+  ]
+}

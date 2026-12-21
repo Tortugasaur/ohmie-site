@@ -79,7 +79,9 @@ export function Stage({
   overlay,
   className,
   style,
+  inert = false,
 }: {
+  inert?: boolean;
   width: number;
   height: number;
   label: string;
@@ -105,7 +107,7 @@ export function Stage({
     return () => ro.disconnect();
   }, [width, height]);
   return (
-    <div className="il-stage-wrap">
+    <div className="il-stage-wrap" inert={inert || undefined}>
       <div ref={boxRef} className={`il-stage ${className ?? ""}`} data-scale={scale} style={{ ["--il-ar" as string]: `${width} / ${height}`, ["--il-arn" as string]: String(width / height), ...style }}>
         <svg className="il-art" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
           <StageScaleContext.Provider value={scale}>{children}</StageScaleContext.Provider>

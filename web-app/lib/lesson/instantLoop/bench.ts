@@ -138,7 +138,9 @@ export function supplyPill(bench: Bench): string {
 export function benchPill(bench: Bench, options: { card5?: boolean; card5Relit?: boolean } = {}): string {
   if (!bench.switchClosed) return IL["l1.c1.statusPillOff"];
   if (isLit(bench)) return options.card5 && options.card5Relit ? IL["l1.c5.statusPillRelit"] : IL["l1.c1.statusPillLit"];
-  if (options.card5 && openClips(bench).length === 1 && bench.pct > 0) return IL["l1.c5.statusPillOpen"];
+  // Card 5 with one or more open clips and power up: the lamp is dark because a clip is open (Darren P2-4: two gaps
+  // used to fall back to the supply pill).
+  if (options.card5 && openClips(bench).length >= 1 && bench.pct > 0) return IL["l1.c5.statusPillOpen"];
   return supplyPill(bench);
 }
 
@@ -147,6 +149,9 @@ export function benchPill(bench: Bench, options: { card5?: boolean; card5Relit?:
 export type BenchAction =
   | { type: "toggleSwitch" }
   | { type: "setPct"; pct: number }
+  /** Relative supply step (arrow keys, Page keys, the − and + buttons): applied to the latest setting, so two steps in
+   * one tick both count (Neon polish 2). */
+  | { type: "stepPct"; delta: number }
   | { type: "toggleClip"; id: ClipId }
   | { type: "checkSupply" };
 
@@ -156,6 +161,10 @@ export function applyAction(bench: Bench, action: BenchAction): Bench {
       return { ...bench, switchClosed: !bench.switchClosed };
     case "setPct": {
       const pct = snapPct(action.pct);
+      return pct === bench.pct ? bench : { ...bench, pct };
+    }
+    case "stepPct": {
+      const pct = snapPct(bench.pct + action.delta);
       return pct === bench.pct ? bench : { ...bench, pct };
     }
     case "toggleClip":
@@ -176,6 +185,11 @@ export const FAULT_VARIANTS: readonly FaultVariant[] = ["compound", "openGap", "
 export interface FaultSetup {
   variant: FaultVariant;
   openClip: ClipId | null;
+  /**
+   * A compound setup dealt again after all six compound clips already appeared this session (Leo r2 supplement): it is
+   * practice, keeps the earlier score and can never certify unaided mastery, whatever the learner does.
+   */
+  practiceOnly?: boolean;
 }
 
 export function benchForFault(setup: FaultSetup): Bench {
@@ -215,10 +229,25 @@ export function dealFault(
  */
 export function checkFaultFor(dealt: readonly ClipId[], random: () => number = Math.random): FaultSetup {
   if (dealt.length === 0) return CHECK_FAULT;
-  return dealFault(null, random, { mastery: true, avoid: dealt });
+  return markPractice(dealFault(null, random, { mastery: true, avoid: dealt }), dealt, false);
+}
+
+/** Compound clips not yet dealt this session (Card 7 and every replay, across Replay from start). */
+export function unseenCompound(dealt: readonly (ClipId | null)[]): ClipId[] {
+  return CLIP_IDS.filter((id) => !dealt.includes(id));
+}
+
+/**
+ * Mark a freshly dealt setup practice-only when it repeats a compound clip already dealt this session while unaided
+ * mastery is still open (Leo r2: the pool of six is exhausted, so a remembered repair must never count as fresh).
+ * `dealt` is the session list before this deal.
+ */
+export function markPractice(setup: FaultSetup, dealt: readonly (ClipId | null)[], mastery: boolean): FaultSetup {
+  const repeat = setup.variant === "compound" && setup.openClip !== null && dealt.includes(setup.openClip);
+  return repeat && !mastery ? { ...setup, practiceOnly: true } : setup;
 }
 
 /** Only a compound fault tests both rules, so only it can certify unaided mastery. */
 export function isMasteryCheck(setup: FaultSetup): boolean {
-  return setup.variant === "compound";
+  return setup.variant === "compound" && !setup.practiceOnly;
 }

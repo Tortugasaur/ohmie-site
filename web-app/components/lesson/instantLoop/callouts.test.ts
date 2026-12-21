@@ -26,3 +26,21 @@ describe("Card 2 holder and series callouts", () => {
     expect(calloutGeometry({ x: 0, y: 0, w: 100, to: { x: 150, y: 100 } }, 1).lead).toEqual({ x: 100, y: 24 });
   });
 });
+
+// Round 3 (Astra Card 2, Darren P2-1): the left-stem e⁻ badge and drift chevron stay above the holder callout as it
+// grows at short heights (1280x640 is scale 0.72).
+import { LEFT_STEM_BADGE, LEFT_STEM_CHEVRON } from "./LampCutaway";
+
+describe("Card 2 left-stem drift marks clear the holder callout", () => {
+  for (const scale of [1.2, 1, 0.85, 0.77, 0.72, 0.66]) {
+    it(`at scale ${scale}`, () => {
+      const holder = calloutGeometry({ ...HOLDER_CALLOUT, sub: true }, scale);
+      const kBadge = Math.max(1, 10.25 / (scale * 10.5));
+      const badgeBottom = LEFT_STEM_BADGE.y + 8 * kBadge;
+      const chevronBottom = LEFT_STEM_CHEVRON.y + 20;
+      expect(badgeBottom).toBeLessThan(LEFT_STEM_CHEVRON.y - 20);
+      expect(chevronBottom).toBeLessThan(HOLDER_CALLOUT.y - 2);
+      expect(holder.left + holder.bw).toBeGreaterThan(0);
+    });
+  }
+});

@@ -69,6 +69,11 @@ const CLIP_LEGEND: Record<ClipId, { box: { x: number; y: number; anchor: "start"
 
 const GAP = CLIP_GAP;
 
+/** Supply plate title baseline and the readout button centre: the button (44 CSS px minimum, 2 px forced-colours
+ * border, focus ring) stays below the title's descenders at short heights while still covering the readout window. */
+export const SUPPLY_TITLE_Y = 229;
+export const READOUT_HIT: Pt = { x: 116, y: 269 };
+
 /** Card 4: the marker callout's leader leaves the box right of the copper corner and follows the ringed carrier. */
 export const MARKER_LEADER_FROM = { x: 596, top: 16, h: 40 };
 /** Card 4: the A badge sits just outside the switch housing (x 498 to 582), level with the switch end. */
@@ -81,14 +86,64 @@ export const RIGHT_CHEVRON: Pt = { x: 518, y: 146 };
  * up (plus) or down (minus) so the jaws clear the + and − marks and the supply plate; lampOut is mirrored so its jaws
  * clear the bulb socket.
  */
-const OPEN_JAW: Record<ClipId, string> = {
-  supplyPlus: "translate(0 -30) rotate(-90)",
-  lampIn: "translate(-4 -24) rotate(-28)",
-  lampOut: "translate(4 -24) scale(-1 1) rotate(-28)",
-  switchBulb: "translate(-4 -24) rotate(-28)",
-  switchSupply: "translate(-4 -24) rotate(-28)",
-  supplyMinus: "translate(0 30) rotate(90)",
+const OPEN_JAW_POSE: Record<ClipId, { tx: number; ty: number; rot: number; mirror?: boolean }> = {
+  supplyPlus: { tx: 0, ty: -30, rot: -90 },
+  lampIn: { tx: -4, ty: -24, rot: -28 },
+  lampOut: { tx: 4, ty: -24, rot: -28, mirror: true },
+  switchBulb: { tx: -4, ty: -24, rot: -28 },
+  switchSupply: { tx: -4, ty: -24, rot: -28 },
+  supplyMinus: { tx: 0, ty: 30, rot: 90 },
 };
+const OPEN_JAW: Record<ClipId, string> = Object.fromEntries(
+  CLIP_IDS.map((id) => {
+    const pose = OPEN_JAW_POSE[id];
+    return [id, `translate(${pose.tx} ${pose.ty})${pose.mirror ? " scale(-1 1)" : ""} rotate(${pose.rot})`];
+  }),
+) as Record<ClipId, string>;
+
+/** The open jaw as drawn (its own frame): the grip block and the two prong tips. */
+export const JAW_SHAPE = { grip: { x: -19, y: 0 }, prongTop: { x: 16, y: -11 }, prongBottom: { x: 16, y: 11 }, outline: [
+  { x: -27, y: -7 }, { x: -11, y: -7 }, { x: -11, y: 7 }, { x: -27, y: 7 }, { x: 17, y: -12 }, { x: 17, y: 12 }, { x: 8, y: -6 }, { x: 8, y: 6 },
+] } as const;
+
+/** A point of the open jaw's own frame placed in art coordinates (jaw pose, then the clip's turn and position). */
+export function jawPoint(id: ClipId, p: Pt): Pt {
+  const pose = OPEN_JAW_POSE[id];
+  const r = (pose.rot * Math.PI) / 180;
+  let x = p.x * Math.cos(r) - p.y * Math.sin(r);
+  const y0 = p.x * Math.sin(r) + p.y * Math.cos(r);
+  if (pose.mirror) x = -x;
+  x += pose.tx;
+  const y = y0 + pose.ty;
+  const clip = CLIP_POINTS[id];
+  return clip.vertical ? { x: clip.x - y, y: clip.y + x } : { x: clip.x + x, y: clip.y + y };
+}
+
+/** The art-space box around the drawn open jaw (both prongs and the grip), padded: an open clip's button also takes
+ * clicks here, so the raised metal works as well as the gap (Astra blocker 3). */
+export function openJawBox(id: ClipId, pad = 3): { left: number; top: number; right: number; bottom: number } {
+  const pts = JAW_SHAPE.outline.map((p) => jawPoint(id, p));
+  return {
+    left: Math.min(...pts.map((p) => p.x)) - pad,
+    top: Math.min(...pts.map((p) => p.y)) - pad,
+    right: Math.max(...pts.map((p) => p.x)) + pad,
+    bottom: Math.max(...pts.map((p) => p.y)) + pad,
+  };
+}
+
+/** The open-jaw extension trimmed so it never reaches into the switch box (the switch keeps every click in its box). */
+export function jawHitBox(id: ClipId, scale: number): { left: number; top: number; right: number; bottom: number } {
+  const box = openJawBox(id);
+  const sw = switchHitBox(scale, true);
+  const swHalfW = Math.max(76, SWITCH_MIN_PX / scale) / 2;
+  const swBox = { left: SWITCH_CENTER.x - swHalfW, right: SWITCH_CENTER.x + swHalfW, top: sw.cy - sw.h / 2, bottom: sw.cy + sw.h / 2 };
+  const crossesX = box.left < swBox.right && box.right > swBox.left;
+  if (crossesX && box.top < swBox.bottom && box.bottom > swBox.top) {
+    if (CLIP_POINTS[id].y < sw.cy) box.bottom = Math.min(box.bottom, swBox.top - 1);
+    else box.top = Math.max(box.top, swBox.bottom + 1);
+  }
+  return box;
+}
 
 /** Card 5 open-clip callouts point at the lifted jaws; closed ones at the clip on the wire. */
 function calloutTarget(id: ClipId, open: boolean): Pt {
@@ -167,6 +222,41 @@ export function switchHitBox(scale: number, clips: boolean): { cy: number; h: nu
   return { cy: (top + bottom) / 2, h };
 }
 
+/** One clip control: the button sits on the clip's spot (the gap target); when open, a child area over the raised jaw
+ * takes clicks for the same button (one Tab stop, one name). */
+function ClipHit({ id, on, locked, onToggle }: { id: ClipId; on: boolean; locked: boolean; onToggle: () => void }) {
+  const scale = useStageScale();
+  const p = CLIP_POINTS[id];
+  const jaw = on ? null : jawHitBox(id, scale);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={CLIP_NAMES[id]}
+      aria-disabled={locked || undefined}
+      className="il-hit il-hit-clip"
+      data-open={!on || undefined}
+      data-clip={id}
+      style={at(p.x, p.y, BENCH_W, BENCH_H, 44, 44)}
+      onClick={onToggle}
+    >
+      {jaw ? (
+        <span
+          className="il-hit-jaw"
+          aria-hidden="true"
+          style={{
+            left: `calc(50% + ${((jaw.left - p.x) * scale).toFixed(2)}px)`,
+            top: `calc(50% + ${((jaw.top - p.y) * scale).toFixed(2)}px)`,
+            width: `${((jaw.right - jaw.left) * scale).toFixed(2)}px`,
+            height: `${((jaw.bottom - jaw.top) * scale).toFixed(2)}px`,
+          }}
+        />
+      ) : null}
+    </button>
+  );
+}
+
 function SwitchHit({ checked, label, locked, clips, onToggle }: { checked: boolean; label: string; locked: boolean; clips: boolean; onToggle: () => void }) {
   const scale = useStageScale();
   const box = switchHitBox(scale, clips);
@@ -200,6 +290,8 @@ export interface SupplyBenchProps {
   readoutButton: boolean;
   paused: boolean;
   reduced: boolean;
+  /** Card 8 recap: the stage and its hit layer leave the Tab order (the legend row's Pause stays operable). */
+  inert?: boolean;
   label: string;
   switchLabel: string;
   onAction: (action: BenchAction) => void;
@@ -250,17 +342,12 @@ export function SupplyBench(props: SupplyBenchProps) {
       />
       {clips
         ? CLIP_IDS.map((id) => (
-            <button
+            <ClipHit
               key={id}
-              type="button"
-              role="switch"
-              aria-checked={bench.clips[id]}
-              aria-label={CLIP_NAMES[id]}
-              aria-disabled={locked || undefined}
-              className="il-hit il-hit-clip"
-              data-open={!bench.clips[id] || undefined}
-              style={at(CLIP_POINTS[id].x, CLIP_POINTS[id].y, BENCH_W, BENCH_H, 44, 44)}
-              onClick={() => {
+              id={id}
+              on={bench.clips[id]}
+              locked={locked}
+              onToggle={() => {
                 if (!locked) onAction({ type: "toggleClip", id });
               }}
             />
@@ -272,7 +359,7 @@ export function SupplyBench(props: SupplyBenchProps) {
           className="il-hit il-hit-readout"
           aria-label={readoutAria(bench)}
           aria-disabled={locked || undefined}
-          style={at(116, 264, BENCH_W, BENCH_H, 128, 38)}
+          style={at(READOUT_HIT.x, READOUT_HIT.y, BENCH_W, BENCH_H, 128, 38)}
           onClick={() => {
             if (!locked) onAction({ type: "checkSupply" });
           }}
@@ -282,14 +369,14 @@ export function SupplyBench(props: SupplyBenchProps) {
   );
 
   return (
-    <Stage width={BENCH_W} height={BENCH_H} label={label} overlay={overlay} className="il-bench-stage">
+    <Stage width={BENCH_W} height={BENCH_H} label={label} overlay={overlay} className="il-bench-stage" inert={props.inert}>
       <GlowDefs />
 
       {/* Supply plate */}
       <rect x={36} y={212} width={160} height={136} rx={14} fill="#222C44" stroke="#111827" strokeWidth={2} />
       {kind === "adjustable" ? (
         <>
-          <Label x={116} y={234} textAnchor="middle" size={11.5} fontWeight={700} fill="#E6ECF5">
+          <Label x={116} y={SUPPLY_TITLE_Y} textAnchor="middle" size={11.5} fontWeight={700} fill="#E6ECF5">
             {IL["l1.bench.supplyPlateTitle"]}
           </Label>
           <rect x={54} y={246} width={124} height={36} rx={8} fill="#16203A" stroke="#3BA3E0" strokeWidth={2} />
@@ -406,7 +493,7 @@ export function SupplyBench(props: SupplyBenchProps) {
             w={190}
             tone="info"
             title={IL["l1.c4.bulbCalloutTitle"]}
-            sub={card4.glowing ? IL["l1.c4.bulbCalloutGlow"] : card4.drifting ? IL["l1.c4.bulbCalloutDrift"] : IL["l1.c4.bulbCalloutOff"]}
+            sub={card4.glowing ? IL["l1.c4.bulbCalloutFirstGlow"] : card4.drifting ? IL["l1.c4.bulbCalloutDrift"] : IL["l1.c4.bulbCalloutOff"]}
             to={{ x: 300, y: 100 }}
           />
           <Callout
@@ -415,7 +502,7 @@ export function SupplyBench(props: SupplyBenchProps) {
             w={170}
             anchor="end"
             title={IL["l1.c4.markerCalloutTitle"]}
-            sub={card4.drifting ? IL["l1.c4.markerCalloutDrift"] : IL["l1.c4.markerCalloutOff"]}
+            sub={card4.glowing ? IL["l1.c4.markerCalloutFirstGlow"] : card4.drifting ? IL["l1.c4.markerCalloutDrift"] : IL["l1.c4.markerCalloutOff"]}
           />
         </g>
       ) : null}
