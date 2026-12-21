@@ -717,6 +717,7 @@ export function InstantLoopLesson({ course }: Pick<LessonRunnerProps, "course">)
   } else if (discovery && phase) {
     rail = (
       <DiscoveryBody
+          c4PausedAdvance={card.id === "c4" && !reduced && paused && (c4Phase === "drift" || c4Phase === "heating")}
         card={discovery}
         state={disc}
         phase={phase}
@@ -1053,7 +1054,10 @@ function DiscoveryBody({
   onPredict,
   onWhy,
   onReconcile,
+  c4PausedAdvance = false,
 }: {
+  /** Card 4 paused before glow in normal motion: l1.c4.pausedAdvancePrompt replaces the switch prompt (Correction.md 3). */
+  c4PausedAdvance?: boolean;
   card: DiscoveryCard;
   state: Discovery;
   phase: Phase;
@@ -1106,7 +1110,7 @@ function DiscoveryBody({
     else prompt = n ? C3_NUDGE_TEXT[n] : IL["l1.c3.observe.prompt"];
   } else if (card.id === "c4") {
     text = IL["l1.c4.observe.text"];
-    prompt = IL["l1.c4.observe.prompt"];
+    prompt = c4PausedAdvance ? IL["l1.c4.pausedAdvancePrompt"] : IL["l1.c4.observe.prompt"];
   } else {
     text = IL["l1.c5.observe.text"];
     const n = observe ? c5Nudge(observe, bench) : null;
@@ -1247,6 +1251,7 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
     { title: IL["l1.c4.stripT2Title"], body: IL["l1.c4.stripT2Body"] },
   ];
   return (
+    <>
     <ol className="il-strip">
       {steps.map((step, i) => {
         const n = i + 1;
@@ -1265,6 +1270,8 @@ function C4Strip({ phase, c4 }: { phase: Phase; c4: C4Phase }) {
         );
       })}
     </ol>
+    {committed ? <p className="il-note il-strip-note">{IL["l1.c4.schematicNote"]}</p> : null}
+    </>
   );
 }
 
