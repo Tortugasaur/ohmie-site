@@ -14,7 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import Link from "next/link";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
 import { L4 } from "@/lib/lesson/buildBeacon/contract";
-import { LAYOUTS, STACK_BELOW_PX, type LayoutId } from "@/lib/lesson/buildBeacon/geometry";
+import { LAYOUTS, STACKED_QUERY, type LayoutId } from "@/lib/lesson/buildBeacon/geometry";
 import {
   MODE_NAMES,
   PREDICT_OPTIONS,
@@ -105,7 +105,7 @@ export function BuildBeaconLesson() {
   const progress = useProgress();
   const [sfxMuted] = useSfxMuted();
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
-  const layoutId: LayoutId = useMedia(`(max-width: ${STACK_BELOW_PX - 1}px)`) ? "stacked" : "landscape";
+  const layoutId: LayoutId = useMedia(STACKED_QUERY) ? "stacked" : "landscape";
   const layout = LAYOUTS[layoutId];
 
   const [state, setState] = useState<Lesson>(startLesson);
@@ -608,6 +608,9 @@ export function BuildBeaconLesson() {
           <p className="sr-only" aria-live="polite" aria-atomic="true" data-live="true">
             <span key={said} data-said={said}>
               {note ?? state.live}
+              {/* A repeat differs from the line before it by one unspoken space, so a reader that compares the text
+                  speaks it again. */}
+              {said % 2 === 1 ? "\u00A0" : null}
             </span>
           </p>
         </section>

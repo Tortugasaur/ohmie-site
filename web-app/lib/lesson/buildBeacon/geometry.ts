@@ -151,6 +151,8 @@ export interface Layout {
   /** The control strip: one button (cutaway toggle, bump preview) and the caption beside it. */
   stripButton: Box;
   caption: Box;
+  /** Screen 3's zone caption: the dock is empty there, so the stacked layout gives it three lines. */
+  zoneCaption: Box;
   /** The fort entrance vignette shown once Screen 5 is solved (over the tray). */
   vignette: Box;
   /** The action row beside the strip button: a seated part's actions, or Cancel and the placing line. */
@@ -177,6 +179,7 @@ const LANDSCAPE: Layout = {
   tester: { x: 8, y: 8, w: 198, h: 190 },
   stripButton: { x: 8, y: BOARD_H, w: 198, h: STRIP_H },
   caption: { x: DOCK_W + DOCK_GAP, y: BOARD_H + 4, w: BOARD_W, h: STRIP_H - 8 },
+  zoneCaption: { x: DOCK_W + DOCK_GAP, y: BOARD_H + 2, w: BOARD_W, h: STRIP_H - 4 },
   vignette: { x: 8, y: 8, w: 198, h: 252 },
   actions: { x: DOCK_W + DOCK_GAP, y: BOARD_H, w: BOARD_W, h: STRIP_H },
   leadFrom: { left: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } }, right: { plus: { x: 174, y: 464 }, minus: { x: 150, y: 464 } } },
@@ -196,6 +199,7 @@ const STACKED: Layout = {
   tester: { x: 8, y: STACK_Y + 12, w: 162, h: 156 },
   stripButton: { x: 186, y: STACK_Y + 120, w: 148, h: 44 },
   caption: { x: 342, y: STACK_Y + 120, w: 304, h: 44 },
+  zoneCaption: { x: 342, y: STACK_Y + 100, w: 304, h: 64 },
   vignette: { x: 186, y: STACK_Y + 8, w: 304, h: 100 },
   actions: { x: 186, y: STACK_Y + 120, w: 460, h: 44 },
   // Left power rises straight into the left rails. Right power leaves the holder clear of the left rail columns, so
@@ -206,6 +210,13 @@ const STACKED: Layout = {
 export const LAYOUTS: Record<LayoutId, Layout> = { landscape: LANDSCAPE, stacked: STACKED };
 /** Windows narrower than this stack the dock under the board. */
 export const STACK_BELOW_PX = 1200;
+/** The landscape stage keeps its full size from this width; the stacked one from this height. */
+export const LANDSCAPE_FULL_PX = 1280;
+export const STACKED_FULL_PX = 768;
+/** The stacked layout: any window under 1200 px wide, and one from 1200 to 1279 px wide that is tall enough for the
+ * stacked stage at full size (there the landscape stage would shrink its 44 px holes). */
+export const STACKED_QUERY = `(max-width: ${STACK_BELOW_PX - 1}px), (max-width: ${LANDSCAPE_FULL_PX - 1}px) and (min-height: ${STACKED_FULL_PX}px)`;
+export const layoutFor = (width: number, height: number): LayoutId => (width < STACK_BELOW_PX || (width < LANDSCAPE_FULL_PX && height >= STACKED_FULL_PX) ? "stacked" : "landscape");
 
 /** A hole's cell on the stage. */
 export const stageCell = (layout: Layout, id: HoleId): Box => shift(holeCell(id), layout.board);

@@ -1528,3 +1528,20 @@ describe("step is pure", () => {
     for (const action of [tap("k9" as HoleId), tap("a11" as HoleId), { type: "pickPart", part: "bulb" }, { type: "moveEnd", part: "led", end: "c" }, { type: "inspect", zone: "row" }, { type: "nope" }] as unknown as Action[]) expect(step(s, action)).toBe(s);
   });
 });
+
+describe("fourth repair, review notes: a cleared board reads as the starting board", () => {
+  it("Reset board with the switch off gives the starting line; with the switch on, the still-dark line", () => {
+    const one = run(atS5(), seat("jumper1", "c6", "d7"));
+    expect(one.live).toContain(L4["l4.s5.neutralDark"]);
+    const cleared = step(one, { type: "clearBoard" });
+    expect(cleared.live).toContain(L4["l4.s5.neutralInitial"]);
+    expect(cleared.live).not.toContain(L4["l4.s5.neutralDark"]);
+    // The record is untouched: the same attempt, no hint, no cutoff, still scoring as a first try.
+    expect([cleared.attempt?.id, cleared.attempt?.assisted, cleared.attempt?.cutoff]).toEqual([one.attempt?.id, false, false]);
+    const on = run(atS5(), [SWITCH, ...seat("jumper1", "c6", "d7"), { type: "clearBoard" }]);
+    expect(on.live).toContain(L4["l4.s5.neutralDark"]);
+    // A part in hand is not an empty board.
+    const holding = run(atS5(), [...seat("jumper1", "c6", "d7"), { type: "pickPart", part: "led" }, { type: "tapHole", hole: "a6" }]);
+    expect(holding.live).not.toContain(L4["l4.s5.neutralInitial"]);
+  });
+});

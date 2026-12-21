@@ -634,6 +634,8 @@ export const S4_STEP_LABELS: readonly string[] = [L4["l4.s4.step1Label"], L4["l4
 function s5NeutralKey(state: Lesson): L4Key {
   const a = state.attempt;
   if (!a?.touched) return "l4.s5.neutralInitial";
+  // A board cleared back to nothing with the switch off is the starting board again.
+  if (Object.keys(state.bench.placed).length === 0 && !state.bench.hand && !state.bench.switchOn) return "l4.s5.neutralInitial";
   const r = reading(state.bench);
   if (r?.state === "cutoff") return r.wiring.kind === "short" ? "l4.s5.rejectShort" : "l4.s5.rejectUnprotected";
   return "l4.s5.neutralDark";

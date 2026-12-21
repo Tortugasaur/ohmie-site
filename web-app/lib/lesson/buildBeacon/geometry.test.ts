@@ -27,6 +27,8 @@ import {
   MAX_SCALE,
   PITCH,
   STACK_BELOW_PX,
+  STACKED_QUERY,
+  layoutFor,
   SWITCH_MIN_PX,
   TOP_BAND,
   TRENCH,
@@ -133,6 +135,16 @@ describe.each(Object.values(LAYOUTS))("the $id stage", (layout) => {
     }
     expect(inside(board, stage)).toBe(true);
     expect(STACK_BELOW_PX).toBe(1200);
+    // Fourth repair: from 1200 to 1279 px wide a window tall enough for the stacked stage takes it at full size,
+    // where the landscape stage would shrink its 44 px holes.
+    expect([layoutFor(1024, 768), layoutFor(1199, 640), layoutFor(1200, 800), layoutFor(1240, 768), layoutFor(1279, 900)]).toEqual(["stacked", "stacked", "stacked", "stacked", "stacked"]);
+    expect([layoutFor(1200, 640), layoutFor(1279, 767), layoutFor(1280, 640), layoutFor(1280, 800), layoutFor(1440, 900)]).toEqual(["landscape", "landscape", "landscape", "landscape", "landscape"]);
+    expect(STACKED_QUERY).toBe("(max-width: 1199px), (max-width: 1279px) and (min-height: 768px)");
+    // Screen 3's caption has room for three lines when stacked, inside the stage, off the board, 8 px off the button.
+    expect(inside(layout.zoneCaption, stage)).toBe(true);
+    expect(boxesOverlap(layout.zoneCaption, board)).toBe(false);
+    expect(boxesOverlap(layout.zoneCaption, layout.stripButton, CLEARANCE_PX)).toBe(false);
+    expect(layout.zoneCaption.h).toBeGreaterThanOrEqual(layout.id === "stacked" ? 60 : 40);
     expect(MAX_SCALE).toBe(1.18);
     expect(PITCH * MAX_SCALE).toBeGreaterThan(51.9);
   });

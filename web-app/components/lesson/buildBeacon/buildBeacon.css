@@ -8,7 +8,9 @@
   max-width: 1480px; padding: 16px; gap: 16px; grid-template-columns: minmax(0, 1fr) 352px;
 }
 @media (min-width: 1400px) { .l4-root.il5-root .sio-main { grid-template-columns: minmax(0, 1fr) 360px; } }
-@media (max-width: 1199px) {
+/* Stacked windows: narrower than 1200 px, or 1200 to 1279 px wide and at least 768 px tall (where the stacked stage
+   keeps its full size and the landscape one would shrink). The same query picks the layout in BuildBeaconLesson. */
+@media (max-width: 1199px), (max-width: 1279px) and (min-height: 768px) {
   .l4-root.il5-root .sio-main { padding: 12px; gap: 12px; grid-template-columns: minmax(0, 1fr) 316px; }
 }
 
@@ -33,11 +35,13 @@
 .l4-hole:hover:not([aria-disabled="true"]) { background: rgba(18, 101, 140, 0.12); }
 .l4-root .l4-hole:focus-visible { outline: 2.5px solid #12658C; outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.9); z-index: 2; }
 @media (max-resolution: 1.99dppx) { .l4-root .l4-hole:focus-visible { outline-width: 3px; } }
+/* On the fort clip's grey plate the ring is white with a dark inner band, each at least 3:1 against the plate. */
+.l4-root .l4-hole[data-blocked="true"]:focus-visible { outline-color: #FFFFFF; box-shadow: inset 0 0 0 6px #0B2F44; }
 
 /* Dock controls. */
 .l4-ctl {
   position: absolute; margin: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 0 8px; border-radius: 12px; border: 1.5px solid #CFC8B8; background: #FFFFFF; color: #1F2937; cursor: pointer;
+  padding: 0 8px; border-radius: 12px; border: 1.5px solid #857E6D; background: #FFFFFF; color: #1F2937; cursor: pointer;
   font: inherit; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: left;
   box-shadow: 0 2px 0 #D6D0C4;
 }
@@ -48,7 +52,7 @@
 .l4-slot { justify-content: flex-start; }
 .l4-glyph { flex: none; }
 /* A seated part keeps its slot: a tick, the part and its two holes; pressing it opens the part's actions. */
-.l4-seated-slot { gap: 5px; padding: 0 7px; font-size: 12px; background: #F1F7EE; border-color: #7FA672; }
+.l4-seated-slot { gap: 5px; padding: 0 7px; font-size: 12px; background: #F1F7EE; border-color: #4F8040; }
 .l4-seated-slot[aria-expanded="true"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; }
 .l4-slot-mark { flex: none; font-weight: 800; color: #2F6B22; }
 .l4-slot[data-slot="hand"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; box-shadow: inset 0 0 0 1.5px #12658C; }
@@ -56,7 +60,7 @@
 .l4-action { justify-content: center; text-align: center; padding: 0 6px; }
 .l4-root[data-layout="stacked"] .l4-action { font-size: 12px; padding: 0 4px; }
 .l4-trench-hit { position: absolute; z-index: 1; cursor: pointer; }
-.l4-ctl[data-hint-cue="true"] { outline: 2.5px dashed #2EA8E6; outline-offset: 3px; }
+.l4-ctl[data-hint-cue="true"] { outline: 2.5px dashed #1A7FBF; outline-offset: 3px; }
 .l4-power-chip { background: #FFF4E3; border-color: #E8902E; color: #5C3A00; font-weight: 700; white-space: nowrap; }
 .l4-power-chip[data-power-side="right"] { background: #EAF3FF; border-color: #4A6FA5; color: #1F3558; }
 .l4-note { background: #F6F3EA; border-color: #CFC8B8; font-weight: 600; }
@@ -67,7 +71,7 @@
 .l4-switch[aria-disabled="true"] { background: #4A4F57; color: #E5E7EB; }
 .l4-switch-knob { flex: none; width: 38px; height: 22px; border-radius: 999px; background: #8A9099; position: relative; }
 .l4-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #FFFFFF; transition: transform 140ms ease-out; }
-.l4-switch[data-on="true"] .l4-switch-knob { background: #58B947; }
+.l4-switch[data-on="true"] .l4-switch-knob { background: #40A347; }
 .l4-switch[data-on="true"] .l4-switch-knob::after { transform: translateX(16px); }
 .l4-menu { display: contents; }
 .l4-placing {
@@ -138,7 +142,7 @@
   .l4-root .l4-zone-btn { font-size: 14px; }
   .l4-root .il-chip { font-size: 12px; padding: 3px 8px; }
 }
-@media (max-width: 1199px) {
+@media (max-width: 1199px), (max-width: 1279px) and (min-height: 768px) {
   .l4-root .sio-chrome { padding: 0 12px; gap: 10px; }
   .l4-root .sio-chapter { display: none; }
   .l4-root .il-chip { font-size: 11.5px; padding: 3px 7px; }
@@ -153,8 +157,21 @@
   .l4-root .il-depth-toggle { margin: 0; padding: 1px 2px; }
   .l4-root .il-depth-text { margin: 2px 0 0; font-size: 13px; line-height: 1.3; }
 }
-/* Stacked dock: a seated slot's two lines keep clear of its border. */
-.l4-root[data-layout="stacked"] .l4-seated-slot { font-size: 11.5px; line-height: 1.12; padding: 0 8px; gap: 4px; }
+/* Stacked dock: a slot's two lines keep clear of its border, seated or not. */
+.l4-root[data-layout="stacked"] .l4-slot { font-size: 11.5px; line-height: 1.12; padding: 0 6px; gap: 4px; }
+.l4-root[data-layout="stacked"] .l4-slot .l4-glyph { width: 26px; height: auto; }
+.l4-root[data-layout="stacked"] .l4-seated-slot { padding: 0 8px; }
+
+/* A window smaller than both supported sizes shrinks the stage below 1.0x. The words on its controls shrink with it,
+   so none spills over its border: each size is the smaller of its usual value and the same share of the stage. */
+.l4-root .l4-stage { container-type: inline-size; }
+.l4-root .l4-ctl, .l4-root .l4-placing { font-size: min(13px, calc(100cqw * 13 / var(--l4-w))); }
+.l4-root .l4-seated-slot { font-size: min(12px, calc(100cqw * 12 / var(--l4-w))); }
+.l4-root .l4-caption { font-size: min(12.5px, calc(100cqw * 12.5 / var(--l4-w))); }
+.l4-root[data-layout="stacked"] .l4-action, .l4-root[data-layout="stacked"] .l4-note { font-size: min(12px, calc(100cqw * 12 / var(--l4-w))); }
+.l4-root[data-layout="stacked"] .l4-slot { font-size: min(11.5px, calc(100cqw * 11.5 / var(--l4-w))); }
+.l4-root .l4-glyph { max-width: calc(100cqw * 34 / var(--l4-w)); height: auto; }
+.l4-root[data-layout="stacked"] .l4-slot .l4-glyph { max-width: calc(100cqw * 26 / var(--l4-w)); }
 
 @media (prefers-reduced-motion: reduce) {
   .l4-face, .l4-part, .l4-vignette-lamp, .l4-switch-knob::after { transition: none; }
@@ -166,7 +183,7 @@
   .l4-root .l4-bench { box-shadow: none; outline: 1px solid CanvasText; outline-offset: -1px; }
   .l4-hole { forced-color-adjust: none; border: 0; background: transparent; }
   .l4-hole:hover:not([aria-disabled="true"]) { background: transparent; outline: 2px dashed Highlight; outline-offset: -4px; }
-  .l4-root .l4-hole:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; box-shadow: none; }
+  .l4-root .l4-hole:focus-visible, .l4-root .l4-hole[data-blocked="true"]:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; box-shadow: none; }
   .l4-ctl { border: 2px solid ButtonText; box-shadow: none; }
   .l4-ctl[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .l4-root .l4-ctl:focus-visible { outline: 3px solid Highlight; }
@@ -219,6 +236,7 @@
   .l4-tester-lamp { fill: Canvas; stroke: CanvasText; }
   .l4-led[data-lit="true"] .l4-body, .l4-tester[data-tester="lit"] .l4-tester-lamp { fill: Highlight; }
   /* On the Highlight fill of the lit LED and of the switch when on, marks take HighlightText. */
+  .l4-led .l4-led-back { fill: Canvas; }
   .l4-led[data-lit="true"] .l4-led-core { fill: HighlightText; }
   .l4-stage .il-art .l4-led[data-lit="true"] .l4-led-flat { stroke: HighlightText; }
   .l4-switch[data-on="true"] .l4-switch-knob::after { background: HighlightText; }
