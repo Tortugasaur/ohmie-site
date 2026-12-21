@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PINNED_SHA256 = "fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31";
+export const PINNED_SHA256 = "b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../lib/lesson/instantLoop5");
 export const canonicalPath = join(root, "source/instant_loop_5screen_canonical.json");
 export const contractPath = join(root, "contract.ts");

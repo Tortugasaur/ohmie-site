@@ -317,7 +317,17 @@
         {
           "id": "il5.s2.studentDidNotHold",
           "role": "bench_explanation",
+          "new": "Student Ohmie's one-wire guess did not hold. Opening the minus-side wire turned the lamp off even with the plus wire connected."
+        },
+        {
+          "id": "il5.s2.studentDidNotHoldBoth",
+          "role": "bench_explanation",
           "new": "Student Ohmie's one-wire guess did not hold. Opening either wire turned the lamp off."
+        },
+        {
+          "id": "il5.s2.studentDidNotHoldPlusOnly",
+          "role": "bench_explanation",
+          "new": "Opening the plus wire turned the lamp off, so the plus side matters too. Opening the minus-side wire directly tests Student Ohmie's one-wire guess."
         },
         {
           "id": "il5.s2.stepPredict",
@@ -417,17 +427,17 @@
         {
           "id": "il5.s2.test.text",
           "role": "teaching_page",
-          "new": "Disconnect and reconnect either wire inside the lamp while the switch is on. Feel free to test both wires."
+          "new": "Disconnect and reconnect the minus-side wire while the switch is on to test Student Ohmie's guess. You can test the plus wire too."
         },
         {
           "id": "il5.s2.test.prompt",
           "role": "bench_prompt",
-          "new": "Disconnect and reconnect either wire."
+          "new": "Open and reconnect the minus-side wire."
         },
         {
           "id": "il5.s2.test.lockContinue",
           "role": "bench_prompt",
-          "new": "Open and reconnect one wire first."
+          "new": "Test the minus-side wire first."
         },
         {
           "id": "il5.s2.test.nudgeSwitchOn",
@@ -438,6 +448,31 @@
           "id": "il5.s2.test.nudgeReconnect",
           "role": "bench_explanation",
           "new": "The lamp went dark with that wire loose. Reconnect it to see the light return."
+        },
+        {
+          "id": "il5.s2.test.nudgeReconnectBoth",
+          "role": "bench_explanation",
+          "new": "Both internal wires are loose. Reconnect both wires to see the lamp light up again."
+        },
+        {
+          "id": "il5.s2.test.nudgeReconnectRemaining",
+          "role": "bench_explanation",
+          "new": "One internal wire is still loose. Reconnect the remaining wire to light the lamp again."
+        },
+        {
+          "id": "il5.s2.test.nudgeTestMinus",
+          "role": "bench_explanation",
+          "new": "Opening the plus wire turned the lamp off. Now open and reconnect the minus-side wire to test Student Ohmie's guess."
+        },
+        {
+          "id": "il5.s2.test.nudgeReconnectBeforeNext",
+          "role": "bench_explanation",
+          "new": "Your wire test is complete. Reconnect every open wire inside the lamp before moving on."
+        },
+        {
+          "id": "il5.s2.test.lockReconnect",
+          "role": "bench_prompt",
+          "new": "Reconnect every open wire first."
         },
         {
           "id": "il5.s2.test.simNote",
@@ -492,7 +527,7 @@
         {
           "id": "il5.s2.fb.uncertainExplored",
           "role": "bench_explanation",
-          "new": "Good test. Leaving it open to test showed the lamp goes dark when either wire opens."
+          "new": "Good test. Leaving it open to test showed the lamp goes dark when the loop breaks."
         },
         {
           "id": "il5.s2.fb.neitherMatched",
@@ -528,6 +563,16 @@
           "id": "il5.s2.lockReconcile",
           "role": "bench_prompt",
           "new": "Pick the explanation that fits."
+        },
+        {
+          "id": "il5.s2.explain.lockReconnectBeforeUnfold",
+          "role": "bench_prompt",
+          "new": "Reconnect all wires before unfolding."
+        },
+        {
+          "id": "il5.s2.explain.nudgeReconnectBeforeUnfold",
+          "role": "bench_explanation",
+          "new": "Your test credit is saved. Reconnect every open internal wire so you unfold the complete lamp."
         },
         {
           "id": "il5.s2.reconcile.explain",
@@ -745,14 +790,34 @@
           "new": "Reconnect the loose return clip."
         },
         {
+          "id": "il5.s4.promptCloseLoop",
+          "role": "bench_prompt",
+          "new": "Close the remaining gap to light the lamp."
+        },
+        {
           "id": "il5.s4.wrongSwitch",
           "role": "bench_explanation",
           "new": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop."
         },
         {
+          "id": "il5.s4.wrongSwitchAfterFix",
+          "role": "bench_explanation",
+          "new": "The bulb return clip is connected, but the switch is off. Flip the switch on to close the loop."
+        },
+        {
+          "id": "il5.s4.wrongSwitchAndOtherClip",
+          "role": "bench_explanation",
+          "new": "The bulb return clip is connected, but the switch is off and another clip is open. Turn the switch on and reconnect every open clip."
+        },
+        {
           "id": "il5.s4.wrongOtherClip",
           "role": "bench_explanation",
-          "new": "That clip was already closed. Reconnect any open clip around the loop so the whole path stays unbroken."
+          "new": "Keep the other clips closed and reconnect every open clip around the loop, including the bulb return clip."
+        },
+        {
+          "id": "il5.s4.wrongOtherClipAfterFix",
+          "role": "bench_explanation",
+          "new": "The bulb return clip is connected, but the loop still has a gap. Reconnect every open clip to light the lamp."
         },
         {
           "id": "il5.s4.lockContinue",
@@ -837,12 +902,17 @@
         {
           "id": "il5.s5.solvedUnaided",
           "role": "bench_explanation",
-          "new": "Fort book lit unaided. You traced the whole circuit and repaired the open clip without hints."
+          "new": "Fort book lit unaided. You found the open clip and closed the circuit without hints."
         },
         {
           "id": "il5.s5.solvedAssisted",
           "role": "bench_explanation",
           "new": "Fort book lit with hints. Try a fresh fault without hints to prove unaided mastery."
+        },
+        {
+          "id": "il5.s5.solvedAssistedExhausted",
+          "role": "bench_explanation",
+          "new": "Fort book lit with hints. Every fault spot has appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "il5.s5.solvedPracticeNoHint",
@@ -853,6 +923,16 @@
           "id": "il5.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
           "new": "Practice lamp lit with hints. Your earlier session score stays kept, and you can practice another fault anytime."
+        },
+        {
+          "id": "il5.s5.solvedPracticeMasteredNoHint",
+          "role": "bench_explanation",
+          "new": "Practice lamp lit without hints. Your +30 XP unaided mastery score stays saved."
+        },
+        {
+          "id": "il5.s5.solvedPracticeMasteredAssisted",
+          "role": "bench_explanation",
+          "new": "Practice lamp lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
         },
         {
           "id": "il5.s5.xpUnaided",
@@ -870,6 +950,16 @@
           "new": "This run: Practice repeat · Prior score kept"
         },
         {
+          "id": "il5.s5.xpPracticeMastered",
+          "role": "bench_prompt",
+          "new": "This run: Extra practice · Prior score kept"
+        },
+        {
+          "id": "il5.s5.xpSkipped",
+          "role": "bench_prompt",
+          "new": "This run: Preview skip · 0 XP"
+        },
+        {
           "id": "il5.s5.bestUnaided",
           "role": "option",
           "new": "Session best: +30 XP (unaided)"
@@ -883,6 +973,11 @@
           "id": "il5.s5.skippedRecap",
           "role": "teaching_page",
           "new": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: why a clip on plastic stays dark."
+        },
+        {
+          "id": "il5.s5.skippedPriorSolved",
+          "role": "bench_explanation",
+          "new": "Fort lamp lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
         },
         {
           "id": "il5.s5.tryFreshBtn",
@@ -903,6 +998,11 @@
           "id": "il5.s5.replayTextPractice",
           "role": "teaching_page",
           "new": "Practice fault: every spot has already appeared this session. Restore the fort lamp for practice while keeping your earlier score."
+        },
+        {
+          "id": "il5.s5.replayTextPracticeMastered",
+          "role": "teaching_page",
+          "new": "Extra practice: another fort lamp went dark from a loose clip. Restore the light while keeping your unaided mastery score."
         },
         {
           "id": "il5.s5.nextMystery",

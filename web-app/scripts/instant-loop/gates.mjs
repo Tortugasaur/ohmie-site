@@ -49,7 +49,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/instantLoop5/contr
 const IL5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(il5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(IL5).length;
-if (COPY_KEYS !== 182) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 182`);
+if (COPY_KEYS !== 202) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 202`);
 const L = (key) => {
   if (!(key in IL5)) throw new Error(`missing contract key ${key}`);
   return IL5[key];

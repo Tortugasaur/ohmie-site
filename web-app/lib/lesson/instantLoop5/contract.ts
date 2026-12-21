@@ -1,5 +1,5 @@
 // GENERATED from source/instant_loop_5screen_canonical.json by scripts/instant-loop/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const IL5 = {
   "il5.meta.chapter": "Electronics · Path & Loop",
@@ -64,7 +64,9 @@ export const IL5 = {
   "il5.s2.studentChipUntested": "Untested",
   "il5.s2.studentChipDidNotHold": "Didn't hold",
   "il5.s2.studentBet": "Student Ohmie thinks one wire from battery plus to the bulb is enough to keep the lamp lit.",
-  "il5.s2.studentDidNotHold": "Student Ohmie's one-wire guess did not hold. Opening either wire turned the lamp off.",
+  "il5.s2.studentDidNotHold": "Student Ohmie's one-wire guess did not hold. Opening the minus-side wire turned the lamp off even with the plus wire connected.",
+  "il5.s2.studentDidNotHoldBoth": "Student Ohmie's one-wire guess did not hold. Opening either wire turned the lamp off.",
+  "il5.s2.studentDidNotHoldPlusOnly": "Opening the plus wire turned the lamp off, so the plus side matters too. Opening the minus-side wire directly tests Student Ohmie's one-wire guess.",
   "il5.s2.stepPredict": "Predict",
   "il5.s2.stepWhy": "Why?",
   "il5.s2.stepTest": "Test",
@@ -84,11 +86,16 @@ export const IL5 = {
   "il5.s2.why.opt3": "I want to test and see",
   "il5.s2.commitTest": "Test inside the lamp",
   "il5.s2.lockWhy": "Pick a reason to open clips.",
-  "il5.s2.test.text": "Disconnect and reconnect either wire inside the lamp while the switch is on. Feel free to test both wires.",
-  "il5.s2.test.prompt": "Disconnect and reconnect either wire.",
-  "il5.s2.test.lockContinue": "Open and reconnect one wire first.",
+  "il5.s2.test.text": "Disconnect and reconnect the minus-side wire while the switch is on to test Student Ohmie's guess. You can test the plus wire too.",
+  "il5.s2.test.prompt": "Open and reconnect the minus-side wire.",
+  "il5.s2.test.lockContinue": "Test the minus-side wire first.",
   "il5.s2.test.nudgeSwitchOn": "Flip the base switch on first so you can see how opening a wire affects the lit lamp.",
   "il5.s2.test.nudgeReconnect": "The lamp went dark with that wire loose. Reconnect it to see the light return.",
+  "il5.s2.test.nudgeReconnectBoth": "Both internal wires are loose. Reconnect both wires to see the lamp light up again.",
+  "il5.s2.test.nudgeReconnectRemaining": "One internal wire is still loose. Reconnect the remaining wire to light the lamp again.",
+  "il5.s2.test.nudgeTestMinus": "Opening the plus wire turned the lamp off. Now open and reconnect the minus-side wire to test Student Ohmie's guess.",
+  "il5.s2.test.nudgeReconnectBeforeNext": "Your wire test is complete. Reconnect every open wire inside the lamp before moving on.",
+  "il5.s2.test.lockReconnect": "Reconnect every open wire first.",
   "il5.s2.test.simNote": "Virtual lamp only: power off real circuits before disconnecting wires.",
   "il5.s2.clipPlusAria": "Plus-side internal wire clip",
   "il5.s2.clipMinusAria": "Minus-side internal wire clip",
@@ -99,7 +106,7 @@ export const IL5 = {
   "il5.s2.fb.outcomeUncertainWhy": "Your prediction matched the lamp, and testing showed why.",
   "il5.s2.fb.reasonOnly": "Your reason was on track, though the lamp went completely dark.",
   "il5.s2.fb.uncertainWithReason": "Testing settled your open guess, and your reason matched the lamp.",
-  "il5.s2.fb.uncertainExplored": "Good test. Leaving it open to test showed the lamp goes dark when either wire opens.",
+  "il5.s2.fb.uncertainExplored": "Good test. Leaving it open to test showed the lamp goes dark when the loop breaks.",
   "il5.s2.fb.neitherMatched": "The lamp went completely dark, surprising both your guess and Student Ohmie.",
   "il5.s2.reconcile.stem": "Why did loosening one wire turn the lamp off?",
   "il5.s2.reconcile.opt0": "Electricity needs one complete closed loop",
@@ -107,6 +114,8 @@ export const IL5 = {
   "il5.s2.badgeFits": "Fits evidence",
   "il5.s2.badgeCheck": "Check evidence",
   "il5.s2.lockReconcile": "Pick the explanation that fits.",
+  "il5.s2.explain.lockReconnectBeforeUnfold": "Reconnect all wires before unfolding.",
+  "il5.s2.explain.nudgeReconnectBeforeUnfold": "Your test credit is saved. Reconnect every open internal wire so you unfold the complete lamp.",
   "il5.s2.reconcile.explain": "Even when the plus wire stays connected, opening the return side breaks the path. Both wires are required to form one complete loop.",
   "il5.s2.eng": "A series lamp needs a continuous closed conducting path from battery plus through the bulb and switch back to battery minus. Any break interrupts continuity.",
   "il5.s3.paneAria": "Unfolded fort lamp loop model",
@@ -150,8 +159,12 @@ export const IL5 = {
   "il5.s4.liveModelDone": "Professor Ohmie checked the switch and traced both wires. The minus-side clip at the bulb return end is loose.",
   "il5.s4.textRepair": "Professor Ohmie found the open clip at the bulb return end. Reconnect it to close the circuit and light the lamp.",
   "il5.s4.prompt": "Reconnect the loose return clip.",
+  "il5.s4.promptCloseLoop": "Close the remaining gap to light the lamp.",
   "il5.s4.wrongSwitch": "Leave the switch on and reconnect the loose clip at the bulb return end to close the loop.",
-  "il5.s4.wrongOtherClip": "That clip was already closed. Reconnect any open clip around the loop so the whole path stays unbroken.",
+  "il5.s4.wrongSwitchAfterFix": "The bulb return clip is connected, but the switch is off. Flip the switch on to close the loop.",
+  "il5.s4.wrongSwitchAndOtherClip": "The bulb return clip is connected, but the switch is off and another clip is open. Turn the switch on and reconnect every open clip.",
+  "il5.s4.wrongOtherClip": "Keep the other clips closed and reconnect every open clip around the loop, including the bulb return clip.",
+  "il5.s4.wrongOtherClipAfterFix": "The bulb return clip is connected, but the loop still has a gap. Reconnect every open clip to light the lamp.",
   "il5.s4.lockContinue": "Watch the trace and fix the clip.",
   "il5.s4.success": "Fixed. Checking the switch and tracing both wires found the loose return clip. Closing it restored one complete closed circuit.",
   "il5.s4.successRestored": "Fixed. With the switch on and every clip connected, the closed circuit lights the fort lamp again.",
@@ -168,27 +181,34 @@ export const IL5 = {
   "il5.s5.hint2Minus": "Hint 2: The switch is on. Check the clips along the minus-side return wire from the bulb through the switch to battery minus.",
   "il5.s5.hint2Switch": "Hint 2: Close the switch first, then check every clip around the loop for a loose connection.",
   "il5.s5.hint2Both": "Hint 2: Multiple clips are open. Reconnect every loose clip with the switch on to complete the loop.",
-  "il5.s5.solvedUnaided": "Fort book lit unaided. You traced the whole circuit and repaired the open clip without hints.",
+  "il5.s5.solvedUnaided": "Fort book lit unaided. You found the open clip and closed the circuit without hints.",
   "il5.s5.solvedAssisted": "Fort book lit with hints. Try a fresh fault without hints to prove unaided mastery.",
+  "il5.s5.solvedAssistedExhausted": "Fort book lit with hints. Every fault spot has appeared this session, so further rounds stay practice and keep your +25 XP score.",
   "il5.s5.solvedPracticeNoHint": "Practice lamp lit without hints. Because every fault spot already appeared this session, this repeat stays practice and keeps your prior score.",
   "il5.s5.solvedPracticeAssisted": "Practice lamp lit with hints. Your earlier session score stays kept, and you can practice another fault anytime.",
+  "il5.s5.solvedPracticeMasteredNoHint": "Practice lamp lit without hints. Your +30 XP unaided mastery score stays saved.",
+  "il5.s5.solvedPracticeMasteredAssisted": "Practice lamp lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime.",
   "il5.s5.xpUnaided": "This run: +30 XP · Unaided mastery",
   "il5.s5.xpAssisted": "This run: +25 XP · Solved with hints",
   "il5.s5.xpPracticeOnly": "This run: Practice repeat · Prior score kept",
+  "il5.s5.xpPracticeMastered": "This run: Extra practice · Prior score kept",
+  "il5.s5.xpSkipped": "This run: Preview skip · 0 XP",
   "il5.s5.bestUnaided": "Session best: +30 XP (unaided)",
   "il5.s5.bestAssisted": "Session best: +25 XP (assisted)",
   "il5.s5.skippedRecap": "Preview reached via skip. Complete Screen 5 without skipping to earn XP. Next mystery: why a clip on plastic stays dark.",
+  "il5.s5.skippedPriorSolved": "Fort lamp lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP.",
   "il5.s5.tryFreshBtn": "Try a fresh fault",
   "il5.s5.practiceAnotherBtn": "Practice another fault",
   "il5.s5.replayTextFresh": "A fresh fort lamp went dark from a loose clip in a new spot. Trace the loop and restore light without hints.",
   "il5.s5.replayTextPractice": "Practice fault: every spot has already appeared this session. Restore the fort lamp for practice while keeping your earlier score.",
+  "il5.s5.replayTextPracticeMastered": "Extra practice: another fort lamp went dark from a loose clip. Restore the light while keeping your unaided mastery score.",
   "il5.s5.nextMystery": "Student Ohmie clipped a wire onto its plastic jacket instead of bare copper, and the lamp stayed dark. Find out why next.",
   "il5.s5.bookRestoredLive": "The closed circuit restored light to Student Ohmie's book in the blanket fort.",
 } as const;
 
 export type Il5Key = keyof typeof IL5;
 
-export const IL5_CANONICAL_SHA256 = "fde8ef37628b625269215c851952f0a18a702e3350d73e30e23644fc091f5b31";
+export const IL5_CANONICAL_SHA256 = "b5538ee82134cc5ee88c5f66cd571eab477c16e14f138a74a981c6c4eea3dfc3";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const IL5_QUESTIONS = {"S2_Predict":{"correctIndex":2,"options":4},"S2_Why":{"correctIndex":1,"options":4},"S2_Reconcile":{"correctIndex":0,"options":2}} as const;
