@@ -15,13 +15,17 @@ import {
   CARD_ORIGIN,
   CARD_W,
   HOLDER,
+  CRADLE_RX,
   LED,
-  LED_OUTLINE,
+  LED_RING,
   LOOP,
   LOOP_CLIPS,
   LOOP_JAW_POSE,
   PART_RING,
   PLUS_PATH,
+  RING_BACK,
+  RING_COLOR,
+  RING_DASH,
   RING_STROKE,
   SWITCH,
   frameTransform,
@@ -137,13 +141,41 @@ const copperStrip = (x1: number, x2: number, y: number) => (
  * legs, an open window where both leg tips show, and the protection capsule in the plus path between the square plus
  * post and the plus clamp.
  */
-export function CardArt({ way, lit }: { way: LedWay; lit: boolean }) {
+export type RingKind = "guide" | "hint" | "prof";
+const ringColor = (kind: RingKind) => (kind === "prof" ? COLORS.trace : RING_COLOR);
+
+/**
+ * `control`: the LED is a control here (Screens 4 and 5) and the cradle it stands in is that control's outline and
+ * keyboard focus mark (oneWayLight.css): live when it takes input, locked when it does not. `ring`: the ring that
+ * marks the LED, a rounded frame just outside the cradle. Both are drawn under the LED, so its legs pass over them
+ * whole.
+ */
+export function CardArt({ way, lit, control, ring }: { way: LedWay; lit: boolean; control?: "live" | "locked"; ring?: RingKind }) {
   const c = CARD;
   const outline = `M 8 0 L ${CARD_W - c.corner} 0 L ${CARD_W} ${c.corner} L ${CARD_W} ${CARD_H - 8} Q ${CARD_W} ${CARD_H} ${CARD_W - 8} ${CARD_H} L 8 ${CARD_H} Q 0 ${CARD_H} 0 ${CARD_H - 8} L 0 8 Q 0 0 8 0 Z`;
   return (
     <g className="owl-card" data-asset="led-test-card" aria-hidden="true">
       <path className="owl-board" d={outline} fill="#EDE8DC" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
-      <rect className="owl-cradle" x={c.cradle.left} y={c.cradle.top} width={c.cradle.right - c.cradle.left} height={c.cradle.bottom - c.cradle.top} rx={8} fill="#DDD6C6" stroke="#A9A08C" strokeWidth={1.2} />
+      {ring ? (
+        <g className="owl-ring" data-ring={ring} data-part="led">
+          {(["back", "line"] as const).map((layer) => (
+            <rect
+              key={layer}
+              className={`owl-ring-${layer}`}
+              x={LED_RING.card.left}
+              y={LED_RING.card.top}
+              width={LED_RING.card.right - LED_RING.card.left}
+              height={LED_RING.card.bottom - LED_RING.card.top}
+              rx={LED_RING.cardRx}
+              fill="none"
+              stroke={layer === "back" ? "#FFFFFF" : ringColor(ring)}
+              strokeWidth={(layer === "back" ? RING_BACK : RING_STROKE) / CARD_K}
+              strokeDasharray={ring === "hint" ? RING_DASH : undefined}
+            />
+          ))}
+        </g>
+      ) : null}
+      <rect className="owl-cradle" data-control={control} x={c.cradle.left} y={c.cradle.top} width={c.cradle.right - c.cradle.left} height={c.cradle.bottom - c.cradle.top} rx={CRADLE_RX} fill="#DDD6C6" stroke="#A9A08C" strokeWidth={1.2} />
       <rect className="owl-window" x={c.window.left} y={c.window.top} width={c.window.right - c.window.left} height={c.window.bottom - c.window.top} rx={6} fill="#F7F4EC" stroke="#8C8577" strokeWidth={1.4} />
       <g className="owl-plus-path">
         {copperStrip(c.stripIn.left, c.stripIn.right, c.row)}
@@ -203,15 +235,16 @@ export function SwitchHousing() {
   return <rect className="owl-housing" x={SWITCH.x - SWITCH.half} y={SWITCH.y - SWITCH.half} width={2 * SWITCH.half} height={2 * SWITCH.half} rx={12} fill="#ECE8DE" stroke="#9B958A" strokeWidth={1.6} aria-hidden="true" />;
 }
 
-/** A soft ring around a part. `guide`: the guided repair's target. `hint`: Screen 5's opt-in help. `prof`:
- * Professor Ohmie's worked check. Screen 5 draws none of these before the learner asks. */
-export function Ring({ part, kind }: { part: PartId; kind: "guide" | "hint" | "prof" }) {
+/** A ring around a part (the LED's is a frame round its cradle, drawn by CardArt). `guide`: the guided repair's
+ * target. `hint`: Screen 5's opt-in help, dashed. `prof`: Professor Ohmie's worked check. Screen 5 draws none of
+ * these before the learner asks. */
+export function Ring({ part, kind }: { part: Exclude<PartId, "led">; kind: RingKind }) {
   const { at, r } = PART_RING[part];
-  const color = kind === "prof" ? COLORS.trace : COLORS.target;
+  const dash = kind === "hint" ? RING_DASH : undefined;
   return (
     <g className="owl-ring" data-ring={kind} data-part={part} aria-hidden="true">
-      <circle cx={at.x} cy={at.y} r={r} fill="none" stroke="#FFFFFF" strokeWidth={6} />
-      <circle cx={at.x} cy={at.y} r={r} fill="none" stroke={color} strokeWidth={RING_STROKE} strokeDasharray={kind === "hint" ? "7 5" : undefined} />
+      <circle className="owl-ring-back" cx={at.x} cy={at.y} r={r} fill="none" stroke="#FFFFFF" strokeWidth={RING_BACK} strokeDasharray={dash} />
+      <circle className="owl-ring-line" cx={at.x} cy={at.y} r={r} fill="none" stroke={ringColor(kind)} strokeWidth={RING_STROKE} strokeDasharray={dash} />
     </g>
   );
 }
@@ -247,10 +280,11 @@ export function LoopRocker({ at, on }: { at: Placement; on: boolean }) {
 /**
  * The protected LED tester as one loop, turned as a whole: holder, wires with their two clips, switch housing and
  * the card. `over` is drawn inside the same turned frame, above the parts (rings, Professor's sweep).
- * `ledOutline`: the LED is a control here (Screens 4 and 5); forced colours draw its outline round the LED's head,
- * solid when it takes input and dashed when locked. A lit LED has rays where the outline would run, so it has none.
+ * `ledControl`: the LED is a control here (Screens 4 and 5); its cradle is the control's outline in forced colours,
+ * solid when it takes input and dashed when locked, and its keyboard focus mark in every palette. `ledRing`: the
+ * ring that marks the LED.
  */
-export function TesterArt({ at, tester, lit, over, ledOutline }: { at: Placement; tester: Tester; lit: boolean; over?: ReactNode; ledOutline?: "live" | "locked" }) {
+export function TesterArt({ at, tester, lit, over, ledControl, ledRing }: { at: Placement; tester: Tester; lit: boolean; over?: ReactNode; ledControl?: "live" | "locked"; ledRing?: RingKind }) {
   return (
     <g className="owl-loop" data-plus={at.plus} data-lit={lit ? "true" : "false"}>
       <g transform={frameTransform(at)}>
@@ -260,12 +294,11 @@ export function TesterArt({ at, tester, lit, over, ledOutline }: { at: Placement
         <Wire points={LOOP.minusA} side="minus" clips={[{ point: LOOP_CLIPS.minus, open: !tester.clips.minus }]} />
         <Wire points={LOOP.minusB} side="minus" />
         <g transform={`translate(${CARD_ORIGIN.x} ${CARD_ORIGIN.y}) scale(${CARD_K})`}>
-          <CardArt way={tester.led} lit={lit} />
+          <CardArt way={tester.led} lit={lit} control={ledControl} ring={ledRing} />
         </g>
         {CLIP_IDS.map((id) => (
           <ClipArt key={id} id={id} point={LOOP_CLIPS[id]} side={id} open={!tester.clips[id]} pose={LOOP_JAW_POSE[id]} dim={false} />
         ))}
-        {ledOutline && !lit ? <circle className="owl-led-outline" data-locked={ledOutline === "locked" ? "true" : "false"} cx={LED_OUTLINE.at.x} cy={LED_OUTLINE.at.y} r={LED_OUTLINE.r} fill="none" stroke="none" aria-hidden="true" /> : null}
         {over}
       </g>
       <LoopMarks at={at} />
@@ -279,8 +312,8 @@ export function PlusSweep() {
   const d = polylineD(PLUS_PATH);
   return (
     <g className="owl-sweep" aria-hidden="true">
-      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="il5-sweep" />
-      <path d={d} fill="none" stroke={COLORS.trace} strokeWidth={3.2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="il5-sweep" />
+      <path d={d} fill="none" stroke="#FFFFFF" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="il5-sweep owl-sweep-back" />
+      <path d={d} fill="none" stroke={COLORS.trace} strokeWidth={3.2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} className="il5-sweep owl-sweep-line" />
     </g>
   );
 }
@@ -356,9 +389,9 @@ export function Teaser({ x, y, w, h }: { x: number; y: number; w: number; h: num
           <LedArt spec={{ axis: 84, dome: { cx: 84, cy: 34, r: 10 }, bodyBottom: 48, rim: { top: 48, bottom: 53, step: 2 }, pitch: 11, legTop: 53, longTip: 132, shortTip: 120, legWidth: 2.2 }} way="forward" lit={false} />
         </g>
         {/* The corner of a breadboard: rows of holes, nothing plugged in yet. */}
-        <rect x={132} y={66} width={96} height={92} rx={6} fill="#FBFAF6" stroke="#8C8577" strokeWidth={1.6} />
+        <rect className="owl-teaser-board" x={132} y={66} width={96} height={92} rx={6} fill="#FBFAF6" stroke="#8C8577" strokeWidth={1.6} />
         {holes.map((p, i) => (
-          <rect key={i} x={p.x - 2.2} y={p.y - 2.2} width={4.4} height={4.4} rx={1} fill="#5E646D" />
+          <rect key={i} className="owl-teaser-hole" x={p.x - 2.2} y={p.y - 2.2} width={4.4} height={4.4} rx={1} fill="#5E646D" />
         ))}
         </g>
         {/* The card's own border, drawn last: the breadboard corner never paints over it. */}

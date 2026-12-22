@@ -32,7 +32,7 @@ import {
 } from "@/lib/lesson/oneWayLight/geometry";
 import { CLUE_BUTTONS, CLUE_IDS, CLUE_LABELS, type ClipId, type ClueId, type Lamp, type LedWay, type Tester } from "@/lib/lesson/oneWayLight/lesson";
 import { Bulb, COLORS, Callout, GlowDefs, Label, Stage, Wire, at as over, useStageScale } from "../instantLoop5/art";
-import { Doorway, HolderArt, INK, LedArt, LoopLabel, LoopMarks, LoopRocker, PlusSweep, Ring, SwitchHousing, Teaser, TesterArt, useTurned } from "./art";
+import { Doorway, HolderArt, INK, LedArt, LoopLabel, LoopMarks, LoopRocker, PlusSweep, Ring, SwitchHousing, Teaser, TesterArt, useTurned, type RingKind } from "./art";
 
 // ── Controls ─────────────────────────────────────────────────────────────────────
 
@@ -213,26 +213,27 @@ export function LoopScene({ screen, label, at, tester, lit, locked, switchLabel,
       <SwitchButton id="switch" center={switchCenter(at)} on={tester.on} locked={locked} label={switchLabel} onToggle={onSwitch} />
     </>
   );
+  // The LED's ring is a frame round its cradle, drawn with the card under the LED; the others are round, on top.
+  type RoundPart = Exclude<PartId, "led">;
+  const round = (parts: readonly PartId[], kind: RingKind) => parts.filter((part): part is RoundPart => part !== "led").map((part) => <Ring key={part} part={part} kind={kind} />);
   let inFrame: ReactNode = null;
+  let ledRing: RingKind | undefined;
   if (screen === "s4" && profStep === 1) {
     // Step 1: the closed switch and both clips gripping bare copper.
-    inFrame = (["switch", "plusClip", "minusClip"] as PartId[]).map((part) => <Ring key={part} part={part} kind="prof" />);
+    inFrame = round(["switch", "plusClip", "minusClip"], "prof");
   } else if (screen === "s4" && profStep === 2 && !rings) {
     // Step 2: battery plus, through built-in protection, to the plus clamp, and the LED's clues beside it.
-    inFrame = (
-      <>
-        <PlusSweep />
-        <Ring part="led" kind="prof" />
-      </>
-    );
+    inFrame = <PlusSweep />;
+    ledRing = "prof";
   } else if (rings) {
-    inFrame = rings.parts.map((part) => <Ring key={part} part={part} kind={rings.kind} />);
+    inFrame = round(rings.parts, rings.kind);
+    if (rings.parts.includes("led")) ledRing = rings.kind;
   }
   return (
     <Stage width={STAGE_W} height={STAGE_H} label={label} overlay={overlay} className="owl-scene">
       {doorway ? <Doorway {...doorway} lit={lit} /> : null}
       {teaser ? <Teaser {...teaser} /> : null}
-      <TesterArt at={at} tester={tester} lit={lit} over={inFrame} ledOutline={flipLabel ? (locked ? "locked" : "live") : undefined} />
+      <TesterArt at={at} tester={tester} lit={lit} over={inFrame} ledControl={flipLabel && !lit ? (locked ? "locked" : "live") : undefined} ledRing={ledRing} />
       <LoopLabel spec={labels.holder} title={L3["l3.canvas.batteryPack"]} />
       <LoopLabel spec={labels.protection} title={L3["l3.canvas.builtInProtection"]} />
       <LoopLabel spec={labels.switch} title={tester.on ? L3["l3.canvas.switchOn"] : L3["l3.canvas.switchOff"]} />
@@ -311,8 +312,8 @@ export function ClueScene({ label, inspected, last, led, lit, onInspect, onFlip 
             <g key={id} className="owl-clue-mark" data-clue={id} data-state={done ? "done" : "todo"} data-active={last === id ? "true" : "false"}>
               <line className="owl-clue-lead" x1={p.x} y1={p.y} x2={t.x} y2={t.y} stroke={COLORS.trace} strokeWidth={1.6} strokeDasharray={done ? undefined : "3 3"} />
               <circle className="owl-clue-dot" cx={t.x} cy={t.y} r={4} fill={COLORS.trace} />
-              <circle cx={p.x} cy={p.y} r={last === id ? 16 : 14} fill={done ? COLORS.trace : "#FFFFFF"} stroke={COLORS.trace} strokeWidth={last === id ? 3 : 1.8} strokeDasharray={done ? undefined : "3 3"} />
-              <Label x={p.x} y={p.y} dy="0.36em" textAnchor="middle" size={13} fontWeight={800} fill={done ? "#FFFFFF" : COLORS.trace}>
+              <circle className="owl-clue-ring" cx={p.x} cy={p.y} r={last === id ? 16 : 14} fill={done ? COLORS.trace : "#FFFFFF"} stroke={COLORS.trace} strokeWidth={last === id ? 3 : 1.8} strokeDasharray={done ? undefined : "3 3"} />
+              <Label className="owl-clue-glyph" x={p.x} y={p.y} dy="0.36em" textAnchor="middle" size={13} fontWeight={800} fill={done ? "#FFFFFF" : COLORS.trace}>
                 {done ? "✓" : "?"}
               </Label>
             </g>

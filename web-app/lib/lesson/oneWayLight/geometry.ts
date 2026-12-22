@@ -109,8 +109,8 @@ export const LED = {
   longTip: 195,
   shortTip: 173,
   legWidth: 2.4,
-  /** The control over the LED (Screens 4 and 5). */
-  hit: { x: AXIS, y: 56 },
+  /** The control over the LED (Screens 4 and 5): centred on the cradle, which is also its outline and focus mark. */
+  hit: { x: AXIS, y: 51 },
 } as const;
 
 /** The longer leg's tip is this much lower than the shorter leg's. */
@@ -131,23 +131,30 @@ const POST_Y = onCard(0, ROW).y;
 const SIDE = 200;
 const FLOOR = 240;
 
+/** The holder's centre line. It sits left of the frame's centre, so the space between the holder and the switch is
+ * wide enough for the holder's label and the switch's label at every stage scale from 0.6 (a 960 px window) up:
+ * no label lies on a wire, on the holder or on a ring. */
+export const HOLDER_X = -58;
 export const HOLDER = {
-  box: { left: -42, top: 30, right: 42, bottom: 222 },
+  box: { left: HOLDER_X - 42, top: 30, right: HOLDER_X + 42, bottom: 222 },
   /** Both leads leave the bottom end: plus on the left, minus on the right. */
-  plus: { x: -21, y: 222 },
-  minus: { x: 21, y: 222 },
+  plus: { x: HOLDER_X - 21, y: 222 },
+  minus: { x: HOLDER_X + 21, y: 222 },
   /** The square + plate and the round − plate beside the leads. */
-  plusMark: { x: -21, y: 200, half: 9 },
-  minusMark: { x: 21, y: 200, r: 9 },
+  plusMark: { x: HOLDER_X - 21, y: 200, half: 9 },
+  minusMark: { x: HOLDER_X + 21, y: 200, r: 9 },
   /** Left cell: − up (spring), + down. Right cell: + up, − down (spring). A brass bridge joins them at the top. */
   cells: [
-    { x: -35, top: 54, bottom: 166, plusDown: true, glyph: { x: -21, y: 104 } },
-    { x: 7, top: 54, bottom: 166, plusDown: false, glyph: { x: 21, y: 120 } },
+    { x: HOLDER_X - 35, top: 54, bottom: 166, plusDown: true, glyph: { x: HOLDER_X - 21, y: 104 } },
+    { x: HOLDER_X + 7, top: 54, bottom: 166, plusDown: false, glyph: { x: HOLDER_X + 21, y: 120 } },
   ],
   cellW: 28,
 } as const;
 
 export const SWITCH = { x: SIDE, y: 150, half: 38 } as const;
+/** A wire's jacket at its widest: 16 units in the normal palette, 18 in forced colours. */
+export const WIRE_STROKE = 16;
+export const WIRE_STROKE_MAX = 18;
 
 export const LOOP = {
   /** Battery + → up the left side → the card's plus post. */
@@ -170,10 +177,9 @@ export const LOOP_JAW_POSE: Record<ClipId, JawPose> = {
 
 export type PartId = "led" | "switch" | "plusClip" | "minusClip" | "batteryPlus";
 
-/** The spot a ring is drawn around for each part (Professor's check, the guided ring, Screen 5's hints). */
-export const PART_RING: Record<PartId, { at: Pt; r: number }> = {
-  // Centred on the LED's own button, so the ring, the button and its forced-colours outline share one centre.
-  led: { at: onCard(LED.hit.x, LED.hit.y), r: 38 },
+/** The spot a round ring is drawn around for each part but the LED (Professor's check, the guided ring, Screen 5's
+ * hints). The LED's ring is a frame round its cradle: LED_RING. */
+export const PART_RING: Record<Exclude<PartId, "led">, { at: Pt; r: number }> = {
   switch: { at: { x: SWITCH.x, y: SWITCH.y }, r: 52 },
   // 40, so a round 44 px clip button's outline sits inside the ring at every stage scale from 0.6 up.
   plusClip: { at: LOOP_CLIPS.plus, r: 40 },
@@ -181,19 +187,79 @@ export const PART_RING: Record<PartId, { at: Pt; r: number }> = {
   batteryPlus: { at: { x: HOLDER.plusMark.x, y: HOLDER.plusMark.y }, r: 20 },
 };
 
+/** Guide and hint rings: 4.7 to 1 on white, 3.9 to 1 on the card. Professor's rings keep the trace colour. */
+export const RING_COLOR = "#1279B8";
+/** A hint ring is dashed, and so is its backing: the art shows through the gaps. */
+export const RING_DASH = "7 5";
 /** A ring's stroke (frame units) and a control outline's stroke (CSS px, whatever the stage scale). */
 export const RING_STROKE = 3;
+/** The page-colour backing under a ring's stroke (frame units). */
+export const RING_BACK = 6;
 export const OUTLINE_PX = 2;
 /** The LED's outline when it is the keyboard focus mark. */
 export const FOCUS_PX = 3;
 
+/** A card box in the loop frame. */
+const cardFrameBox = (b: Box): Box => {
+  const a = onCard(b.left, b.top);
+  const c = onCard(b.right, b.bottom);
+  return { left: a.x, top: a.y, right: c.x, bottom: c.y };
+};
+/** A card box grown by `by` card units on every side. */
+const grow = (b: Box, by: number): Box => ({ left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by });
+export const CRADLE_RX = 8;
+
 /**
- * Forced colours: the outline of the LED's own button (Screens 4 and 5) is drawn in the art, as a circle round the
- * LED's head. It shares the LED ring's centre and sits between the dome and that ring's stroke: at least 3 px outside
- * the head's own outline and 1 px inside the ring's stroke (as the 3 px focus mark too) at every stage scale from 0.6
- * (a 960 px window) up.
+ * The LED's own button (Screens 4 and 5) has no box of its own on the art. Its outline in forced colours and its
+ * keyboard focus mark in every palette are the cradle's border: a rounded frame the LED already stands in, with the
+ * dome and rim well inside it and the legs drawn over its lower edge, as they are in the normal art. So no outline
+ * or focus stroke ever cuts across a leg or pokes through the cradle. The frame is in loop-frame units.
  */
-export const LED_OUTLINE: { at: Pt; r: number } = { at: PART_RING.led.at, r: 32 };
+export const LED_OUTLINE: { box: Box; rx: number } = { box: cardFrameBox(CARD.cradle), rx: CRADLE_RX * CARD_K };
+/** How far outside the cradle the LED's ring runs, in card units: the 3 px focus mark on the cradle keeps 1 px to
+ * the ring's stroke at every stage scale from 0.6 up, and the ring keeps clear of the clamp marks below it. */
+export const LED_RING_OFFSET = 7;
+/**
+ * The ring round the LED (Professor's check, the guided ring, Screen 5's hints): a rounded frame just outside the
+ * cradle, concentric with it, drawn under the LED so the legs pass over it and stay whole.
+ */
+export const LED_RING: { box: Box; rx: number; card: Box; cardRx: number } = {
+  box: cardFrameBox(grow(CARD.cradle, LED_RING_OFFSET)),
+  rx: (CRADLE_RX + LED_RING_OFFSET) * CARD_K,
+  card: grow(CARD.cradle, LED_RING_OFFSET),
+  cardRx: CRADLE_RX + LED_RING_OFFSET,
+};
+/** The stage box a part's ring covers, stroke and backing included. */
+export function ringBox(part: PartId, at: Placement): Box {
+  const half = RING_BACK / 2;
+  if (part === "led") return placeBox(grow(LED_RING.box, half), at);
+  const { at: c, r } = PART_RING[part];
+  return placeBox({ left: c.x - r - half, top: c.y - r - half, right: c.x + r + half, bottom: c.y + r + half }, at);
+}
+
+/** A box grown by `by` on every side. */
+export const growBox = (b: Box, by: number): Box => ({ left: b.left - by, top: b.top - by, right: b.right + by, bottom: b.bottom + by });
+
+/**
+ * Everything a loop draws that a label must never touch, as named stage boxes: each wire run at its widest stroke,
+ * the holder, the switch housing, the card, every ring (shown or not) and both clips' raised jaws.
+ */
+export function loopObstacles(at: Placement): Array<{ id: string; box: Box }> {
+  const out: Array<{ id: string; box: Box }> = [];
+  for (const [name, pts] of Object.entries(LOOP) as Array<[string, Pt[]]>)
+    for (let i = 0; i + 1 < pts.length; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const run: Box = { left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) };
+      out.push({ id: `wire-${name}-${i}`, box: placeBox(growBox(run, WIRE_STROKE_MAX / 2), at) });
+    }
+  out.push({ id: "holder", box: placeBox(growBox(HOLDER.box, 0.8), at) });
+  out.push({ id: "housing", box: placeBox(growBox({ left: SWITCH.x - SWITCH.half, top: SWITCH.y - SWITCH.half, right: SWITCH.x + SWITCH.half, bottom: SWITCH.y + SWITCH.half }, 0.8), at) });
+  out.push({ id: "card", box: placeBox(growBox(cardBox, 1.1), at) });
+  for (const part of ["led", "switch", "plusClip", "minusClip", "batteryPlus"] as PartId[]) out.push({ id: `ring-${part}`, box: ringBox(part, at) });
+  for (const id of ["plus", "minus"] as ClipId[]) out.push({ id: `jaw-${id}`, box: jawBox(id, at) });
+  return out;
+}
 
 /** Professor's step 2: battery + along the plus wire, through the protection capsule, to the plus clamp. */
 export const PLUS_PATH: Pt[] = [...LOOP.plus, onCard(CARD.plusClamp.right, ROW)];
@@ -225,19 +291,22 @@ export function loopControls(at: Placement, scale: number, opts: { clips: boolea
 }
 
 // Labels. Each is a white box with a dotted leader, given in frame units around the frame centre for plus on the
-// left and plus on the bottom; the other two layouts are the same boxes turned half way round.
+// left and plus on the bottom; the other two layouts are the same boxes turned half way round. The holder's and the
+// switch's labels sit inside the loop, between the holder and the switch: a label keeps its text size when the stage
+// is small, so its box grows in frame units, and at every stage scale from 0.6 up no label touches a wire (at its
+// widest stroke, WIRE_STROKE_MAX), the holder, the switch housing, the card, a ring, a control or another label.
 
 type LabelId = "holder" | "switch" | "protection";
 const BASE_LABELS: Record<"left" | "bottom", Record<LabelId, CalloutBox>> = {
   left: {
-    holder: { x: 54, y: 62, w: 104, to: { x: 42, y: 96 } },
-    switch: { x: 152, y: 206, w: 96, anchor: "end", to: { x: 162, y: 186 } },
+    holder: { x: -6, y: 40, w: 104, to: { x: -16, y: 52 } },
+    switch: { x: 138, y: 150, w: 96, anchor: "end", to: { x: 162, y: 162 } },
     protection: { x: -94, y: -164, w: 142, anchor: "end", to: { x: -28.6, y: -121 } },
   },
   bottom: {
-    holder: { x: 62, y: -84, w: 104, to: { x: 100, y: -42 } },
-    switch: { x: 112, y: -148, w: 96, to: { x: 150, y: -162 } },
-    protection: { x: -96, y: 108, w: 142, to: { x: -105, y: 34 } },
+    holder: { x: 40, y: -30, w: 104, to: { x: 100, y: 16 } },
+    switch: { x: 62, y: -126, w: 96, to: { x: 150, y: -162 } },
+    protection: { x: -96, y: 115, w: 142, to: { x: -105, y: 34 } },
   },
 };
 const LABEL_H = 24;

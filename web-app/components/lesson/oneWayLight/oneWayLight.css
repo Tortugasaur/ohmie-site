@@ -42,8 +42,13 @@
   .owl-root .il-chip { padding: 2px 8px; font-size: 12px; }
 }
 
-/* Drawn in forced colours only. */
-.owl-led-outline { display: none; }
+/* The LED's own button (Screens 4 and 5) is about the height of the LED, so a box on it would cross the dome and
+   the ring that marks the LED. Its keyboard focus mark is the cradle the LED stands in: the same rounded frame in
+   every palette, 3 px at every stage scale, with the dome inside it and the legs drawn over its lower edge as they
+   always are. It shows wherever Tab lands on the LED: live, locked, lit, solved or skipped. The button, and where a
+   press lands, stay as they are. */
+.owl-root.il5-root .il-hit.owl-hit-led:focus-visible { outline-color: transparent; box-shadow: none; }
+.owl-root.il5-root:has(.owl-hit-led:focus-visible) .owl-cradle.owl-cradle { stroke: var(--il-focus); stroke-width: 3px; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
 
 @media (prefers-reduced-motion: reduce) {
   .owl-scene, .owl-seat, .owl-reseat, .owl-ring { animation: none; }
@@ -78,17 +83,26 @@
   .owl-root .owl-stage-btn { border: 2px solid ButtonText; background: ButtonFace; color: ButtonText; box-shadow: none; }
   .owl-root .owl-stage-btn[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
   .owl-root .owl-stage-btn:focus-visible { outline-color: Highlight; }
-  /* The LED's own button is about the height of the LED, so a border on it would cross the dome. Its outline is a
-     circle in the art instead (owl-led-outline), round the LED's head: 2 px at every stage scale, between the dome
-     and the ring that marks the LED, solid when the LED takes input and dashed when it is locked. The button, and
-     where a press lands, stay as they are. */
+  /* The LED's button has no border of its own: its outline is the cradle, 2 px at every stage scale, solid when the
+     LED takes input and dashed when it is locked. A lit or ended bench takes no input, so there the cradle is plain. */
   .owl-root .il-hit.owl-hit-led { forced-color-adjust: none; border-color: transparent; }
-  .owl-led-outline { display: inline; stroke: ButtonText; stroke-width: 2px; vector-effect: non-scaling-stroke; }
-  .owl-led-outline[data-locked="true"] { stroke: GrayText; stroke-dasharray: 5 4; }
-  .owl-root.il5-root[data-ended="true"] .owl-led-outline { display: none; }
-  /* Keyboard focus on the LED is shown on the same circle, so no second box crosses the dome. */
-  .owl-root:has(.owl-hit-led:focus-visible) .owl-led-outline { stroke: Highlight; stroke-width: 3px; stroke-dasharray: none; }
-  .owl-root .il-hit.owl-hit-led:focus-visible { outline-color: transparent; }
+  .owl-cradle[data-control] { stroke: ButtonText; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  .owl-cradle[data-control="locked"] { stroke: GrayText; stroke-dasharray: 5 4; }
+  .owl-root.il5-root[data-ended="true"] .owl-cradle[data-control] { stroke: CanvasText; stroke-width: 1.2px; stroke-dasharray: none; vector-effect: none; }
+  /* Keyboard focus on the LED is the same frame in Highlight, on every bench. */
+  .owl-root.il5-root:has(.owl-hit-led:focus-visible) .owl-cradle.owl-cradle { stroke: Highlight; stroke-width: 3px; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
+  /* Rings and Professor's sweep: the page colour under them (none under a dashed hint ring, so its gaps show) and
+     the link colour on top, which is neither the focus colour nor a control's outline colour. */
+  .owl-ring-back, .owl-sweep-back { stroke: Canvas; }
+  .owl-ring[data-ring="hint"] .owl-ring-back { stroke: none; }
+  .owl-ring-line, .owl-sweep-line { stroke: LinkText; }
+  /* The teaser's breadboard corner and Screen 3's clue marks. */
+  .owl-teaser-board { fill: Canvas; stroke: CanvasText; }
+  .owl-teaser-hole { fill: CanvasText; }
+  .owl-clue-ring { fill: Canvas; stroke: CanvasText; }
+  .owl-clue-mark[data-state="done"] .owl-clue-ring { fill: CanvasText; }
+  .owl-clue-glyph { fill: CanvasText; }
+  .owl-clue-mark[data-state="done"] .owl-clue-glyph { fill: Canvas; }
   /* A lit bench takes no input and its rays reach past the controls' outlines: locked outlines step back. */
   .owl-root[data-bench-lit="true"] .il-hit[aria-disabled="true"] { forced-color-adjust: none; border-color: transparent; }
   /* A clip's outline is round, so it sits inside the ring drawn round the clip. */
