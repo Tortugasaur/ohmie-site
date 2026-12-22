@@ -2496,7 +2496,9 @@ gate("tick-double", {}, async ({ t, d }) => {
   await d.settle(120);
   let s = await d.snap();
   t.eq([s.way, s.lit, s.primary.ready], ["forward", true, true], "two flips in one tick: the first lights and locks the bench, the second does nothing");
-  await d.force(MR, MF);
+  // Reversed, forward, reversed, each with its minus clip open.
+  const DEAL = setSetups("RFR", ["minus", "minus", "minus"]);
+  await d.force(DEAL);
   await d.primary();
   await d.waitScreen("s5");
   await d.settle(80);
@@ -2512,16 +2514,22 @@ gate("tick-double", {}, async ({ t, d }) => {
   await d.sameTick(['[data-action="hint"]', minusSel, swSel]);
   await d.settle(120);
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "a hint and the fix in one tick: assisted, never unaided");
+  t.eq([s.lit, s.markerDone, s.solved, s.results], [true, MARKER_DONE(2), null, []], "a hint and the fix in one tick: marker 2 lit, no result and no XP yet");
+  await d.act("next-marker");
+  await d.solve();
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "a hint taken in the same tick as the fix on marker 2, then a clean marker 3: assisted, never unaided");
   // A new session: the same switch-then-flip tick with no hint is a recovery, never +30.
   await d.reload();
-  await d.toS5({ deal: [MR, MF] });
+  await d.toS5({ deal: DEAL });
   await d.sameTick([swSel, flipSel, minusSel]);
   await d.settle(120);
   await d.act("next-marker");
   await d.solve();
+  await d.act("next-marker");
+  await d.solve();
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], "switch then the fix in one tick and a clean marker 2: a recovery, +25");
+  t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], "switch then the fix in one tick and clean markers 2 and 3: a recovery, +25");
 });
 
 // ── Keyboard ──────────────────────────────────────────────────────────────────
