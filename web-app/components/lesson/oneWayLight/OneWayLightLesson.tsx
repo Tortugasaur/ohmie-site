@@ -50,6 +50,7 @@ import {
   s4LedLabel,
   s4Line,
   s4Prompt,
+  s4ProfessorKey,
   s5ClipLabel,
   s4TraceButton,
   s5Hint,
@@ -591,7 +592,7 @@ export function OneWayLightLesson() {
     rail = (
       <>
         {heading}
-        <Professor text={s4.demoDone ? L3["l3.s4.textRepair"] : L3["l3.s4.textModel"]} />
+        <Professor text={L3[s4ProfessorKey(state)]} />
         <ol className="il5-prof-steps">
           {[L3["l3.s4.step1Label"], L3["l3.s4.step2Label"]].map((label, i) => {
             const n = i + 1;

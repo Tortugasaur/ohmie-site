@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 1ea63d6ade3d8d982ccba4f7525e560bf3f21af0f7b5f73350c6d43cf0cbaefa. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 ed7b6c3e9650a73f3add8105cf525cf99979090e7cb89ec1bff4c01d1457e102. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -83,7 +83,7 @@ export const L3 = {
   "l3.s2.studentChipUntested": "Untested",
   "l3.s2.studentChipDidNotHold": "Didn't hold",
   "l3.s2.studentBet": "Student Ohmie thinks the tiny red LED will stay bright when flipped around, just like the fort bulb.",
-  "l3.s2.studentDidNotHold": "Student Ohmie's guess did not hold. Flipping the red LED around turned it completely dark.",
+  "l3.s2.studentDidNotHold": "Student Ohmie's guess did not hold. Reversed in the powered tester, the red LED stayed dark.",
   "l3.s2.stepPredict": "Predict",
   "l3.s2.stepWhy": "Why?",
   "l3.s2.stepTest": "Test",
@@ -168,6 +168,13 @@ export const L3 = {
   "l3.s4.liveStep1Reduced": "Step 1: Confirm closed bare-copper loop. Press Next: Check LED clues to see Step 2.",
   "l3.s4.liveModelDone": "Professor Ohmie confirmed the switch and bare copper clips are closed, then spotted the flat rim edge pointing at battery plus.",
   "l3.s4.textRepair": "Professor Ohmie spotted the LED backwards, flat rim edge toward battery plus. Flip it live on this virtual bench, then inspect powered off next.",
+  "l3.s4.textRepairOpen": "The loop is open and the LED is still backwards. Close the loop and flip the LED to light it.",
+  "l3.s4.textRepairOff": "Power is off for safe inspection. The LED is still backwards, so flip it around and switch on to test.",
+  "l3.s4.textRepairOffOpen": "Power is off, the loop is open, and the LED is backwards. Close the loop, flip the LED, then switch on.",
+  "l3.s4.textAlignedOff": "Good habit powering off first. Leave the aligned LED in place and turn the switch on to test.",
+  "l3.s4.textAlignedOffOpen": "Your LED already matches plus and minus. Leave it in place, close the open loop, then turn the switch on.",
+  "l3.s4.textAlignedOpen": "The LED already matches plus and minus. Leave it in place and close the open loop to light it.",
+  "l3.s4.textSolved": "Both steps check out. The loop is closed, and the LED clues match battery plus and minus.",
   "l3.s4.flipLedAria": "Flip doorway LED around",
   "l3.s4.clipPlusAria": "Plus-side tester wire clip",
   "l3.s4.clipMinusAria": "Minus-side tester wire clip",
@@ -270,7 +277,7 @@ export const L3 = {
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "1ea63d6ade3d8d982ccba4f7525e560bf3f21af0f7b5f73350c6d43cf0cbaefa";
+export const L3_CANONICAL_SHA256 = "ed7b6c3e9650a73f3add8105cf525cf99979090e7cb89ec1bff4c01d1457e102";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

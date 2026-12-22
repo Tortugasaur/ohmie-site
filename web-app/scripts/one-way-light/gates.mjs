@@ -111,7 +111,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/oneWayLight/contra
 const L3 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l3\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L3).length;
-if (COPY_KEYS !== 264) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 264`);
+if (COPY_KEYS !== 271) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 271`);
 /** The commit the gates ran against, for the evidence: the short SHA, marked when the lesson's files differ from it. */
 const GIT = (() => {
   try {
@@ -4202,6 +4202,8 @@ function focusPixels(png, cradle, color) {
       on += 1;
       outside.push(contrast(at.c, besideStroke(png, at, n, color, cradle.w)));
       inside.push(contrast(at.c, besideStroke(png, at, [-n[0], -n[1]], color, cradle.w)));
+      if (process.env.OWL_DBG && outside[outside.length - 1] < 3) console.error("ODBG", side, p.map((v) => v.toFixed(1)).join(","), at.x, at.y, hex(at.c), hex(besideStroke(png, at, n, color, cradle.w)), [1, 2, 3, 4, 5, 6].map((k) => hex(png.pixel(Math.round(at.x + n[0] * k), Math.round(at.y + n[1] * k)))).join(" "));
+      if (process.env.OWL_DBG && inside[inside.length - 1] < 3) console.error("FDBG", side, p.map((v) => v.toFixed(1)).join(","), at.x, at.y, hex(at.c), hex(besideStroke(png, at, [-n[0], -n[1]], color, cradle.w)), [1, 2, 3, 4, 5, 6].map((k) => hex(png.pixel(Math.round(at.x - n[0] * k), Math.round(at.y - n[1] * k)))).join(" "));
     }
     drawn[side] = list.length ? +(hit / list.length).toFixed(2) : 0;
   }
@@ -4620,6 +4622,236 @@ for (const [width, height] of [[1280, 800], [1440, 900]]) {
       railLayoutChecks(t, await railProbe(page), at);
       if (/s2 explained|s5 marker 3 lit/.test(where)) await shot(where.replace(/[^a-z0-9]+/gi, "-"));
     });
+  });
+}
+
+// Professor's instruction on Screen 4 follows the tester as it stands (Astra e6442, Leo e6453): the model text before
+// the worked check has finished, one line per power x clips x LED cell while the tester is dark, and the solved line
+// once it lights. "Flip it live" is said only while the tester is powered, closed and reversed.
+const S4_PROF = {
+  "on 0 reversed": "l3.s4.textRepair",
+  "on 1 reversed": "l3.s4.textRepairOpen",
+  "on 2 reversed": "l3.s4.textRepairOpen",
+  "off 0 reversed": "l3.s4.textRepairOff",
+  "off 1 reversed": "l3.s4.textRepairOffOpen",
+  "off 2 reversed": "l3.s4.textRepairOffOpen",
+  "off 0 forward": "l3.s4.textAlignedOff",
+  "off 1 forward": "l3.s4.textAlignedOffOpen",
+  "off 2 forward": "l3.s4.textAlignedOffOpen",
+  "on 1 forward": "l3.s4.textAlignedOpen",
+  "on 2 forward": "l3.s4.textAlignedOpen",
+};
+for (const reduced of [false, true]) {
+  gate(`s4-professor-states${reduced ? "-reduced" : ""}`, { width: 1280, height: 640, reduced, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    const tester = () =>
+      page.evaluate(() => ({
+        on: document.querySelector('[data-control="switch"]').getAttribute("aria-checked") === "true",
+        open: document.querySelectorAll(".il-hit-clip[data-open]").length,
+        way: document.querySelector(".owl-loop .owl-led").dataset.way,
+      }));
+    const LIVE = /flip it live/i;
+    await d.toS4();
+    let s = await d.snap();
+    t.eq(s.prof, L("l3.s4.textModel"), "before the worked check: the model text");
+    await d.act("prof-trace");
+    s = await d.snap();
+    t.eq(s.prof, L("l3.s4.textModel"), "during the worked check: still the model text");
+    if (reduced) await d.act("prof-trace");
+    await page.waitForSelector('.owl-ring[data-ring="guide"]', { timeout: 6000 });
+    await d.settle(80);
+    const seen = new Set();
+    const look = async (how) => {
+      const now = await tester();
+      const cell = `${now.on ? "on" : "off"} ${now.open} ${now.way}`;
+      s = await d.snap();
+      const key = S4_PROF[cell];
+      t.ok(!!key, `${how}: a dark cell of the tester`, cell);
+      if (!key) return;
+      seen.add(`${cell} ${how.includes("plus clip open") ? "plus" : ""}`);
+      t.eq([s.prof, s.lit, s.primary.ready], [L(key), false, false], `${how} (${cell}): Professor says ${key}, the LED is dark and Continue is locked`);
+      t.eq(LIVE.test(s.prof), cell === "on 0 reversed", `${how} (${cell}): a live flip is named only while the tester is powered, closed and reversed`);
+      if (/^off 0 forward|^on 1 forward|^off 0 reversed/.test(cell)) await shot(cell.replace(/ /g, "-"));
+    };
+    await look("after the check");
+    // Every dark state of the tester, one control at a time, never passing through lit.
+    const walk = [["plus", "plus clip open"], ["minus", "both clips open"], ["plus", "minus clip open"], ["sw", "switch off, minus clip open"], ["plus", "switch off, both clips open"], ["minus", "switch off, plus clip open"], ["plus", "switch off, clips closed"], ["flip", "switch off, LED aligned"], ["plus", "switch off, aligned, plus clip open"], ["minus", "switch off, aligned, both clips open"], ["plus", "switch off, aligned, minus clip open"], ["sw", "switch on, aligned, minus clip open"], ["plus", "switch on, aligned, both clips open"], ["minus", "switch on, aligned, plus clip open"]];
+    for (const [control, how] of walk) {
+      if (control === "sw") await d.sw();
+      else if (control === "flip") await d.flip();
+      else await d.clip(control);
+      await look(how);
+    }
+    t.eq(seen.size, 15, "all fifteen dark states of the tester were read");
+    await d.clip("plus");
+    s = await d.snap();
+    t.eq([s.lit, s.primary.ready, s.prof], [true, true, L("l3.s4.textSolved")], "solved: the LED is lit, Continue is ready and Professor says the solved line");
+    t.eq(LIVE.test(s.prof), false, "solved: no live flip is named");
+    await shot("solved");
+    // Astra's route: switch off, align the LED, then follow what Professor says.
+    await d.reload();
+    await d.toS4();
+    await d.profCheck();
+    await d.sw();
+    s = await d.snap();
+    t.eq(s.prof, L("l3.s4.textRepairOff"), "Astra's route, switch off: Professor names the flip and the switch");
+    await d.flip();
+    s = await d.snap();
+    t.eq([s.prof, s.way, LIVE.test(s.prof)], [L("l3.s4.textAlignedOff"), "forward", false], "switch off and LED aligned: Professor says to leave the LED and switch on, not to flip it");
+    await d.sw();
+    s = await d.snap();
+    t.eq([s.lit, s.primary.ready, s.prof], [true, true, L("l3.s4.textSolved")], "switching on lights the LED and unlocks Continue");
+    await d.primary();
+    await d.waitScreen("s5");
+  });
+}
+
+// Screen 2 with flips made only while the switch is off (Astra e6442): the test is credited, and the explanation
+// names the powered, reversed result, not a flip that turned the light dark.
+gate("s2-off-flip-history", { width: 1280, height: 640, timeout: 300000 }, async ({ t, d, page, shot }) => {
+  await d.flipBulb();
+  await d.sw();
+  await d.sw();
+  let s = await d.snap();
+  t.eq([s.sw, s.primary.ready], [false, true], "s1: the tester was lit, is switched off again, and Continue stays ready");
+  await d.primary();
+  await d.waitScreen("s2");
+  await d.toS2Test();
+  s = await d.snap();
+  if (s.sw) await d.sw();
+  const said = [];
+  for (const [control, want] of [["flip", [false, "reversed", false]], ["sw", [true, "reversed", false]], ["sw", [false, "reversed", false]], ["flip", [false, "forward", false]], ["sw", [true, "forward", true]]]) {
+    if (control === "sw") await d.sw();
+    else await d.flip();
+    s = await d.snap();
+    t.eq([s.sw, s.way, s.lit], want, `s2 test: after ${control}, switch ${want[0] ? "on" : "off"}, LED ${want[1]}, ${want[2] ? "lit" : "dark"}`);
+    said.push(s.live);
+  }
+  t.eq(s.primary.ready, true, "s2 test: both powered observations are credited though no flip was made with the switch on");
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  s = await d.snap();
+  t.eq([s.guess, s.prof], [L("l3.s2.studentDidNotHold"), L("l3.s2.reconcile.explain")], "s2 explain: Student Ohmie's line and Professor's line");
+  const rail = await page.evaluate(() => `${document.querySelector(".sio-rail").textContent} ${document.querySelector('[data-live="true"]').textContent}`.replace(/\s+/g, " "));
+  t.ok(!/flipping the red led around turned|turned it completely dark/i.test(rail) && /powered tester/i.test(s.guess), "s2 explain: nothing says a flip turned the light dark; the line names the powered tester", s.guess);
+  t.note("liveLinesOnTheOffFlipRoute", said);
+  await shot("explain");
+  await d.primary();
+  await d.waitScreen("s3");
+});
+
+// Switches in forced colours, light and dark (Neon e6457): on Screens 1, 2, 4 and 5, live and locked, the housing
+// under every switch is Canvas, the switch's border reads 3:1 against what lies beside it, and its keyboard focus
+// outline is drawn whole in Highlight and reads 3:1 against what lies beside it, on the screenshot.
+for (const scheme of ["light", "dark"]) {
+  gate(`switch-contrast-forced-${scheme}`, { width: 1280, height: 640, forced: true, reduced: true, scheme, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const probe = (sel) =>
+      page.evaluate((sel) => {
+        const sys = (name) => {
+          const el = document.createElement("span");
+          el.style.color = name;
+          document.body.append(el);
+          const v = getComputedStyle(el).color;
+          el.remove();
+          return v;
+        };
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        const rad = cs.borderTopLeftRadius.endsWith("%") ? (Math.min(r.width, r.height) * parseFloat(cs.borderTopLeftRadius)) / 100 : parseFloat(cs.borderTopLeftRadius);
+        return {
+          box: [r.left, r.top, r.right, r.bottom],
+          rad,
+          border: { color: cs.borderTopColor, w: parseFloat(cs.borderTopWidth), style: cs.borderTopStyle },
+          outline: { color: cs.outlineColor, w: parseFloat(cs.outlineWidth), offset: parseFloat(cs.outlineOffset), style: cs.outlineStyle },
+          shadow: cs.boxShadow,
+          focused: document.activeElement === el && el.matches(":focus-visible"),
+          locked: el.getAttribute("aria-disabled") === "true",
+          housings: [...document.querySelectorAll(".il-stage .owl-housing")].map((h) => [getComputedStyle(h).fill, getComputedStyle(h).stroke]),
+          sys: { Canvas: sys("Canvas"), CanvasText: sys("CanvasText"), Highlight: sys("Highlight"), ButtonText: sys("ButtonText"), GrayText: sys("GrayText") },
+        };
+      }, sel);
+    const grow = (box, by) => [box[0] - by, box[1] - by, box[2] + by, box[3] + by];
+    const measured = {};
+    const look = async (where, sel) => {
+      for (const [width, height] of [[1280, 640], [1101, 700], [1024, 512], [960, 681]]) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => document.activeElement?.blur());
+        await d.settle(160);
+        const at = `${where}, ${sel.match(/"(.+)"/)[1]} at ${width}x${height}`;
+        const b = await probe(sel);
+        t.ok(!!b, `${at}: the switch is on the stage`);
+        if (!b) continue;
+        const canvas = rgbOf(b.sys.Canvas);
+        // A lit or solved bench takes no input: there the switch has no control border, by design (the housing's
+        // CanvasText edge outlines it instead), and only its focus outline is measured.
+        const plain = /lit|solved/.test(where);
+        t.ok(b.housings.length > 0 && b.housings.every(([fill, stroke]) => fill === b.sys.Canvas && stroke === (plain ? b.sys.CanvasText : b.sys.Canvas)), `${at}: every switch housing is Canvas, ${plain ? "with a CanvasText edge on a bench that takes no input" : "with no edge of its own beside the control's border"}`, JSON.stringify(b.housings));
+        let png = decodePng(await page.screenshot());
+        let edge = null;
+        if (plain) {
+          t.eq([b.locked, b.border.color], [true, "rgba(0, 0, 0, 0)"], `${at}: a bench that takes no input draws no control border on the switch`);
+        } else {
+          const want = b.locked ? b.sys.GrayText : b.sys.ButtonText;
+          t.eq([b.border.color, b.border.w, b.border.style], [want, 2, b.locked ? "dashed" : "solid"], `${at}: the border is ${b.locked ? "dashed GrayText" : "solid ButtonText"}, 2 px`);
+          t.ok(contrast(rgbOf(b.border.color), canvas) >= MIN_CONTRAST, `${at}: the border colour reads ${MIN_CONTRAST}:1 on Canvas`, contrast(rgbOf(b.border.color), canvas).toFixed(2));
+          edge = focusPixels(png, { box: grow(b.box, -b.border.w / 2), rad: Math.max(0, b.rad - b.border.w / 2), w: b.border.w }, rgbOf(b.border.color));
+          t.ok(edge.total >= (b.locked ? 0.3 : 0.8) && edge.inside.share >= 0.7 && edge.outside.share >= 0.7 && edge.inside.median >= MIN_CONTRAST && edge.outside.median >= MIN_CONTRAST, `${at}: on the screenshot the border is drawn and reads ${MIN_CONTRAST}:1 against what lies inside and outside it`, JSON.stringify(edge));
+        }
+        t.ok(await d.tabTo(sel), `${at}: Tab reaches the switch`);
+        await d.settle(120);
+        const f = await probe(sel);
+        t.eq([f.focused, f.outline.color, f.outline.style, f.outline.w >= 2.5, f.shadow], [true, f.sys.Highlight, "solid", true, "none"], `${at}: focus is a solid Highlight outline of 2.5 px or more with no shadow`);
+        t.ok(f.housings.every(([fill, stroke]) => fill === f.sys.Canvas && stroke === f.sys.Canvas), `${at}: with focus on the switch its housing has no edge of its own`, JSON.stringify(f.housings));
+        png = decodePng(await page.screenshot());
+        const by = f.outline.offset + f.outline.w / 2;
+        const ring = focusPixels(png, { box: grow(f.box, by), rad: f.rad + by, w: f.outline.w }, paintedOn(f.sys.Highlight, canvas));
+        t.ok(Object.values(ring.drawn).every((v) => v >= 0.8) && ring.inside.share >= 0.7 && ring.outside.share >= 0.7 && ring.inside.median >= MIN_CONTRAST && ring.outside.median >= MIN_CONTRAST, `${at}: on the screenshot the focus outline is drawn on all four sides and reads ${MIN_CONTRAST}:1 against what lies inside and outside it`, JSON.stringify(ring));
+        measured[at] = { border: edge, focus: ring };
+        if (width === 1280) await shot(`${where}-${sel.match(/"(.+)"/)[1]}`.replace(/[^a-z0-9]+/gi, "-"));
+      }
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await page.evaluate(() => document.activeElement?.blur());
+      await d.settle(140);
+    };
+    const SW = '[data-control="switch"]';
+    await look("s1 start", '[data-control="bulb-switch"]');
+    await look("s1 start", '[data-control="led-switch"]');
+    await d.flipBulb();
+    await d.sw();
+    await look("s1 both on", '[data-control="bulb-switch"]');
+    await look("s1 both on", '[data-control="led-switch"]');
+    await d.primary();
+    await d.waitScreen("s2");
+    await look("s2 predict, locked", SW);
+    await d.toS2Test();
+    await look("s2 test, live", SW);
+    await d.sw();
+    await look("s2 test, switched", SW);
+    if (!(await d.snap()).sw) await d.sw();
+    await d.flip();
+    await d.flip();
+    await d.primary();
+    await d.poke('[data-reconcile="0"]');
+    await d.primary();
+    await d.waitScreen("s3");
+    await d.passS3();
+    await look("s4 before the check, locked", SW);
+    await d.profCheck();
+    await look("s4 repair, live", SW);
+    await d.sw();
+    await look("s4 repair, switched off", SW);
+    await d.sw();
+    await d.flip();
+    await look("s4 solved, locked", SW);
+    await d.primary();
+    await d.waitScreen("s5");
+    await look("s5 marker 1, live", SW);
+    await d.solve();
+    await look("s5 marker 1 lit, locked", SW);
+    await d.act("next-marker");
+    await look("s5 marker 2, live", SW);
+    t.note("switchPixels", measured);
   });
 }
 

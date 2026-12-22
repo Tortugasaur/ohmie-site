@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 1ea63d6a). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy ed7b6c3e). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -46,6 +46,7 @@ import {
   s4LineKey,
   s4Prompt,
   s4PromptKey,
+  s4ProfessorKey,
   s5EntryText,
   s4TraceButton,
   s5Hint,
@@ -385,6 +386,31 @@ describe("Screen 2: predict, give a reason, flip the LED, explain", () => {
   });
 });
 
+describe("Screen 2: flips made only with the switch off (Astra e6442, Leo e6453)", () => {
+  it("credits the test and explains it without claiming a flip turned the light dark", () => {
+    // Leave Screen 1 with the tester off after lighting it, then flip only while off and power on to look.
+    const left = run(startLesson(), [...S1_WORK, A.sw, A.next]);
+    const test = left.screen === "s2" ? run(left, S2_TO_TEST) : toTest();
+    const off = test.tester.on ? step(test, A.sw) : test;
+    expect(off.tester.on).toBe(false);
+    const reversedOff = step(off, A.flip);
+    expect([reversedOff.tester.led, isLit(reversedOff)]).toEqual(["reversed", false]);
+    const reversedOn = step(reversedOff, A.sw);
+    expect([reversedOn.tester.on, isLit(reversedOn)]).toEqual([true, false]);
+    const forwardOn = run(reversedOn, [A.sw, A.flip, A.sw]);
+    expect([forwardOn.tester.led, isLit(forwardOn)]).toEqual(["forward", true]);
+    const explain = step(forwardOn, A.advance);
+    expect(explain.s2.step).toBe("explain");
+    const after = step(explain, A.reconcile(0));
+    expect(after.live).toContain(L3["l3.s2.studentDidNotHold"]);
+    // The light was dark before each flip on this route: the line names the powered, reversed result, not a flip.
+    expect(L3["l3.s2.studentDidNotHold"]).not.toMatch(/flipping|turned/i);
+    expect(L3["l3.s2.studentDidNotHold"]).toMatch(/powered/i);
+    expect(screenDone(after)).toBe(true);
+    expect(step(after, A.next).screen).toBe("s3");
+  });
+});
+
 describe("Screen 3: read the untrimmed LED and align it", () => {
   it("opens dark with the LED reversed and nothing inspected", () => {
     const s = toS3();
@@ -517,6 +543,61 @@ describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () =>
       }
       expect(failingParts(tester).length === 0).toBe(lit);
     }
+  });
+
+  // Astra e6442, Leo e6453: Professor's instruction follows the tester as it stands. "Flip it live" is said only
+  // while the tester is powered, closed and reversed; never with the switch off, a clip open, the LED already
+  // aligned, before the worked check, or on the solved bench.
+  it("gives Professor's instruction for the tester as it stands: 12 dark cells, before the check and solved", () => {
+    const want: Record<string, string> = {
+      "on 0 reversed": "l3.s4.textRepair",
+      "on 1 reversed": "l3.s4.textRepairOpen",
+      "on 2 reversed": "l3.s4.textRepairOpen",
+      "off 0 reversed": "l3.s4.textRepairOff",
+      "off 1 reversed": "l3.s4.textRepairOffOpen",
+      "off 2 reversed": "l3.s4.textRepairOffOpen",
+      "off 0 forward": "l3.s4.textAlignedOff",
+      "off 1 forward": "l3.s4.textAlignedOffOpen",
+      "off 2 forward": "l3.s4.textAlignedOffOpen",
+      "on 1 forward": "l3.s4.textAlignedOpen",
+      "on 2 forward": "l3.s4.textAlignedOpen",
+    };
+    const seen = new Set<string>();
+    for (const on of [true, false]) for (const plus of [true, false]) for (const minus of [true, false]) for (const led of ["forward", "reversed"] as LedWay[]) {
+      const tester: Tester = { on, clips: { plus, minus }, led };
+      if (testerLit(tester)) continue;
+      const cell = `${on ? "on" : "off"} ${(plus ? 0 : 1) + (minus ? 0 : 1)} ${led}`;
+      const s: Lesson = { ...toRepair(), tester };
+      expect(s4ProfessorKey(s), JSON.stringify(tester)).toBe(want[cell]);
+      seen.add(cell);
+      // Before the worked check has finished, whatever the tester: the model text.
+      expect(s4ProfessorKey({ ...s, s4: { ...s.s4, demoDone: false } }), JSON.stringify(tester)).toBe("l3.s4.textModel");
+    }
+    expect([...seen].sort()).toEqual(Object.keys(want).sort());
+    expect(Object.keys(want)).toHaveLength(11);
+    // The live flip is named in one cell only, and the safety bridge stays in it word for word.
+    const live = Object.values(want).filter((key) => /live/i.test((L3 as Record<string, string>)[key]));
+    expect(live).toEqual(["l3.s4.textRepair"]);
+    expect(L3["l3.s4.textRepair"]).toContain("then inspect powered off next");
+    for (const s of [toS4(), step(toS4(), A.prof()), step(toS4(), A.prof(true))]) expect(s4ProfessorKey(s)).toBe("l3.s4.textModel");
+    expect(s4ProfessorKey(toRepair())).toBe("l3.s4.textRepair");
+    for (const solved of [run(toS4(), S4_WORK), step(run(toRepair(), [A.clip("minus"), A.flip]), A.clip("minus"))]) {
+      expect(solved.s4.done).toBe(true);
+      expect(s4ProfessorKey(solved)).toBe("l3.s4.textSolved");
+    }
+  });
+
+  it("never tells the learner to undo an LED aligned with the switch off (Astra's route)", () => {
+    const off = step(toRepair(), A.sw);
+    expect(s4ProfessorKey(off)).toBe("l3.s4.textRepairOff");
+    const aligned = step(off, A.flip);
+    expect(aligned.tester).toEqual({ on: false, clips: { plus: true, minus: true }, led: "forward" });
+    expect([s4ProfessorKey(aligned), s4PromptKey(aligned)]).toEqual(["l3.s4.textAlignedOff", "l3.s4.promptSwitchOn"]);
+    const lit = step(aligned, A.sw);
+    expect([lit.s4.done, isLit(lit), s4ProfessorKey(lit)]).toEqual([true, true, "l3.s4.textSolved"]);
+    const open = step(aligned, A.clip("plus"));
+    expect(s4ProfessorKey(open)).toBe("l3.s4.textAlignedOffOpen");
+    expect(s4ProfessorKey(step(open, A.sw))).toBe("l3.s4.textAlignedOpen");
   });
 
   it("reaches every dark state by play without credit, and is done only when the LED lights", () => {

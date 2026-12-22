@@ -91,6 +91,13 @@
   .owl-root.il5-root[data-ended="true"] .owl-cradle[data-control] { stroke: CanvasText; stroke-width: 1.2px; stroke-dasharray: none; vector-effect: none; }
   /* Keyboard focus on the LED is the same frame in Highlight, on every bench. */
   .owl-root.il5-root:has(.owl-hit-led:focus-visible) .owl-cradle.owl-cradle { stroke: Highlight; stroke-width: 3px; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
+  /* The switch housing is the page colour, so a switch's border and focus outline read on it (Neon e6457). It has
+     no edge of its own while the switch is a control: the button's border is the outline, and a second line beside
+     it would run under the border or the focus outline at some stage scales. On a lit or ended bench the switch
+     takes no input and has no border, so there the housing takes the text-colour edge, except while the switch
+     has keyboard focus: then the focus outline is its edge. */
+  .owl-housing { fill: Canvas; stroke: Canvas; }
+  .owl-root[data-bench-lit="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing, .owl-root.il5-root[data-ended="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing { stroke: CanvasText; }
   /* Rings and Professor's sweep: the page colour under them (dashed like the line under a dashed hint ring, so its
      gaps show and the line keeps a page-colour edge on the holder's pale art) and the link colour on top, which is
      neither the focus colour nor a control's outline colour. */

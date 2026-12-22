@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 1ea63d6a) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy ed7b6c3e) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -494,6 +494,22 @@ export function s4PromptKey(state: Lesson): L3Key {
   return S4_PROMPTS[tester.on ? "on" : "off"][openCount(tester)][tester.led === "forward" ? 0 : 1];
 }
 export const s4Prompt = (state: Lesson): string => L3[s4PromptKey(state)];
+
+/** Professor's instruction on Screen 4 for the tester as it stands (Leo e6453): the model text until the worked
+ * check has finished, the solved line once the tester lights, and between them one line per power x clips x LED
+ * cell. Only a powered, closed tester with the LED reversed is told to flip it live. */
+export function s4ProfessorKey(state: Lesson): L3Key {
+  const { s4, tester } = state;
+  if (!s4.demoDone) return "l3.s4.textModel";
+  if (s4.done) return "l3.s4.textSolved";
+  const open = openCount(tester) > 0;
+  if (tester.led === "reversed") {
+    if (tester.on) return open ? "l3.s4.textRepairOpen" : "l3.s4.textRepair";
+    return open ? "l3.s4.textRepairOffOpen" : "l3.s4.textRepairOff";
+  }
+  if (tester.on) return open ? "l3.s4.textAlignedOpen" : "l3.s4.textSolved";
+  return open ? "l3.s4.textAlignedOffOpen" : "l3.s4.textAlignedOff";
+}
 
 /** Screen 4's Professor button. With static steps (reduced motion) and step 1 on screen, it names the press that
  * shows step 2; otherwise it is Watch Professor check. */

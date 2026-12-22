@@ -412,7 +412,7 @@
         {
           "id": "l3.s2.studentDidNotHold",
           "role": "bench_explanation",
-          "new": "Student Ohmie's guess did not hold. Flipping the red LED around turned it completely dark."
+          "new": "Student Ohmie's guess did not hold. Reversed in the powered tester, the red LED stayed dark."
         },
         {
           "id": "l3.s2.stepPredict",
@@ -833,6 +833,41 @@
           "id": "l3.s4.textRepair",
           "role": "teaching_page",
           "new": "Professor Ohmie spotted the LED backwards, flat rim edge toward battery plus. Flip it live on this virtual bench, then inspect powered off next."
+        },
+        {
+          "id": "l3.s4.textRepairOpen",
+          "role": "teaching_page",
+          "new": "The loop is open and the LED is still backwards. Close the loop and flip the LED to light it."
+        },
+        {
+          "id": "l3.s4.textRepairOff",
+          "role": "teaching_page",
+          "new": "Power is off for safe inspection. The LED is still backwards, so flip it around and switch on to test."
+        },
+        {
+          "id": "l3.s4.textRepairOffOpen",
+          "role": "teaching_page",
+          "new": "Power is off, the loop is open, and the LED is backwards. Close the loop, flip the LED, then switch on."
+        },
+        {
+          "id": "l3.s4.textAlignedOff",
+          "role": "teaching_page",
+          "new": "Good habit powering off first. Leave the aligned LED in place and turn the switch on to test."
+        },
+        {
+          "id": "l3.s4.textAlignedOffOpen",
+          "role": "teaching_page",
+          "new": "Your LED already matches plus and minus. Leave it in place, close the open loop, then turn the switch on."
+        },
+        {
+          "id": "l3.s4.textAlignedOpen",
+          "role": "teaching_page",
+          "new": "The LED already matches plus and minus. Leave it in place and close the open loop to light it."
+        },
+        {
+          "id": "l3.s4.textSolved",
+          "role": "teaching_page",
+          "new": "Both steps check out. The loop is closed, and the LED clues match battery plus and minus."
         },
         {
           "id": "l3.s4.flipLedAria",
