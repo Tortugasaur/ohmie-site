@@ -10,7 +10,7 @@ Five screens, one blanket fort story, on the private route. Nothing is public an
 
 | What | Where |
 | --- | --- |
-| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `52e10d474836552376cd8192a62f244209142933ef7c43ab82ec9665e4b5dafc` (review e6200), 250 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95` (Leo e6299, taken in full), 253 keys `l5.*`, 3 questions (keys 2, 1, 0) |
 | Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
 | Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
 | Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
@@ -28,10 +28,10 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (119 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 25 s)
+2. `npx vitest run lib/lesson/openingNight5` (127 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 25 s)
 3. `node scripts/opening-night/build-copy.mjs --check` (copy contract matches the source JSON)
 4. `npx vite dev --host 127.0.0.1 --port 5195 --strictPort`, then
-   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (100 gates; evidence in `/tmp/on5-gates`:
+   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (123 gates; evidence in `/tmp/on5-gates`:
    `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset. A worker's processes are
    stopped when the worker exits, so a preview that must outlive it runs in `orca terminal create --keep-open`.
 
@@ -75,7 +75,32 @@ an unpowered rail lead, a rail short); Screen 4's done text and success line by 
 focus (`bench-scroll-<window>-<mode>` at 1024x640 and 1225x640, normal and reduced motion); Screen 1's close-up
 line said again as a new node and the Inspect toggle clear of the board and pill (`s1-inspect-<window>-<mode>`).
 
+Review c935d0c regressions: fault recovery on Screens 2, 4 and 5 (`recovery-s2-<window>`, `recovery-s4-<window>`,
+`recovery-s5-D-<window>`, `recovery-s5-B-<window>` at 1280x640 and 1024x640: a rail short and an unprotected LED,
+tripped then cut by the switch or a clip, and wired while already off; the warning, prompt, frame, honest status,
+nothing asking for power or copper, the hazard cleared while off, Check 1 or 2 back once, and the suggested move
+made with no cutoff); a held Inspect press, its pressed look and every frame of the change of view
+(`inspect-press-<window>-<mode>`); zoom windows 640x320, 720x450 and 853x427 (`zoom-<window>`: one column, no
+sideways scroll, targets 24 px or more, nothing over the status pill); non-text contrast (`contrast-normal`); the
+sound toggle (`sound-toggle`); focus after a lit round and a new round, and Flip LED in view for round 3
+(`round-focus-<window>`); keyboard focus kept whole in the scrolling bench and the more-below mark
+(`focus-scroll-1024x640-<mode>`). Unit tests add random walks over Screens 2, 4 and 5 that make every suggested
+move (switch on, clips to copper, flip) and require that none trips the cutoff.
+
 ## Decisions in the code
+
+- **Fault recovery (Astra e6288, Leo e6299):** `hazard(board)` is what the cutoff would say with the switch on and
+  both clips on copper (`shorted`, `unprotected` or null); `latentHazard` is the same while nothing has tripped.
+  `evaluate`, the status pill and scoring are unchanged, so a de-energized board never says Safety cutoff. No dealt
+  board (Screen 2, the three rounds, layouts A to D) has a hazard. Priority everywhere: the tripped cutoff, then the
+  waiting hazard, then the switch, the clips and the rest.
+  - Screen 2: `promptCutoff` + `nudgeCutoff`, then `promptBeforePower` + `l5.s5.warnShortOff` or
+    `warnUnprotectedOff`, then `promptSwitchOn` and the earlier order.
+  - Screen 4: diagnoses `shortedOff` (frame: every hole and rail) and `unprotectedOff` (frame: LED and resistor),
+    both with `textChanged` and `promptBeforePower`.
+  - Screen 5: the observation line is `rejectShort` / `rejectUnprotected` when tripped, `warnShortOff` /
+    `warnUnprotectedOff` when waiting, and is said on each dark change while the hazard stands, followed by a
+    changed Hint 2 once. `earliestFailing` names Check 3 (short) or Check 4 (unprotected) before Check 1 and 2.
 
 - **Grading is by netlist** (union-find over cells, rails, strips, clips, jumper, resistor, LED direction), never by
   comparison with a stored answer. Only `lit` solves; `unprotected` and `shorted` trip the safety cutoff.
@@ -99,6 +124,16 @@ line said again as a new node and the Inspect toggle clear of the board and pill
   width up to 680 px tall, the narrow rail up to 800 px, and `data-s2-step="explain-open"` on the root for the
   last padding cuts). Lesson text never goes under 13 px and options stay 44 px. The shared shell's own 12.5 px
   depth-locked line under 681 px is untouched.
+- **Under 960 px of window** (a zoomed desktop window) the lesson follows the shared shell to one column: the
+  stacked stage takes the full width at its own height and the page scrolls.
+- **Scrolling bench:** keyboard focus inside the bench (`:focus-visible`) is never scrolled out by a frame change;
+  round 3 brings Flip LED into view; while more lies below, the bench shows a soft bottom edge (`data-more`).
+- **Focus:** a lit Screen 2 test or guided round, and a new round, move focus to the heading (the pressed part or
+  footer button is locked at that moment).
+- **Colours:** soft frame `#1787C6` and plus wire and rail `#C26B0A`, both 3.4:1 or more on the mat and board.
+- **Sound toggle:** the label is the action ("Turn sound off"); no `aria-pressed`.
+- **Inspect:** centred by layout (auto margins), never by transform, so the shared pressed transform moves it 2 px
+  and a change of view has nothing to animate; pressed has its own fill and border (Highlight in forced colours).
 - **Screen 1 close-up:** in the wide stage the Inspect toggle stands in the dock column under the status pill (a
   44 px button cannot clear the board in the 44-unit band above it when the stage draws under full size). Closing
   the close-up says the line again as a new node (`liveSeq`) when the text did not change.
@@ -222,6 +257,14 @@ line said again as a new node and the Inspect toggle clear of the board and pill
 - Under reduced motion a repeated refusal does not pulse again; the line is still a new node and is said again.
 - Under reduced motion Professor's second step ends the check at once, so step 2's frame is never drawn; its caption is
   still said, with the done line and round 1's text.
-- The Inspect toggle moves to its close-up place over the shared button's 80 ms transform transition.
+- **Shared shell, not changed here:** rail type is set in px (shell and lesson alike), so a larger browser default
+  font size does not enlarge it; browser zoom to 200% does and is gated. The QA skip and close buttons are the
+  shell's.
+- **Simulated cutoff:** the safety cutoff clears by itself and the copy never says real AA cells have none (Fable,
+  for Leo). Battery holder art: both leads leave beside the lower cell, which reads as one cell in circuit (Fable,
+  art, before public use).
+- **Accessibility leftovers (Neon P3):** SVG `<title>` nodes show as groups in the accessibility tree; locked
+  controls keep a disabled Tab stop; Flip LED while an LED leg is lifted keeps that end lifted (announced truly).
+- Touch, trackpad, other browser engines and real zoom through the browser UI are untested (CSS windows only).
 - The QA-only Next page skip is 36 px tall (shared shell, private route only). The status pill clears the nearest
   target by 7.7 px at its tightest, accepted by Darren.

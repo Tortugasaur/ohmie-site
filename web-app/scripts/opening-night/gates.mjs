@@ -1768,14 +1768,14 @@ await gate("assets", {}, async (t) => {
     const img = new Image();
     img.src = "/brand/app-icon-128.png";
     const iconOk = await img.decode().then(() => img.naturalWidth, () => 0);
-    const soundBtn = document.querySelector(".sio-icon-btn")?.getAttribute("aria-pressed");
+    const soundBtn = [...document.querySelectorAll(".sio-icon-btn")].map((e) => e.getAttribute("aria-label"));
     return { sounds, played, icon, iconOk, soundBtn };
   });
   for (const x of out.sounds) t.ok(x.status === 200 && /audio|wav/.test(x.type) && x.seconds > 0.02, `sound ${x.f}: ${x.status} ${x.type} ${x.seconds.toFixed(2)}s`);
   t.eq(out.played, "yes", "a sound plays through an audio element");
   t.eq(out.iconOk, 128, "app icon decodes at 128 px");
   t.ok(out.icon === null || /app-icon-128\.png/.test(out.icon), `page icon is ${out.icon}`);
-  t.eq(out.soundBtn, "true", "sound is on by default");
+  t.ok(out.soundBtn.includes(L("l5.runner.soundOffAria")) && !out.soundBtn.includes(L("l5.runner.soundOnAria")), `sound is on by default: ${JSON.stringify(out.soundBtn)}`);
   t.ok(t.served.some((path) => path.endsWith("/sounds/ff_probe_dead.wav") || path.endsWith("/sounds/ff_mode.wav")), "the switch asked for its sound");
 });
 
