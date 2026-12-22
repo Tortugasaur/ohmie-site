@@ -609,8 +609,9 @@ export function s4Gap(bench: Bench): S4Gap | null {
     const moved: Seated = onFar(seat.a) ? { a: minusHole, b: seat.b } : { a: seat.a, b: minusHole };
     return wiring({ ...bench.placed, [id]: moved }, bench.power!).kind === "lit";
   });
-  if (far(chain.minusEnd) && farReturn) return "unpoweredReturn";
-  if (far(chain.plusEnd) || far(chain.minusEnd)) return "unpoweredFeed";
+  if (far(chain.minusEnd) && farReturn && !farMoveTrips(bench)) return "unpoweredReturn";
+  // Never when one leg moved from a far rail to a battery rail would trip the cutoff: that board is only open.
+  if (far(chain.plusEnd) || far(chain.minusEnd)) return farMoveTrips(bench) ? "open" : "unpoweredFeed";
   // The guided order has to stand on the parts alone: Screen 4's one jumper cannot feed the LED and return it too.
   return g?.led && guidedWiring({ ...bench, placed: { led, resistor } })?.led ? "return" : "open";
 }
@@ -654,7 +655,10 @@ export function s4LineKey(state: Lesson): L4Key | null {
   if (gap === "unpoweredFeed") return "l4.s4.wrongUnpoweredRails";
   // The row line names row 3, so it speaks only while the resistor still feeds row 3 and a part really misses its
   // row: the LED's longer leg is off row 3, or the jumper is off the shorter leg's strip.
-  const starter = !!g?.resistor && g.feed === g.net("L3");
+  // (Fable e6345) The resistor itself runs from the battery plus rail to row 3, not through a jumper the line would
+  // send elsewhere, and the LED's shorter leg is in no rail: a jumper sent to that strip could short the rails.
+  const res3 = [stripOf(res.a), stripOf(res.b)];
+  const starter = !!g?.resistor && g.feed === g.net("L3") && res3.includes("L3") && res3.includes(bench.power!.plus) && !!led && !isRail(stripOf(led.b));
   const jumperOnMinusStrip = JUMPER_IDS.some((id) => !!bench.placed[id] && g?.net(stripOf(bench.placed[id]!.a)) === g?.ledMinus);
   if (gap === "return") return starter && !jumperOnMinusStrip ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongOpenLoop";
   if (gap === "open") return "l4.s4.wrongOpenLoop";
@@ -766,7 +770,7 @@ export function s5Diagnosis(bench: Bench): S5Diagnosis {
   const c = led ? net(stripOf(led.b)) : null;
   const ledAcrossRails = (a === plus && c === minus) || (a === minus && c === plus);
   const resistorJoined = !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b));
-  const unprotected = ledAcrossRails || resistorJoined || bareAcrossOtherRails(bench);
+  const unprotected = ledAcrossRails || resistorJoined || bareAcrossOtherRails(bench) || tappedJunction(bench);
   // Protection before power: with the switch off, a board that would trip the cutoff is never told to switch on.
   if (!bench.switchOn) return plus === minus ? "short" : unprotected ? "unprotected" : "switch";
   if (plus === minus) return "short";
@@ -925,7 +929,44 @@ export function unpoweredLoop(bench: Bench): boolean {
   if (!bench.power || bridgedRails(bench) > 0) return false;
   if (wiring(bench.placed, bench.power).kind !== "dark") return false;
   const other = otherPower(bench.power);
-  return wiring(bench.placed, other).kind === "lit" || wiring(flippedLed(bench.placed), other).kind === "lit";
+  if (wiring(bench.placed, other).kind !== "lit" && wiring(flippedLed(bench.placed), other).kind !== "lit") return false;
+  // Under the real battery the two parts still have to be in series, with their junction on neither battery rail:
+  // a junction a jumper ties to the battery is no loop to move, it is an LED with nothing between it and the battery.
+  return seriesPair(bench) && !farMoveTrips(bench);
+}
+/** Moving one resistor or LED leg from a rail without the battery to either battery rail would trip the cutoff.
+ * Advice to bring a loop over to the battery rails is never given to such a board. */
+export function farMoveTrips(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const power = bench.power;
+  const other = otherPower(power);
+  const railHole = (rail: StripId): HoleId => `${rail === "LP" ? "w" : rail === "LM" ? "x" : rail === "RP" ? "y" : "z"}1` as HoleId;
+  const onFar = (hole: HoleId): boolean => stripOf(hole) === other.plus || stripOf(hole) === other.minus;
+  for (const part of ["led", "resistor"] as const) {
+    const seat = bench.placed[part];
+    if (!seat) continue;
+    for (const end of ["a", "b"] as const) {
+      if (!onFar(seat[end])) continue;
+      for (const rail of [power.plus, power.minus]) if (evaluate({ ...bench.placed, [part]: { ...seat, [end]: railHole(rail) } }, power, true).state === "cutoff") return true;
+    }
+  }
+  return false;
+}
+/** The resistor and the LED each span two nets and a net they share is tied to a battery rail, directly or through
+ * a jumper. The resistor then hangs off the battery beside the LED instead of standing between the LED and the
+ * battery: closing the LED's other side would put it straight across the battery (Leo e6339). */
+export function tappedJunction(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const { led, resistor } = bench.placed;
+  if (!led || !resistor) return false;
+  const net = nets(bench.placed);
+  const plus = net(bench.power.plus);
+  const minus = net(bench.power.minus);
+  if (plus === minus) return false;
+  const l = [net(stripOf(led.a)), net(stripOf(led.b))];
+  const r = [net(stripOf(resistor.a)), net(stripOf(resistor.b))];
+  if (l[0] === l[1] || r[0] === r[1]) return false;
+  return l.some((n) => r.includes(n) && (n === plus || n === minus));
 }
 /** The resistor and the LED in series: the resistor's two ends sit on different nets, the LED's two legs sit on
  * different nets, and they share exactly one junction that touches neither battery rail. Whatever is joined to the
@@ -984,7 +1025,7 @@ export function noProtection(bench: Bench): boolean {
   const { led, resistor } = bench.placed;
   const a = led ? net(stripOf(led.a)) : null;
   const c = led ? net(stripOf(led.b)) : null;
-  return (a === plus && c === minus) || (a === minus && c === plus) || (!!led && !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b))) || bareAcrossOtherRails(bench);
+  return (a === plus && c === minus) || (a === minus && c === plus) || (!!led && !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b))) || bareAcrossOtherRails(bench) || tappedJunction(bench);
 }
 
 /** The powered rail pair, named (Screens 4-5). */

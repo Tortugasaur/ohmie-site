@@ -1,6 +1,7 @@
 // Build a Beacon lesson model: every screen's gate, every "must never earn credit" case in Leo's teaching contract,
 // the sixteen Screen 2 feedback pairs, the placement actions, and the Screen 5 mastery rules (unaided, assisted,
 // practice, skipped; hint latch; seen setups across Replay from start; the optional fort-bump preview).
+import { farMoveTrips, tappedJunction, unpoweredLoop as unpoweredLoopNow, s4Gap as s4GapNow, s4PromptKey as chipKey, s4LineKey as lineKey, s5Hint as hintNow, seriesPair as seriesNow } from "./lesson";
 import { describe, expect, it } from "vitest";
 import { L4, L4_QUESTIONS } from "./contract";
 import { evaluate, nets, stripOf, wiring, type HoleId, type PartId, type Placement } from "./board";
@@ -2065,4 +2066,157 @@ describe("sixth repair: series before any return, truthful Screen 4 chips and li
     expect(switches).toBeGreaterThan(0);
     expect(flips).toBeGreaterThan(0);
   });
+});
+
+describe("seventh repair: a junction on a battery rail is never a loop to move; the row line never invites a short (e6333, e6339, e6345)", () => {
+  const noStarter: Action = { type: "removePart", part: "resistor" };
+  const HINTS: Action[] = [{ type: "hint" }, { type: "hint" }];
+  type Seat = [HoleId, HoleId];
+  const MIRROR: Record<string, string> = { w: "y", x: "z", y: "w", z: "x", a: "j", b: "i", c: "h", d: "g", e: "f", f: "e", g: "d", h: "c", i: "b", j: "a" };
+  const mirror = (id: HoleId): HoleId => `${MIRROR[id[0]]}${id.slice(1)}` as HoleId;
+  const s4Board = (resistor: Seat | null, led: Seat, jumper: Seat | null, order: "rlj" | "jlr" = "rlj"): Lesson => {
+    const r = resistor ? seat("resistor", ...resistor) : [];
+    const l = seat("led", ...led);
+    const j = jumper ? seat("jumper1", ...jumper) : [];
+    return run(atS4Build(), [...(resistor ? [noStarter] : []), ...(order === "rlj" ? [...r, ...l, ...j] : [...j, ...l, ...r])]);
+  };
+  const atVariant = (variant: (typeof VARIANT_IDS)[number]): Lesson => {
+    const s = atS5(seq(VARIANT_IDS.indexOf(variant) / 3 + 0.01));
+    expect(s.attempt?.variant).toBe(variant);
+    return s;
+  };
+  // [name, resistor, LED (longer leg first), jumper, the tempting move that would trip the cutoff]
+  const TAPPED: Array<[string, Seat, Seat, Seat | null, [PartId, "a" | "b", HoleId]]> = [
+    ["Astra: plus jumper onto the junction", ["y5", "j5"], ["i5", "z7"], ["w7", "h5"], ["led", "b", "x7"]],
+    ["Astra mirrored: minus jumper onto the junction", ["j7", "z7"], ["y5", "i7"], ["x8", "h7"], ["led", "a", "w5"]],
+    ["Fable: junction straight on battery plus", ["w3", "y3"], ["w5", "z5"], null, ["led", "b", "x5"]],
+    ["junction straight on battery minus", ["x3", "z3"], ["y5", "x5"], null, ["led", "a", "w5"]],
+  ];
+
+  it("Screen 4: resistor chip with the switch off and on, the resistor line only when on, in either LED direction and either seating order", () => {
+    for (const [name, res, led, jumper, [part, end, to]] of TAPPED) for (const flip of [false, true]) for (const order of ["rlj", "jlr"] as const) {
+      const off = s4Board(res, flip ? [led[1], led[0]] : led, jumper, order);
+      const tag = `${name} flip=${flip} ${order}`;
+      expect([tag, tappedJunction(off.bench), unpoweredLoopNow(off.bench), chipKey(off), lineKey(off)]).toEqual([tag, true, false, "l4.s4.promptKeepResistor", null]);
+      expect(s4Cues(off)).toEqual([]);
+      const on = step(off, SWITCH);
+      expect([tag, reading(on.bench)?.state, chipKey(on), lineKey(on)]).toEqual([tag, "dark", "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated"]);
+      expect(on.live).toContain(L4["l4.s4.wrongResistorUnseated"]);
+      expect(on.live).not.toContain(L4["l4.s4.wrongUnpoweredRails"]);
+      // Why the rails were never to be offered: this one move puts the LED straight across the battery.
+      if (!flip) expect(reading(run(on, [{ type: "moveEnd", part, end }, tap(to)]).bench)?.state).toBe("cutoff");
+    }
+    // Following the advice instead (the resistor between battery plus and the LED), with the switch on throughout.
+    const fixed = run(step(s4Board(["w3", "y3"], ["w5", "z5"], null), SWITCH), [{ type: "moveEnd", part: "led", end: "a" }, tap("y5"), { type: "moveEnd", part: "led", end: "b" }, tap("x5")]);
+    expect([reading(fixed.bench)?.state, fixed.s4.done]).toEqual(["lit", true]);
+  });
+
+  it("Screen 4: an LED leg in a far rail with its other leg on the battery never gets the rails chip (Fable variant)", () => {
+    const off = s4Board(["y3", "z3"], ["w5", "z5"], ["c8", "d9"]);
+    expect([s4GapNow(off.bench), chipKey(off), farMoveTrips(off.bench)]).toEqual(["open", "l4.s4.promptCloseLoop", true]);
+    const on = step(off, SWITCH);
+    expect([chipKey(on), lineKey(on)]).toEqual(["l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"]);
+    // A loop standing alone on the far rails is still sent to the battery rails, and moving it there is safe.
+    const loop = step(s4Board(["y5", "j5"], ["i5", "i7"], ["h7", "z7"]), SWITCH);
+    expect([chipKey(loop), lineKey(loop), farMoveTrips(loop.bench)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails", false]);
+    const moved = run(loop, [{ type: "moveEnd", part: "resistor", end: "a" }, tap("w5")]);
+    expect(reading(moved.bench)?.state).toBe("dark");
+    expect(run(moved, [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x7")]).s4.done).toBe(true);
+  });
+
+  it("Screen 4: the row line stays off a shorter leg in a rail and off a resistor fed through the jumper; the chip is kept (Fable F2, F3)", () => {
+    const f2 = step(s4Board(null, ["y5", "x5"], ["w7", "e7"]), SWITCH);
+    expect([chipKey(f2), lineKey(f2)]).toEqual(["l4.s4.promptConnectResistorStrip", "l4.s4.wrongOpenLoop"]);
+    // The move the old line invited shorts the rails; the chip's move lights.
+    expect(reading(run(f2, [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x7")]).bench)?.state).toBe("cutoff");
+    expect(run(f2, [{ type: "moveEnd", part: "led", end: "a" }, tap("c3")]).s4.done).toBe(true);
+    const f3 = step(s4Board(["w4", "y4"], ["c4", "c5"], ["y6", "a3"]), SWITCH);
+    expect(lineKey(f3)).not.toBe("l4.s4.wrongRowMismatch");
+    // The real row errors keep the row line.
+    expect(lineKey(step(s4Board(null, ["c4", "c5"], ["e5", "x5"]), SWITCH))).toBe("l4.s4.wrongRowMismatch");
+    expect(lineKey(step(s4Board(null, ["c3", "c5"], ["e6", "x5"]), SWITCH))).toBe("l4.s4.wrongRowMismatch");
+  });
+
+  it.each(VARIANT_IDS)("Screen 5 (%s): Hint 2 is the resistor line with the resistor alone marked, switch off and on, and no cutoff", (variant) => {
+    const start = atVariant(variant);
+    const m = (id: HoleId) => (variant === "rightPower" ? mirror(id) : id);
+    // On the covered board rows 1 to 4 are closed: every case here sits on rows 5 to 8 except the row 3 ones.
+    for (const [name, res0, led0, jumper0] of TAPPED) {
+      const down = (h: HoleId): HoleId => (h.slice(1) === "3" ? (`${h[0]}9` as HoleId) : h);
+      const [res, led, jumper] = [res0.map(down).map(m) as Seat, led0.map(down).map(m) as Seat, jumper0 ? (jumper0.map(down).map(m) as Seat) : null];
+      for (const flip of [false, true]) {
+        const off = run(start, [...HINTS, ...seat("resistor", ...res), ...seat("led", ...(flip ? ([led[1], led[0]] as Seat) : led)), ...(jumper ? seat("jumper1", ...jumper) : [])]);
+        const tag = `${variant} ${name} flip=${flip}`;
+        expect([tag, tappedJunction(off.bench), s5Diagnosis(off.bench)]).toEqual([tag, true, "unprotected"]);
+        expect(hintNow(off)).toMatchObject({ level: 2, about: "unprotected", text: L4["l4.s5.hint2Unprotected"], part: "resistor", parts: ["resistor"] });
+        const on = step(off, SWITCH);
+        expect(hintNow(on)).toMatchObject({ level: 2, about: "unprotected", text: L4["l4.s5.hint2Unprotected"], parts: ["resistor"] });
+        expect([reading(on.bench)?.state, on.attempt?.cutoff, on.attempt?.solved]).toEqual(["dark", false, false]);
+      }
+    }
+  });
+
+  it("every board, both battery sides: rails advice only where each far-to-battery leg move is safe; a tapped junction always gets the resistor; the row line's moves never trip", () => {
+    const base = atS4Build();
+    const holes: HoleId[] = ["w2", "w8", "x2", "x8", "y4", "z4", "a3", "c3", "c5", "h5", "i7"];
+    const seats: Seat[] = [];
+    for (const a of holes) for (const b of holes) if (a < b) seats.push([a, b]);
+    const jumpers: Array<Seat | null> = [null, ...seats];
+    const seen: Record<string, number> = {};
+    const count = (k: string) => (seen[k] = (seen[k] ?? 0) + 1);
+    for (const power of [VARIANTS.standard.power, VARIANTS.rightPower.power]) {
+      const railHoles: HoleId[] = power.plus === "LP" ? ["w1", "x1"] : ["y1", "z1"];
+      const farCols = power.plus === "LP" ? "yz" : "wx";
+      const trips = (placed: Placement) => evaluate(placed, power, true).state === "cutoff";
+      for (const la of holes) for (const lb of holes) {
+        if (la === lb) continue;
+        for (const res of seats) {
+          if (res.includes(la) || res.includes(lb)) continue;
+          for (const jumper of jumpers) {
+            if (jumper && (jumper.includes(la) || jumper.includes(lb) || res.includes(jumper[0]) || res.includes(jumper[1]))) continue;
+            const placed: Placement = { led: { a: la, b: lb }, resistor: { a: res[0], b: res[1] }, ...(jumper ? { jumper1: { a: jumper[0], b: jumper[1] } } : {}) };
+            const tag = `${power.plus} ${JSON.stringify(placed)}`;
+            const legMoves: Placement[] = [];
+            for (const part of ["led", "resistor"] as const) for (const end of ["a", "b"] as const) if (farCols.includes(placed[part]![end][0])) for (const to of railHoles) legMoves.push({ ...placed, [part]: { ...placed[part]!, [end]: to } });
+            for (const switchOn of [false, true]) {
+              const bench = { ...base.bench, power, placed, switchOn };
+              const diag = s5Diagnosis(bench);
+              const tapped = tappedJunction(bench);
+              if (tapped) {
+                count("tapped");
+                if (diag !== "unprotected") throw new Error(`Screen 5 tapped junction is ${diag}: ${tag}`);
+              }
+              if (diag === "unpoweredRails") {
+                count("s5 rails");
+                if (!seriesNow(bench)) throw new Error(`Screen 5 rails hint without series under the real battery: ${tag}`);
+                if (legMoves.some(trips)) throw new Error(`Screen 5 rails hint, a leg move trips: ${tag}`);
+              }
+              if (power.plus !== "LP") continue;
+              const s: Lesson = { ...base, bench };
+              const chip = chipKey(s);
+              const line = lineKey(s);
+              // An LED already straight across the battery keeps its own cutoff line and chip.
+              const tripsNow = ["unprotected", "short"].includes(wiring(placed, power).kind);
+              if (tapped && !tripsNow && chip !== "l4.s4.promptKeepResistor") throw new Error(`Screen 4 tapped junction chip ${chip}: ${tag}`);
+              if (tapped && !tripsNow && switchOn && line !== "l4.s4.wrongResistorUnseated") throw new Error(`Screen 4 tapped junction line ${line}: ${tag}`);
+              if (chip === "l4.s4.promptPoweredRails" || line === "l4.s4.wrongUnpoweredRails" || line === "l4.s4.wrongUnpoweredReturn") {
+                count("s4 rails");
+                if (legMoves.some(trips)) throw new Error(`Screen 4 rails advice, a leg move trips: ${tag}`);
+              }
+              if (line === "l4.s4.wrongRowMismatch") {
+                count("s4 row");
+                // The line's two moves: the longer leg into row 3, either jumper end into the shorter leg's strip.
+                const strip = stripOf(lb);
+                const free = (["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "w", "x", "y", "z"].flatMap((c) => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => `${c}${r}` as HoleId)).find((h) => stripOf(h) === strip && h !== lb && !res.includes(h) && !((jumper ?? []) as HoleId[]).includes(h)))!;
+                const moves: Placement[] = [{ ...placed, led: { a: "d3", b: lb } }];
+                if (jumper) moves.push({ ...placed, jumper1: { a: free, b: jumper[1] } }, { ...placed, jumper1: { a: jumper[0], b: free } });
+                if (moves.some(trips)) throw new Error(`row line, one of its moves trips: ${tag}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    for (const k of ["tapped", "s5 rails", "s4 rails", "s4 row"]) expect([k, (seen[k] ?? 0) > 0]).toEqual([k, true]);
+  }, 180000);
 });
