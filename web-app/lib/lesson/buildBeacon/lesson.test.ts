@@ -49,6 +49,9 @@ import {
   s4Line,
   s4LineKey,
   s4Prompt,
+  s4PromptKey,
+  s4Gap,
+  seriesChain,
   s5Hint,
   bridgedRails,
   otherRailsAria,
@@ -431,7 +434,7 @@ describe("Screen 4: the guided build", () => {
     ["an LED that misses row 3", [...seat("led", "c4", "c5"), ...seat("jumper1", "e5", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
     ["a jumper that misses the LED's strip", [...seat("led", "c3", "c5"), ...seat("jumper1", "e6", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
     ["an LED across the trench from the resistor", [...seat("led", "f3", "f5"), ...seat("jumper1", "j5", "x5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
-    ["a jumper across the LED", [...seat("led", "c3", "c5"), ...seat("jumper1", "e3", "e5"), SWITCH], "l4.s4.wrongRowMismatch", "l4.status.beaconDark"],
+    ["a jumper across the LED", [...seat("led", "c3", "c5"), ...seat("jumper1", "e3", "e5"), SWITCH], "l4.s4.wrongLedJumperBypass", "l4.status.beaconDark"],
     ["an LED straight across the rails", [...seat("led", "w6", "x6"), SWITCH], "l4.s4.wrongUnprotected", "l4.status.cutoffTripped"],
     ["a jumper across the resistor", [...seat("led", "c3", "x5"), ...seat("jumper1", "w1", "e3"), SWITCH], "l4.s4.wrongUnprotected", "l4.status.cutoffTripped"],
     ["a jumper from rail to rail", [...seat("led", "c3", "c5"), ...seat("jumper1", "w5", "x5"), SWITCH], "l4.s4.wrongShort", "l4.status.cutoffTripped"],
@@ -587,7 +590,7 @@ describe("Screen 4: steps and cues follow the board's connectivity", () => {
     const base = atS4Build();
     expect(s4Prompt(base)).toBe(L4["l4.s4.prompt"]);
     expect(s4Prompt(run(base, seat("led", "c4", "c5")))).toBe(L4["l4.s4.promptConnectResistorStrip"]);
-    expect(s4Prompt(run(base, seat("led", "c5", "c3")))).toBe(L4["l4.s4.promptConnectResistorStrip"]);
+    expect(s4Prompt(run(base, seat("led", "c5", "c3")))).toBe(L4["l4.s4.promptFlipLed"]);
     expect(s4Prompt(run(base, seat("led", "c3", "d3")))).toBe(L4["l4.s4.promptLed"]);
     expect(s4Prompt(run(base, seat("led", "c3", "c5")))).toBe(L4["l4.s4.promptJumper"]);
     expect(s4Prompt(run(base, [...seat("led", "c3", "c5"), ...seat("jumper1", "e5", "x5")]))).toBe(L4["l4.s4.promptSwitchOn"]);
@@ -1394,13 +1397,14 @@ describe("fourth repair: truthful Screen 4 chip, protection before polarity, rai
     // A rail short with the switch off is told to go before power; the cutoff's own chip is kept for a real cutoff.
     expect(s4Prompt(short)).toBe(L4["l4.s4.promptRemoveShortBeforePower"]);
     expect(s4Prompt(step(short, SWITCH))).toBe(L4["l4.s4.promptRemoveShort"]);
-    expect(s4Prompt(open)).toBe(L4["l4.s4.prompt"]);
+    // An LED leg on a battery rail with the resistor somewhere else: the resistor, never the switch.
+    expect(s4Prompt(open)).toBe(L4["l4.s4.promptKeepResistor"]);
     for (const s of [unprotected, short, open]) {
       expect(s.bench.switchOn).toBe(false);
       expect(s4Steps(s).steps[2]).not.toBe("done");
       expect(s4LineKey(s)).toBeNull();
     }
-    expect(s4Prompt(step(open, SWITCH))).toBe(L4["l4.s4.prompt"]);
+    expect(s4Prompt(step(open, SWITCH))).toBe(L4["l4.s4.promptKeepResistor"]);
     // Every board that shows the switch chip lights when the switch goes on: all placements of the three parts over
     // a sample of strips, either rail pair.
     const holes: HoleId[] = ["w2", "w7", "x2", "x7", "a5", "b5", "a7", "b7", "f5", "g5", "y4", "z4"];
@@ -1712,7 +1716,8 @@ describe("fifth repair: protection before power, short chips, what the other rai
               if (!switchOn && wouldTrip && (chip === L4["l4.s4.prompt"] || chip === L4["l4.s4.promptSwitchOn"])) throw new Error(`switch offered to a board that trips: ${tag}`);
               if (chip === L4["l4.s4.promptPoweredRails"] || s4LineKey(s) === "l4.s4.wrongUnpoweredRails") {
                 seen.poweredRails += 1;
-                if (!farKinds.includes("lit") || farKinds.includes("unprotected")) throw new Error(`battery rails advised for a loop that is not protected: ${tag}`);
+                // A finished loop on the far pair, or the resistor and LED in series with an end on a far rail.
+                if (!seriesPair(bench) && (!farKinds.includes("lit") || farKinds.includes("unprotected"))) throw new Error(`battery rails advised for a loop that is not protected: ${tag}`);
               }
             } else {
               const s: Lesson = { ...base, bench };
@@ -1827,5 +1832,237 @@ describe("fifth repair: protection before power, short chips, what the other rai
     const s4 = run(atS4Build(), seat("jumper1", "w9", "y9"));
     expect(railLines(s4.live)).toEqual(["l4.canvas.railOneBridgedAria"]);
     expect(railLines(step(s4, { type: "removePart", part: "jumper1" }).live)).toEqual(["l4.canvas.railUnpoweredLive"]);
+  });
+});
+
+describe("sixth repair: series before any return, truthful Screen 4 chips and lines, advised moves never trip the cutoff", () => {
+  const noStarter: Action = { type: "removePart", part: "resistor" };
+  const HINTS: Action[] = [{ type: "hint" }, { type: "hint" }];
+  const atVariant = (variant: VariantId): Lesson => {
+    const s = atS5(seq(VARIANT_IDS.indexOf(variant) / 3 + 0.01));
+    expect(s.attempt?.variant).toBe(variant);
+    return s;
+  };
+  const s4Board = (resistor: [HoleId, HoleId] | null, led: [HoleId, HoleId], jumper: [HoleId, HoleId] | null): Lesson =>
+    run(atS4Build(), [...(resistor ? [noStarter, ...seat("resistor", ...resistor)] : []), ...seat("led", ...led), ...(jumper ? seat("jumper1", ...jumper) : [])]);
+
+  it("Leo's all-seated boards with the switch on each get a true chip and a true line (e6261)", () => {
+    const cases: Array<[string, Lesson, string, string, string | null]> = [
+      ["LED first, jumper off the resistor's strip", s4Board(["c3", "c5"], ["w3", "a3"], ["e6", "x6"]), "open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"],
+      ["LED first, a finished loop with the LED reversed", s4Board(["c3", "c5"], ["a3", "w3"], ["e5", "x5"]), "reversed", "l4.s4.promptFlipLed", "l4.s4.wrongReversedLed"],
+      ["moved resistor, jumper off the LED's strip", s4Board(["w6", "a6"], ["c6", "c8"], ["e9", "x9"]), "return", "l4.s4.promptJumper", "l4.s4.wrongOpenLoop"],
+      ["moved resistor, jumper across the LED", s4Board(["w6", "a6"], ["c6", "c8"], ["e8", "b6"]), "bypassSeries", "l4.s4.promptJumper", "l4.s4.wrongLedJumperBypass"],
+      ["resistor on the minus side, jumper off the LED's strip", s4Board(["a5", "x5"], ["c3", "c5"], ["w2", "a2"]), "open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"],
+      ["resistor and LED not in series", s4Board(["a5", "x5"], ["w6", "b7"], ["c8", "d9"]), "noSeries", "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated"],
+      ["starter, jumper on the LED's strip but short of the rail", s4Board(null, ["c3", "c5"], ["e5", "e8"]), "return", "l4.s4.promptJumper", "l4.s4.wrongOpenLoop"],
+      ["starter, jumper off the LED's strip", s4Board(null, ["c3", "c5"], ["e6", "x5"]), "return", "l4.s4.promptJumper", "l4.s4.wrongRowMismatch"],
+      ["starter, LED off row 3", s4Board(null, ["c4", "c5"], ["e5", "x5"]), "connect", "l4.s4.promptConnectResistorStrip", "l4.s4.wrongRowMismatch"],
+    ];
+    for (const [name, off, gap, chip, line] of cases) {
+      expect([name, s4Gap(off.bench), s4PromptKey(off), s4LineKey(off)]).toEqual([name, gap, chip, null]);
+      const on = step(off, SWITCH);
+      expect([name, statusPill(on), s4PromptKey(on), s4LineKey(on)]).toEqual([name, L4["l4.status.beaconDark"], chip, line]);
+      if (line) expect(on.live).toContain(L4[line as keyof typeof L4]);
+      // No chip speaks of switching on while the switch is on.
+      expect([L4["l4.s4.prompt"], L4["l4.s4.promptSwitchOn"]]).not.toContain(s4Prompt(on));
+    }
+    // The advised moves, done for real with the switch on, light the beacon and never trip the cutoff.
+    const flipped = run(step(s4Board(["c3", "c5"], ["a3", "w3"], ["e5", "x5"]), SWITCH), [{ type: "flipLed" }]);
+    expect(flipped.s4.done).toBe(true);
+    const returned = run(step(s4Board(["w6", "a6"], ["c6", "c8"], ["e9", "x9"]), SWITCH), [{ type: "moveEnd", part: "jumper1", end: "a" }, tap("e8")]);
+    expect(returned.s4.done).toBe(true);
+    const unbridged = run(step(s4Board(["w6", "a6"], ["c6", "c8"], ["e8", "b6"]), SWITCH), [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x6")]);
+    expect(unbridged.s4.done).toBe(true);
+  });
+
+  it("the minus return is never offered to an LED that is not behind its resistor (Astra e6252)", () => {
+    // Starter resistor w3-a3, LED longer leg straight on the plus rail, a jumper from the plus rail onto its other strip.
+    const off = s4Board(null, ["w6", "b7"], ["w8", "a7"]);
+    expect([s4Gap(off.bench), s4PromptKey(off), seriesPair(off.bench)]).toEqual(["bypassBare", "l4.s4.promptKeepResistor", false]);
+    const on = step(off, SWITCH);
+    expect([statusPill(on), s4PromptKey(on), s4LineKey(on)]).toEqual([L4["l4.status.beaconDark"], "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated"]);
+    // Why: the return the old chip asked for puts the LED straight across the battery.
+    const trip = run(on, [{ type: "moveEnd", part: "jumper1", end: "a" }, tap("x8")]);
+    expect(reading(trip.bench)?.state).toBe("cutoff");
+    // Without the jumper the chip still sends the LED to the resistor's strip, and that move is safe.
+    const bare = s4Board(null, ["w6", "b7"], null);
+    expect(s4PromptKey(bare)).toBe("l4.s4.promptKeepResistor");
+    const fixed = run(step(bare, SWITCH), [{ type: "moveEnd", part: "led", end: "a" }, tap("c3")]);
+    expect([reading(fixed.bench)?.state, s4PromptKey(fixed)]).toEqual(["dark", "l4.s4.promptJumper"]);
+  });
+
+  it("a return sent to a rail without the battery is named as that, not as a row error (Fable e6256)", () => {
+    const off = s4Board(null, ["c3", "c5"], ["e5", "z5"]);
+    expect([s4Gap(off.bench), s4PromptKey(off), s4LineKey(off)]).toEqual(["unpoweredReturn", "l4.s4.promptPoweredRails", null]);
+    const on = step(off, SWITCH);
+    expect([s4PromptKey(on), s4LineKey(on)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
+    expect(on.live).toContain(L4["l4.s4.wrongUnpoweredReturn"]);
+    // The move the line names, with the switch on: the rail end goes to the left minus rail and the beacon lights.
+    expect(run(on, [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x5")]).s4.done).toBe(true);
+    // The far plus rail, and a part leg sitting in a far rail with no jumper, get the rails line instead.
+    const farPlus = step(s4Board(null, ["c3", "c5"], ["e5", "y5"]), SWITCH);
+    expect([s4PromptKey(farPlus), s4LineKey(farPlus)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
+    const legInRail = step(s4Board(null, ["c3", "z5"], ["e6", "e8"]), SWITCH);
+    expect([s4Gap(legInRail.bench), s4PromptKey(legInRail), s4LineKey(legInRail)]).toEqual(["unpoweredFeed", "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"]);
+    // A real row error still gets the row line.
+    expect(s4LineKey(step(s4Board(null, ["c4", "c5"], ["e5", "x5"]), SWITCH))).toBe("l4.s4.wrongRowMismatch");
+  });
+
+  it("the opening chip promises the switch only while the switch is off", () => {
+    const base = atS4Build();
+    expect(s4PromptKey(base)).toBe("l4.s4.prompt");
+    expect(s4PromptKey(step(base, SWITCH))).toBe("l4.s4.promptLed");
+    expect(s4PromptKey(run(base, [noStarter, ...seat("led", "c3", "c5")]))).toBe("l4.s4.promptKeepResistor");
+  });
+
+  it("every move a Screen 4 chip names is safe: sampled boards, switch off and on, each move carried out", () => {
+    const base = atS4Build();
+    const power = base.bench.power!;
+    const holes: HoleId[] = ["w2", "w8", "x2", "x8", "a3", "c3", "c5", "b6", "y4", "z4"];
+    const freeIn = (placed: Placement, strip: string): HoleId | null => {
+      const used = new Set(Object.values(placed).flatMap((seat) => (seat ? [seat.a, seat.b] : [])));
+      for (const col of ["w", "x", "y", "z", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]) for (let row = 1; row <= 10; row += 1) if (stripOf(`${col}${row}` as HoleId) === strip && !used.has(`${col}${row}` as HoleId)) return `${col}${row}` as HoleId;
+      return null;
+    };
+    const stateOn = (placed: Placement) => evaluate(placed, power, true).state;
+    const seen: Record<string, number> = {};
+    const count = (name: string) => (seen[name] = (seen[name] ?? 0) + 1);
+    const resSeats: Array<[HoleId, HoleId] | null> = [null, ["w3", "a3"]];
+    for (const ra of holes) for (const rb of holes) if (ra < rb) resSeats.push([ra, rb]);
+    const jumperSeats: Array<[HoleId, HoleId] | null> = [null, ["e3", "e5"], ["e5", "z5"], ["e5", "e8"]];
+    for (const ja of holes) for (const jb of holes) if (ja < jb) jumperSeats.push([ja, jb]);
+    for (const la of holes) for (const lb of holes) {
+      if (la === lb) continue;
+      for (const res of resSeats) {
+        if (res && (res.includes(la) || res.includes(lb))) continue;
+        for (const jumper of jumperSeats) {
+          if (jumper && (jumper.includes(la) || jumper.includes(lb) || (res && (res.includes(jumper[0]) || res.includes(jumper[1]))))) continue;
+          const placed: Placement = { led: { a: la, b: lb }, ...(res ? { resistor: { a: res[0], b: res[1] } } : {}), ...(jumper ? { jumper1: { a: jumper[0], b: jumper[1] } } : {}) };
+          const tag = JSON.stringify(placed);
+          for (const switchOn of [false, true]) {
+            const s: Lesson = { ...base, bench: { ...base.bench, placed, switchOn } };
+            const r = reading(s.bench)!;
+            if (r.state === "lit") continue;
+            const chip = s4PromptKey(s);
+            const line = s4LineKey(s);
+            count(chip);
+            if (line) count(line);
+            if (switchOn && (chip === "l4.s4.prompt" || chip === "l4.s4.promptSwitchOn")) throw new Error(`switch advice with the switch on: ${tag}`);
+            // Every part down, switch on, beacon dark: the learner always gets a line.
+            if (switchOn && r.state === "dark" && res && jumper && line === null) throw new Error(`no line for an all-seated dark board: ${tag}`);
+            if (chip === "l4.s4.promptSwitchOn" && stateOn(placed) !== "lit") throw new Error(`switch offered to a board that will not light: ${tag}`);
+            if (chip === "l4.s4.promptFlipLed") {
+              const after = stateOn({ ...placed, led: { a: lb, b: la } });
+              if (after === "cutoff") throw new Error(`flip trips the cutoff: ${tag}`);
+              // A finished loop lights on the flip.
+              if (r.wiring.kind === "dark" && r.wiring.reason === "reversed" && after !== "lit") throw new Error(`flip does not light a finished loop: ${tag}`);
+            }
+            if (chip === "l4.s4.promptJumper") {
+              if (!res || !seriesPair({ ...s.bench, placed: { led: placed.led, resistor: placed.resistor } })) throw new Error(`minus return offered without series protection: ${tag}`);
+              const minusStrip = stripOf(lb);
+              // Every way to end with the jumper from the LED's shorter-leg strip to the minus rail: lifted and
+              // seated afresh, or one end moved while the other already sits on its target.
+              const ends: Array<[HoleId | null, HoleId | null]> = [[freeIn(placed, minusStrip), freeIn(placed, power.minus)]];
+              if (jumper) {
+                for (const [stay, move] of [[jumper[0], jumper[1]], [jumper[1], jumper[0]]] as Array<[HoleId, HoleId]>) {
+                  const { jumper1: _lifted, ...rest } = placed;
+                  if (stripOf(stay) === minusStrip) ends.push([stay, freeIn({ ...rest, jumper1: { a: stay, b: stay } }, power.minus)]);
+                  if (stripOf(stay) === power.minus) ends.push([freeIn({ ...rest, jumper1: { a: stay, b: stay } }, minusStrip), stay]);
+                  void move;
+                }
+              }
+              for (const [a, b] of ends) {
+                if (!a || !b) continue;
+                const after = stateOn({ ...placed, jumper1: { a, b } });
+                if (after === "cutoff") throw new Error(`minus return trips the cutoff: ${tag} -> ${a}-${b}`);
+                // The guided order with nothing else in the way lights at once.
+                if (s4Gap(s.bench) === "return" && !jumper && after !== "lit") throw new Error(`minus return does not light: ${tag}`);
+              }
+            }
+            if (chip === "l4.s4.promptConnectResistorStrip") {
+              const g = guidedWiring(s.bench)!;
+              for (const strip of ["LP", "LM", "RP", "RM", "L3", "L5", "L6", "L2", "L8", "L4"]) {
+                if (g.net(strip as never) !== g.feed) continue;
+                const hole = freeIn(placed, strip);
+                if (hole && stateOn({ ...placed, led: { a: hole, b: lb } }) === "cutoff") throw new Error(`longer leg to the resistor strip trips the cutoff: ${tag}`);
+              }
+            }
+            if (s4Gap(s.bench) === "unpoweredReturn" && chip === "l4.s4.promptPoweredRails" && jumper) {
+              const farEnd = ["RP", "RM"].includes(stripOf(jumper[0])) ? 0 : 1;
+              const { jumper1: _lifted, ...rest } = placed;
+              const hole = freeIn(rest, power.minus)!;
+              const after = stateOn({ ...placed, jumper1: farEnd === 0 ? { a: hole, b: jumper[1] } : { a: jumper[0], b: hole } });
+              if (after !== "lit") throw new Error(`rail end to battery minus does not light: ${tag}`);
+            }
+            // The row line only for a real row error on the starter's row 3, and its two moves (the longer leg into
+            // row 3, the jumper from the shorter leg's strip to the minus rail) are safe alone and together.
+            if (line === "l4.s4.wrongRowMismatch") {
+              const g = guidedWiring(s.bench)!;
+              const ledOnRow3 = g.net(stripOf(la)) === g.net("L3");
+              const jumperOnMinus = !!jumper && g.net(stripOf(jumper[0])) === g.net(stripOf(lb));
+              if (g.feed !== g.net("L3") || (ledOnRow3 && jumperOnMinus)) throw new Error(`row line without a row error: ${tag}`);
+              const { jumper1: _lifted, ...rest } = placed;
+              const legMoved: Placement = { ...placed, led: { a: freeIn(placed, "L3")!, b: lb } };
+              const jumperMoved: Placement = { ...rest, jumper1: { a: freeIn(rest, stripOf(lb))!, b: freeIn(rest, power.minus)! } };
+              const both: Placement = { ...jumperMoved, led: { a: freeIn(jumperMoved, "L3")!, b: lb } };
+              for (const [name, after] of [["leg", legMoved], ["jumper", jumperMoved], ["both", both]] as Array<[string, Placement]>) if (stateOn(after) === "cutoff") throw new Error(`row line move trips the cutoff (${name}): ${tag}`);
+            }
+            if ((chip === "l4.s4.promptFlipLed" || line === "l4.s4.wrongReversedLed") && !seriesChain(s.bench)) throw new Error(`flip advised without series protection: ${tag}`);
+          }
+        }
+      }
+    }
+    for (const key of ["l4.s4.promptJumper", "l4.s4.promptFlipLed", "l4.s4.promptCloseLoop", "l4.s4.promptConnectResistorStrip", "l4.s4.promptPoweredRails", "l4.s4.promptKeepResistor", "l4.s4.wrongOpenLoop", "l4.s4.wrongLedJumperBypass", "l4.s4.wrongUnpoweredReturn", "l4.s4.wrongRowMismatch", "l4.s4.wrongReversedLed"])
+      expect([key, (seen[key] ?? 0) > 0]).toEqual([key, true]);
+  });
+
+  it("Screen 5: Fable's partial series board finishes where it stands, +30 with no hint and +25 after hints", () => {
+    const build: Action[] = [...seat("resistor", "j7", "y7"), ...seat("led", "y5", "z5"), ...seat("jumper1", "w7", "f7"), ...seat("jumper2", "z9", "x9")];
+    const clean = run(atVariant("standard"), [...build, SWITCH]);
+    expect([clean.attempt?.solved, clean.attempt?.cutoff, clean.result?.outcome, clean.result?.xp, earnsUnaidedMastery(clean)]).toEqual([true, false, "unaided", UNAIDED_XP, true]);
+    // Hints open from the start: at no stage is the resistor cued or the board called unprotected.
+    let s = run(atVariant("standard"), HINTS);
+    for (let i = 0; i < build.length; i += 3) {
+      s = run(s, build.slice(i, i + 3));
+      const hint = s5Hint(s);
+      if (i >= 3) expect([i, hint?.about === "unprotected", hint?.part === "resistor", hint?.parts.includes("resistor")]).toEqual([i, false, false, false]);
+      expect(reading({ ...s.bench, switchOn: true })?.state).not.toBe("cutoff");
+    }
+    expect(s5Hint(s)?.about).toBe("switch");
+    const hinted = step(s, SWITCH);
+    expect([hinted.attempt?.solved, hinted.attempt?.cutoff, hinted.result?.outcome, hinted.result?.xp, earnsUnaidedMastery(hinted)]).toEqual([true, false, "assisted", ASSISTED_XP, false]);
+    // With the switch on first, the half-built series board is an open path, never a protection fault.
+    const onFirst = run(atVariant("standard"), [...HINTS, SWITCH, ...build.slice(0, 6)]);
+    expect(s5Hint(onFirst)).toMatchObject({ about: "open", part: null });
+  });
+
+  it("Screen 5: the hint's own move never trips the cutoff (switch, flip)", () => {
+    const holes: HoleId[] = ["w2", "x2", "a5", "b5", "a7", "y4", "z4", "y8"];
+    const jumperSets: Array<Array<[HoleId, HoleId]>> = [[], [["c7", "x9"]], [["w10", "y10"]], [["x10", "z10"]], [["w10", "y10"], ["x10", "z10"]], [["w10", "z10"], ["x10", "y10"]], [["w9", "c5"], ["c7", "x9"]]];
+    let switches = 0;
+    let flips = 0;
+    for (const variant of ["standard", "rightPower"] as VariantId[]) {
+      const base = run(atVariant(variant), HINTS);
+      const power = base.bench.power!;
+      for (const la of holes) for (const lb of holes) for (const ra of holes) for (const rb of holes) {
+        if (new Set([la, lb, ra, rb]).size < 4 || ra > rb) continue;
+        for (const jumpers of jumperSets) {
+          const placed: Placement = { led: { a: la, b: lb }, resistor: { a: ra, b: rb }, ...(jumpers[0] ? { jumper1: { a: jumpers[0][0], b: jumpers[0][1] } } : {}), ...(jumpers[1] ? { jumper2: { a: jumpers[1][0], b: jumpers[1][1] } } : {}) };
+          for (const switchOn of [false, true]) {
+            const about = s5Diagnosis({ ...base.bench, placed, switchOn });
+            if (about === "switch") {
+              switches += 1;
+              if (evaluate(placed, power, true).state === "cutoff") throw new Error(`switch hint trips: ${JSON.stringify(placed)}`);
+            }
+            if (about === "polarity") {
+              flips += 1;
+              if (evaluate({ ...placed, led: { a: lb, b: la } }, power, true).state !== "lit") throw new Error(`flip hint does not light: ${JSON.stringify(placed)}`);
+            }
+          }
+        }
+      }
+    }
+    expect(switches).toBeGreaterThan(0);
+    expect(flips).toBeGreaterThan(0);
   });
 });
