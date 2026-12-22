@@ -16,6 +16,7 @@
 //                 wrap-up and Engineering depth closed until the one reconcile pick
 //   s2-pair-P-W   all 16 prediction and reason pairs: the targeted line, either reconcile pick, a rail that fits
 //   s3-*          cutaway only / zones only stay locked, copper within 0.5 px of every hole, the board takes no input
+//   s3-lines-*    the lock line, nudge and stage label follow the work left and whether the cutaway is open now
 //   s2-same-side-rows  a4-b5 and f2-h5 count as two rows on one side; a5-f4 (which also crosses the trench) does not
 //   s4-*          no build before the worked example, a worked build that cannot be rushed, every guided wrong line
 //                 (resistor in one strip, LED in one row, reversed LED, switch off, row mismatch, rail short,
@@ -55,9 +56,23 @@
 //                 and cancels a placement from the tray, Cancel and the switch
 //   forced-cutoff-dot-*, fifth-minor-*   the cutoff diamond and lit rim in system colours; chip border, lit rim and
 //                 Next page target; the battery rail name aside for More help; LED sign halos; the locked next lesson
-//   zoom-reflow-*, text-zoom-200, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at
-//                 640x360, 720x450 and 320x512; the rail and top bar double with the font size; Screen 3 depth open
-//                 at 1400 px wide from 821 to 860 px tall
+//   zoom-reflow-*, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at 640x360, 720x450
+//                 and 320x512; Screen 3 depth open at 1400 px wide from 821 to 860 px tall
+//   text-zoom-200-WxH[-review]   the reader's font size doubled at 1280x640, 1280x720, 1024x768 and 1440x900, played
+//                 with real clicks to +30: one column on every screen, rail, top bar, bench words and board print
+//                 about twice their size, no word cut off, no sideways page scroll, Tab reaches every control and
+//                 shows it, the Untested chip inside its card, progress segments 20 px or wider, the solved Screen 5
+//                 card whole with its three buttons
+//   text-zoom-110/125/150-*   125 % and 150 % take the same one-column layout on every screen; 110 % keeps two panes
+//                 with nothing cut off
+//   s4-advised-*  Leo's, Astra's and Fable's all-seated Screen 4 boards with the switch on: a true chip and line,
+//                 and the move they name carried out with real clicks without tripping the cutoff
+//   s5-partial-series-*, s5-parallel-resistor-hint   an LED across the far rails behind its resistor finished with
+//                 two jumpers (+30 unhinted, +25 hinted, no cue on the resistor); a resistor beside the LED is still
+//                 sent in line, and following the hint lights with no cutoff
+//   carry-clear-*, covered-short-hint2-*   painted sign discs 2 px or more from the board's rounded face, the stage,
+//                 the fort clip and the printed signs; neutral stripes and no disc during a short through the fed
+//                 rails; a Hint 2 ring under the clip clear of the clip, its flush feet and the rail outlines
 //   play-*        full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768, 1280x800 and
 //                 1440x900: rendered hole cells (44 px, tiled, no overlap, each one hit), control sizes and
 //                 clearance, rail overflow on every screen and Screen 2 step, label sizes, canonical copy only, no
@@ -1024,6 +1039,46 @@ gate("s3-zones-only", { query: "?review=1" }, async ({ t, d, page }) => {
   await d.waitScreen("s4");
 });
 
+// Screen 3's lock line, nudge and stage label follow the work that is left and whether the cutaway is open now.
+gate("s3-lines-cutaway-first", { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+  await d.skipTo("s3");
+  const OPEN = L("l4.s3.stageOpen");
+  const CLOSED = L("l4.s3.stageClosed");
+  const stage = (s) => [s.stageLabel?.includes(OPEN) ?? false, s.stageLabel?.includes(CLOSED) ?? false];
+  let s = await d.snap();
+  t.eq([s.lock, s.nudge, stage(s)], [L("l4.s3.lockContinue"), null, [false, true]], "entry: both jobs named under Continue, no nudge, the stage is labelled closed");
+  await d.act("cutaway");
+  s = await d.snap();
+  t.eq([s.lock, s.nudge, stage(s), s.primary.ready], [L("l4.s3.lockZones"), L("l4.s3.nudgeZones"), [true, false], false], "cutaway open: only the zones are left, and the stage is labelled open");
+  await d.poke('[data-zone-btn="row"]');
+  await d.act("cutaway");
+  s = await d.snap();
+  t.eq([s.cutaway, s.lock, s.nudge, stage(s), s.primary.ready], ["false", L("l4.s3.lockZones"), L("l4.s3.nudgeZonesClosed"), [false, true], false], "closed again early: the nudge says the cutaway is closed, the lock line still asks only for zones, the stage is labelled closed");
+  t.ok(!s.rail.includes(L("l4.s3.nudgeZones")), "nothing on the rail says the cutaway is open while it is closed", s.nudge);
+  await shot("closed-early");
+  await d.poke('[data-zone-btn="trench"]');
+  await d.poke('[data-zone-btn="rail"]');
+  s = await d.snap();
+  t.eq([s.primary.ready, s.nudge, s.lock, stage(s)], [true, null, null, [false, true]], "the last zones finish the screen with the cutaway closed: Continue open, no nudge, no lock line");
+  await d.act("cutaway");
+  s = await d.snap();
+  t.eq([s.primary.ready, stage(s)], [true, [true, false]], "reopened: still finished, labelled open");
+});
+gate("s3-lines-zones-first", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await d.skipTo("s3");
+  const stage = (s) => [s.stageLabel?.includes(L("l4.s3.stageOpen")) ?? false, s.stageLabel?.includes(L("l4.s3.stageClosed")) ?? false];
+  await d.poke('[data-zone-btn="rail"]');
+  let s = await d.snap();
+  t.eq([s.lock, s.nudge, stage(s)], [L("l4.s3.lockContinue"), null, [false, true]], "one zone, cutaway never opened: both jobs still named");
+  await d.poke('[data-zone-btn="row"]');
+  await d.poke('[data-zone-btn="trench"]');
+  s = await d.snap();
+  t.eq([s.lock, s.nudge, stage(s), s.primary.ready], [L("l4.s3.lockCutaway"), L("l4.s3.nudgeCutaway"), [false, true], false], "all zones, cutaway never opened: only the cutaway is left");
+  await d.act("cutaway");
+  s = await d.snap();
+  t.eq([s.lock, s.nudge, stage(s), s.primary.ready], [null, null, [true, false], true], "the cutaway finishes the screen");
+});
+
 // ── Screen 4 ──────────────────────────────────────────────────────────────────
 
 gate("s4-worked-build", { query: "?review=1" }, async ({ t, d, page }) => {
@@ -1090,7 +1145,7 @@ gate("s4-wrong-lines", { query: "?review=1", reduced: true }, async ({ t, d, pag
   // Reversed LED in a complete loop.
   await d.place("led", "b5", "b3");
   s = await d.snap();
-  t.eq([s.prompt, s.profSteps], [L("l4.s4.promptConnectResistorStrip"), ["done", "done", "current"]], "a reversed LED is across two strips but closes no loop: the prompt asks for the longer leg on the resistor's strip");
+  t.eq([s.prompt, s.profSteps], [L("l4.s4.promptFlipLed"), ["done", "done", "current"]], "a reversed LED behind the resistor, loop still open: the prompt asks for the LED turned round, not for a strip it is already on");
   await d.place("jumper1", "c5", "x5");
   s = await locked("reversed LED in a complete loop");
   t.eq([s.s4line, s.pill], [L("l4.s4.wrongReversedLed"), L("l4.status.beaconDark")], "the reversed-LED line shows");
@@ -3218,7 +3273,7 @@ gate("s4-switch-chip-truthful", { query: "?review=1", reduced: true }, async ({ 
   const boards = [
     ["unprotected: resistor a5-x5, LED w6-x6, jumper c8-d9", [["resistor", "a5", "x5"], ["led", "w6", "x6"], ["jumper1", "c8", "d9"]], L("l4.s4.promptKeepResistor"), "cutoff"],
     ["rail short: resistor a5-a7, LED w6-b5, jumper w9-x9", [["resistor", "a5", "a7"], ["led", "w6", "b5"], ["jumper1", "w9", "x9"]], L("l4.s4.promptRemoveShortBeforePower"), "cutoff"],
-    ["open: resistor a5-x5, LED w6-b7, jumper c8-d9", [["resistor", "a5", "x5"], ["led", "w6", "b7"], ["jumper1", "c8", "d9"]], L("l4.s4.prompt"), "dark"],
+    ["open: resistor a5-x5, LED w6-b7, jumper c8-d9", [["resistor", "a5", "x5"], ["led", "w6", "b7"], ["jumper1", "c8", "d9"]], L("l4.s4.promptKeepResistor"), "dark"],
   ];
   for (const [where, parts, want, onState] of boards) {
     for (const [part, a, b] of parts) await d.place(part, a, b);
@@ -4312,61 +4367,234 @@ for (const size of [{ width: 640, height: 360 }, { width: 720, height: 450 }, { 
   });
 }
 
-// Text size alone (the reader's font size doubled, no page zoom): the rail and the top bar double, the rail scrolls,
-// and the lesson still plays.
-gate("text-zoom-200", { width: 1280, height: 720, reduced: true }, async ({ t, d, page, shot }) => {
-  const glyphs = () =>
-    page.evaluate(() => {
-      const h = (sel) => {
-        const e = document.querySelector(sel);
-        if (!e) return null;
-        const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (!n.textContent.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          return Math.round(range.getClientRects()[0].height * 100) / 100;
+// Text size alone (the reader's font size doubled, no page zoom) on every screen at four window sizes: one column,
+// every word about twice its size (rail, top bar, bench controls, board print), nothing clipped, no sideways page
+// scroll, every control reached by Tab and shown when focused, the solved Screen 5 card and its three buttons whole.
+const textProbe = (page, floor = 21) =>
+  page.evaluate((floor) => {
+    const q = (s) => document.querySelector(s);
+    const root = q(".l4-root");
+    const eff = (e) => parseFloat(getComputedStyle(e).fontSize) * (e.getBoundingClientRect().width / (e.offsetWidth || 1));
+    const clipped = [];
+    const small = [];
+    let benchFont = Infinity;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const e = n.parentElement;
+      if (!(e instanceof HTMLElement) || e.closest(".sr-only, [aria-hidden='true'], [data-live]")) continue;
+      const cs = getComputedStyle(e);
+      if (cs.visibility === "hidden" || cs.display === "none") continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const tag = `${e.className && typeof e.className === "string" ? e.className.split(" ")[0] : e.tagName}:${n.textContent.trim().slice(0, 18)}`;
+      let x = true;
+      let y = true;
+      for (let a = e; a && a !== root.parentElement; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        const b = a.getBoundingClientRect();
+        if (x && s.overflowX !== "visible") {
+          if (s.overflowX === "auto" || s.overflowX === "scroll") x = false;
+          else if (r.right > b.right + 1 || r.left < b.left - 1) clipped.push(`${tag} x by ${a.className.split(" ")[0]} ${Math.round(Math.max(r.right - b.right, b.left - r.left))}px`);
         }
-        return null;
-      };
-      return { name: h(".sio-lesson-name"), heading: h("#l4-heading"), text: h(".il-card-body .il-text"), primary: h('[data-primary="true"]'), skip: h(".il-skip"), lock: h(".il-lock-line") };
-    });
-  const before = await glyphs();
-  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
-  await d.settle(200);
-  const after = await glyphs();
-  for (const key of Object.keys(before)) {
-    if (before[key] === null) continue;
-    const by = after[key] / before[key];
-    // Line boxes snap to whole pixels, so a small line can be a pixel off exactly double.
-    t.ok(by >= 1.85 && by <= 2.15, `${key}: its words are twice as tall at twice the font size`, `${before[key]} to ${after[key]} (${by.toFixed(2)}x)`);
-  }
-  t.note("glyph heights", { before, after });
-  const m = await page.evaluate(() => {
-    const rail = document.querySelector(".sio-rail").getBoundingClientRect();
-    const bench = document.querySelector(".sio-bench-pane").getBoundingClientRect();
+        if (y && s.overflowY !== "visible") {
+          if (s.overflowY === "auto" || s.overflowY === "scroll") y = false;
+          else if (r.bottom > b.bottom + 1 || r.top < b.top - 1) clipped.push(`${tag} y by ${a.className.split(" ")[0]} ${Math.round(Math.max(r.bottom - b.bottom, b.top - r.top))}px`);
+        }
+      }
+      if (x && (r.left < -0.5 || r.right > innerWidth + 0.5)) clipped.push(`${tag} off the page ${Math.round(r.left)}..${Math.round(r.right)}`);
+      const px = eff(e);
+      if (e.closest(".sio-bench-pane")) {
+        benchFont = Math.min(benchFont, px);
+      }
+      if (px < floor) small.push(`${tag} ${px.toFixed(1)}px`);
+    }
+    const print = [...root.querySelectorAll(".l4-stage svg text")].map((e) => e.getBoundingClientRect().height).filter((h) => h > 0);
     const holes = [...document.querySelectorAll(".l4-hole")].map((e) => e.getBoundingClientRect().width);
-    return { doc: [document.documentElement.scrollWidth, innerWidth], rail: [rail.x, rail.right, rail.y, rail.bottom], bench: [bench.x, bench.right, bench.y, bench.bottom], hole: Math.min(...holes) };
+    const segs = [...document.querySelectorAll(".sio-seg")].map((e) => Math.round(e.getBoundingClientRect().width * 10) / 10);
+    const body = q(".il-card-body");
+    const wrap = q(".il-stage-wrap");
+    return {
+      text: root.dataset.text ?? null,
+      scale: Number(getComputedStyle(root).getPropertyValue("--l4-text")),
+      columns: getComputedStyle(q(".sio-main")).gridTemplateColumns.split(" ").length,
+      doc: [document.documentElement.scrollWidth, innerWidth],
+      page: [document.documentElement.scrollHeight, innerHeight],
+      clipped: [...new Set(clipped)],
+      small: [...new Set(small)],
+      benchFont: Number.isFinite(benchFont) ? Math.round(benchFont * 10) / 10 : null,
+      print: print.length ? Math.round(Math.min(...print) * 10) / 10 : null,
+      hole: holes.length ? Math.round(Math.min(...holes) * 10) / 10 : null,
+      segs,
+      body: body ? [body.scrollHeight, body.clientHeight, getComputedStyle(body).overflowY] : null,
+      stage: wrap ? [wrap.scrollWidth, wrap.clientWidth, getComputedStyle(wrap).overflowX] : null,
+    };
+  }, floor);
+
+/** Tab from the top of the page through every stop: which controls took focus, and whether each was on screen and
+ * not covered when it did. A radio group is one stop. */
+async function tabChecks(t, page, where) {
+  const want = await page.evaluate(() => {
+    const map = new Map();
+    const names = {};
+    for (const e of document.querySelectorAll(".l4-root button, .l4-root a[href], .l4-root input, .l4-root [tabindex]")) {
+      const b = e.getBoundingClientRect();
+      if (e.disabled || e.tabIndex < 0 || b.width === 0 || b.height === 0 || getComputedStyle(e).visibility === "hidden") continue;
+      const id = e.type === "radio" ? `radio:${e.name}` : `${map.size}`;
+      map.set(e, id);
+      names[id] = (e.dataset.hole ? `hole ${e.dataset.hole}` : e.dataset.action || e.getAttribute("aria-label") || e.textContent.trim() || e.name || e.tagName).slice(0, 28);
+    }
+    window.__l4tab = map;
+    document.activeElement?.blur?.();
+    window.scrollTo(0, 0);
+    return names;
   });
-  t.ok(m.doc[0] <= m.doc[1], "the page does not scroll sideways", JSON.stringify(m.doc));
-  t.ok(m.bench[1] <= m.rail[0] + 0.5 || m.bench[3] <= m.rail[2] + 0.5, "the bench and the rail do not overlap", JSON.stringify(m));
-  t.ok(m.hole >= 24, "every hole is at least 24 px", String(m.hole));
-  t.note("layout", m);
-  const card = await page.evaluate(() => {
-    const e = document.querySelector(".il-card-body");
-    return { scroll: e.scrollHeight, client: e.clientHeight, overflow: getComputedStyle(e).overflowY };
+  const ids = Object.keys(want);
+  const seen = new Map();
+  for (let i = 0; i < ids.length * 2 + 8 && seen.size < ids.length; i += 1) {
+    await page.keyboard.press("Tab");
+    const at = await page.evaluate(() => {
+      const e = document.activeElement;
+      const id = window.__l4tab.get(e);
+      if (!id) return null;
+      const b = e.getBoundingClientRect();
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const top = document.elementFromPoint(cx, cy);
+      const label = e.type === "radio" || e.type === "checkbox" ? e.closest("label") : null;
+      return { id, shown: cx >= 0 && cx <= innerWidth && cy >= 0 && cy <= innerHeight && b.top >= -1 && b.bottom <= innerHeight + 1 + Math.max(0, b.height - innerHeight), hit: !!top && (top === e || e.contains(top) || top.contains(e) || (label && (label === top || label.contains(top)))), box: [Math.round(b.x), Math.round(b.y), Math.round(b.right), Math.round(b.bottom)], over: top ? `${top.tagName}.${top.getAttribute("class")}` : null };
+    });
+    if (at && !seen.has(at.id)) seen.set(at.id, at);
+  }
+  await page.evaluate(() => {
+    delete window.__l4tab;
+    document.activeElement?.blur?.();
+    window.scrollTo(0, 0);
   });
-  t.ok(card.scroll <= card.client || card.overflow === "auto" || card.overflow === "scroll", "text that no longer fits the rail can be scrolled to", JSON.stringify(card));
-  await shot("s1-text-200");
-  // Still playable: the readings, then Continue (scrolled to when the rail is taller than the window).
-  await d.s1();
-  let s = await d.snap();
-  t.eq(s.screen, "s2", "Screen 1 played with real clicks at twice the font size");
-  await d.s2();
-  s = await d.snap();
-  t.eq(s.screen, "s3", "and Screen 2");
-  await shot("s3-text-200");
-});
+  t.none(ids.filter((id) => !seen.has(id)).map((id) => want[id]), `${where}: Tab reaches every control (${ids.length} stops)`);
+  t.none([...seen.values()].filter((x) => !x.shown).map((x) => `${want[x.id]} ${JSON.stringify(x.box)}`), `${where}: each control is on screen when Tab lands on it`);
+  t.none([...seen.values()].filter((x) => !x.hit).map((x) => `${want[x.id]} under ${x.over}`), `${where}: nothing covers a control that has focus`);
+}
+
+const TEXT_SIZES = [{ width: 1280, height: 640 }, { width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }];
+const glyphHeights = (page) =>
+  page.evaluate(() => {
+    const h = (sel) => {
+      const e = document.querySelector(sel);
+      if (!e) return null;
+      const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return Math.round(range.getClientRects()[0].height * 100) / 100;
+      }
+      return null;
+    };
+    return { name: h(".sio-lesson-name"), heading: h("#l4-heading"), text: h(".il-card-body .il-text"), primary: h('[data-primary="true"]'), skip: h(".il-skip"), lock: h(".il-lock-line"), pill: h(".il-pill"), chip: h(".l4-bench-top .il-chip") };
+  });
+for (const size of TEXT_SIZES) {
+  for (const review of [false, true]) {
+    gate(`text-zoom-200-${size.width}x${size.height}${review ? "-review" : ""}`, { ...size, reduced: true, seed: 4, query: review ? "?review=1" : "", timeout: 400000 }, async ({ t, d, page, shot }) => {
+      const measured = {};
+      const before = await glyphHeights(page);
+      await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+      await d.settle(250);
+      const after = await glyphHeights(page);
+      for (const key of Object.keys(before)) {
+        if (before[key] === null) continue;
+        const by = after[key] / before[key];
+        // Line boxes snap to whole pixels, so a small line can be a pixel off exactly double.
+        t.ok(by >= 1.85 && by <= 2.15, `${key}: its words are twice as tall at twice the font size`, `${before[key]} to ${after[key]} (${by.toFixed(2)}x)`);
+      }
+      t.note("glyph heights", { before, after });
+      const stop = async (where, { tab = true } = {}) => {
+        const m = await textProbe(page);
+        measured[where] = m;
+        t.eq([m.text, m.scale, m.columns], ["large", 2, 1], `${where}: large-text layout, one column, text factor 2`);
+        t.ok(m.doc[0] <= m.doc[1], `${where}: the page does not scroll sideways`, JSON.stringify(m.doc));
+        t.none(m.clipped, `${where}: no word is cut off by its box or the page edge`);
+        t.none(m.small, `${where}: every word is at least 21 px (twice 10.5 px)`);
+        t.ok(m.print === null || m.print >= 18, `${where}: the board's printed marks are about twice their size`, String(m.print));
+        t.ok(m.hole === null || m.hole >= 80, `${where}: holes are about twice their size (80 px or more)`, String(m.hole));
+        t.ok(!m.body || m.body[0] <= m.body[1] + 1, `${where}: the card's text is all shown, the page scrolls instead`, JSON.stringify(m.body));
+        if (review) t.ok(m.segs.length === 5 && m.segs.every((w) => w >= 20), `${where}: every progress segment is at least 20 px wide`, JSON.stringify(m.segs));
+        if (tab) await tabChecks(t, page, where);
+        await shot(where);
+      };
+      await stop("s1");
+      await d.s1();
+      await stop("s2-predict");
+      const chip = await page.evaluate(() => {
+        const c = document.querySelector(".il-guess-chip")?.getBoundingClientRect();
+        const b = document.querySelector(".il-card-body").getBoundingClientRect();
+        return c ? [Math.round(c.left - b.left), Math.round(b.right - c.right)] : null;
+      });
+      t.ok(chip && chip[0] >= 0 && chip[1] >= 0, "Screen 2: Student Ohmie's Untested chip is inside the card", JSON.stringify(chip));
+      await d.s2();
+      await stop("s3");
+      await d.s3();
+      await stop("s4-entry");
+      await d.s4Demo();
+      await d.place("led", "b3", "b5");
+      await d.place("jumper1", "c5", "x5");
+      await d.act("switch");
+      let s = await d.snap();
+      t.eq([s.ledLit, s.primary.ready], ["true", true], "Screen 4 built with real clicks lights");
+      await stop("s4-lit");
+      await d.primary();
+      await d.waitScreen("s5");
+      await d.settle(120);
+      await stop("s5-entry");
+      const b = await d.solve();
+      await d.settle(200);
+      s = await d.snap();
+      t.eq([s.solved, s.results], [{ outcome: "unaided", line: L("l4.s5.solvedUnaided") }, [L("l4.s5.xpUnaided")]], `the ${b.variant} setup solved with real clicks: unaided, +30`);
+      await stop("s5-solved");
+      // The three buttons under the solved card: each one whole on screen once scrolled to, and nothing over it.
+      const footer = await page.evaluate(() =>
+        ["deal", "coming-soon", "restart"].map((name) => {
+          const e = document.querySelector(`[data-action="${name}"]`);
+          if (!e) return `${name}: missing`;
+          e.scrollIntoView({ block: "center" });
+          const r = e.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          const whole = r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5;
+          return whole && top && (top === e || e.contains(top)) ? "ok" : `${name}: ${JSON.stringify([Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)])} under ${top?.tagName}.${top?.getAttribute("class")}`;
+        }),
+      );
+      t.eq(footer, ["ok", "ok", "ok"], "solved Screen 5: Practice another layout, the next lesson and Replay from start are each whole on screen when scrolled to");
+      await shot("s5-solved-footer");
+      await copyChecks(t, page, "s5-solved");
+      t.note("measured", measured);
+    });
+  }
+}
+
+// Text sizes between: 125 % and 150 % take the same one-column layout, every word grown by the factor, on each screen.
+// 110 % stays in the two-pane layout with nothing cut off (there only the rail and the top bar grow).
+for (const [pct, size] of [[110, { width: 1280, height: 720 }], [125, { width: 1024, height: 768 }], [150, { width: 1280, height: 640 }], [150, { width: 1440, height: 900 }]]) {
+  gate(`text-zoom-${pct}-${size.width}x${size.height}`, { ...size, query: "?review=1", reduced: true, seed: 4, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    const k = pct / 100;
+    await page.evaluate((px) => (document.documentElement.style.fontSize = `${px}px`), 16 * k);
+    await d.settle(250);
+    for (const screen of ["s1", "s2", "s3", "s4", "s5"]) {
+      await d.skipTo(screen);
+      const m = await textProbe(page, pct >= 120 ? 10.5 * k : 10.5);
+      t.eq([m.text, Math.round(m.scale * 100)], [pct >= 120 ? "large" : null, pct], `${screen}: ${pct >= 120 ? "large-text layout" : "the usual layout"}, text factor ${k}`);
+      if (pct >= 120) t.eq(m.columns, 1, `${screen}: one column`);
+      t.ok(m.doc[0] <= m.doc[1], `${screen}: the page does not scroll sideways`, JSON.stringify(m.doc));
+      t.none(m.clipped, `${screen}: no word is cut off by its box or the page edge`);
+      t.none(m.small, `${screen}: every word is at least ${pct >= 120 ? (10.5 * k).toFixed(1) : "10.5"} px`);
+      if (pct >= 120) t.ok(m.hole >= 44 * k * 0.98, `${screen}: holes grow with the text`, String(m.hole));
+      await tabChecks(t, page, screen);
+      t.note(screen, m);
+      await shot(screen);
+    }
+  });
+}
 
 // Screen 3 with Engineering depth open between 821 and 860 px tall at 1400 px wide: the rail does not overflow.
 for (const height of [821, 825, 833, 859, 860]) {
@@ -4705,6 +4933,254 @@ for (const [index, play] of PLAYS.entries()) {
       t.note("pixels", pixels);
     }
   });
+}
+
+// ── Sixth repair ──────────────────────────────────────────────────────────────
+
+// Screen 4, every part down and the switch on: the chip and the line say what the board really lacks, and the move
+// they name, carried out with real clicks while the switch stays on, never trips the cutoff (and lights the beacon
+// where it finishes the loop). `null` for the resistor keeps the starter seat w3-a3.
+const S4_ADVISED = [
+  ["led-first-open", [["resistor", "c3", "c5"], ["led", "w3", "a3"], ["jumper1", "e6", "x6"]], "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop", [["e6", "move-a", "e5"]]],
+  ["led-first-reversed", [["resistor", "c3", "c5"], ["led", "a3", "w3"], ["jumper1", "e5", "x5"]], "l4.s4.promptFlipLed", "l4.s4.wrongReversedLed", [["a3", "flip"]]],
+  ["moved-resistor-return", [["resistor", "w6", "a6"], ["led", "c6", "c8"], ["jumper1", "e9", "x9"]], "l4.s4.promptJumper", "l4.s4.wrongOpenLoop", [["e9", "move-a", "e8"]]],
+  ["moved-resistor-bypass", [["resistor", "w6", "a6"], ["led", "c6", "c8"], ["jumper1", "e8", "b6"]], "l4.s4.promptJumper", "l4.s4.wrongLedJumperBypass", [["b6", "move-b", "x6"]]],
+  ["minus-side-resistor", [["resistor", "a5", "x5"], ["led", "c3", "c5"], ["jumper1", "w2", "a2"]], "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop", [["a2", "move-b", "a3"]]],
+  ["not-in-series", [["resistor", "a5", "x5"], ["led", "w6", "b7"], ["jumper1", "c8", "d9"]], "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated", [["b7", "move-b", "b5"]]],
+  ["starter-short-of-rail", [null, ["led", "c3", "c5"], ["jumper1", "e5", "e8"]], "l4.s4.promptJumper", "l4.s4.wrongOpenLoop", [["e8", "move-b", "x8"]]],
+  ["starter-jumper-off-strip", [null, ["led", "c3", "c5"], ["jumper1", "e6", "x5"]], "l4.s4.promptJumper", "l4.s4.wrongRowMismatch", [["e6", "move-a", "e5"]]],
+  ["starter-led-off-row", [null, ["led", "c4", "c5"], ["jumper1", "e5", "x5"]], "l4.s4.promptConnectResistorStrip", "l4.s4.wrongRowMismatch", [["c4", "move-a", "c3"]]],
+  // Astra e6252: the LED's longer leg straight on battery plus. The minus return would put it across the battery.
+  ["bare-led-with-plus-jumper", [null, ["led", "w6", "b7"], ["jumper1", "w8", "a7"]], "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated", [["w6", "move-a", "c3", "l4.s4.promptKeepResistor"], ["w8", "move-a", "x8"]]],
+  // Fable e6256: a return sent to the unpowered minus rail is that, not a row error.
+  ["unpowered-return", [null, ["led", "c3", "c5"], ["jumper1", "e5", "z5"]], "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn", [["z5", "move-b", "x5"]]],
+];
+for (const [tag, parts, chip, line, moves] of S4_ADVISED) {
+  gate(`s4-advised-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s4");
+    await d.s4Demo();
+    if (parts[0]) {
+      await d.poke('.l4-seated-slot[data-part="resistor"]');
+      await d.poke('[data-menu] [data-action="remove"]');
+    }
+    for (const p of parts) if (p) await d.place(...p);
+    let s = await d.snap();
+    const SWITCH_WORDS = [L("l4.s4.prompt"), L("l4.s4.promptSwitchOn")];
+    t.eq([s.sw.on, s.seated.length, s.prompt, s.s4line], [false, 3, L(chip), null], "every part down, switch off: the chip names what the board lacks and no line shows yet");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line, s.pill, s.benchState, s.cutoffMark, s.ledLit], [L(chip), L(line), L("l4.status.beaconDark"), "dark", false, "false"], `switch on: ${chip} and ${line}, dark, no cutoff`);
+    t.has(s.live, L(line), "the line is said");
+    t.ok(!SWITCH_WORDS.includes(s.prompt), "no chip speaks of switching on while the switch is on", s.prompt);
+    await shot("advice");
+    const chips = [];
+    for (const [i, [leg, action, to, still]] of moves.entries()) {
+      await d.menu(leg, action);
+      if (to) await d.hole(to);
+      s = await d.snap();
+      chips.push(s.prompt);
+      const last = i === moves.length - 1;
+      t.eq([s.sw.on, s.benchState === "cutoff", s.cutoffMark, s.pill === L("l4.status.cutoffTripped")], [true, false, false, false], `${action}${to ? ` to ${to}` : ""} with the switch on: the cutoff does not trip`);
+      // The jumper still holds the LED's other strip on battery plus, beside the resistor: the minus return is not offered.
+      if (!last) t.eq([s.ledLit, s.prompt], ["false", L(still)], `dark, and the chip is still ${still}`);
+      else t.eq([s.ledLit, s.benchState, s.primary.ready, s.prompt], ["true", "lit", true, L("l4.s4.promptSolved")], "the advised move lights the protected beacon and opens Continue");
+    }
+    t.note("chips after each move", chips);
+    await shot("carried-out");
+    void page;
+  });
+}
+
+// Screen 5, Fable e6256: an LED across the far rails with the resistor feeding one of them is a valid partial series
+// path. It is finished with two jumpers and nothing moved: +30 with no hint; with both hints, no cue on the resistor,
+// no unprotected line, +25. Astra e6252: a resistor in parallel with that LED protects nothing and is still sent in
+// line; following the hint lights the beacon with no cutoff.
+for (const hinted of [false, true]) {
+  gate(`s5-partial-series-${hinted ? "hinted" : "unhinted"}`, { reduced: true, seed: 4 }, async ({ t, d, shot }) => {
+    await d.toS5();
+    const b = await d.board();
+    t.eq(b.variant, "standard", "this seed deals the standard setup");
+    await d.place("led", "y5", "z5");
+    await d.place("resistor", "j7", "y7");
+    await d.setSwitch(true);
+    let s = await d.snap();
+    t.eq([s.benchState, s.cutoffMark, s.ledLit], ["dark", false, "false"], "LED y5-z5 with the resistor j7-y7, switch on: dark, no cutoff");
+    if (hinted) {
+      await d.act("hint");
+      await d.act("hint");
+      s = await d.snap();
+      t.eq([s.hint?.level, s.hint?.text, s.hintAbout, s.hintCues], ["2", L("l4.s5.hint2Open"), "open", []], "More help: the open-loop line, nothing marked");
+      t.ok(s.hint.text !== L("l4.s5.hint2Unprotected") && s.hintAbout !== "unprotected", "Hint 2 does not call the protected LED unprotected", `${s.hintAbout}: ${s.hint.text}`);
+      t.ok(!s.hintCues.includes("part:resistor"), "Hint 2 puts no cue on the resistor, which stays where it is", JSON.stringify(s.hintCues));
+      t.note("hint 2", { about: s.hintAbout, text: s.hint.text, cues: s.hintCues });
+      await shot("hint-2");
+    }
+    await d.place("jumper1", "w7", "f7");
+    s = await d.snap();
+    t.eq([s.benchState, s.cutoffMark, s.ledLit], ["dark", false, "false"], "the plus feed w7-f7 down: still dark, no cutoff");
+    await d.place("jumper2", "z9", "x9");
+    await d.settle(200);
+    s = await d.snap();
+    t.eq(s.seated, ["jumper1", "jumper2", "led", "resistor"], "resistor and LED were never moved");
+    t.eq([s.ledLit, s.cutoffMark, s.solved, s.results], hinted ? ["true", false, { outcome: "assisted", line: L("l4.s5.solvedAssisted") }, [L("l4.s5.xpAssisted")]] : ["true", false, { outcome: "unaided", line: L("l4.s5.solvedUnaided") }, [L("l4.s5.xpUnaided")]], hinted ? "the return z9-x9 lights it: assisted, +25" : "the return z9-x9 lights it: unaided, +30");
+    await shot("lit");
+  });
+}
+gate("s5-parallel-resistor-hint", { reduced: true, seed: 4 }, async ({ t, d, shot }) => {
+  await d.toS5();
+  t.eq((await d.board()).variant, "standard", "this seed deals the standard setup");
+  await d.place("led", "y7", "z7");
+  await d.place("resistor", "y8", "z8");
+  await d.place("jumper1", "w9", "y9");
+  await d.setSwitch(true);
+  await d.act("hint");
+  await d.act("hint");
+  let s = await d.snap();
+  t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.benchState, s.cutoffMark], [L("l4.s5.hint2Unprotected"), "unprotected", ["part:resistor"], "dark", false], "LED y7-z7, resistor y8-z8 beside it, plus feed w9-y9: Hint 2 still sends the resistor in line, dark, no cutoff");
+  await shot("hint-2");
+  // What the hint asks: the resistor in line (it takes the feed's place), then the return.
+  await d.menu("w9", "remove");
+  await d.menu("y8", "remove");
+  await d.place("resistor", "w9", "y9");
+  s = await d.snap();
+  t.eq([s.benchState, s.cutoffMark, s.ledLit], ["dark", false, "false"], "the resistor from battery plus to the far plus rail: dark, no cutoff");
+  await d.place("jumper1", "z10", "x10");
+  await d.settle(200);
+  s = await d.snap();
+  t.eq([s.ledLit, s.cutoffMark, s.solved, s.results], ["true", false, { outcome: "assisted", line: L("l4.s5.solvedAssisted") }, [L("l4.s5.xpAssisted")]], "the return z10-x10 lights it with no cutoff: assisted, +25");
+  await shot("lit");
+});
+
+/** Painted geometry in board units (the board face is 1 unit per SVG user unit): carry discs with their ring's outer
+ * stroke edge, the board's rounded face, the stage, the fort clip with its feet, the printed rail signs, Hint 2 rings
+ * and rail outlines. */
+const paintedProbe = (page) =>
+  page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    const face = q('[data-surface="board"]');
+    const fb = face.getBoundingClientRect();
+    const k = fb.width / Number(face.getAttribute("width"));
+    const u = (b) => ({ x: (b.x - fb.x) / k, y: (b.y - fb.y) / k, w: b.width / k, h: b.height / k });
+    const sw = (e) => parseFloat(getComputedStyle(e).strokeWidth) || 0;
+    const circle = (e) => {
+      const b = u(e.getBoundingClientRect());
+      return { x: b.x + b.w / 2, y: b.y + b.h / 2, r: b.w / 2 + sw(e) / 2 };
+    };
+    const rect = (e) => {
+      const b = u(e.getBoundingClientRect());
+      const h = getComputedStyle(e).stroke === "none" ? 0 : sw(e) / 2;
+      return { x: b.x - h, y: b.y - h, w: b.w + 2 * h, h: b.h + 2 * h };
+    };
+    const svg = face.ownerSVGElement;
+    const clip = q(".l4-clip");
+    return {
+      scale: k,
+      face: { w: Number(face.getAttribute("width")), h: Number(face.getAttribute("height")), rx: Number(face.getAttribute("rx")), stroke: sw(face) },
+      stage: u(svg.getBoundingClientRect()),
+      discs: [...document.querySelectorAll("[data-rail]")].flatMap((g) => {
+        const c = g.querySelector(".l4-carry");
+        if (!c) return [];
+        const outer = c.querySelector(".l4-carry-ring") ?? c.querySelector(".l4-carry-disc");
+        return [{ rail: g.dataset.rail, ringed: !!c.querySelector(".l4-carry-ring"), ...circle(outer), sign: u(g.querySelector("text:not(.l4-carry-mark)").getBoundingClientRect()) }];
+      }),
+      signs: [...document.querySelectorAll("[data-rail] text:not(.l4-carry-mark)")].map((e) => u(e.getBoundingClientRect())),
+      clip: clip ? { body: rect(clip.querySelector("rect.l4-fc-surface")), feet: [...clip.querySelectorAll("rect.l4-fc-fill")].map(rect) } : null,
+      rings: [...document.querySelectorAll('.l4-hintcue[data-hint-cue="part"]')].map((e) => ({ part: e.dataset.hintPart, ...circle(e) })),
+      outlines: [...document.querySelectorAll('.l4-hintcue[data-hint-cue="rail"]')].map(rect),
+      rails: Object.fromEntries([...document.querySelectorAll("[data-rail]")].map((g) => [g.dataset.rail, { neutral: g.dataset.neutral ?? null, carries: g.dataset.carries ?? null, feed: g.dataset.feed ?? null, stroke: getComputedStyle(g.querySelector(".l4-rail-stripe")).stroke, disc: !!g.querySelector(".l4-carry") }])),
+    };
+  });
+/** Gap between a painted circle and a rectangle (negative when they overlap). */
+const circleRectGap = (c, r) => Math.hypot(Math.max(r.x - c.x, 0, c.x - (r.x + r.w)), Math.max(r.y - c.y, 0, c.y - (r.y + r.h))) - c.r;
+/** Gap between a painted circle and the inside of the board face's stroke, rounded corners included. */
+const faceGap = (c, f) => {
+  const half = f.stroke / 2;
+  const ax = Math.min(c.x, f.w - c.x);
+  const ay = Math.min(c.y, f.h - c.y);
+  if (ax < f.rx && ay < f.rx) return f.rx - half - Math.hypot(f.rx - ax, f.rx - ay) - c.r;
+  return Math.min(ax, ay) - half - c.r;
+};
+const CARRY_BOARDS = {
+  standard: [["jumper1", "w1", "z1"], ["jumper2", "x2", "y2"]],
+  rightPower: [["jumper1", "z1", "x1"], ["jumper2", "z2", "w2"]],
+  covered: [["jumper1", "w5", "z5"], ["jumper2", "x6", "y6"]],
+};
+// Darren e6268: a carried-polarity disc, measured from its painted edge (the ring's stroke included), stays 2 px or
+// more inside the board's rounded face and the stage, above the fort clip's border and away from the printed rail
+// sign. Then a third jumper shorts the two fed rails: their stripes take neither side's colour and no disc is drawn.
+for (const [setup, seed] of SETUPS) {
+  for (const size of [{ width: 1280, height: 640 }, { width: 1024, height: 768 }]) {
+    for (const mode of DEPTH_MODES) {
+      gate(`carry-clear-${setup}-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed }, async ({ t, d, page, shot }) => {
+        await d.skipTo("s5");
+        const b = await d.board();
+        t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+        for (const p of CARRY_BOARDS[setup]) await d.place(...p);
+        const m = await paintedProbe(page);
+        t.eq(m.discs.length, 2, "both far rails carry a disc");
+        t.ok(m.discs.some((x) => x.ringed), "at least one disc is ringed (a crossed feed), the widest case");
+        for (const c of m.discs) {
+          const gaps = {
+            face: faceGap(c, m.face),
+            stage: Math.min(c.x - c.r - m.stage.x, m.stage.x + m.stage.w - (c.x + c.r), c.y - c.r - m.stage.y),
+            sign: Math.min(...m.signs.map((r) => circleRectGap(c, r))),
+            clip: m.clip ? circleRectGap(c, m.clip.body) : null,
+          };
+          const round = Object.fromEntries(Object.entries(gaps).map(([key, v]) => [key, v === null ? null : Math.round(v * 100) / 100]));
+          t.ok(gaps.face >= 2, `${c.rail}: the painted disc is 2 px or more inside the board's stroke and rounded corner`, JSON.stringify(round));
+          t.ok(gaps.stage >= 2, `${c.rail}: 2 px or more inside the stage`, JSON.stringify(round));
+          t.ok(gaps.sign >= 2, `${c.rail}: 2 px or more from every printed rail sign`, JSON.stringify(round));
+          t.ok(gaps.clip === null ? setup !== "covered" : gaps.clip >= 2, `${c.rail}: 2 px or more above the fort clip's border`, JSON.stringify(round));
+          t.ok(gaps.face * m.scale >= 1.5 && gaps.stage * m.scale >= 1.5, `${c.rail}: and at least 1.5 px of that on screen at this window's scale`, `${m.scale.toFixed(3)} ${JSON.stringify(round)}`);
+          t.note(`${c.rail} gaps`, round);
+        }
+        t.note("scale", m.scale);
+        await shot("discs");
+        // A third jumper makes the rail short through the fed rails: across the far pair where it carries both sides,
+        // from a far rail to battery plus where both far rails carry minus.
+        const far = b.P === "y" ? ["w", "x"] : ["y", "z"];
+        const row = b.r[3];
+        await d.place("jumper3", `${far[0]}${row}`, setup === "rightPower" ? `${b.P}${row}` : `${far[1]}${row}`);
+        const n = await paintedProbe(page);
+        const [fP, fM, bP, bM] = b.P === "y" ? ["LP", "LM", "RP", "RM"] : ["RP", "RM", "LP", "LM"];
+        t.eq([n.rails[fP].neutral, n.rails[fM].neutral, n.rails[fP].carries, n.rails[fM].carries], ["true", "true", null, null], "rail short with both far rails bridged: both fed rails are neutral and claim no side");
+        t.eq([n.rails[bP].neutral, n.rails[bM].neutral], [null, null], "the battery rails keep their own sides");
+        t.eq(n.discs.length, 0, "no sign disc during the short");
+        t.ok(n.rails[fP].stroke === n.rails[fM].stroke, "both neutral stripes are one colour", JSON.stringify([n.rails[fP].stroke, n.rails[fM].stroke]));
+        if (!mode.forced) t.ok(n.rails[fP].stroke !== n.rails[bP].stroke && n.rails[fP].stroke !== n.rails[bM].stroke, "and it is neither battery plus nor battery minus", JSON.stringify(n.rails));
+        const s = await d.snap();
+        t.eq([s.benchState, s.cutoffMark], ["off", false], "switch off: nothing tripped");
+        await shot("short-neutral");
+      });
+    }
+  }
+}
+
+// Darren e6268: on the covered setup a short across w5-x5, right under the fort clip, with More help open. The part
+// ring stays clear of the clip, the clip's feet end flush with it, and the rail outlines stop short of the ring.
+for (const size of [{ width: 1280, height: 640 }, { width: 1024, height: 768 }]) {
+  for (const mode of DEPTH_MODES) {
+    gate(`covered-short-hint2-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed: 7 }, async ({ t, d, page, shot }) => {
+      await d.skipTo("s5");
+      const b = await d.board();
+      t.eq(b.variant, "covered", "this seed deals the covered setup");
+      await d.place("jumper1", "w5", "x5");
+      await d.act("hint");
+      await d.act("hint");
+      const s = await d.snap();
+      t.eq([s.hint?.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Short"), "short", ["part:jumper1", "rail:", "rail:"]], "jumper w5-x5, More help: the short line, the jumper ringed, both battery rails outlined");
+      const m = await paintedProbe(page);
+      const ring = m.rings[0];
+      const bottom = m.clip.body.y + m.clip.body.h;
+      t.ok(ring && circleRectGap(ring, m.clip.body) >= 2, "the ring is 2 px or more below the fort clip", JSON.stringify([ring, m.clip.body]));
+      t.ok(m.clip.feet.length >= 2 && m.clip.feet.every((f) => f.y + f.h <= bottom + 0.01), "the clip's feet end flush with the clip", JSON.stringify([m.clip.feet, bottom]));
+      t.ok(ring && m.clip.feet.every((f) => circleRectGap(ring, f) >= 2), "the ring is 2 px or more from each foot", JSON.stringify(m.clip.feet));
+      t.eq(m.outlines.length, 2, "two rail outlines");
+      t.ok(ring && m.outlines.every((o) => circleRectGap(ring, o) >= 2 && o.h >= 44 && o.y >= bottom), "each rail outline starts below the clip and stops 2 px or more short of the ring", JSON.stringify([ring, m.outlines]));
+      t.note("painted", { ring, clip: m.clip, outlines: m.outlines, scale: m.scale });
+      await shot("hint-2");
+    });
+  }
 }
 
 // ── Run ───────────────────────────────────────────────────────────────────────

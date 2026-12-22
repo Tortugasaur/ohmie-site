@@ -297,8 +297,14 @@ export function BuildBeaconLesson() {
   }
   if (screen === "s3") chips.push(chip("cutaway", state.s3.sawCutaway, L4["l4.s3.chipCutawayNeeded"], L4["l4.s3.chipCutawayDone"]), chip("zones", s3ZonesDone(state.s3), L4["l4.s3.chipZonesNeeded"], L4["l4.s3.chipZonesDone"]));
 
+  /** A stage that scrolls sideways (large text, narrow windows): a control that takes keyboard focus comes into view.
+   * Chromium leaves the tray's controls where they are. */
+  const showFocused = (e: React.FocusEvent<HTMLElement>) => {
+    const wrap = e.target.closest<HTMLElement>(".il-stage-wrap");
+    if (wrap && wrap.scrollWidth > wrap.clientWidth + 1 && e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
   const benchPane = (
-    <div className="il-bench il5-bench l4-bench" data-screen={screen} data-layout={layoutId} data-bench-state={benchState} data-power={state.bench.power?.plus} data-blocked={state.bench.blocked.length ? state.bench.blocked.join(",") : undefined}>
+    <div className="il-bench il5-bench l4-bench" onFocus={showFocused} data-screen={screen} data-layout={layoutId} data-bench-state={benchState} data-power={state.bench.power?.plus} data-blocked={state.bench.blocked.length ? state.bench.blocked.join(",") : undefined}>
       <div className="il-bench-top l4-bench-top">
         <span className="il-pill" data-lit={lit || (screen !== "s4" && screen !== "s5" && pill === L4["l4.status.probeConnected"]) ? "true" : "false"} data-cutoff={benchState === "cutoff" ? "true" : undefined}>
           <span className="il-pill-dot" aria-hidden="true" />
