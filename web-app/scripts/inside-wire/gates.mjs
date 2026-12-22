@@ -84,6 +84,19 @@
 //                            screens: split kept, stage 566 px or more, nothing clipped, 8 px between controls
 //   s2-radio-focus-under-fade  short split windows (960x540, 1024x536, 1280x560, 960x600): each Predict and Why
 //                            choice focused by arrow keys is whole and clear of the rail's bottom fade
+//   rail-focus-clear-*       short split windows where the rail scrolls inside itself (960x540, 1024x536, 1280x536,
+//                            1280x550, 1280x560, 960x600), in normal colours, forced colours (light and dark palettes)
+//                            and with the web fonts blocked. A whole playthrough; at every state, Tab through every
+//                            stop and Shift+Tab back: each focused control shows a solid ring of 2.5 px or more, whole,
+//                            inside the window, clear of the rail's bottom fade (forced colours: its dashed edge) and
+//                            not covered. Engineering depth is also opened and closed with Enter
+//   bench-cue-clear-*        windows from 360 to 640 px wide (the bench scrolls sideways under about 615 px), same
+//                            three colour modes, a whole playthrough; at every state: the edge cues are drawn on the
+//                            stage alone (not on the status chips above it, wrapped or not, or the Screen 3 caption),
+//                            follow the scroll position and take no press, and every control reached with Tab or
+//                            Shift+Tab (the switch included) is scrolled whole into view, clear of the cue
+//   aria-refs-resolve        at every state of a playthrough, every id named by aria-describedby, aria-labelledby and
+//                            the other ARIA id attributes is on the page, and no id is used twice
 //   s5-skipped-rack-forced-* forced colours, Screen 5 skipped in review with a wire picked: every rack cell name
 //                            4.5:1 against its cell, every cell border 3:1 against the bench
 //   text-zoom-follows        the text size changed while the lesson is open, with no resize event (150%, 200%, 125%,
@@ -3421,7 +3434,8 @@ for (const mode of REFLOW_MODES) {
         const end = bench.dataset.moreX;
         wrap.scrollLeft = 0;
         await wait();
-        return [mid, end, bench.dataset.moreX, getComputedStyle(bench, "::after").display, getComputedStyle(bench, "::after").pointerEvents];
+        const cue = getComputedStyle(document.querySelector(".iw5-stage-frame"), "::after");
+        return [mid, end, bench.dataset.moreX, cue.display, cue.pointerEvents];
       });
       t.eq(ends, ["left right", "left", "right", "flex", "none"], "the bench scroll cue follows the scroll position (both edges mid-way, left at the end, right at the start) and never takes a press");
     }
@@ -3567,6 +3581,301 @@ gate("s2-radio-focus-under-fade", { width: 960, height: 540, reduced: true, time
       await d.primary();
     }
   }
+});
+
+// ── Keyboard focus is whole wherever it lands ────────────────────────────────────
+
+/**
+ * The focused element's keyboard ring as drawn (a focused radio draws it on its whole card; a stage control adds a
+ * white halo), measured against everything that can cut or cover it: the window, the scrolling rail with its bottom
+ * fade (forced colours: its dashed edge) and the sideways-scrolling bench with its edge cues. `clear` is the room left
+ * on each side in px; a negative number is the part cut off.
+ */
+const focusRing = (page) =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a === document.documentElement) return null;
+    const el = a.closest("label.il-option") ?? a;
+    const cs = getComputedStyle(el);
+    const forced = matchMedia("(forced-colors: active)").matches;
+    // A ring drawn inside the control (negative offset) adds nothing around it.
+    const outline = cs.outlineStyle === "none" ? 0 : Math.max(0, parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset));
+    const grow = Math.max(outline, el.matches(".il-hit") && !forced ? 4.5 : 0);
+    const r = el.getBoundingClientRect();
+    const ring = { left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow };
+    const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    let where = "page";
+    const body = el.closest(".il-card-body");
+    if (body) {
+      where = "rail";
+      const b = body.getBoundingClientRect();
+      const bcs = getComputedStyle(body);
+      if (bcs.overflowY !== "visible") {
+        const top = b.top + body.clientTop;
+        const fade = body.dataset.more === "true" && (bcs.maskImage ?? bcs.webkitMaskImage ?? "none") !== "none" ? 36 : 0;
+        view.top = Math.max(view.top, top);
+        view.bottom = Math.min(view.bottom, top + body.clientHeight - fade);
+      }
+    }
+    const wrap = el.closest(".il-stage-wrap");
+    // A solved bench has no Tab stop left inside it, so the browser makes the scrolling bench itself one.
+    if (wrap === el) where = "bench scroller";
+    else if (wrap) {
+      where = "stage";
+      const w = wrap.getBoundingClientRect();
+      const left = w.left + wrap.clientLeft;
+      const host = [document.querySelector(".iw5-stage-frame"), document.querySelector(".iw5-bench")].filter(Boolean);
+      const cue = (pseudo) => Math.max(0, ...host.map((h) => { const p = getComputedStyle(h, pseudo); return p.display === "none" || p.content === "none" ? 0 : parseFloat(p.width) + parseFloat(p.borderLeftWidth) + parseFloat(p.borderRightWidth); }));
+      view.left = Math.max(view.left, left + cue("::before"));
+      view.right = Math.min(view.right, left + wrap.clientWidth - cue("::after"));
+    }
+    if (el.closest(".sio-chrome")) where = "top bar";
+    const got = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    const round = (n) => Math.round(n * 10) / 10;
+    return {
+      tabStop: a.tabIndex >= 0,
+      name: (a.getAttribute("aria-label") ?? a.dataset.action ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 30) || a.tagName,
+      where,
+      focusVisible: a.matches(":focus-visible"),
+      ring: cs.outlineStyle === "solid" ? parseFloat(cs.outlineWidth) : 0,
+      hit: !!got && (el.contains(got) || got.closest("label, button, a") === el),
+      clear: { top: round(ring.top - view.top), bottom: round(view.bottom - ring.bottom), left: round(ring.left - view.left), right: round(view.right - ring.right) },
+    };
+  });
+
+const ringFault = (f) => {
+  if (!f) return null;
+  const cut = Object.entries(f.clear).filter(([, v]) => v < 0).map(([side, v]) => `${side} ${v}`);
+  const faults = [f.focusVisible ? "" : "not focus-visible", f.ring >= 2.5 ? "" : `ring ${f.ring} px`, f.hit ? "" : "covered", cut.length ? `cut ${cut.join(", ")}` : ""].filter(Boolean);
+  return faults.length ? `${f.name} (${f.where}): ${faults.join("; ")}` : null;
+};
+
+/** Tab through every stop on the page and back again with Shift+Tab; each focused control must show a whole ring. */
+async function focusSweep(t, page, d, where) {
+  for (const key of ["Tab", "Shift+Tab"]) {
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      document.querySelector(".il-card-body").scrollTop = 0;
+      document.querySelector(".il-stage-wrap").scrollLeft = 0;
+      document.scrollingElement.scrollTo(0, 0);
+      document.getElementById("iw5-heading").focus();
+    });
+    const seen = [];
+    const faults = [];
+    for (let i = 0; i < 40; i += 1) {
+      await page.keyboard.press(key);
+      await d.settle(70);
+      const f = await focusRing(page);
+      // Past the last stop focus leaves the page; the lesson may then hand it to the heading or the step (not Tab stops).
+      if (!f || !f.tabStop) continue;
+      if (seen.includes(f.name)) break;
+      seen.push(f.name);
+      const fault = ringFault(f);
+      if (fault) faults.push(fault);
+    }
+    t.ok(seen.length >= 3 && faults.length === 0, `${where}: every control focused with ${key} shows a whole focus ring, clear of the rail's fade and the bench's edge cue (${seen.length} stops)`, faults.join(" | ").slice(0, 600) || `stops: ${seen.join(", ")}`);
+  }
+}
+
+/** The whole lesson, with `stop(name)` called at every state that changes what the rail or the bench shows. */
+async function focusTour(d, page, stop0) {
+  // Each stop leaves the lesson as it found it: nothing focused, nothing scrolled.
+  const stop = async (name) => {
+    await stop0(name);
+    await page.evaluate(() => {
+      document.activeElement?.blur();
+      document.querySelector(".il-card-body").scrollTop = 0;
+      document.querySelector(".il-stage-wrap").scrollLeft = 0;
+      document.scrollingElement.scrollTo(0, 0);
+    });
+    await d.settle(80);
+  };
+  /** A pointer press on a rail control, scrolled into the rail's view first. */
+  const press = async (selector) => {
+    await page.locator(selector).first().scrollIntoViewIfNeeded();
+    await d.poke(selector);
+  };
+  await stop("s1-dark");
+  await d.target("tip");
+  await stop("s1-lit");
+  await d.primary();
+  await d.waitScreen("s2");
+  await stop("s2-predict");
+  await d.pick("predict", 3);
+  await stop("s2-predict-picked");
+  await d.primary();
+  await stop("s2-why");
+  await d.pick("why", 0);
+  await stop("s2-why-picked");
+  await d.primary();
+  await stop("s2-test");
+  await d.testSamples();
+  await stop("s2-tested");
+  await d.primary();
+  await stop("s2-explain");
+  await press('[data-reconcile="1"]');
+  await page.waitForSelector("#iw5-picked", { timeout: 4000 });
+  await stop("s2-picked");
+  await press(".il-depth-toggle");
+  await page.waitForSelector(".il-depth-text", { timeout: 4000 });
+  await stop("s2-depth-open");
+  await press(".il-depth-toggle");
+  await d.primary();
+  await d.waitScreen("s3");
+  await stop("s3-entry");
+  await d.inspect("copper");
+  await stop("s3-copper");
+  await d.inspect("jacket");
+  await stop("s3-jacket");
+  await d.sw();
+  await d.sw();
+  await stop("s3-done");
+  await d.primary();
+  await d.waitScreen("s4");
+  await stop("s4-entry");
+  await d.act("prof-check");
+  await d.act("prof-check");
+  await stop("s4-worked-step-2");
+  await d.act("prof-check");
+  await page.waitForSelector(".iw5-target", { timeout: 8000 });
+  await stop("s4-handed-over");
+  await d.sw();
+  await d.clip("left");
+  await stop("s4-detour");
+  await d.sw();
+  await d.probe();
+  await d.setClip("left", "tip");
+  await d.setClip("right", "tip");
+  await stop("s4-solved");
+  await d.primary();
+  await d.waitScreen("s5");
+  await stop("s5-entry");
+  await press('[data-action="hint"]');
+  await stop("s5-hint-1");
+  await d.wire(0);
+  await press('[data-action="hint"]');
+  await stop("s5-hint-2");
+  await d.solve();
+  await stop("s5-solved");
+}
+
+// Short split windows, where the rail scrolls inside itself: every control reached with Tab or Shift+Tab is whole,
+// with its focus ring clear of the rail's bottom fade (forced colours: its dashed edge). The Engineering depth button
+// is also opened and closed from the keyboard.
+const RAIL_FOCUS_SIZES = [[960, 540], [1024, 536], [1280, 536], [1280, 550], [1280, 560], [960, 600]];
+for (const mode of [{ name: "normal" }, { name: "forced", forced: true }, { name: "forced-dark", forced: true, scheme: "dark" }, { name: "fallback-fonts", noFonts: true }]) {
+  gate(`rail-focus-clear-${mode.name}`, { width: 960, height: 540, forced: !!mode.forced, scheme: mode.scheme ?? "light", noFonts: !!mode.noFonts, reduced: true, timeout: 900000 }, async ({ t, page, d, shot }) => {
+    const stop = async (name) => {
+      for (const [width, height] of RAIL_FOCUS_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(150);
+        await focusSweep(t, page, d, `${name} ${width}x${height}`);
+        if (name === "s2-picked") {
+          await page.evaluate(() => { document.querySelector(".il-card-body").scrollTop = 0; document.getElementById("iw5-heading").focus(); });
+          t.ok(await d.tabTo(".il-depth-toggle", 12), `${name} ${width}x${height}: Tab reaches Engineering depth`, (await d.snap()).focus);
+          for (const state of ["focused", "opened with Enter", "closed with Enter"]) {
+            if (state !== "focused") await page.keyboard.press("Enter");
+            await d.settle(150);
+            const f = await focusRing(page);
+            t.ok(f && ringFault(f) === null, `${name} ${width}x${height}: Engineering depth ${state} keeps its whole focus ring clear of the rail's fade`, `${ringFault(f)} ${JSON.stringify(f?.clear)}`);
+            if (width === 960 && height === 540) await shot(`depth-${state.split(" ")[0]}-${width}x${height}`);
+          }
+        }
+      }
+      await page.setViewportSize({ width: 960, height: 540 });
+      await d.settle(100);
+    };
+    await focusTour(d, page, stop);
+    t.eq((await d.snap()).solved?.outcome, "assisted", "the lesson was played to the end");
+  });
+}
+
+// Windows narrower than the stage (about 590 px), where the bench scrolls sideways: the edge cues sit on the stage
+// alone (never on the status chips above it, wrapped or not, or the caption under it), and every control reached with
+// Tab or Shift+Tab, the switch included, is scrolled whole into view, clear of the cue.
+const CUE_SIZES = [[360, 640], [480, 360], [480, 640], [512, 320], [520, 640], [540, 700], [560, 640], [560, 700], [572, 700], [600, 700], [640, 700]];
+const cueProbeX = (page) =>
+  page.evaluate(async () => {
+    const wrap = document.querySelector(".il-stage-wrap");
+    const bench = document.querySelector(".iw5-bench");
+    const wait = () => new Promise((done) => setTimeout(done, 120));
+    const w = wrap.getBoundingClientRect();
+    const out = { scrolls: wrap.scrollWidth - wrap.clientWidth > 2, faults: [], seen: [] };
+    const others = () => [...document.querySelectorAll(".il-bench-top .il-pill, .il-bench-top .il-chip, .iw5-caption:not([data-reserve])")].map((el) => [el.className.split(" ").slice(0, 2).join(".") + ` "${el.textContent.trim().slice(0, 18)}"`, el.getBoundingClientRect()]);
+    for (const place of ["start", "middle", "end"]) {
+      wrap.scrollLeft = place === "start" ? 0 : place === "middle" ? Math.min(40, (wrap.scrollWidth - wrap.clientWidth) / 2) : wrap.scrollWidth;
+      await wait();
+      const want = [wrap.scrollLeft > 2 ? "left" : "", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2 ? "right" : ""].filter(Boolean).join(" ") || null;
+      if ((bench.dataset.moreX ?? null) !== want) out.faults.push(`${place}: cue marks "${bench.dataset.moreX ?? ""}" want "${want ?? ""}"`);
+      for (const host of [document.querySelector(".iw5-stage-frame"), bench].filter(Boolean)) {
+        // The cue is placed against its containing block: the nearest positioned element from its host upward.
+        let cb = host;
+        while (cb.parentElement && getComputedStyle(cb).position === "static") cb = cb.parentElement;
+        const h = cb.getBoundingClientRect();
+        for (const pseudo of ["::before", "::after"]) {
+          const p = getComputedStyle(host, pseudo);
+          if (p.display === "none" || p.content === "none") continue;
+          const box = { left: h.left + cb.clientLeft + parseFloat(p.left), right: h.left + cb.clientLeft + cb.clientWidth - parseFloat(p.right), top: h.top + cb.clientTop + parseFloat(p.top), bottom: h.top + cb.clientTop + cb.clientHeight - parseFloat(p.bottom) };
+          out.seen.push(`${place}${pseudo}`);
+          if (p.pointerEvents !== "none") out.faults.push(`${place}${pseudo}: takes presses`);
+          if (box.top < w.top - 1 || box.bottom > w.bottom + 1) out.faults.push(`${place}${pseudo}: cue ${Math.round(box.top)}..${Math.round(box.bottom)} runs past the stage ${Math.round(w.top)}..${Math.round(w.bottom)}`);
+          for (const [name, r] of others()) {
+            const x = Math.min(box.right, r.right) - Math.max(box.left, r.left);
+            const y = Math.min(box.bottom, r.bottom) - Math.max(box.top, r.top);
+            if (x > 0.5 && y > 0.5) out.faults.push(`${place}${pseudo}: on ${name} by ${Math.round(x)}x${Math.round(y)} px`);
+          }
+        }
+      }
+    }
+    wrap.scrollLeft = 0;
+    await wait();
+    return out;
+  });
+for (const mode of [{ name: "normal" }, { name: "forced", forced: true }, { name: "forced-dark", forced: true, scheme: "dark" }]) {
+  gate(`bench-cue-clear-${mode.name}`, { width: 480, height: 640, forced: !!mode.forced, scheme: mode.scheme ?? "light", reduced: true, timeout: 1200000 }, async ({ t, page, d, shot }) => {
+    const stop = async (name) => {
+      for (const [width, height] of CUE_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(150);
+        const c = await cueProbeX(page);
+        t.ok(c.scrolls === width < 615 && c.faults.length === 0 && (c.seen.length > 0) === c.scrolls, `${name} ${width}x${height}: the bench's edge cues sit on the stage alone, clear of the status chips and the caption (${c.seen.length} cues drawn)`, c.faults.join(" | ").slice(0, 600) || `scrolls ${c.scrolls}, cues ${c.seen.join(",")}`);
+        await focusSweep(t, page, d, `${name} ${width}x${height}`);
+        if (/^(s3-jacket|s4-entry)$/.test(name) && (width === 480 || width === 540) && height >= 640) {
+          await page.evaluate(() => { document.querySelector(".il-stage-wrap").scrollLeft = 40; document.querySelector(".iw5-bench").scrollIntoView({ block: "start" }); });
+          await shot(`${name}-${width}x${height}-scrolled`);
+          await page.evaluate(() => { document.querySelector(".il-stage-wrap").scrollLeft = 0; });
+        }
+      }
+      await page.setViewportSize({ width: 480, height: 640 });
+      await d.settle(100);
+    };
+    await focusTour(d, page, stop);
+    t.eq((await d.snap()).solved?.outcome, "assisted", "the lesson was played to the end");
+  });
+}
+
+// Every id an ARIA attribute points at is on the page, at every state (a picked Predict or Why choice takes the
+// lock line away, so the locked stage controls must stop naming it).
+gate("aria-refs-resolve", { reduced: true, timeout: 300000 }, async ({ t, page, d }) => {
+  const stop = async (name) => {
+    await d.settle(120);
+    const r = await page.evaluate(() => {
+      const missing = [];
+      let count = 0;
+      for (const attr of ["aria-describedby", "aria-labelledby", "aria-controls", "aria-owns", "aria-activedescendant", "aria-details", "aria-errormessage"])
+        for (const el of document.querySelectorAll(`[${attr}]`))
+          for (const id of el.getAttribute(attr).split(/\s+/).filter(Boolean)) {
+            count += 1;
+            if (!document.getElementById(id)) missing.push(`${el.dataset.control ?? el.dataset.action ?? el.tagName.toLowerCase()} ${attr} #${id}`);
+          }
+      const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+      return { missing, count, twice: ids.filter((id, i) => ids.indexOf(id) !== i) };
+    });
+    t.ok(r.count > 0 && r.missing.length === 0, `${name}: every ARIA id reference points at an element on the page (${r.count} references)`, r.missing.join(" | ").slice(0, 500));
+    t.none(r.twice, `${name}: no id is used twice`);
+  };
+  await focusTour(d, page, stop);
+  t.eq((await d.snap()).solved?.outcome, "assisted", "the lesson was played to the end");
 });
 
 // Forced colours, a Screen 5 skipped in review with a wire picked: the rack stays on show and every cell's name is
