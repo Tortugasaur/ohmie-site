@@ -46,7 +46,7 @@ const L = (key) => {
 };
 
 const WINDOWS = Object.fromEntries(
-  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800"].map((w) => [w, w.split("x").map(Number)]),
+  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800", "640x320", "720x450", "853x427"].map((w) => [w, w.split("x").map(Number)]),
 );
 /** The wide stage from 1226 px of window width; narrower windows stack the dock under the board. */
 const modeOf = (window) => (WINDOWS[window][0] >= 1226 ? "wide" : "stacked");
@@ -2249,6 +2249,264 @@ for (const mode of ["normal", "forced", "forced-dark"]) {
     await t.shot("s5-practice-best-1280x702");
   });
 }
+
+// ── Review c935d0c (copy 3b0c791d) ──────────────────────────────────────────────────────────────────────────────
+// Fault recovery (Astra e6288, Leo e6299): with a rail short or an unprotected LED on the board and the power cut,
+// nothing shown or said asks for the switch or for copper; the frame is the board or the LED; the status stays what
+// the bench shows; clearing it while off brings the ordinary ask back; following that ask never trips the cutoff.
+const POWER_ASKS = ["l5.s2.test.promptSwitchOn", "l5.s2.test.nudgeSwitchOn", "l5.s4.promptSwitchOn", "l5.s4.wrongSwitchOff", "l5.s5.hint2Switch", "l5.s5.hint2Insulation", "l5.s2.test.promptClipCopper"].map((k) => L(k));
+const noPowerAsk = async (t, label) => {
+  const shown = `${await railText(t.page)} | ${await liveText(t.page)}`;
+  t.ok(!POWER_ASKS.some((x) => shown.includes(x)), `${label}: power or copper is asked for: ${JSON.stringify(shown).slice(0, 300)}`);
+};
+const s4Diag = (p) => p.locator("[data-s4-diagnosis]").getAttribute("data-s4-diagnosis");
+const endIn = (p, h) => p.locator(`[data-hole="${h}"]`).getAttribute("data-end");
+const zoneWide = (p) => p.evaluate(() => { const z = document.querySelector(".on5-view .on5-zone")?.getBoundingClientRect(); const b = document.querySelector(".on5-view .on5-board").getBoundingClientRect(); return z ? z.width / b.width : 0; });
+for (const window of ["1280x640", "1024x640"])
+  await gate(`recovery-s4-${window}`, { window }, async (t) => {
+    const { page } = t;
+    for (const cut of ["switch", "clip-plus", "clip-minus"]) {
+      await toS4Round(t, 1);
+      await moveEnd(page, "jmpA", "L+1");
+      t.eq(await s4Diag(page), "shorted", `${cut}: rail short trips`);
+      t.eq(await pill(page), L("l5.status.cutoffTripped"), `${cut}: cutoff status`);
+      await click(page, `[data-control="${cut}"]`);
+      t.eq(await s4Diag(page), "shortedOff", `${cut}: waiting short`);
+      t.eq(await promptText(page), L("l5.s2.test.promptBeforePower"), `${cut}: prompt`);
+      t.eq(await s4Line(page), "l5.s5.warnShortOff", `${cut}: line`);
+      t.ok((await liveText(page)).endsWith(L("l5.s5.warnShortOff")), `${cut}: warning said`);
+      t.eq(await pill(page), L(cut === "switch" ? "l5.status.beaconOff" : "l5.status.beaconDark"), `${cut}: honest status`);
+      t.ok((await zoneWide(page)) > 0.9, `${cut}: the frame takes in every rail`);
+      await noPowerAsk(t, `${cut} waiting short`);
+      if (cut === "switch") await t.shot("r2-short-switch-off");
+      // Cleared while the power is cut: the ordinary ask returns, and following it is safe.
+      await moveEnd(page, "jmpA", "c7");
+      t.eq(await s4Diag(page), cut === "switch" ? "switch" : "other", `${cut}: cleared`);
+      t.ok(!(await liveText(page)).includes("before restoring power"), `${cut}: warning gone from speech`);
+      await click(page, `[data-control="${cut}"]`);
+      t.eq(await s4Diag(page), "clean", `${cut}: power back, the round stands`);
+      t.eq(await pill(page), L("l5.status.beaconDark"), `${cut}: no cutoff after the suggested move`);
+    }
+    // Wired while already off: the LED's longer leg into the plus rail, the jumper home. No resistor in the path.
+    await toS4Round(t, 1);
+    await click(page, '[data-control="switch"]');
+    t.eq(await s4Diag(page), "switch", "switch off first");
+    await moveEnd(page, await endIn(page, "e4"), "L+2");
+    await moveEnd(page, "jmpA", "c6");
+    t.eq(await s4Diag(page), "unprotectedOff", "unprotected while off");
+    t.eq(await promptText(page), L("l5.s2.test.promptBeforePower"), "unprotected while off: prompt");
+    t.eq(await s4Line(page), "l5.s5.warnUnprotectedOff", "unprotected while off: line");
+    t.ok((await zoneWide(page)) < 0.6, "unprotected while off: the frame is the LED and resistor");
+    await noPowerAsk(t, "unprotected while off");
+    await t.shot("r2-unprotected-off");
+    await moveEnd(page, await endIn(page, "L+2"), "e4");
+    t.eq(await s4Diag(page), "switch", "unprotected cleared while off");
+    await click(page, '[data-control="switch"]');
+    t.eq(await pill(page), L("l5.status.beaconLit"), "power back lights the repaired round");
+  });
+for (const window of ["1280x640", "1024x640"])
+  await gate(`recovery-s2-${window}`, { window }, async (t) => {
+    const { page } = t;
+    const nudge = () => page.locator("[data-nudge]").getAttribute("data-nudge");
+    for (const cut of ["switch", "clip-plus"]) {
+      await page.reload({ waitUntil: "networkidle" });
+      await toS2Dark(t);
+      await moveEnd(page, "jmpA", "L+1");
+      t.eq(await promptText(page), L("l5.s2.test.promptCutoff"), `${cut}: cutoff prompt`);
+      await click(page, `[data-control="${cut}"]`);
+      t.eq(await promptText(page), L("l5.s2.test.promptBeforePower"), `${cut}: prompt`);
+      t.eq(await nudge(), "l5.s5.warnShortOff", `${cut}: line`);
+      t.ok((await liveText(page)).endsWith(L("l5.s5.warnShortOff")), `${cut}: warning said`);
+      t.eq(await pill(page), L(cut === "switch" ? "l5.status.beaconOff" : "l5.status.beaconDark"), `${cut}: honest status`);
+      await noPowerAsk(t, `${cut} waiting short`);
+      if (cut === "switch") await t.shot("s2-short-switch-off");
+      await moveEnd(page, "jmpA", "c7");
+      t.eq(await promptText(page), L(cut === "switch" ? "l5.s2.test.promptSwitchOn" : "l5.s2.test.promptStillOpen"), `${cut}: cleared`);
+      await click(page, `[data-control="${cut}"]`);
+      t.eq(await pill(page), L("l5.status.beaconDark"), `${cut}: no cutoff after the suggested move`);
+    }
+  });
+for (const [variant, moves] of [["D", [["h9", "R+3"]]], ["B", [["h6", "h5"], ["f3", "R-2"], ["f5", "R+2"]]]])
+  for (const window of ["1280x640", "1024x640"])
+    await gate(`recovery-s5-${variant}-${window}`, { window, seed: SEED[variant] }, async (t) => {
+      const { page } = t;
+      const short = variant === "D";
+      const obs = () => page.locator("[data-observation]").getAttribute("data-observation");
+      const [warn, reject, hint] = short ? ["l5.s5.warnShortOff", "l5.s5.rejectShort", "l5.s5.hint2Row"] : ["l5.s5.warnUnprotectedOff", "l5.s5.rejectUnprotected", "l5.s5.hint2Led"];
+      for (const cut of ["clip-plus", "switch"]) {
+        await page.reload({ waitUntil: "networkidle" });
+        await skips(t, 4);
+        t.eq(await variantOnBench(page), variant, "layout dealt");
+        t.eq(await obs(), "l5.s5.neutralInitial", "dealt: no warning");
+        await hint2Open(t);
+        for (const [a, b] of moves) await moveEnd(page, await endIn(page, a), b);
+        if ((await pill(page)) !== L("l5.status.cutoffTripped")) await click(page, '[data-control="flip"]');
+        t.eq(await pill(page), L("l5.status.cutoffTripped"), `${cut}: cutoff trips`);
+        t.eq(await obs(), reject, `${cut}: cutoff line`);
+        t.ok((await railText(page)).includes(L(hint)), `${cut}: Hint 2 on the hazard's check while tripped`);
+        await click(page, `[data-control="${cut}"]`);
+        t.eq(await obs(), warn, `${cut}: waiting warning shown`);
+        t.eq(await pill(page), L(cut === "switch" ? "l5.status.beaconOff" : "l5.status.beaconDark"), `${cut}: honest status`);
+        const said = await liveText(page);
+        t.ok(said.endsWith(L(warn)) && !said.includes(L(hint)), `${cut}: warning said, unchanged Hint 2 not said again: ${JSON.stringify(said)}`);
+        t.ok((await railText(page)).includes(L(hint)), `${cut}: Hint 2 stays on the hazard's check`);
+        t.ok(short ? (await zoneWide(page)) > 0.9 : (await zoneWide(page)) < 0.6, `${cut}: frame`);
+        await noPowerAsk(t, `${cut} waiting`);
+        if (cut === "clip-plus") await t.shot(`s5-${variant}-waiting`);
+        // Cleared while the power is cut: Check 1 or 2 returns, said once; following it is safe.
+        const back = L(cut === "switch" ? "l5.s5.hint2Switch" : "l5.s5.hint2Insulation");
+        const spoken = [];
+        for (const [a, b] of [...moves].reverse()) {
+          await moveEnd(page, await endIn(page, b), a);
+          spoken.push(await liveText(page));
+        }
+        // The move that clears the hazard says the returning check, once; later moves do not repeat it.
+        t.ok(spoken.filter((x) => x.endsWith(back)).length === 1 && spoken.join(" ").split(back).length === 2 && !spoken.at(-1).includes("before restoring power"), `${cut}: Check ${cut === "switch" ? 1 : 2} returns once: ${JSON.stringify(spoken)}`);
+        t.eq(await obs(), "l5.s5.neutralStillDark", `${cut}: neutral line back`);
+        await click(page, `[data-control="${cut}"]`);
+        t.ok((await pill(page)) !== L("l5.status.cutoffTripped"), `${cut}: no cutoff after the suggested move`);
+      }
+    });
+
+// Screen 1 Inspect (Darren e6295, Neon, Astra P3): a held press never moves it from under the pointer, it is whole
+// inside the stage on every frame of the change of view, and pressed looks pressed.
+const inspectBox = (p) => p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const b = r('[data-action="inspect"]'); const st = r(".on5-stage"); return { x: b.left, y: b.top, w: b.width, inside: b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5, bg: getComputedStyle(document.querySelector('[data-action="inspect"]')).backgroundColor, border: getComputedStyle(document.querySelector('[data-action="inspect"]')).borderTopColor }; });
+const inspectFrames = (p, how) => p.evaluate(async (how) => {
+  const btn = document.querySelector('[data-action="inspect"]');
+  const out = [];
+  const sample = () => { const b = btn.getBoundingClientRect(); const st = document.querySelector(".on5-stage").getBoundingClientRect(); out.push(b.left >= st.left - 0.5 && b.right <= st.right + 0.5 && b.top >= st.top - 0.5 && b.bottom <= st.bottom + 0.5); };
+  if (how === "key") { btn.focus(); btn.click(); } else btn.click();
+  for (let i = 0; i < 12; i++) { await new Promise((r) => requestAnimationFrame(r)); sample(); }
+  return out.filter((ok) => !ok).length;
+}, how);
+for (const [window, mode] of [["1280x640", "normal"], ["1280x640", "reduced"], ["1226x640", "normal"], ["1024x768", "normal"], ["1024x640", "normal"], ["1280x640", "forced"]])
+  await gate(`inspect-press-${window}-${mode}`, { window, mode }, async (t) => {
+    const { page } = t;
+    const rest = await inspectBox(page);
+    // Darren: press the left half and hold 150 ms.
+    await page.mouse.move(rest.x + 25, rest.y + 22);
+    await page.mouse.down();
+    await page.waitForTimeout(150);
+    const held = await inspectBox(page);
+    t.ok(Math.abs(held.x - rest.x) <= 4 && Math.abs(held.y - rest.y) <= 4 && held.inside, `held press moved the button: ${JSON.stringify([rest, held])}`);
+    await page.mouse.up();
+    t.eq(await page.locator(".on5-bench").getAttribute("data-view"), "board", "the held click opened the close-up");
+    await settle(page);
+    const pressed = await inspectBox(page);
+    t.ok(pressed.inside && (pressed.bg !== rest.bg || pressed.border !== rest.border), `pressed looks the same as unpressed: ${JSON.stringify([rest, pressed])}`);
+    t.eq(await page.locator('[data-action="inspect"]').getAttribute("aria-pressed"), "true", "aria-pressed");
+    await page.mouse.move(700, 300);
+    await t.shot("closeup-pressed");
+    // Every frame of both changes of view, by pointer and by keyboard.
+    t.eq(await inspectFrames(page, "click"), 0, "frames outside the stage while closing");
+    t.eq(await inspectFrames(page, "key"), 0, "frames outside the stage while opening by keyboard");
+    t.eq(await inspectFrames(page, "key"), 0, "frames outside the stage while closing by keyboard");
+    t.ok((await inspectBox(page)).inside, "back in the fort view, inside the stage");
+  });
+
+// Zoom (Neon e6296): 200% of 1280x640 and 1440x900 and 150% of 1280x640 are these CSS windows. One column, no sideways
+// scroll, every target 24 px or more, nothing over the status pill.
+for (const window of ["640x320", "720x450", "853x427"])
+  await gate(`zoom-${window}`, { window }, async (t) => {
+    const { page } = t;
+    const measure = () => page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect();
+      const gap = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
+      const pillBox = r(document.querySelector(".on5-top .il-pill"));
+      const hits = [...document.querySelectorAll(".on5-view .on5-hit-box")].map(r).filter((b) => b.width > 0);
+      const btns = [...document.querySelectorAll('.on5-root button:not([data-action="skip"]), .on5-root [role="radio"]')].map(r).filter((b) => b.width > 0);
+      return { cols: getComputedStyle(document.querySelector(".sio-main")).gridTemplateColumns.split(" ").length, sideways: document.documentElement.scrollWidth - innerWidth, minHit: Math.min(...hits.map((b) => Math.min(b.width, b.height))), minBtn: Math.min(...btns.map((b) => Math.min(b.width, b.height))), pillGap: Math.min(...[...hits, ...[...document.querySelectorAll(".on5-inspect")].map(r)].map((b) => gap(b, pillBox))), fonts: Math.min(...[...document.querySelectorAll(".il-card *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))) };
+    });
+    const check = async (label) => {
+      await settle(page);
+      const m = await measure();
+      t.ok(m.cols === 1 && m.sideways <= 0 && m.minHit >= 24 && m.minBtn >= 24 && m.pillGap >= 0 && m.fonts >= 12.5, `${label}: ${JSON.stringify(m)}`);
+    };
+    await check("s1 fort");
+    await click(page, '[data-action="inspect"]');
+    await check("s1 close-up");
+    await page.screenshot({ path: join(OUT, "shots", `zoom-${window}`, "s1-closeup-full.png"), fullPage: true }).catch(() => {});
+    await skips(t, 2);
+    await check("s3");
+    await click(page, '[data-action="check-next"]');
+    await check("s3 check 1");
+    await skips(t, 2);
+    await hint2Open(t);
+    await check("s5 hint 2");
+    await t.shot("s5-hint2");
+  });
+
+// Contrast, sound toggle, focus and scrolling (Neon e6296, Astra P2, Fable note 1).
+await gate("contrast-normal", { window: "1280x640" }, async (t) => {
+  const { page } = t;
+  await toS4Round(t, 0);
+  const ratios = await page.evaluate(() => {
+    const lum = (rgb) => { const c = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const worst = (sel) => { const s = getComputedStyle(document.querySelector(sel)).stroke; return Math.min(cr(s, "rgb(243,239,230)"), cr(s, "rgb(251,248,241)")); };
+    return { zone: worst('.on5-view .on5-zone[data-tone="soft"]'), wire: worst('.on5-view .on5-wire[data-lead="plus"]'), rail: worst('.on5-view .on5-rail-line[data-lead="plus"]') };
+  });
+  t.ok(ratios.zone >= 3 && ratios.wire >= 3 && ratios.rail >= 3, `non-text contrast under 3:1: ${JSON.stringify(ratios)}`);
+});
+await gate("sound-toggle", { window: "1280x640" }, async (t) => {
+  const { page } = t;
+  const btn = page.locator(`.sio-icon-btn[aria-label="${L("l5.runner.soundOffAria")}"], .sio-icon-btn[aria-label="${L("l5.runner.soundOnAria")}"]`);
+  t.eq(await btn.getAttribute("aria-pressed"), null, "no pressed state beside an action label");
+  t.eq(await btn.getAttribute("aria-label"), L("l5.runner.soundOffAria"), "sound on: the label is the action");
+  await btn.click();
+  t.eq(await btn.getAttribute("aria-label"), L("l5.runner.soundOnAria"), "muted: the label is the action");
+  t.eq(await btn.getAttribute("aria-pressed"), null, "muted: no pressed state");
+});
+const focusState = (p) => p.evaluate(() => { const a = document.activeElement; return { id: a?.id ?? "", dead: a?.getAttribute("aria-disabled") === "true" || a?.getAttribute("tabindex") === "-1" && a?.id !== "on5-heading", body: a === document.body }; });
+for (const window of ["1280x640", "1024x640"])
+  await gate(`round-focus-${window}`, { window, mode: "reduced" }, async (t) => {
+    const { page } = t;
+    await toS4Round(t, 0);
+    for (const [label, sel, keyName] of [["round 1 lit", '[data-control="clip-plus"]', "Space"], ["round 2 starts", '[data-primary="true"]', "Enter"]]) {
+      await page.focus(sel);
+      await page.keyboard.press(keyName);
+      const f = await focusState(page);
+      t.ok(f.id === "on5-heading" && !f.dead && !f.body, `${label}: focus ${JSON.stringify(f)}`);
+    }
+    // Round 2 lit from the hole grid, then round 3.
+    await page.focus('[data-end="jmpA"]');
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    t.eq(await pill(page), L("l5.status.beaconLit"), "round 2 lit by keyboard");
+    t.eq((await focusState(page)).id, "on5-heading", "round 2 lit: focus on the heading");
+    await page.focus('[data-primary="true"]');
+    await page.keyboard.press("Enter");
+    t.eq((await focusState(page)).id, "on5-heading", "round 3 starts: focus on the heading");
+    // Fable: round 3 asks for Flip LED, which a short stacked bench keeps below the fold.
+    await sees(t, "round 3 Flip LED", '.on5-view [data-control="flip"] .on5-hit-box');
+    await t.shot("r3-flip-in-view");
+  });
+for (const mode of ["reduced", "normal"])
+  await gate(`focus-scroll-1024x640-${mode}`, { window: "1024x640", mode, seed: 0.25 }, async (t) => {
+    const { page } = t;
+    await skips(t, 4);
+    // Darren: the dock is below the fold on entry; the bench says there is more.
+    t.eq(await page.locator(".on5-bench").getAttribute("data-more"), "true", "s5 entry: more below is marked");
+    await hint2Open(t);
+    const focusWhole = async (label, sel) => {
+      await settle(page);
+      const m = await benchSees(page, `${sel} .on5-hit-box`);
+      t.ok(m.n === 1 && m.cut === 0 && m.focusInBench && m.page === 0, `${label}: the focused control is cut off: ${JSON.stringify(m)}`);
+    };
+    // Astra P2: plus clip to plastic and back by keyboard; the switch off and on.
+    for (const sel of ['[data-control="clip-plus"]', '[data-control="switch"]']) {
+      await page.focus(sel);
+      await page.keyboard.press("Enter");
+      await focusWhole(`${sel} first press`, sel);
+      await page.keyboard.press("Enter");
+      await focusWhole(`${sel} second press`, sel);
+    }
+    await t.shot("focus-kept");
+    await page.evaluate(() => { const b = document.querySelector(".on5-bench"); b.scrollTop = b.scrollHeight; });
+    await page.waitForTimeout(100);
+    t.eq(await page.locator(".on5-bench").getAttribute("data-more"), "false", "at the end: no more below");
+  });
 
 if (!argv.includes("--list")) {
   mkdirSync(OUT, { recursive: true });

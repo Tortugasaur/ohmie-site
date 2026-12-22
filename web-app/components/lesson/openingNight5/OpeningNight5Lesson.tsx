@@ -230,7 +230,7 @@ export function OpeningNight5Lesson() {
     if (want.top < top + MARGIN) top = want.top - MARGIN;
     // Keyboard focus inside the bench wins over the frame: the focused part is never scrolled out of view.
     const focused = document.activeElement;
-    if (focused && focused !== bench && bench.contains(focused)) {
+    if (focused && focused !== bench && bench.contains(focused) && focused.matches(":focus-visible")) {
       const f = span([focused.getBoundingClientRect()]);
       if (f.bottom - f.top <= bench.clientHeight - 2 * FOCUS_MARGIN) {
         if (f.bottom > top + bench.clientHeight - FOCUS_MARGIN) top = f.bottom - bench.clientHeight + FOCUS_MARGIN;
