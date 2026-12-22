@@ -195,10 +195,36 @@
   .l4-root .il-card-body { overflow-y: visible; }
 }
 
-/* Text size: the rail and the top bar follow the reader's own font size (1rem is 16 px by default, where this
-   changes nothing). At a larger setting they grow by the same factor and the rail scrolls. A browser that cannot
-   divide two lengths ignores the line and keeps page zoom as the way to enlarge text. */
-.l4-root .sio-rail, .l4-root .sio-chrome { zoom: calc(1rem / 16px); }
+/* Text size: the rail and the top bar follow the reader's own font size. --l4-text is the root font size against the
+   16 px default (BuildBeaconLesson measures it): 1 changes nothing. */
+.l4-root .sio-rail, .l4-root .sio-chrome { zoom: var(--l4-text, 1); }
+/* Student Ohmie's header wraps its chip under the name rather than clipping it on a narrow rail. */
+.l4-root .il-guess-head { flex-wrap: wrap; row-gap: 2px; }
+
+/* Large text (120 % and up, data-text="large"): one column, as under 960 px. The bench comes first with the stacked
+   stage grown by the text factor, so every word on the bench grows with the rail's; the bench scrolls sideways where
+   the window is narrower than the grown stage. The rail follows at full width, its footer flows after its text, and
+   the page scrolls: nothing is pinned, crushed or clipped. */
+.l4-root[data-text="large"].sio-shell { height: auto; min-height: 100dvh; overflow: visible; }
+.l4-root.il5-root[data-text="large"] .sio-main { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+.l4-root[data-text="large"] .sio-bench-pane { height: auto; min-height: 0; }
+.l4-root[data-text="large"] .l4-bench { flex: 1 1 auto; overflow: hidden; }
+.l4-root[data-text="large"] .l4-bench-top { height: auto; min-height: 40px; padding: 4px 8px; flex-wrap: wrap; row-gap: 4px; zoom: var(--l4-text, 1); }
+.l4-root[data-text="large"] .l4-bench-top .il-chips { flex-wrap: wrap; justify-content: flex-start; }
+.l4-root[data-text="large"] .il-stage-wrap { flex: none; container-type: normal; display: block; overflow-x: auto; overflow-y: hidden; }
+.l4-root[data-text="large"] .l4-stage { width: calc(var(--l4-w) * var(--l4-text) * 1px); min-width: 0; max-width: none; }
+.l4-root[data-text="large"] .sio-chrome { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 8px; gap: 8px; }
+.l4-root[data-text="large"] .sio-progress { min-width: 96px; }
+.l4-root[data-text="large"] .sio-rail { min-height: auto; }
+.l4-root[data-text="large"] .il-card-body { overflow-y: visible; }
+/* Words on the stage's controls take the stage's own scale, with no cap. */
+.l4-root[data-text="large"] .l4-ctl, .l4-root[data-text="large"] .l4-placing { font-size: calc(100cqw * 13 / var(--l4-w)); }
+.l4-root[data-text="large"] .l4-seated-slot { font-size: calc(100cqw * 12 / var(--l4-w)); }
+.l4-root[data-text="large"] .l4-caption { font-size: calc(100cqw * 12.5 / var(--l4-w)); }
+.l4-root[data-text="large"][data-layout="stacked"] .l4-action, .l4-root[data-text="large"][data-layout="stacked"] .l4-note { font-size: calc(100cqw * 12 / var(--l4-w)); }
+.l4-root[data-text="large"][data-layout="stacked"] .l4-slot { font-size: calc(100cqw * 11.5 / var(--l4-w)); }
+.l4-root[data-text="large"][data-layout="stacked"] .l4-slot .l4-glyph { width: calc(100cqw * 26 / var(--l4-w)); max-width: none; }
+.l4-root[data-text="large"] .l4-switch-knob { zoom: var(--l4-text, 1); }
 
 @media (prefers-reduced-motion: reduce) {
   .l4-face, .l4-part, .l4-vignette-lamp, .l4-switch-knob::after { transition: none; }

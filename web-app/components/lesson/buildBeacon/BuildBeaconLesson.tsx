@@ -89,6 +89,33 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
+/** Text size at or above this share of the default switches the lesson to its large-text layout. */
+const LARGE_TEXT = 1.2;
+/** The reader's text size against the 16 px default: 1 at the default, 2 at 200 %. It follows the root font size as
+ * it changes (a 1rem probe is watched), which no media query reports. */
+function useTextScale(): number {
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    if (typeof window === "undefined" || typeof ResizeObserver !== "function") return;
+    const probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;width:1rem;height:1rem;top:0;left:0";
+    document.body.appendChild(probe);
+    const read = () => {
+      const px = probe.getBoundingClientRect().width;
+      if (px > 0) setScale(Math.round((px / 16) * 100) / 100);
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(probe);
+    return () => {
+      ro.disconnect();
+      probe.remove();
+    };
+  }, []);
+  return scale;
+}
+
 const S2_STEPS: Array<{ id: S2Step; label: string }> = [
   { id: "predict", label: L4["l4.s2.stepPredict"] },
   { id: "why", label: L4["l4.s2.stepWhy"] },
@@ -107,7 +134,12 @@ export function BuildBeaconLesson() {
   const progress = useProgress();
   const [sfxMuted] = useSfxMuted();
   const reduced = useMedia("(prefers-reduced-motion: reduce)");
-  const layoutId: LayoutId = useMedia(STACKED_QUERY) ? "stacked" : "landscape";
+  // Large text (120 % and up): one column, the stacked stage grown by the same factor as the words, and the page
+  // scrolls. Below that the rail and the top bar alone follow the text size.
+  const textScale = useTextScale();
+  const largeText = textScale >= LARGE_TEXT;
+  const stackedWindow = useMedia(STACKED_QUERY);
+  const layoutId: LayoutId = stackedWindow || largeText ? "stacked" : "landscape";
   const layout = LAYOUTS[layoutId];
 
   const [state, setState] = useState<Lesson>(startLesson);
@@ -588,7 +620,7 @@ export function BuildBeaconLesson() {
     ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root l4-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-layout={layoutId} data-ended={ended ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root l4-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-layout={layoutId} data-ended={ended ? "true" : undefined} data-text={largeText ? "large" : undefined} style={{ ["--l4-text" as string]: String(textScale) }}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L4["l4.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>

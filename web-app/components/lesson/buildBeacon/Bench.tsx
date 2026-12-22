@@ -82,6 +82,28 @@ const JUMPER_COLOR: Record<string, string> = { jumper1: BOARD_COLORS.plus, jumpe
 const RAIL_COL = { LP: "w", LM: "x", RP: "y", RM: "z" } as const;
 /** Each rail's stripe runs along its outer or inner edge, clear of the holes. */
 const RAIL_STRIPE_DX: Record<RailId, number> = { LP: -17, LM: 17, RP: -17, RM: 17 };
+/** The sign disc at the head of a jumper-fed rail's stripe. With its ring it is painted at least 2 px clear of the
+ * board's rounded corner and top edge, the stage's edge, the fort clip's top border and the rail's printed sign. */
+const CARRY_DX = 16;
+const CARRY = { cy: 12, disc: 6.5, ring: 8, ringStroke: 1.3 } as const;
+/** A Hint 2 part ring: its usual radius, and the smaller one it takes in the row right under the fort clip. */
+const CUE_RING = { r: 24, tight: 19.5, stroke: 2.5, clear: 3 } as const;
+/** Where a part's Hint 2 ring goes: on the part's middle (a jumper's is on its arc), kept clear of the fort clip and
+ * of the band above row 1. */
+function cueRing(part: PartId, seat: Seated, cover: Box | null): { x: number; y: number; r: number } {
+  const a = holePoint(seat.a);
+  const b = holePoint(seat.b);
+  const { mid, length } = span(seat.a, seat.b);
+  const ux = (b.x - a.x) / (length || 1);
+  const uy = (b.y - a.y) / (length || 1);
+  const bulge = (JUMPER_IDS as readonly string[]).includes(part) ? Math.min(26, length * 0.22) / 2 : 0;
+  const at = { x: mid.x - uy * bulge, y: mid.y + ux * bulge };
+  const floor = cover ? cover.y + cover.h + 1 + CUE_RING.clear : TOP_BAND - 2;
+  const half = CUE_RING.stroke / 2;
+  if (at.y - CUE_RING.r - half >= floor) return { ...at, r: CUE_RING.r };
+  const r = cover ? CUE_RING.tight : CUE_RING.r;
+  return { x: at.x, y: Math.max(at.y, floor + r + half), r };
+}
 const ZONE_STRIPS: Record<Zone, readonly StripId[]> = { row: ["L4", "R4"], trench: [], rail: RAILS };
 
 const place = (layout: Layout, box: Box): CSSProperties => ({ left: `${(box.x / layout.w) * 100}%`, top: `${(box.y / layout.h) * 100}%`, width: `${(box.w / layout.w) * 100}%`, height: `${(box.h / layout.h) * 100}%` });
@@ -213,6 +235,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const about = hint?.level === 2 ? hint.about : null;
   const hintParts: PartId[] = hint?.level === 2 ? hint.parts : [];
   const hintRails: RailId[] = (about === "short" || about === "unpoweredRails") && bench.power ? [bench.power.plus, bench.power.minus] : [];
+  const hintRings = hintParts.flatMap((part) => (bench.placed[part] ? [cueRing(part, bench.placed[part]!, cover)] : []));
   const note = building && !bench.hand && !menuPart ? extensionNote(bench) : null;
   const zone = screen === "s3" ? state.s3.zone : null;
   const parts = Object.entries(bench.placed) as Array<[PartId, Seated]>;
@@ -261,12 +284,15 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             const fed = bench.power ? feeds[rail] : null;
             const powered = fed === null ? null : fed.feed !== "none";
             const carriesPlus = fed?.carries ? fed.carries === "plus" : plus;
+            // During a rail short a jumper-fed rail touches both battery sides: its stripe takes neither side's colour.
+            const neutral = shorted && fed?.feed === "jumper";
+            const carryX = x + CARRY_DX * Math.sign(RAIL_STRIPE_DX[rail]);
             return (
-              <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"} data-feed={fed?.feed} data-carries={fed?.carries ?? undefined}>
+              <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"} data-feed={fed?.feed} data-carries={neutral ? undefined : (fed?.carries ?? undefined)} data-neutral={neutral ? "true" : undefined}>
                 <path
                   className="l4-rail-stripe"
                   d={`M ${x + RAIL_STRIPE_DX[rail]} ${TOP_BAND + 4} V ${TOP_BAND + ROWS.length * PITCH - 4}`}
-                  stroke={powered === false ? BOARD_COLORS.idleRail : carriesPlus ? BOARD_COLORS.plus : COLORS.minusJacket}
+                  stroke={powered === false ? BOARD_COLORS.idleRail : neutral ? BOARD_COLORS.hole : carriesPlus ? BOARD_COLORS.plus : COLORS.minusJacket}
                   strokeWidth={fed?.feed === "battery" ? 4.5 : 3}
                   strokeDasharray={powered === false ? "3 6" : undefined}
                   strokeLinecap="round"
@@ -278,10 +304,10 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
                   // What a jumper-fed rail really carries, as a sign on a dark disc at the head of its stripe: a shape,
                   // not a colour. A rail that carries the side opposite its printed mark gets a second ring.
                   <g className="l4-carry" data-carry={fed.carries} data-carry-crossed={fed.carries === railMark(rail) ? "false" : "true"}>
-                    <path className="l4-fc-line" d={`M ${x + RAIL_STRIPE_DX[rail]} 19 V ${TOP_BAND + 4}`} stroke={INK} strokeWidth={3} />
-                    {fed.carries === railMark(rail) ? null : <circle className="l4-carry-ring" cx={x + RAIL_STRIPE_DX[rail]} cy={12} r={10.4} fill="none" stroke={INK} strokeWidth={1.4} />}
-                    <circle className="l4-carry-disc" cx={x + RAIL_STRIPE_DX[rail]} cy={12} r={8} fill={INK} />
-                    <Label className="l4-carry-mark" x={x + RAIL_STRIPE_DX[rail]} y={16.6} size={13} textAnchor="middle" fontWeight={800} fill="#FFFFFF">
+                    <path className="l4-fc-line" d={`M ${x + RAIL_STRIPE_DX[rail]} ${CARRY.cy + CARRY.disc - 1} V ${TOP_BAND + 4}`} stroke={INK} strokeWidth={3} />
+                    {fed.carries === railMark(rail) ? null : <circle className="l4-carry-ring" cx={carryX} cy={CARRY.cy} r={CARRY.ring} fill="none" stroke={INK} strokeWidth={CARRY.ringStroke} />}
+                    <circle className="l4-carry-disc" cx={carryX} cy={CARRY.cy} r={CARRY.disc} fill={INK} />
+                    <Label className="l4-carry-mark" x={carryX} y={CARRY.cy + 4} size={11.5} textAnchor="middle" fontWeight={800} fill="#FFFFFF">
                       {fed.carries === "plus" ? L4["l4.canvas.symbolPlus"] : L4["l4.canvas.symbolMinus"]}
                     </Label>
                   </g>
@@ -319,18 +345,27 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           return <rect key={strip} className="l4-cue" data-cue={strip} x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="rgba(26, 127, 191, 0.12)" stroke={BOARD_COLORS.cue} strokeWidth={2.5} />;
         })}
         {hintRails.map((rail) => {
-          // The cue outlines the rail's open holes: under a fort clip it starts below the clip.
+          // The cue outlines the rail's open holes: under a fort clip it starts below the clip. Where a part's ring
+          // sits on one of the outline's rounded ends, the outline stops short of the ring instead of tangling with it.
           const whole = stripBox(rail);
-          const topY = cover ? cover.y + cover.h + 10 : whole.y - 7;
-          const b = { ...whole, y: topY + 7, h: whole.y + whole.h - topY - 7 };
-          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={2.5} strokeDasharray="6 5" />;
+          let top = cover ? cover.y + cover.h + 10 : whole.y - 7;
+          let bottom = whole.y + whole.h + 7;
+          const left = whole.x - 7;
+          const right = whole.x + whole.w + 7;
+          for (const ring of hintRings) {
+            const reach = ring.r + CUE_RING.stroke / 2;
+            if (ring.x + reach < left - 2 || ring.x - reach > right + 2) continue;
+            if (ring.y - reach < top + 16 && ring.y + reach > top - 2) top = ring.y + reach + 4;
+            else if (ring.y + reach > bottom - 16 && ring.y - reach < bottom + 2) bottom = ring.y - reach - 4;
+          }
+          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={left} y={top} width={right - left} height={Math.max(0, bottom - top)} rx={13} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={2.5} strokeDasharray="6 5" />;
         })}
         {cover ? (
           <g className="l4-clip" data-clip="true" aria-hidden="true">
             <rect className="l4-fc-surface" x={cover.x + 2} y={cover.y} width={cover.w - 4} height={cover.h} rx={10} fill="#7C8794" stroke="#4A4F57" strokeWidth={2} />
             <rect className="l4-fc-hide" x={cover.x + 2} y={cover.y} width={cover.w - 4} height={cover.h} rx={10} fill="url(#l4-hatch)" opacity={0.35} />
-            <rect className="l4-fc-fill" x={cover.x + 40} y={cover.y + cover.h - 16} width={70} height={22} rx={6} fill="#4A4F57" />
-            <rect className="l4-fc-fill" x={cover.x + cover.w - 110} y={cover.y + cover.h - 16} width={70} height={22} rx={6} fill="#4A4F57" />
+            <rect className="l4-fc-fill" x={cover.x + 40} y={cover.y + cover.h - 22} width={70} height={22} rx={6} fill="#4A4F57" />
+            <rect className="l4-fc-fill" x={cover.x + cover.w - 110} y={cover.y + cover.h - 22} width={70} height={22} rx={6} fill="#4A4F57" />
             <rect className="l4-clip-plate l4-fc-surface" x={cover.x + cover.w / 2 - 112} y={cover.y + cover.h / 2 - 17} width={224} height={34} rx={9} fill="#FFFFFF" stroke="#2F3440" strokeWidth={1.5} />
             <Label className="l4-clip-label" x={cover.x + cover.w / 2} y={cover.y + cover.h / 2 + 5.5} size={15} textAnchor="middle" fontWeight={800} fill={INK}>
               {L4["l4.canvas.mountClipLabel"]}
@@ -353,7 +388,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           {parts.map(([part, seat]) => (
             <PartArt key={part} layer="bodies" part={part} seat={seat} lit={lit} selected={false} hinted={false} />
           ))}
-          {parts.map(([part, seat]) => (hintParts.includes(part) ? <PartArt key={part} layer="cues" part={part} seat={seat} lit={lit} selected={false} hinted /> : null))}
+          {parts.map(([part, seat]) => (hintParts.includes(part) ? <PartArt key={part} layer="cues" part={part} seat={seat} lit={lit} selected={false} hinted cover={cover} /> : null))}
           {bench.hand
             ? ([bench.hand.a, bench.hand.b].filter(Boolean) as HoleId[]).map((id) => {
                 const p = holePoint(id);
@@ -649,7 +684,7 @@ function Leg({ from, to, jacket, extended }: { from: Pt; to: Pt; jacket: string;
 /** One seated part, drawn in three passes so the board can put the trench numbers between them: "wires" is a
  * jumper whole and a component's legs and leads; "bodies" is a component's body, pins and polarity marks; "cues" is
  * the hint ring. The group that carries data-seated is the jumper's wire or the component's body: one per part. */
-function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean; layer: "wires" | "bodies" | "cues" }) {
+function PartArt({ part, seat, lit, selected, hinted, layer, cover = null }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean; layer: "wires" | "bodies" | "cues"; cover?: Box | null }) {
   const a = holePoint(seat.a);
   const b = holePoint(seat.b);
   const { mid, length, angle } = span(seat.a, seat.b);
@@ -659,9 +694,8 @@ function PartArt({ part, seat, lit, selected, hinted, layer }: { part: PartId; s
   const isJumper = (JUMPER_IDS as readonly string[]).includes(part);
   if (layer === "cues") {
     // A jumper's mark sits on its arc (the arc's middle is half the bulge off the straight line between its ends).
-    const bulge = isJumper ? Math.min(26, length * 0.22) / 2 : 0;
-    const cueAt = { x: mid.x - uy * bulge, y: mid.y + ux * bulge };
-    return hinted ? <circle className="l4-hintcue" data-hint-cue="part" data-hint-part={part} cx={cueAt.x} cy={cueAt.y} r={24} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={2.5} strokeDasharray="6 5" /> : null;
+    const cueAt = cueRing(part, seat, cover);
+    return hinted ? <circle className="l4-hintcue" data-hint-cue="part" data-hint-part={part} cx={cueAt.x} cy={cueAt.y} r={cueAt.r} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={CUE_RING.stroke} strokeDasharray="6 5" /> : null;
   }
   const chosen = selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null;
   if (isJumper) {
