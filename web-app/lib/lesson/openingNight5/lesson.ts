@@ -163,12 +163,27 @@ export const cutoff = (board: Board): boolean => {
   return c === "unprotected" || c === "shorted";
 };
 
+/** A wiring hazard on the board whatever the power is doing: what the cutoff would say with the switch on and both
+ * clips on copper. `shorted` and `unprotected` only; null when restoring power would trip nothing. */
+export type Hazard = "shorted" | "unprotected";
+export function hazard(board: Board): Hazard | null {
+  const c = evaluate({ ...board, switchOn: true, clips: { plus: "copper", minus: "copper" } });
+  return c === "shorted" || c === "unprotected" ? c : null;
+}
+/** The same hazard while the board is de-energized (switch off or a clip on plastic), so nothing has tripped yet. No
+ * prompt, hint, frame or live line may ask for power or copper while this stands: it would trip the cutoff. */
+export const latentHazard = (board: Board): Hazard | null => (cutoff(board) ? null : hazard(board));
+
 /** The four-point check, always in this order. */
 export const CHECK_IDS = ["switch", "insulation", "row", "led"] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 
 /** The earliest point of the check that fails for the board as it stands, or null when the beacon is lit. */
 export function earliestFailing(board: Board): CheckId | null {
+  // A rail short or an LED with no resistor comes before power and copper, tripped or still waiting: Check 1 or 2
+  // must never send the learner to restore power into it.
+  const h = hazard(board);
+  if (h) return h === "shorted" ? "row" : "led";
   if (!board.switchOn) return "switch";
   if (board.clips.plus !== "copper" || board.clips.minus !== "copper") return "insulation";
   const c = evaluate(board);
@@ -576,6 +591,7 @@ const CUTOFF_KEY = (c: Circuit): L5Key | null => (c === "unprotected" ? "l5.s5.r
 /** Screen 2 Test, switch on and beacon dark: what the board as it stands still needs (`diagnose`). The jumper is
  * named only when one end sits in the powered minus rail, the other in a left strip, and moving that end alone into
  * row 6 lights the beacon. A wrong rail, an end across the trench or a reversed LED all stay neutral. */
+const HAZARD_OFF_KEY: Record<Hazard, L5Key> = { shorted: "l5.s5.warnShortOff", unprotected: "l5.s5.warnUnprotectedOff" };
 type S2Need = "cutoff" | "jumper" | "clip" | "open";
 function s2Need(board: Board): S2Need | null {
   const d = diagnose(board, S2_GOOD);
@@ -587,10 +603,12 @@ function s2Need(board: Board): S2Need | null {
 export function s2Prompt(state: Lesson): string | null {
   // Once both repairs were tested under power there is nothing left to ask for.
   if (state.s2.tested) return null;
+  // The cutoff as tripped, then a hazard waiting behind an open switch or a clip on plastic, before any ask for power.
+  if (cutoff(state.board)) return L5["l5.s2.test.promptCutoff"];
+  if (latentHazard(state.board)) return L5["l5.s2.test.promptBeforePower"];
   if (!state.board.switchOn) return L5["l5.s2.test.promptSwitchOn"];
   if (!state.s2.seenDark) return L5["l5.s2.test.prompt"];
   const need = s2Need(state.board);
-  if (need === "cutoff") return L5["l5.s2.test.promptCutoff"];
   if (need === "clip") return L5["l5.s2.test.promptClipCopper"];
   return need === "jumper" ? L5["l5.s2.test.promptJumper"] : L5["l5.s2.test.promptStillOpen"];
 }
@@ -601,9 +619,11 @@ export function s2LineKey(state: Lesson): L5Key | null {
   // The beacon lit the intended way (the LED flipped back, the jumper seated home, nothing else moved) names those
   // two fixes. Any other protected loop gets the line that names none.
   if (state.s2.tested) return state.board.ledFlipped || changedElements(state.board, S2_GOOD).length > 0 ? "l5.s2.liveEquivalentLit" : "l5.s2.liveBothFixedLit";
+  if (cutoff(state.board)) return "l5.s2.test.nudgeCutoff";
+  const waiting = latentHazard(state.board);
+  if (waiting) return HAZARD_OFF_KEY[waiting];
   if (!state.board.switchOn) return "l5.s2.test.nudgeSwitchOn";
   const need = s2Need(state.board);
-  if (need === "cutoff") return "l5.s2.test.nudgeCutoff";
   if (!state.s2.seenDark || need === null) return null;
   return need === "jumper" ? "l5.s2.test.nudgeSecondFault" : need === "clip" ? "l5.s2.test.nudgeClipPlastic" : "l5.s2.test.nudgeStillOpen";
 }
@@ -638,13 +658,19 @@ export function s4Chips(state: Lesson): { text: string; done: boolean; current: 
  *   switch       the switch is off
  *   unprotected  the LED has no resistor in line (safety cutoff)
  *   shorted      a rail short (safety cutoff)
+ *   shortedOff, unprotectedOff  the same two hazards with the power cut (switch off or a clip on plastic): fix the
+ *                wiring before restoring power
  *   clip         copper alone would light it, and it is not round 1's own plus clip alone
  *   other        anything else */
-export type S4Diagnosis = "done" | "clean" | "switch" | "unprotected" | "shorted" | "clip" | "other";
+export type S4Diagnosis = "done" | "clean" | "switch" | "unprotected" | "shorted" | "unprotectedOff" | "shortedOff" | "clip" | "other";
 export function s4Diagnosis(state: Lesson): S4Diagnosis | null {
   const { s4, board } = state;
   if (state.screen !== "s4" || !s4.modelDone) return null;
   if (s4.roundDone) return "done";
+  const active = evaluate(board);
+  if (active === "shorted" || active === "unprotected") return active;
+  const waiting = latentHazard(board);
+  if (waiting) return `${waiting}Off`;
   const d = diagnose(board, BENCH_BOARD);
   if (d === "switch" || d === "unprotected" || d === "shorted") return d;
   if (d === "clip") return s4.round === 0 && board.clips.plus === "plastic" && board.clips.minus === "copper" ? "clean" : "clip";
@@ -679,6 +705,8 @@ const S4_OFF: Record<Exclude<S4Diagnosis, "done" | "clean">, { prompt: L5Key; li
   switch: { prompt: "l5.s4.promptSwitchOn", line: "l5.s4.wrongSwitchOff", zone: "switch" },
   unprotected: { prompt: "l5.s2.test.promptCutoff", line: "l5.s4.wrongUnprotected", zone: "led" },
   shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
+  shortedOff: { prompt: "l5.s2.test.promptBeforePower", line: "l5.s5.warnShortOff", zone: "board" },
+  unprotectedOff: { prompt: "l5.s2.test.promptBeforePower", line: "l5.s5.warnUnprotectedOff", zone: "led" },
   clip: { prompt: "l5.s2.test.promptClipCopper", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
   other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
 };
@@ -738,6 +766,8 @@ export function s5EntryText(state: Lesson): string {
 export function s5ObservationKey(state: Lesson): L5Key {
   const stop = CUTOFF_KEY(evaluate(state.board));
   if (stop) return stop;
+  const waiting = latentHazard(state.board);
+  if (waiting) return HAZARD_OFF_KEY[waiting];
   return state.attempt?.touched ? "l5.s5.neutralStillDark" : "l5.s5.neutralInitial";
 }
 
@@ -896,13 +926,14 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   const attempt: Attempt = { ...a, touched: true, solved: lit, moves: a.moves + 1 };
   if (!lit) {
     const next: Lesson = { ...state, board, attempt };
-    // A partial repair speaks only the hardware action; the neutral line stays on screen. A cutoff adds its line.
+    // A partial repair speaks only the hardware action; the neutral line stays on screen. A cutoff, or the same
+    // hazard waiting with the power cut, adds its line.
     // An open Hint 2 that now names another point of the check is said once, after them; unchanged, it is not said
     // again.
     const was = s5Hint(state);
     const now = s5Hint(next);
     const hintChanged = now?.level === 2 && was?.level === 2 && now.text !== was.text ? now.text : null;
-    return { ...next, live: say(moved, cutoff(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
+    return { ...next, live: say(moved, hazard(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
   }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };

@@ -640,6 +640,11 @@
           "new": "Clear the safety cutoff on the board."
         },
         {
+          "id": "l5.s2.test.promptBeforePower",
+          "role": "bench_prompt",
+          "new": "Fix the wiring fault before restoring power."
+        },
+        {
           "id": "l5.s2.test.promptStillOpen",
           "role": "bench_prompt",
           "new": "Check clips, powered rails, strips, and LED."
@@ -1042,7 +1047,7 @@
         {
           "id": "l5.s5.neutralInitial",
           "role": "bench_explanation",
-          "new": "The entrance beacon is dark. Check switch, bare copper contacts, shared breadboard strips, and LED orientation in order."
+          "new": "The entrance beacon is dark. Check switch, bare copper, powered rails, shared strips, and LED orientation in order."
         },
         {
           "id": "l5.s5.neutralStillDark",
@@ -1058,6 +1063,16 @@
           "id": "l5.s5.rejectShort",
           "role": "bench_explanation",
           "new": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails."
+        },
+        {
+          "id": "l5.s5.warnUnprotectedOff",
+          "role": "bench_explanation",
+          "new": "No series resistor is in the red LED's path. Put the resistor in line before restoring power."
+        },
+        {
+          "id": "l5.s5.warnShortOff",
+          "role": "bench_explanation",
+          "new": "A direct metal path links the plus and minus power rails. Remove it before restoring power."
         },
         {
           "id": "l5.s5.showHintBtn",

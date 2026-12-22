@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 52e10d474836552376cd8192a62f244209142933ef7c43ab82ec9665e4b5dafc.
+// Copy SHA-256 3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -129,6 +129,7 @@ export const L5 = {
   "l5.s2.test.promptSwitchOn": "Switch on, then test the repairs.",
   "l5.s2.test.promptClipCopper": "Move every power clip onto bare copper.",
   "l5.s2.test.promptCutoff": "Clear the safety cutoff on the board.",
+  "l5.s2.test.promptBeforePower": "Fix the wiring fault before restoring power.",
   "l5.s2.test.promptStillOpen": "Check clips, powered rails, strips, and LED.",
   "l5.s2.test.nudgeSwitchOn": "Flip the beacon switch on first so you can observe the effect of each repair under power.",
   "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next.",
@@ -209,10 +210,12 @@ export const L5 = {
   "l5.s5.entryLive": "Opening night rescue. Two faults keep this bumped entrance beacon dark. Run the four-point check and restore the light.",
   "l5.s5.text": "Friends are at the fort door and two faults keep the beacon dark. Run the four-point check and fix both faults.",
   "l5.s5.prompt": "Find and fix both beacon faults.",
-  "l5.s5.neutralInitial": "The entrance beacon is dark. Check switch, bare copper contacts, shared breadboard strips, and LED orientation in order.",
+  "l5.s5.neutralInitial": "The entrance beacon is dark. Check switch, bare copper, powered rails, shared strips, and LED orientation in order.",
   "l5.s5.neutralStillDark": "The entrance beacon is still dark. Keep any verified fix and continue through the four-point check.",
   "l5.s5.rejectUnprotected": "Safety cutoff tripped. Keep the supplied protective series resistor in line with the red LED.",
   "l5.s5.rejectShort": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails.",
+  "l5.s5.warnUnprotectedOff": "No series resistor is in the red LED's path. Put the resistor in line before restoring power.",
+  "l5.s5.warnShortOff": "A direct metal path links the plus and minus power rails. Remove it before restoring power.",
   "l5.s5.showHintBtn": "Show hint",
   "l5.s5.moreHelpBtn": "More help",
   "l5.s5.hint1": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes.",
@@ -256,7 +259,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "52e10d474836552376cd8192a62f244209142933ef7c43ab82ec9665e4b5dafc";
+export const L5_COPY_SHA256 = "3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;
