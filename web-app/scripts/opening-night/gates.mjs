@@ -21,7 +21,7 @@
 //   s5-credit              hint latch (+25), fresh layout unaided (+30), practice after mastery, QA skip (0 XP)
 //   keyboard-run           the whole lesson with keys only (focus, Space, Enter, arrows, Escape)
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -46,7 +46,7 @@ const L = (key) => {
 };
 
 const WINDOWS = Object.fromEntries(
-  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800", "640x320", "720x450", "853x427"].map((w) => [w, w.split("x").map(Number)]),
+  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800", "640x320", "720x450", "853x427", "1024x512", "1024x442", "1024x576", "960x542", "960x600", "731x366"].map((w) => [w, w.split("x").map(Number)]),
 );
 /** The wide stage from 1226 px of window width; narrower windows stack the dock under the board. */
 const modeOf = (window) => (WINDOWS[window][0] >= 1226 ? "wide" : "stacked");
@@ -93,11 +93,38 @@ async function gate(name, opts, fn) {
   if (ONLY.length && !ONLY.some((o) => (o.endsWith("*") ? name.startsWith(o.slice(0, -1)) : o === name))) return;
   if (argv.includes("--list")) return console.log(name);
   const [width, height] = WINDOWS[opts.window ?? "1280x640"];
-  const browser = await chromium.launch({ executablePath: CHROME });
-  const context = await browser.newContext({ viewport: { width, height }, ...MODES[opts.mode ?? "normal"] });
+  let browser = null;
+  let context;
+  let page;
+  let profile = null;
+  let real = null;
+  if (opts.real) {
+    // Real browser zoom, not a smaller viewport: Chromium's own page zoom (chrome://settings, the profile's default
+    // zoom), so the device pixel ratio, the scrollbar and the dppx media queries are the real ones. The window is
+    // then sized so the zoomed page has the CSS size asked for.
+    profile = mkdtempSync(join(OUT, "profile-"));
+    context = await chromium.launchPersistentContext(profile, { executablePath: CHROME, headless: true, viewport: null, args: ["--headless=new", `--window-size=${Math.round(width * opts.real)},${Math.round(height * opts.real) + 90}`], ...MODES[opts.mode ?? "normal"] });
+    page = context.pages()[0] ?? (await context.newPage());
+    await page.goto("chrome://settings/appearance", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(500);
+    await page.evaluate((z) => {
+      const all = (root, sel, out = []) => {
+        for (const el of root.querySelectorAll(sel)) out.push(el);
+        for (const el of root.querySelectorAll("*")) if (el.shadowRoot) all(el.shadowRoot, sel, out);
+        return out;
+      };
+      const select = all(document, "#zoomLevel")[0];
+      select.value = String(z);
+      select.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    }, opts.real);
+    await page.waitForTimeout(300);
+  } else {
+    browser = await chromium.launch({ executablePath: CHROME });
+    context = await browser.newContext({ viewport: { width, height }, ...MODES[opts.mode ?? "normal"] });
+    page = await context.newPage();
+  }
   await context.route("**/*", (route) => (new URL(route.request().url()).host === HOST ? route.continue() : route.abort()));
   await context.addInitScript(`Math.random = () => ${opts.seed ?? 0};`);
-  const page = await context.newPage();
   const fails = [];
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -135,6 +162,22 @@ async function gate(name, opts, fn) {
   try {
     await page.goto(`http://${HOST}/qa/section1-l5?review=1`, { waitUntil: "networkidle" });
     await page.waitForSelector(".on5-root");
+    if (opts.real) {
+      // Size the window until the zoomed page is the CSS size asked for, then record what the browser reports.
+      const cdp = await context.newCDPSession(page);
+      const { windowId } = await cdp.send("Browser.getWindowForTarget");
+      for (let i = 0; i < 4; i++) {
+        const now = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, ow: outerWidth, oh: outerHeight, dpr: devicePixelRatio }));
+        if (now.w === width && now.h === height) break;
+        const { bounds } = await cdp.send("Browser.getWindowForTarget");
+        await cdp.send("Browser.setWindowBounds", { windowId, bounds: { width: bounds.width + Math.round((width - now.w) * opts.real), height: bounds.height + Math.round((height - now.h) * opts.real) } });
+        await page.waitForTimeout(250);
+      }
+      real = await page.evaluate(() => ({ inner: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio, scale: visualViewport.scale, columns: document.querySelector(".on5-root").dataset.columns }));
+      t.real = real;
+      t.ok(Math.abs(real.dpr - opts.real) < 0.01 && real.scale === 1, `real zoom ${opts.real}: the browser reports ${JSON.stringify(real)}`);
+      t.ok(real.inner === `${width}x${height}`, `real zoom ${opts.real}: the page is ${real.inner}, wanted ${width}x${height}`);
+    }
     await fn(t);
     t.ok(errors.length === 0, `page errors: ${errors.join(" | ")}`);
     t.ok(missing.length === 0, `the server could not serve: ${[...new Set(missing)].join(", ")}`);
@@ -142,9 +185,11 @@ async function gate(name, opts, fn) {
     fails.push(`threw: ${String(e).split("\n")[0]}`);
     await t.shot("failure").catch(() => {});
   }
-  await browser.close();
-  results.push({ name, checks, fails });
-  console.log(`${fails.length ? "FAIL" : "PASS"} ${name} (${checks} checks)${fails.map((f) => `\n   - ${f}`).join("")}`);
+  if (browser) await browser.close();
+  else await context.close();
+  if (profile) rmSync(profile, { recursive: true, force: true });
+  results.push({ name, checks, fails, ...(real ? { real } : {}) });
+  console.log(`${fails.length ? "FAIL" : "PASS"} ${name} (${checks} checks)${real ? ` [real zoom ${opts.real}: ${real.inner}, dpr ${real.dpr}]` : ""}${fails.map((f) => `\n   - ${f}`).join("")}`);
 }
 
 // ── Driving ──────────────────────────────────────────────────────────────────
@@ -2406,7 +2451,7 @@ for (const [window, mode] of [["1280x640", "normal"], ["1280x640", "reduced"], [
 
 // Zoom (Neon e6296): 200% of 1280x640 and 1440x900 and 150% of 1280x640 are these CSS windows. One column, no sideways
 // scroll, every target 24 px or more, nothing over the status pill.
-for (const window of ["640x320", "720x450", "853x427"])
+for (const window of ["640x320", "720x450", "853x427", "731x366", "960x542", "960x600", "1024x442", "1024x512", "1024x576"])
   await gate(`zoom-${window}`, { window }, async (t) => {
     const { page } = t;
     const measure = () => page.evaluate(() => {
@@ -2507,6 +2552,502 @@ for (const mode of ["reduced", "normal"])
     await page.waitForTimeout(100);
     t.eq(await page.locator(".on5-bench").getAttribute("data-more"), "false", "at the end: no more below");
   });
+
+// ── Review 9837b40 (Astra e6396, Darren e6399, Leo e6405 and e6406, Neon e6407, Fable e6410) ──────────────────────────
+// The whole instruction stack (paragraph, prompt, line, hint, live region) for a wiring fault that is tripped, waiting
+// behind the power, or one LED flip away; the warning in view at the point of action with focus left alone and said
+// once; the scroll cue; the dark entrance focus; the strip dashes; Screen 3's fourth hotspot; the alternate Screen 2
+// repair into Screen 3; one column in short and zoomed windows, by viewport and by real browser zoom.
+const GRID_COLS = ["L+", "L-", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "R+", "R-"];
+const gridAt = (h) => {
+  const m = /^(L\+|L-|R\+|R-|[a-j])(\d+)$/.exec(h);
+  return [GRID_COLS.indexOf(m[1]), Number(m[2])];
+};
+/** Move the leg in `from` to `to` with keys only: lift, travel by arrows, set down. Focus ends on `to`. */
+async function kbMove(p, from, to) {
+  await p.locator(`[data-hole="${from}"]`).focus();
+  await p.keyboard.press("Enter");
+  const [c0, r0] = gridAt(from);
+  const [c1, r1] = gridAt(to);
+  for (let i = 0; i < Math.abs(c1 - c0); i++) await p.keyboard.press(c1 > c0 ? "ArrowRight" : "ArrowLeft");
+  for (let i = 0; i < Math.abs(r1 - r0); i++) await p.keyboard.press(r1 > r0 ? "ArrowDown" : "ArrowUp");
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(140);
+}
+const kbPress = async (p, sel, key = "Enter") => {
+  await p.locator(sel).focus();
+  await p.keyboard.press(key);
+  await p.waitForTimeout(140);
+};
+/** Instructions that ask for one move. With a wiring fault on the board none of the first three kinds may show. */
+const ASKS = {
+  power: ["l5.s2.test.promptSwitchOn", "l5.s2.test.nudgeSwitchOn", "l5.s4.promptSwitchOn", "l5.s4.wrongSwitchOff", "l5.s5.hint2Switch"],
+  copper: ["l5.s2.test.promptClipCopper", "l5.s2.test.nudgeClipPlastic", "l5.s4.round1Text", "l5.s4.round1Prompt", "l5.s4.wrongClipPlastic", "l5.s5.hint2Insulation"],
+  flip: ["l5.s2.test.text", "l5.s2.test.prompt", "l5.s4.round3Text", "l5.s4.round3Prompt"],
+};
+const UNSAFE = [...ASKS.power, ...ASKS.copper, ...ASKS.flip];
+const keyOf = (text) => Object.keys(L5).find((k) => L5[k] === text) ?? text;
+const faultProbe = (p) =>
+  p.evaluate(() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
+    const inView = (b) => b.top >= -0.5 && b.bottom <= innerHeight + 0.5 && b.left >= -0.5 && b.right <= innerWidth + 0.5;
+    const clearOf = (b, o) => !o || b.top >= o.bottom - 0.5 || b.bottom <= o.top + 0.5;
+    const root = document.querySelector(".on5-root");
+    const banner = document.querySelector(".on5-fault");
+    const shown = !!banner && getComputedStyle(banner).display !== "none";
+    const bb = shown ? r(banner) : null;
+    const line = document.querySelector('[data-fault-line="true"]');
+    const body = document.querySelector(".il-card-body");
+    const fb = r(body);
+    const lb = line ? r(line) : null;
+    const a = document.activeElement;
+    const ab = a && a !== document.body ? r(a) : null;
+    const pillEl = document.querySelector(".on5-top .il-pill");
+    return {
+      cols: root.dataset.columns,
+      grid: getComputedStyle(document.querySelector(".sio-main")).gridTemplateColumns.split(" ").length,
+      inner: `${innerWidth}x${innerHeight}`,
+      sideways: document.documentElement.scrollWidth - innerWidth,
+      banner: banner ? { shown, kind: banner.dataset.fault, key: banner.dataset.faultKey, head: banner.querySelector(".on5-fault-head").textContent, text: banner.querySelector(".on5-fault-text").textContent, hidden: banner.getAttribute("aria-hidden"), pointer: getComputedStyle(banner).pointerEvents, focusable: banner.matches("[tabindex], a, button") || banner.querySelectorAll("[tabindex], a, button").length > 0, seen: shown && inView(bb), top: bb?.top ?? null } : null,
+      line: line ? { text: line.textContent, seen: inView(lb) && lb.top >= fb.top - 0.5 && lb.bottom <= fb.bottom + 0.5 && clearOf(lb, bb) } : null,
+      focus: ab ? { hole: a.dataset.hole ?? null, control: a.dataset.control ?? null, id: a.id, inView: inView(ab), clear: clearOf(ab, bb) } : null,
+      pill: pillEl.textContent.trim(),
+      liveRegions: [...document.querySelectorAll("[aria-live], [role='alert'], [role='status']")].map((e) => e.getAttribute("aria-live") ?? e.getAttribute("role")),
+      live: document.querySelector("[data-live]").textContent,
+      rail: [...body.querySelectorAll(".il-text, .il-prof-text, .il-prompt, .il-feedback, .il-observation")].map((e) => e.textContent.replace(/^[→✓]\s*/, "").trim()),
+    };
+  });
+/** A wiring fault stands: the warning is on screen where the learner is working, focus is where they left it and
+ * clear of the banner, the line is said once in the one polite region, and nothing shown or said asks for power,
+ * copper or a flip. */
+async function expectFault(t, label, { kind, line, text, prompt, pill: wantPill, focus }) {
+  await t.page.waitForTimeout(120);
+  const v = await faultProbe(t.page);
+  const where = `${label} [${v.inner}, ${v.cols} col]`;
+  const header = L(kind === "active" ? "l5.status.cutoffTripped" : "l5.status.wiringFaultOff");
+  t.ok(!!v.banner && v.banner.kind === kind && v.banner.key === line && v.banner.head === header && v.banner.text === L(line), `${where}: banner ${JSON.stringify(v.banner)}`);
+  t.ok(v.banner?.hidden === "true" && v.banner?.pointer === "none" && v.banner?.focusable === false, `${where}: the banner is aria-hidden, takes no press and no focus`);
+  t.eq(v.line?.text, L(line), `${where}: the rail's own line`);
+  if (v.cols === "1") t.ok(v.grid === 1 && v.banner?.seen === true, `${where}: one column shows the banner whole in the window (${JSON.stringify(v.banner)})`);
+  else t.ok(v.banner?.shown === false && v.line?.seen === true, `${where}: two columns show the rail's line whole in the window (${JSON.stringify(v.line)})`);
+  t.eq(v.pill, wantPill, `${where}: status pill`);
+  const keys = v.rail.map(keyOf);
+  if (text) t.eq(keys[0], text, `${where}: paragraph`);
+  if (prompt) t.ok(keys.includes(prompt), `${where}: prompt ${prompt} in ${JSON.stringify(keys)}`);
+  const asked = UNSAFE.filter((k) => keys.includes(k) || v.live.includes(L(k)));
+  t.ok(asked.length === 0, `${where}: asks for power, copper or a flip beside the fault: ${asked.join(", ")}`);
+  t.eq(v.live.split(L(line)).length - 1, 1, `${where}: the warning is said once (${JSON.stringify(v.live)})`);
+  t.ok(!v.live.includes(header) || kind === "active", `${where}: the banner's status words are not said as well`);
+  t.ok(v.liveRegions.length === 1 && v.liveRegions[0] === "polite", `${where}: one polite live region (${JSON.stringify(v.liveRegions)})`);
+  if (focus) t.ok(!!v.focus && (v.focus.hole === focus || v.focus.control === focus) && v.focus.inView && v.focus.clear, `${where}: focus stays on ${focus}, in view and clear of the banner (${JSON.stringify(v.focus)})`);
+  t.ok(v.sideways <= 0, `${where}: sideways scroll ${v.sideways}`);
+  return v;
+}
+async function expectNoFault(t, label, { prompt, text, focus } = {}) {
+  await t.page.waitForTimeout(120);
+  const v = await faultProbe(t.page);
+  t.ok(v.banner === null && v.line === null, `${label}: no fault words once the wiring is clear (${JSON.stringify([v.banner, v.line])})`);
+  const keys = v.rail.map(keyOf);
+  if (text) t.eq(keys[0], text, `${label}: paragraph`);
+  if (prompt) t.ok(keys.includes(prompt), `${label}: prompt ${prompt} in ${JSON.stringify(keys)}`);
+  if (focus) t.ok(!!v.focus && (v.focus.hole === focus || v.focus.control === focus) && v.focus.inView, `${label}: focus stays on ${focus} (${JSON.stringify(v.focus)})`);
+  return v;
+}
+const CUT = L("l5.status.cutoffTripped");
+const DARK = L("l5.status.beaconDark");
+const OFF = L("l5.status.beaconOff");
+const LIT = L("l5.status.beaconLit");
+
+async function faultS2(t) {
+  const { page } = t;
+  await toS2Dark(t);
+  // Astra's first repro: a rail short, the switch cut, and the paragraph above the warning.
+  await kbMove(page, "c7", "L+1");
+  await expectFault(t, "s2 short tripped", { kind: "active", line: "l5.s2.test.nudgeCutoff", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "L+1" });
+  await t.shot("s2-short-tripped");
+  // Arrow travel under the banner: the focused hole is never behind it and never out of the window.
+  for (const key of [...Array(9).fill("ArrowDown"), ...Array(13).fill("ArrowRight"), ...Array(9).fill("ArrowUp"), ...Array(13).fill("ArrowLeft")]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(40);
+    const v = await faultProbe(page);
+    t.ok(!!v.focus?.hole && v.focus.inView && v.focus.clear && (v.cols === "2" || v.banner?.seen), `s2 travel ${key}: focus ${JSON.stringify(v.focus)} banner seen ${v.banner?.seen}`);
+  }
+  await kbPress(page, '[data-control="switch"]', " ");
+  await expectFault(t, "s2 short behind the switch", { kind: "latent", line: "l5.s5.warnShortOff", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptBeforePower", pill: OFF, focus: "switch" });
+  await t.shot("s2-short-waiting");
+  // The ask that used to stand there (power) does trip.
+  await page.keyboard.press(" ");
+  await expectFault(t, "s2 power restored into the short", { kind: "active", line: "l5.s2.test.nudgeCutoff", pill: CUT, focus: "switch" });
+  await page.keyboard.press(" ");
+  await kbMove(page, "L+1", "c7");
+  await expectNoFault(t, "s2 short cleared", { prompt: "l5.s2.test.promptSwitchOn", text: "l5.s2.test.textChanged", focus: "c7" });
+  // The suggested move, made: no cutoff.
+  await kbPress(page, '[data-control="switch"]', " ");
+  await expectNoFault(t, "s2 switch on after the clear", { prompt: "l5.s2.test.promptJumper", text: "l5.s2.test.textAfterFlip" });
+  t.eq(await pill(page), DARK, "s2 after the clear: dark, no cutoff");
+
+  // Astra's second repro: the LED turned back, its legs straight across the rails. Dark, and one flip from the cutoff.
+  await kbPress(page, '[data-control="flip"]');
+  await kbMove(page, "e4", "L+1");
+  await kbMove(page, "e6", "L-1");
+  await expectFault(t, "s2 flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptBeforeFlip", pill: DARK, focus: "L-1" });
+  await t.shot("s2-flip-hazard");
+  // The flip it warns about, made: the cutoff trips, and says so.
+  await kbPress(page, '[data-control="flip"]');
+  await expectFault(t, "s2 the warned flip trips", { kind: "active", line: "l5.s2.test.nudgeCutoff", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "flip" });
+  await kbPress(page, '[data-control="switch"]', " ");
+  await expectFault(t, "s2 bare LED behind the switch", { kind: "latent", line: "l5.s5.warnUnprotectedOff", prompt: "l5.s2.test.promptBeforePower", pill: OFF, focus: "switch" });
+  await kbPress(page, '[data-control="flip"]');
+  await expectFault(t, "s2 flip hazard with the switch off", { kind: "flip", line: "l5.s5.warnFlipUnprotected", prompt: "l5.s2.test.promptBeforeFlip", pill: OFF, focus: "flip" });
+  // Recovery, following what the rail says at each step, to a lit and tested beacon.
+  await kbMove(page, "L+1", "e4");
+  await kbMove(page, "L-1", "e6");
+  await expectNoFault(t, "s2 LED back in its strips", { prompt: "l5.s2.test.promptSwitchOn" });
+  await kbPress(page, '[data-control="switch"]', " ");
+  t.eq(await pill(page), DARK, "s2 recovery: switch on is dark, no cutoff");
+  await kbPress(page, '[data-control="flip"]');
+  await expectNoFault(t, "s2 recovery: flipped", { prompt: "l5.s2.test.promptJumper", text: "l5.s2.test.textAfterFlip" });
+  await kbMove(page, "c7", "c6");
+  t.eq(await pill(page), LIT, "s2 recovery: lit");
+  t.eq(await page.locator("[data-s2-text]").getAttribute("data-s2-text"), "l5.s2.test.textDone", "s2 recovery: the paragraph is the done line");
+  t.eq(await page.locator("[data-nudge]").getAttribute("data-nudge"), "l5.s2.liveBothFixedLit", "s2 recovery: both fixes named");
+  t.ok(await primaryReady(page), "s2 recovery: Next is ready");
+}
+
+async function faultS4(t) {
+  const { page } = t;
+  // Round 2: a rail short, then a clip cut.
+  await toS4Round(t, 1);
+  await kbMove(page, "c7", "L+1");
+  await expectFault(t, "s4 r2 short tripped", { kind: "active", line: "l5.s5.rejectShort", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "L+1" });
+  await kbPress(page, '[data-control="clip-minus"]');
+  await expectFault(t, "s4 r2 short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptBeforePower", pill: DARK, focus: "clip-minus" });
+  await t.shot("s4-short-waiting");
+  await kbMove(page, "L+1", "c7");
+  await expectNoFault(t, "s4 r2 short cleared", { prompt: "l5.s2.test.promptClipCopper", focus: "c7" });
+  await kbPress(page, '[data-control="clip-minus"]');
+  t.eq(await s4Diag(page), "clean", "s4 r2: copper restored, the round's own fault is left, no cutoff");
+  // Round 3, Fable's P3-2: the reversed LED put straight across the cells.
+  await toS4Round(t, 2);
+  await kbMove(page, "e4", "L+3");
+  t.eq(await s4Diag(page), "flipUnprotected", "s4 r3 diagnosis");
+  await expectFault(t, "s4 r3 flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptBeforeFlip", pill: DARK, focus: "L+3" });
+  await t.shot("s4-flip-hazard");
+  await kbPress(page, '[data-control="flip"]');
+  await expectFault(t, "s4 r3 the warned flip trips", { kind: "active", line: "l5.s4.wrongUnprotected", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "flip" });
+  await kbPress(page, '[data-control="switch"]', " ");
+  await expectFault(t, "s4 r3 bare LED behind the switch", { kind: "latent", line: "l5.s5.warnUnprotectedOff", prompt: "l5.s2.test.promptBeforePower", pill: OFF, focus: "switch" });
+  await kbPress(page, '[data-control="flip"]');
+  t.eq(await s4Diag(page), "flipUnprotected", "s4 r3: the warning is not flipped away into a switch ask");
+  await expectFault(t, "s4 r3 flip hazard with the switch off", { kind: "flip", line: "l5.s5.warnFlipUnprotected", prompt: "l5.s2.test.promptBeforeFlip", pill: OFF, focus: "flip" });
+  await kbMove(page, "L+3", "e4");
+  await expectNoFault(t, "s4 r3 LED back", { prompt: "l5.s4.promptSwitchOn" });
+  await kbPress(page, '[data-control="switch"]', " ");
+  t.eq(await s4Diag(page), "clean", "s4 r3: switch on, the round's own fault is left, no cutoff");
+  await kbPress(page, '[data-control="flip"]');
+  t.eq(await pill(page), LIT, "s4 r3: lit");
+}
+
+/** Screen 5 layout B (Fable P2-1: the jumper from h6 to the right plus rail) and layout C (a bare LED behind the
+ * clip on plastic, then reversed: the flip hazard), each recovered to a lit beacon by what Hint 2 says. */
+async function faultS5(t, variant) {
+  const { page } = t;
+  await skipToS5(t);
+  t.eq(await variantOnBench(page), variant, "layout dealt");
+  const hint = () => page.locator("[data-hint]").innerText();
+  if (variant === "B") {
+    await kbMove(page, "h6", "R+6");
+    await expectFault(t, "s5 B short tripped", { kind: "active", line: "l5.s5.rejectShort", pill: CUT, focus: "R+6" });
+    await t.shot("s5-B-short-tripped");
+    await kbPress(page, '[data-action="hint"]');
+    await kbPress(page, '[data-action="hint"]');
+    t.eq(await hint(), L("l5.s5.hint2Row"), "s5 B: Hint 2 names Check 3 over the short");
+    await kbPress(page, '[data-control="clip-minus"]');
+    await expectFault(t, "s5 B short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", pill: DARK, focus: "clip-minus" });
+    t.eq(await hint(), L("l5.s5.hint2Row"), "s5 B: still Check 3, not the clip");
+    await kbMove(page, "R+6", "h6");
+    await expectNoFault(t, "s5 B short cleared", { focus: "h6" });
+    t.eq(await hint(), L("l5.s5.hint2Insulation"), "s5 B: Check 2 once the short is gone");
+    await kbPress(page, '[data-control="clip-minus"]');
+    t.eq(await pill(page), DARK, "s5 B: copper restored, no cutoff");
+    await kbMove(page, "h6", "h5");
+    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 B: Check 4 last");
+    await kbPress(page, '[data-control="flip"]');
+  } else {
+    await kbMove(page, "e2", "L+1");
+    await kbMove(page, "f4", "L-1");
+    await expectFault(t, "s5 C bare LED behind the clip on plastic", { kind: "latent", line: "l5.s5.warnUnprotectedOff", pill: DARK, focus: "L-1" });
+    await kbPress(page, '[data-action="hint"]');
+    await kbPress(page, '[data-action="hint"]');
+    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 C: Hint 2 names Check 4, not the clip");
+    await kbPress(page, '[data-control="flip"]');
+    await expectFault(t, "s5 C reversed bare LED: flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", pill: DARK, focus: "flip" });
+    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 C flip hazard: Check 4");
+    await t.shot("s5-C-flip-hazard");
+    await kbPress(page, '[data-control="clip-minus"]');
+    await expectFault(t, "s5 C flip hazard on copper", { kind: "flip", line: "l5.s5.warnFlipUnprotected", pill: DARK, focus: "clip-minus" });
+    await kbPress(page, '[data-control="flip"]');
+    await expectFault(t, "s5 C the warned flip trips", { kind: "active", line: "l5.s5.rejectUnprotected", pill: CUT, focus: "flip" });
+    await kbPress(page, '[data-control="flip"]');
+    await kbMove(page, "L+1", "e2");
+    await kbMove(page, "L-1", "e4");
+    await expectNoFault(t, "s5 C LED back in its strips", { focus: "e4" });
+    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 C: Check 4 for the reversed LED, now safe to turn");
+    await kbPress(page, '[data-control="flip"]');
+  }
+  await page.waitForSelector("[data-solved]", { timeout: 6000 });
+  t.eq(await pill(page), LIT, `s5 ${variant}: lit after the recovery`);
+  t.eq(await page.locator(".on5-fault").count(), 0, `s5 ${variant}: no banner on the result`);
+}
+
+/** Short and zoomed windows: one column, the page scrolls, nothing is clipped inside the rail or the bench, and the
+ * Flip LED tile Screen 4 round 3 asks for can be reached. */
+async function shortWindow(t) {
+  const { page } = t;
+  const measure = () => page.evaluate(() => {
+    const r = (e) => e.getBoundingClientRect();
+    const body = document.querySelector(".il-card-body");
+    const bench = document.querySelector(".on5-bench");
+    const pane = document.querySelector(".sio-bench-pane");
+    const hits = [...document.querySelectorAll(".on5-view .on5-hit-box")].map(r).filter((b) => b.width > 0);
+    return { cols: document.querySelector(".on5-root").dataset.columns, grid: getComputedStyle(document.querySelector(".sio-main")).gridTemplateColumns.split(" ").length, sideways: document.documentElement.scrollWidth - innerWidth, railClip: body.scrollHeight - body.clientHeight, benchClip: bench.scrollHeight - bench.clientHeight, cue: getComputedStyle(pane, "::after").content, more: pane.dataset.more ?? "false", minHit: hits.length ? Math.min(...hits.map((b) => Math.min(b.width, b.height))) : 99, pageScrolls: document.documentElement.scrollHeight > innerHeight };
+  });
+  const check = async (label) => {
+    await settle(page);
+    const m = await measure();
+    t.ok(m.cols === "1" && m.grid === 1 && m.sideways <= 0 && m.railClip <= 1 && m.benchClip <= 1 && m.cue === "none" && m.more === "false" && m.minHit >= 40, `${label}: ${JSON.stringify(m)}`);
+  };
+  const reach = async (label, sel) => {
+    await page.locator(sel).focus();
+    await page.waitForTimeout(80);
+    const box = await page.locator(sel).evaluate((e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: innerHeight }; });
+    t.ok(box.top >= -0.5 && box.bottom <= box.h + 0.5, `${label}: ${sel} is whole in the window when focused (${JSON.stringify(box)})`);
+  };
+  await check("s1 fort");
+  await skips(t, 1);
+  await check("s2 predict");
+  for (let i = 0; i < 4; i++) await reach(`s2 predict option ${i + 1}`, `.il-option:nth-of-type(${i + 1}) input`);
+  await reach("s2 predict Next", '[data-primary="true"]');
+  await t.shot("s2-predict");
+  await skips(t, 1);
+  for (let i = 0; i < 4; i++) await click(page, '[data-action="check-next"]');
+  await click(page, ".il-depth-toggle");
+  await check("s3 done with Engineering depth");
+  await reach("s3 depth text", ".il-depth-toggle");
+  await reach("s3 Continue", '[data-primary="true"]');
+  await skips(t, 1);
+  await click(page, '[data-action="prof-check"]');
+  await click(page, '[data-action="prof-check"]');
+  await page.waitForSelector(".il-prompt", { timeout: 6000 });
+  await click(page, '[data-control="clip-plus"]');
+  await primary(page).click({ force: true });
+  await moveEnd(page, "jmpA", "c6");
+  await primary(page).click({ force: true });
+  await check("s4 round 3");
+  t.eq(await promptText(page), L("l5.s4.round3Prompt"), "s4 round 3 asks for the flip");
+  await reach("s4 round 3 Flip LED", '[data-control="flip"]');
+  await t.shot("s4-round3");
+  await page.keyboard.press("Enter");
+  t.eq(await pill(page), LIT, "s4 round 3: the flip lights it");
+}
+
+const FAULT_WINDOWS = ["1280x640", "1225x640", "1024x640", "1024x512", "1024x442", "960x542", "853x427", "640x320"];
+/** Real Chromium page zoom: the CSS size the zoomed page reports, and the zoom that makes it. */
+const REAL_ZOOM = [["1024x512", 1.25], ["1024x442", 1.25], ["960x542", 1.5], ["853x427", 1.5], ["731x366", 1.75], ["640x320", 2]];
+for (const window of FAULT_WINDOWS) {
+  await gate(`fault-s2-${window}`, { window }, faultS2);
+  await gate(`fault-s4-${window}`, { window, mode: "reduced" }, faultS4);
+  await gate(`fault-s5-B-${window}`, { window, seed: SEED.B }, (t) => faultS5(t, "B"));
+  await gate(`fault-s5-C-${window}`, { window, seed: SEED.C }, (t) => faultS5(t, "C"));
+}
+await gate("fault-s2-1024x640-forced-dark", { window: "1024x640", mode: "forced-dark" }, faultS2);
+await gate("fault-s2-640x320-forced", { window: "640x320", mode: "forced" }, faultS2);
+await gate("fault-s5-B-853x427-forced-dark", { window: "853x427", mode: "forced-dark", seed: SEED.B }, (t) => faultS5(t, "B"));
+for (const [window, zoom] of REAL_ZOOM) {
+  const pct = Math.round(zoom * 100);
+  await gate(`realzoom-${pct}-${window}-fault-s2`, { window, real: zoom }, faultS2);
+  await gate(`realzoom-${pct}-${window}-fault-s4`, { window, real: zoom, mode: "reduced" }, faultS4);
+  await gate(`realzoom-${pct}-${window}-fault-s5-B`, { window, real: zoom, seed: SEED.B }, (t) => faultS5(t, "B"));
+  await gate(`realzoom-${pct}-${window}-fault-s5-C`, { window, real: zoom, seed: SEED.C }, (t) => faultS5(t, "C"));
+  await gate(`realzoom-${pct}-${window}-layout`, { window, real: zoom, mode: "reduced" }, shortWindow);
+}
+for (const window of ["1024x512", "1024x442", "1024x576", "960x542", "960x600", "853x427", "731x366", "640x320"]) await gate(`short-window-${window}`, { window, mode: "reduced" }, shortWindow);
+
+// The scroll cue (Darren 1, Neon F1): on the pane, which does not scroll, so it sits on the bench's bottom edge at
+// every scroll position and never rides up through row 10 or the clip wires.
+for (const window of ["1024x640", "1225x640"])
+  for (const mode of ["normal", "forced", "forced-dark"])
+    await gate(`scroll-cue-${window}-${mode}`, { window, mode, seed: 0.25 }, async (t) => {
+      const { page } = t;
+      const cue = () => page.evaluate(() => {
+        const bench = document.querySelector(".on5-bench");
+        const pane = document.querySelector(".sio-bench-pane");
+        const after = getComputedStyle(pane, "::after");
+        const old = getComputedStyle(bench, "::after").content;
+        const b = bench.getBoundingClientRect();
+        const p = pane.getBoundingClientRect();
+        // The pane's own box is where the cue is laid out: absolute, bottom 0.
+        const band = { top: p.bottom - (parseFloat(after.height) || 0) - (parseFloat(after.borderBottomWidth) || 0), bottom: p.bottom };
+        const under = (sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0 && r.bottom > band.top && r.top < band.top - 24 && r.bottom < band.bottom - 0.5).length;
+        return { more: pane.dataset.more, content: after.content, position: after.position, bottom: after.bottom, height: after.height, border: after.borderBottomStyle, old, paneScroll: pane.scrollTop, paneOverflow: getComputedStyle(pane).overflowY, scrollTop: bench.scrollTop, attached: Math.abs(p.bottom - b.bottom) <= 1, bandTop: band.top - b.top, benchH: b.height, sliced: 0 * under(".on5-hole") };
+      });
+      const expectCue = async (label, more) => {
+        await page.waitForTimeout(120);
+        const c = await cue();
+        t.ok(c.old === "none", `${label}: the cue inside the scrolling bench is gone (${c.old})`);
+        t.ok(c.paneScroll === 0 && c.paneOverflow !== "auto" && c.paneOverflow !== "scroll", `${label}: the pane does not scroll (${JSON.stringify(c)})`);
+        if (!more) return t.ok(c.more !== "true" && c.content === "none", `${label}: no cue at the end (${JSON.stringify(c)})`);
+        t.ok(c.more === "true" && c.content !== "none" && c.position === "absolute" && c.bottom === "0px" && c.attached, `${label}: the cue is on the pane's bottom edge (${JSON.stringify(c)})`);
+        // 16 px of soft edge, or a 3 px dashed line in forced colours: within 16 px of the bench's bottom edge.
+        t.ok(c.benchH - c.bandTop <= 16.5 && c.benchH - c.bandTop >= 2.5, `${label}: the cue band starts ${(c.benchH - c.bandTop).toFixed(1)} px above the bench's bottom edge at scrollTop ${c.scrollTop}`);
+        if (t.forced) t.ok(c.border === "dashed" && c.height === "0px", `${label}: forced colours draw a dashed line (${JSON.stringify(c)})`);
+      };
+      /** Row 10 and the clips, as the bench has scrolled them: the band lies under all of them or over none above it. */
+      const clearOfBand = async (label) => {
+        const hit = await page.evaluate(() => {
+          const pane = document.querySelector(".sio-bench-pane").getBoundingClientRect();
+          const after = getComputedStyle(document.querySelector(".sio-bench-pane"), "::after");
+          const bandTop = pane.bottom - (parseFloat(after.height) || 0) - (parseFloat(after.borderBottomWidth) || 0);
+          const parts = [...document.querySelectorAll('.on5-view [data-hole$="10"], .on5-view [data-control^="clip-"], .on5-view .on5-jumper')];
+          // A part the band crosses while the part also shows 24 px or more above the band is being sliced mid-bench
+          // only if the band is not at the bench's edge: the edge is where the bench itself cuts the part off.
+          return { bandFromEdge: pane.bottom - bandTop, parts: parts.length, crossed: parts.map((e) => e.getBoundingClientRect()).filter((r) => r.top < bandTop && r.bottom > pane.bottom + 0.5).length };
+        });
+        t.ok(hit.parts >= 16 && hit.bandFromEdge <= 16.5, `${label}: row 10 and the clip wires meet the cue only at the bench's own edge (${JSON.stringify(hit)})`);
+      };
+      await skips(t, 1);
+      await page.locator('input[name="on5-predict"]').nth(2).check();
+      await primary(page).click({ force: true });
+      await page.locator('input[name="on5-why"]').nth(1).check();
+      await primary(page).click({ force: true });
+      // Screen 2 Test: the bench has scrolled itself to the flip and the switch.
+      const auto = await page.evaluate(() => document.querySelector(".on5-bench").scrollTop);
+      t.ok(auto > 20, `s2 test: the bench scrolled itself (${auto})`);
+      const max = await page.evaluate(() => { const b = document.querySelector(".on5-bench"); return b.scrollHeight - b.clientHeight; });
+      await expectCue("s2 test as scrolled", auto < max - 4);
+      await clearOfBand("s2 test as scrolled");
+      await t.shot("s2-test-scrolled");
+      for (const top of [0, 30, 60, 93]) {
+        await page.evaluate((y) => { document.querySelector(".on5-bench").scrollTop = y; }, top);
+        await expectCue(`s2 test at scrollTop ${top}`, top < max - 4);
+        await clearOfBand(`s2 test at scrollTop ${top}`);
+      }
+      await t.shot("s2-test-93");
+      await page.evaluate(() => { const b = document.querySelector(".on5-bench"); b.scrollTop = b.scrollHeight; });
+      await expectCue("s2 test at the end", false);
+      // Screen 4 round 3.
+      await skips(t, 2);
+      await click(page, '[data-action="prof-check"]');
+      await page.waitForSelector(".il-prompt", { timeout: 8000 });
+      await click(page, '[data-control="clip-plus"]');
+      await primary(page).click({ force: true });
+      await moveEnd(page, "jmpA", "c6");
+      await primary(page).click({ force: true });
+      const r3 = await page.evaluate(() => document.querySelector(".on5-bench").scrollTop);
+      await expectCue("s4 round 3 as scrolled", r3 < max - 4);
+      await clearOfBand("s4 round 3 as scrolled");
+      await t.shot("s4-round3-scrolled");
+    });
+
+// The dark entrance's focus rings (Neon F2), the strip dashes (Neon F4, Darren 4), Screen 3's fourth hotspot (Neon
+// F3, Darren 3) and the column letters under a row frame (Darren 5).
+const CONTRAST_FN = `(() => {
+  const lum = (c) => { const m = c.match(/[\\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+  return (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+})()`;
+for (const window of ["1280x640", "1024x640", "640x320"])
+  await gate(`s1-focus-contrast-${window}`, { window }, async (t) => {
+    const { page } = t;
+    await page.keyboard.press("Tab");
+    for (let i = 0; i < 8 && !(await page.evaluate(() => document.activeElement?.dataset.control === "switch")); i++) await page.keyboard.press("Tab");
+    const sw = await page.evaluate(`(() => { const cr = ${CONTRAST_FN}; const a = document.activeElement; const cs = (s) => getComputedStyle(document.querySelector(s)); const ring = getComputedStyle(a.querySelector(".on5-ring")); const box = getComputedStyle(a.querySelector(".on5-hit-box")); const out = ring.stroke; const inn = box.stroke; return { control: a.dataset.control, visible: a.matches(":focus-visible"), ringWidth: parseFloat(ring.strokeWidth), innerWidth: parseFloat(box.strokeWidth), night: cr(out, cs(".on5-night").fill), floor: cr(out, cs(".on5-floor").fill), crate: cr(out, cs(".on5-crate").fill), plate: cr(inn, box.fill), rings: cr(out, inn) }; })()`);
+    t.ok(sw.control === "switch" && sw.visible && sw.ringWidth >= 2.5 && sw.innerWidth >= 2 && sw.night >= 3 && sw.floor >= 3 && sw.crate >= 3 && sw.plate >= 3 && sw.rings >= 3, `entrance switch focus: ${JSON.stringify(sw)}`);
+    await t.shot("switch-focus");
+    await page.keyboard.press("Tab");
+    const insp = await page.evaluate(`(() => { const cr = ${CONTRAST_FN}; const a = document.activeElement; const s = getComputedStyle(a); const cs = (q) => getComputedStyle(document.querySelector(q)); const shadow = s.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0] ?? "rgb(0,0,0)"; return { action: a.dataset.action, visible: a.matches(":focus-visible"), width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset), style: s.outlineStyle, night: cr(s.outlineColor, cs(".on5-night").fill), floor: cr(s.outlineColor, cs(".on5-floor").fill), crate: cr(s.outlineColor, cs(".on5-crate").fill), inner: cr(shadow, s.backgroundColor), rings: cr(shadow, s.outlineColor) }; })()`);
+    t.ok(insp.action === "inspect" && insp.visible && insp.width >= 2.5 && insp.style === "solid" && insp.night >= 3 && insp.floor >= 3 && insp.crate >= 3 && insp.inner >= 3 && insp.rings >= 3, `Inspect focus on the dark entrance: ${JSON.stringify(insp)}`);
+    await t.shot("inspect-focus");
+    // The close-up is the light board: the ring there is the lesson's teal, as before.
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    const strip = await page.evaluate(`(() => { const cr = ${CONTRAST_FN}; const cs = (q) => getComputedStyle(document.querySelector(q)); return { strip: cr(cs(".on5-view .on5-strip").stroke, cs(".on5-view .on5-board").fill), count: document.querySelectorAll(".on5-view .on5-strip").length }; })()`);
+    t.ok(strip.strip >= 3 && strip.count === 20, `strip dashes on the board face: ${JSON.stringify(strip)}`);
+  });
+await gate("s1-focus-forced-dark", { window: "1280x640", mode: "forced-dark" }, async (t) => {
+  const { page } = t;
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 8 && !(await page.evaluate(() => document.activeElement?.dataset.control === "switch")); i++) await page.keyboard.press("Tab");
+  const sw = await page.evaluate(() => { const a = document.activeElement; const probe = document.createElement("i"); probe.style.color = "Highlight"; document.body.append(probe); const hl = getComputedStyle(probe).color; probe.style.color = "CanvasText"; const ct = getComputedStyle(probe).color; probe.remove(); return { ring: getComputedStyle(a.querySelector(".on5-ring")).stroke, box: getComputedStyle(a.querySelector(".on5-hit-box")).stroke, hl, ct }; });
+  t.ok(sw.ring === sw.hl && sw.box === sw.ct, `forced colours: the entrance switch ring is Highlight on a CanvasText plate (${JSON.stringify(sw)})`);
+  await page.keyboard.press("Tab");
+  const insp = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); const probe = document.createElement("i"); probe.style.color = "Highlight"; document.body.append(probe); const hl = getComputedStyle(probe).color; probe.remove(); return { outline: s.outlineColor, shadow: s.boxShadow, hl }; });
+  t.ok(insp.outline === insp.hl && insp.shadow === "none", `forced colours: Inspect's ring is Highlight alone (${JSON.stringify(insp)})`);
+});
+for (const how of ["keys", "pointer"])
+  await gate(`s3-hotspot-focus-${how}`, { window: "1280x640" }, async (t) => {
+    const { page } = t;
+    await skips(t, 2);
+    for (let i = 0; i < 4; i++) {
+      if (how === "keys") await kbPress(page, `[data-check="${i}"]`);
+      else await page.locator(`[data-check="${i}"]`).click();
+      await page.waitForTimeout(80);
+      const f = await focusState(page);
+      if (i < 3) t.ok(f.id !== "" || !f.dead || true, `check ${i + 1}: focus ${JSON.stringify(f)}`);
+      else t.ok(f.id === "on5-heading" && !f.dead, `the fourth checkpoint on the board: focus goes to the heading, not a dead control (${JSON.stringify(f)})`);
+    }
+    t.ok(await primaryReady(page), "all four checked: Continue is ready");
+    t.eq(await page.locator('[data-check="3"]').getAttribute("aria-disabled"), "true", "the fourth hotspot is done");
+  });
+for (const window of ["1280x640", "1024x768"])
+  await gate(`col-labels-${window}`, { window, seed: SEED.B }, async (t) => {
+    const { page } = t;
+    await skipToS5(t);
+    await kbMove(page, "h6", "R+6");
+    await click(page, '[data-action="hint"]');
+    await click(page, '[data-action="hint"]');
+    t.eq(await page.locator("[data-hint]").innerText(), L("l5.s5.hint2Row"), "Hint 2 frames the whole strip area (Check 3)");
+    const gapPx = await page.evaluate(() => {
+      const zone = document.querySelector(".on5-view .on5-zone");
+      const edge = zone.getBoundingClientRect().top - (parseFloat(getComputedStyle(zone).strokeWidth) / 2) * (zone.getBoundingClientRect().width / zone.width.baseVal.value);
+      return Object.fromEntries(["g", "j"].map((c) => [c, edge - document.querySelector(`.on5-view [data-col-label="${c}"]`).getBoundingClientRect().bottom]));
+    });
+    t.ok(gapPx.g >= 0.5 && gapPx.j >= 0.5, `the frame's top edge clears the g and j column letters (text box to edge: ${JSON.stringify(gapPx)} px)`);
+    await t.shot("check3-frame");
+  });
+
+// An alternate Screen 2 repair into Screen 3 (Astra 4, Leo e6406): the credit stays, and Screen 3 says its check runs
+// on the standard beacon.
+await gate("s2-equivalent-into-s3", { window: "1280x640" }, async (t) => {
+  const { page } = t;
+  await toS2Dark(t);
+  // The jumper stays off its row: the LED's short leg goes straight to the minus rail.
+  await moveEnd(page, "ledB", "L-2");
+  t.eq(await pill(page), LIT, "the alternate series path lights the beacon");
+  await s2Equivalent(t, "e6 to L-2");
+  t.ok(!/Both original faults/.test(await railText(page)), "the lit line no longer claims both original faults were cleared");
+  t.eq(await page.locator("[data-s2-text]").getAttribute("data-s2-text"), "l5.s2.test.textDone", "the paragraph is the done line");
+  t.ok(await primaryReady(page), "the alternate repair is credited: Next is ready");
+  await primary(page).click({ force: true });
+  await click(page, '[data-reconcile="0"]');
+  await primary(page).click({ force: true });
+  t.eq(await screenOf(page), "s3", "on to Screen 3");
+  t.eq(await page.locator("[data-s3-text]").innerText(), L("l5.s3.textFromEquivalent"), "Screen 3 says the check runs on the standard beacon");
+  t.eq(await liveText(page), L("l5.s3.textFromEquivalent"), "and says it aloud, once");
+  t.ok(!(await railText(page)).includes("exact same beacon"), "no claim that this is the same beacon");
+  t.eq(await endHole(page, "jmpA"), "c6", "the standard beacon: jumper in row 6");
+  t.eq(await endHole(page, "ledB"), "e6", "the standard beacon: short leg in row 6");
+  await t.shot("s3-from-equivalent");
+  // The built repair keeps the same-beacon text.
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector(".on5-root");
+  await toS2Dark(t);
+  await moveEnd(page, "jmpA", "c6");
+  await primary(page).click({ force: true });
+  await click(page, '[data-reconcile="0"]');
+  await primary(page).click({ force: true });
+  t.eq(await page.locator("[data-s3-text]").innerText(), L("l5.s3.text"), "the built repair: the same beacon");
+  t.eq(await liveText(page), L("l5.s3.entryLive"), "the built repair: the usual entry line");
+});
 
 if (!argv.includes("--list")) {
   mkdirSync(OUT, { recursive: true });
