@@ -460,10 +460,16 @@ export const s3Caption = (s3: S3): string | null => (s3.zone ? L4[ZONE_CAPTION[s
 /** Screen 3: the line that says what is still missing once one of the two jobs is done. */
 export function s3Nudge(s3: S3): string | null {
   if (s3Done(s3)) return null;
-  if (s3.sawCutaway && !s3ZonesDone(s3)) return L4["l4.s3.nudgeZones"];
+  // The cutaway has been seen and zones remain: the line says whether the cover is open now or closed again.
+  if (s3.sawCutaway && !s3ZonesDone(s3)) return s3.cutaway ? L4["l4.s3.nudgeZones"] : L4["l4.s3.nudgeZonesClosed"];
   if (!s3.sawCutaway && s3ZonesDone(s3)) return L4["l4.s3.nudgeCutaway"];
   return null;
 }
+
+/** The line under a locked Screen 3 Continue: only the work that is still left. */
+export const s3LockLine = (s3: S3): string => (s3.sawCutaway && !s3ZonesDone(s3) ? L4["l4.s3.lockZones"] : !s3.sawCutaway && s3ZonesDone(s3) ? L4["l4.s3.lockCutaway"] : L4["l4.s3.lockContinue"]);
+/** What the Screen 3 stage shows right now: the plastic cover, or the copper under it. */
+export const s3StageLine = (s3: S3): string => (s3.cutaway ? L4["l4.s3.stageOpen"] : L4["l4.s3.stageClosed"]);
 
 /** Nothing of this screen's kit is left on the tray or in hand. */
 const allSeated = (state: Lesson): boolean => trayParts(state).length === 0 && !state.bench.hand;
@@ -840,26 +846,38 @@ export function unpoweredLoop(bench: Bench): boolean {
   const other = otherPower(bench.power);
   return wiring(bench.placed, other).kind === "lit" || wiring(flippedLed(bench.placed), other).kind === "lit";
 }
-/** The LED sits straight across the pair without the battery (either way round), and the resistor is missing, joined
- * end to end, or somewhere that does not feed the LED from a battery rail. Connecting that pair to power would put
- * the LED straight across the battery. */
-export function bareAcrossOtherRails(bench: Bench): boolean {
+/** The resistor and the LED are in series: the resistor's two ends sit on different nets, the LED's two legs sit on
+ * different nets, and they share exactly one junction that touches neither battery rail. Whatever is joined to the
+ * two free ends, current through the LED also runs through the resistor. A resistor beside the LED (both junctions
+ * shared), a resistor hanging off a battery rail the LED also touches, and a jumper across either part are not it. */
+export function seriesPair(bench: Bench): boolean {
   if (!bench.power) return false;
   const { led, resistor } = bench.placed;
-  if (!led) return false;
+  if (!led || !resistor) return false;
   const net = nets(bench.placed);
   const plus = net(bench.power.plus);
   const minus = net(bench.power.minus);
+  const l = [net(stripOf(led.a)), net(stripOf(led.b))];
+  const r = [net(stripOf(resistor.a)), net(stripOf(resistor.b))];
+  if (l[0] === l[1] || r[0] === r[1]) return false;
+  const shared = l.filter((n) => r.includes(n));
+  return shared.length === 1 && shared[0] !== plus && shared[0] !== minus;
+}
+/** The LED sits straight across the pair without the battery (either way round) and the resistor is not in series
+ * with it: missing, joined end to end, somewhere else, beside the LED in parallel, or hanging off a battery rail.
+ * Connecting that pair to power would put the LED straight across the battery. */
+export function bareAcrossOtherRails(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const { led } = bench.placed;
+  if (!led) return false;
+  const net = nets(bench.placed);
   const other = otherPower(bench.power);
   const op = net(other.plus);
   const om = net(other.minus);
   const a = net(stripOf(led.a));
   const c = net(stripOf(led.b));
   if (op === om || !((a === op && c === om) || (a === om && c === op))) return false;
-  const r1 = resistor ? net(stripOf(resistor.a)) : null;
-  const r2 = resistor ? net(stripOf(resistor.b)) : null;
-  const bridges = (x: StripId, y: StripId) => r1 !== r2 && x !== y && ((r1 === x && r2 === y) || (r1 === y && r2 === x));
-  return ![a, c].some((n) => bridges(plus, n) || bridges(n, minus));
+  return !seriesPair(bench);
 }
 /** No protection in the LED's path, whichever way it faces: the LED sits straight across the battery rails, the
  * resistor's two ends are joined, or the LED sits bare across the pair without the battery. */

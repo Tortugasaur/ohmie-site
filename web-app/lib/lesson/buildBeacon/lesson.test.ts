@@ -56,6 +56,7 @@ import {
   railFeeds,
   unpoweredLoop,
   bareAcrossOtherRails,
+  seriesPair,
   noProtection,
   otherPower,
   otherRails,
@@ -1577,7 +1578,7 @@ describe("fifth repair: protection before power, short chips, what the other rai
     ["the starter resistor", []],
     ["no resistor", [noStarter]],
     ["a stray resistor", [noStarter, ...seat("resistor", "a8", "a9")]],
-    ["a resistor hanging off a far rail", [noStarter, ...seat("resistor", "y3", "j3")]],
+    ["a resistor beside the LED, in parallel across the far pair", [noStarter, ...seat("resistor", "y3", "z3")]],
     ["a resistor with both ends in one strip", [noStarter, ...seat("resistor", "a8", "b8")]],
   ];
   const BARE: Array<[HoleId, HoleId]> = [["z6", "y6"], ["y6", "z6"], ["z5", "y5"], ["y5", "z5"]];
@@ -1605,7 +1606,7 @@ describe("fifth repair: protection before power, short chips, what the other rai
   it.each(VARIANT_IDS)("Screen 5 (%s): a bare LED across the rails without the battery gets the resistor hint with the switch off and on", (variant) => {
     const start = atVariant(variant);
     const m = (id: HoleId) => (variant === "rightPower" ? mirror(id) : id);
-    const strays: Action[][] = [[], seat("resistor", m("a8"), m("a9")), seat("resistor", m("y7"), m("j7")), seat("resistor", m("a8"), m("b8"))];
+    const strays: Action[][] = [[], seat("resistor", m("a8"), m("a9")), seat("resistor", m("y8"), m("z8")), seat("resistor", m("a8"), m("b8"))];
     for (const stray of strays) for (const [long, flat] of BARE) {
       const off = run(start, [...HINTS, ...stray, ...seat("led", m(long), m(flat))]);
       expect(unpoweredLoop(off.bench)).toBe(false);
@@ -1643,6 +1644,33 @@ describe("fifth repair: protection before power, short chips, what the other rai
     const half = run(atS4Build(), [noStarter, ...seat("resistor", "w6", "y6"), ...seat("led", "y7", "z7")]);
     expect([bareAcrossOtherRails(half.bench), noProtection(half.bench), unpoweredLoop(half.bench)]).toEqual([false, false, false]);
     expect(isLit(run(half, [...seat("jumper1", "z9", "x9"), SWITCH]))).toBe(true);
+  });
+
+  it("partial series on the far pair is protected; a parallel resistor and a battery shunt are not (e6252, e6256, e6260)", () => {
+    // Fable: LED y5-z5 with the resistor j7-y7 share one junction away from the battery. Nothing asks for the
+    // resistor to move, and two jumpers finish it where it stands.
+    for (const start of [atS4Build(), atVariant("standard")]) {
+      const pre = start.screen === "s4" ? [noStarter] : HINTS;
+      const series = run(start, [...pre, ...seat("resistor", "j7", "y7"), ...seat("led", "y5", "z5")]);
+      expect([seriesPair(series.bench), bareAcrossOtherRails(series.bench), noProtection(series.bench)]).toEqual([true, false, false]);
+      if (start.screen === "s5") expect(s5Hint(series)?.about).not.toBe("unprotected");
+      else expect(s4Prompt(series)).not.toBe(L4["l4.s4.promptKeepResistor"]);
+      const done = run(series, [...seat("jumper1", "w7", "f7"), ...seat(start.screen === "s4" ? "jumper1" : "jumper2", "z9", "x9")].slice(start.screen === "s4" ? 3 : 0));
+      if (start.screen === "s5") expect(isLit(run(done, [SWITCH]))).toBe(true);
+      // Astra: the resistor y8-z8 beside the LED y7-z7 protects nothing, before and after plus reaches the pair;
+      // the return wire would trip the cutoff, so it is never advised.
+      const parallel = run(start, [...pre, ...seat("resistor", "y8", "z8"), ...seat("led", "y7", "z7")]);
+      expect([seriesPair(parallel.bench), noProtection(parallel.bench)]).toEqual([false, true]);
+      const fed = run(parallel, seat("jumper1", "w9", "y9"));
+      expect([seriesPair(fed.bench), noProtection(fed.bench)]).toEqual([false, true]);
+      if (start.screen === "s5") {
+        expect(s5Hint(fed)?.about).toBe("unprotected");
+        expect(reading(run(fed, [...seat("jumper2", "x10", "z10"), SWITCH]).bench)?.state).toBe("cutoff");
+      } else expect(s4Prompt(fed)).toBe(L4["l4.s4.promptKeepResistor"]);
+      // A resistor from battery plus to the far plus rail, then plus jumpered straight onto that rail: a shunt.
+      const shunt = run(start, [...pre, ...seat("resistor", "w6", "y6"), ...seat("led", "y7", "z7"), ...seat("jumper1", "w9", "y9")]);
+      expect([seriesPair(shunt.bench), noProtection(shunt.bench)]).toEqual([false, true]);
+    }
   });
 
   it("no advice leads into the cutoff: every sampled board, both battery sides, switch off and on", () => {

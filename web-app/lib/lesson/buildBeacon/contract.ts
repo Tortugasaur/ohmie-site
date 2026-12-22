@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 1459e7549dcaea3c28b8b0532d80bb63df86f175e0c370783e61f15a1ac9a43b. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 396e3092dca5c80034290cfbff39f2f7f6703a6e00b8021a893c86e2a12e58e9. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -165,6 +165,8 @@ export const L4 = {
   "l4.s3.cutawayToggleBtn": "Toggle cutaway view",
   "l4.s3.cutawayOpenedLive": "Cutaway view opened. Hidden metal strips are visible under the holes.",
   "l4.s3.cutawayClosedLive": "Cutaway view closed. The plastic cover is back over the metal strips.",
+  "l4.s3.stageClosed": "Plastic cover closed",
+  "l4.s3.stageOpen": "Cutaway open, metal strips visible",
   "l4.s3.zonesGroupAria": "Breadboard cutaway strip zones",
   "l4.s3.zoneRowBtn": "Inspect five-hole row",
   "l4.s3.zoneTrenchBtn": "Inspect center trench",
@@ -176,9 +178,12 @@ export const L4 = {
   "l4.s3.zoneRowCaption": "Five-hole row strip: holes a to e share one metal clip, and f to j share a separate clip.",
   "l4.s3.zoneTrenchCaption": "Center trench: insulating plastic wall between the left and right halves so parts can bridge two separate strips.",
   "l4.s3.zoneRailCaption": "Side power rails: vertical metal bars carrying battery plus along one strip and battery minus along the other.",
-  "l4.s3.nudgeZones": "Cutaway toggled. Inspect the five-hole row, center trench, and side power rails to finish.",
+  "l4.s3.nudgeZones": "Cutaway open. Inspect the remaining strip zones to finish.",
+  "l4.s3.nudgeZonesClosed": "Cutaway view is closed again. Inspect the remaining strip zones to finish, or reopen cutaway to see the metal strips.",
   "l4.s3.nudgeCutaway": "All three strip zones inspected. Toggle the aligned cutaway view to match the metal strips to the holes.",
   "l4.s3.lockContinue": "Open cutaway and inspect all three zones.",
+  "l4.s3.lockZones": "Inspect all three zones to continue.",
+  "l4.s3.lockCutaway": "Open cutaway view to continue.",
   "l4.s3.explain": "Plug two leads into one five-hole strip to connect them. Place a part across two separate strips so current passes through it.",
   "l4.s3.eng": "Every shared metal strip forms one electrical node. Putting both legs of a part in one strip shorts that part out.",
   "l4.s4.paneAria": "Guided protected LED beacon build",
@@ -201,11 +206,16 @@ export const L4 = {
   "l4.s4.promptKeepResistor": "Route the LED through the series resistor.",
   "l4.s4.promptConnectResistorStrip": "Connect LED longer leg to resistor strip.",
   "l4.s4.promptPoweredRails": "Connect the loop to the left battery rails.",
+  "l4.s4.promptCloseLoop": "Close one loop between the left rails.",
+  "l4.s4.promptFlipLed": "Flip the red LED around.",
   "l4.s4.promptSolved": "Protected red LED beacon lit.",
   "l4.s4.wrongSameRowLed": "Both LED legs sit in the same five-hole row, bypassing the LED. Place the legs in two separate strips.",
   "l4.s4.wrongSameRailLed": "Both LED legs sit in the same power rail, bypassing the LED. Place the legs on two separate strips.",
   "l4.s4.wrongReversedLed": "The LED is backwards. Point its longer leg toward battery plus and its flat rim edge toward battery minus.",
   "l4.s4.wrongRowMismatch": "One part misses the shared row. Plug the LED longer leg into row 3 and the return jumper into the shorter leg's strip.",
+  "l4.s4.wrongOpenLoop": "The loop still has a gap. Connect the resistor and LED in one unbroken path between the left battery rails.",
+  "l4.s4.wrongLedJumperBypass": "Your jumper connects both sides of the LED together, bypassing it. Move that jumper out of the LED's path.",
+  "l4.s4.wrongUnpoweredReturn": "That jumper goes to an unpowered right rail. Move its rail end to the left battery − rail so the loop closes.",
   "l4.s4.wrongUnpoweredRails": "Your circuit connects to the unpowered right rails. Move the loop to the left battery rails so power reaches the LED.",
   "l4.s4.wrongUnprotected": "Safety cutoff tripped. Route current through the supplied protective series resistor instead of wiring the LED straight to the power rails.",
   "l4.s4.wrongShort": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails together.",
@@ -284,7 +294,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "1459e7549dcaea3c28b8b0532d80bb63df86f175e0c370783e61f15a1ac9a43b";
+export const L4_CANONICAL_SHA256 = "396e3092dca5c80034290cfbff39f2f7f6703a6e00b8021a893c86e2a12e58e9";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

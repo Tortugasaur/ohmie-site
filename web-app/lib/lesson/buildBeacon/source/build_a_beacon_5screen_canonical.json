@@ -820,6 +820,16 @@
           "new": "Cutaway view closed. The plastic cover is back over the metal strips."
         },
         {
+          "id": "l4.s3.stageClosed",
+          "role": "option",
+          "new": "Plastic cover closed"
+        },
+        {
+          "id": "l4.s3.stageOpen",
+          "role": "option",
+          "new": "Cutaway open, metal strips visible"
+        },
+        {
           "id": "l4.s3.zonesGroupAria",
           "role": "option",
           "new": "Breadboard cutaway strip zones"
@@ -877,7 +887,12 @@
         {
           "id": "l4.s3.nudgeZones",
           "role": "bench_explanation",
-          "new": "Cutaway toggled. Inspect the five-hole row, center trench, and side power rails to finish."
+          "new": "Cutaway open. Inspect the remaining strip zones to finish."
+        },
+        {
+          "id": "l4.s3.nudgeZonesClosed",
+          "role": "bench_explanation",
+          "new": "Cutaway view is closed again. Inspect the remaining strip zones to finish, or reopen cutaway to see the metal strips."
         },
         {
           "id": "l4.s3.nudgeCutaway",
@@ -888,6 +903,16 @@
           "id": "l4.s3.lockContinue",
           "role": "bench_prompt",
           "new": "Open cutaway and inspect all three zones."
+        },
+        {
+          "id": "l4.s3.lockZones",
+          "role": "bench_prompt",
+          "new": "Inspect all three zones to continue."
+        },
+        {
+          "id": "l4.s3.lockCutaway",
+          "role": "bench_prompt",
+          "new": "Open cutaway view to continue."
         },
         {
           "id": "l4.s3.explain",
@@ -1000,6 +1025,16 @@
           "new": "Connect the loop to the left battery rails."
         },
         {
+          "id": "l4.s4.promptCloseLoop",
+          "role": "bench_prompt",
+          "new": "Close one loop between the left rails."
+        },
+        {
+          "id": "l4.s4.promptFlipLed",
+          "role": "bench_prompt",
+          "new": "Flip the red LED around."
+        },
+        {
           "id": "l4.s4.promptSolved",
           "role": "bench_prompt",
           "new": "Protected red LED beacon lit."
@@ -1023,6 +1058,21 @@
           "id": "l4.s4.wrongRowMismatch",
           "role": "bench_explanation",
           "new": "One part misses the shared row. Plug the LED longer leg into row 3 and the return jumper into the shorter leg's strip."
+        },
+        {
+          "id": "l4.s4.wrongOpenLoop",
+          "role": "bench_explanation",
+          "new": "The loop still has a gap. Connect the resistor and LED in one unbroken path between the left battery rails."
+        },
+        {
+          "id": "l4.s4.wrongLedJumperBypass",
+          "role": "bench_explanation",
+          "new": "Your jumper connects both sides of the LED together, bypassing it. Move that jumper out of the LED's path."
+        },
+        {
+          "id": "l4.s4.wrongUnpoweredReturn",
+          "role": "bench_explanation",
+          "new": "That jumper goes to an unpowered right rail. Move its rail end to the left battery − rail so the loop closes."
         },
         {
           "id": "l4.s4.wrongUnpoweredRails",

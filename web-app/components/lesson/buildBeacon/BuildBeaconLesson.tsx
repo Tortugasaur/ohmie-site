@@ -31,6 +31,8 @@ import {
   fill,
   isLit,
   otherRailsAria,
+  s3LockLine,
+  s3StageLine,
   powerLabel,
   reading,
   s1Done,
@@ -272,7 +274,7 @@ export function BuildBeaconLesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], setupAria(state.bench)?.replace(/\.$/, ""), otherRailsAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={announce} />
+      <Bench state={state} peek={() => latest.current} layout={layout} label={[PANE_ARIA[screen], screen === "s3" ? s3StageLine(state.s3) : null, setupAria(state.bench)?.replace(/\.$/, ""), otherRailsAria(state.bench)?.replace(/\.$/, ""), pill].filter(Boolean).join(". ") + "."} act={act} announce={announce} />
     </div>
   );
 
@@ -471,7 +473,7 @@ export function BuildBeaconLesson() {
         {depth(L4["l4.s3.eng"])}
       </>
     );
-    primary = footer(L4["l4.runner.continue"], done, L4["l4.s3.lockContinue"], goNext);
+    primary = footer(L4["l4.runner.continue"], done, s3LockLine(state.s3), goNext);
   } else if (screen === "s4") {
     const { s4 } = state;
     const line = s4Line(state);
