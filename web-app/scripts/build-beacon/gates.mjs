@@ -1375,7 +1375,8 @@ gate("s5-outcomes", { reduced: true, timeout: 400000 }, async ({ t, d, page, sho
   t.none((await cueProbe(page)).filter((c) => c !== ".il-prof"), "hint 1 marks nothing on the board");
   await d.act("hint");
   s = await d.snap();
-  t.eq([s.hint, s.hintBtn], [{ level: "2", text: L("l4.s5.hint2Switch") }, null], "More help gives hint 2 for the board as it stands (switch off) and the button goes");
+  // Tenth repair (Leo low 5): an empty switched-off board gets the open-loop line, not the switch line.
+  t.eq([s.hint, s.hintBtn], [{ level: "2", text: L("l4.s5.hint2Open") }, null], "More help gives hint 2 for the board as it stands (empty, switch off) and the button goes");
   t.lacks(s.hint.text, [..."abcdefghij"].map((c) => ` ${c}1`).concat(["row 1", "row 3", "row 5"]), "hint 2 names no hole and no row");
   await d.act("switch");
   s = await d.snap();
@@ -1754,7 +1755,12 @@ gate("s5-hint2-lines", { query: "?review=1", reduced: true, timeout: 300000 }, a
   t.eq([s.hint, s.hintAbout, s.hintCues], [{ level: "1", text: L("l4.s5.hint1") }, null, []], "hint 1 is words only: nothing is marked");
   await d.act("hint");
   s = await d.snap();
-  t.eq([s.hint.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Switch"), "switch", ["switch"]], "More help on an empty board with the switch off: the switch, and only the switch, is marked");
+  // Tenth repair (Leo low 5): nothing to switch on yet, so the open-loop line and no mark. The switch line and its
+  // mark come once the resistor is down.
+  t.eq([s.hint.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Open"), "open", []], "More help on an empty board with the switch off: the open-loop line, nothing marked");
+  await d.place("resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`);
+  s = await d.snap();
+  t.eq([s.hint.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Switch"), "switch", ["switch"]], "the resistor seated, switch off: the switch, and only the switch, is marked");
   for (const [name, build, about, key, cues, named] of HINT_CASES) {
     // Built with the switch off, the switch still comes first.
     await d.setSwitch(false);
@@ -3858,7 +3864,8 @@ gate("normal-contrast", { query: "?review=1", reduced: true, seed: 7, timeout: 3
   await d.act("reset-board");
   await d.act("hint");
   await d.act("hint");
-  // Hint 2 on the bare board with the switch off points at the switch.
+  // Hint 2 with the resistor seated and the switch off points at the switch.
+  await d.place("resistor", `${b.P}${b.r[0]}`, `${b.g[0]}${b.r[0]}`);
   need("Hint 2 cue around a control, on the bench", await css('.l4-ctl[data-hint-cue="true"]', "outlineColor"), bench);
   await d.act("switch");
   need("on switch track on the switch", await css(".l4-switch-knob", "backgroundColor"), await css(".l4-switch", "backgroundColor"));
@@ -4796,7 +4803,7 @@ for (const [setup, seed] of SETUPS.slice(0, 2)) {
     await shot("hint2-rails-name-aside");
     await d.menu(`${b.P}${b.r[0]}`, "remove");
     s = await d.snap();
-    t.eq([s.hintAbout, s.railNames[side]?.powered], ["switch", "true"], "the short lifted: the outlines go and the name comes back");
+    t.eq([s.hintAbout, s.railNames[side]?.powered], ["open", "true"], "the short lifted: the outlines go and the name comes back");
     // A seated LED's signs have a board-coloured halo.
     await d.solve();
     const marks = await page.evaluate(() => [...document.querySelectorAll('[data-seated="led"] .l4-led-mark')].map((e) => ({ text: e.textContent.trim(), stroke: getComputedStyle(e).stroke, width: parseFloat(getComputedStyle(e).strokeWidth), order: getComputedStyle(e).paintOrder })));
