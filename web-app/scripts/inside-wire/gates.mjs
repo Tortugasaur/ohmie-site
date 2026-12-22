@@ -3079,12 +3079,13 @@ for (const scheme of BAND_SCHEMES.filter((m) => m.forced)) {
 for (const scheme of BAND_SCHEMES) {
   gate(`s2-fallback-fonts-${scheme.name}`, { forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, noFonts: true, width: 1024, height: 700, timeout: 720000 }, async ({ t, page, d, shot }) => {
     const base = { width: 1024, height: 700 };
-    t.eq(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").length), 0, "no lesson web font loaded: every line is set in the system fallback font");
+    t.eq(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded" && !/iw5-fallback/.test(f.family)).map((f) => f.family)), [], "no lesson web font loaded: every line is set in the fallback font");
     const sweep = () => railSweep(page, d, [960, 1024, 1100], range(FALLBACK_HEIGHTS[0], FALLBACK_HEIGHTS[1]), base);
     let first = true;
     for (const r of [1, 0]) {
       if (!first) await d.reload();
       const where = `predict 3, why 0, pick ${r}`;
+      await d.passS1();
       await d.toS2Test({ predict: 3, why: 0 });
       await d.testSamples();
       await d.primary();

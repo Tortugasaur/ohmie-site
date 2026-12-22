@@ -1,6 +1,15 @@
 /* Inside the Wire five screens (private /qa/section1-l2). Lesson-owned styles: the shared sio-, il- and il5- rules in
    app/globals.css are reused as they are and never edited. Everything here is scoped under .iw5-root. */
 
+/* Lesson fonts blocked or still loading: the next font in the list is the system one, and DejaVu Sans (the usual
+   Linux fallback) sets every line 6% to 17% wider than Rubik, so rail lines wrapped to an extra line and the rail
+   overflowed. This lesson-scoped fallback is the same local font drawn at the size that matches Rubik's widths, so
+   the line breaks hold. Where DejaVu Sans is not installed the rule is skipped and the system list follows as before
+   (Arial, Helvetica and Liberation Sans already set narrower than Rubik). */
+@font-face { font-family: "iw5-fallback"; src: local("DejaVu Sans"); font-weight: 100 599; size-adjust: 94%; }
+@font-face { font-family: "iw5-fallback"; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"); font-weight: 600 900; size-adjust: 85%; }
+.iw5-root.sio-shell { font-family: "Rubik", "Nunito", "iw5-fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+
 /* Rail width: 352 px at 1280, 320 px on narrow windows, 360 px on wide ones. */
 .iw5-root .il-main { grid-template-columns: minmax(0, 1fr) 352px; }
 @media (max-width: 1100px) {
