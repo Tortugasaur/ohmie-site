@@ -1688,7 +1688,7 @@ for (const window of ["1280x640", "1024x768"])
     await moveEnd(page, "jmpA", "R+1");
     t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short trips the cutoff");
     t.eq(await page.locator("[data-observation]").innerText(), L("l5.s5.rejectShort"), "rail short line");
-    t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Row"), "Hint 2 is the row check");
+    t.eq(await page.locator('[data-hint="2"]').innerText(), L("l5.s5.hint2Short"), "Hint 2 is the row check");
     const cue = await page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect();
       const z = r(document.querySelector(".on5-view .on5-zone"));
@@ -1979,7 +1979,7 @@ async function toExplain(t, predict, why) {
 }
 // Screen 5: an open Hint 2 follows the board, and each change of it is said once, after the hardware line and any
 // cutoff line (Astra e6189, Neon e6197, Leo e6196).
-const HINT2 = { switch: "l5.s5.hint2Switch", insulation: "l5.s5.hint2Insulation", row: "l5.s5.hint2Row", led: "l5.s5.hint2Led" };
+const HINT2 = { switch: "l5.s5.hint2Switch", insulation: "l5.s5.hint2Insulation", row: "l5.s5.hint2Row", led: "l5.s5.hint2Led", short: "l5.s5.hint2Short", bare: "l5.s5.hint2Unprotected" };
 /** One press with Hint 2 open: the hint shown afterwards, and the hint said (null when it did not change). */
 async function hintStep(t, label, press, shown, said) {
   await press();
@@ -2021,7 +2021,7 @@ for (const window of ["1280x640", "1024x640"])
     await hintStep(t, "rail end home", () => moveEnd(page, "jmpB", "R-5"), "led", "led");
     await audit(t, "led-hint2");
     // A rail short: the move, the cutoff line, then the changed hint.
-    await hintStep(t, "rail short", () => moveEnd(page, "jmpA", "R+1"), "row", "row");
+    await hintStep(t, "rail short", () => moveEnd(page, "jmpA", "R+1"), "short", "short");
     const short = await liveText(page);
     t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short: cutoff pill");
     t.ok(short.includes(L("l5.s5.rejectShort")) && short.indexOf(L("l5.s5.rejectShort")) < short.indexOf(L("l5.s5.hint2Short")), `rail short: cutoff line before the hint: ${JSON.stringify(short)}`);
@@ -2066,7 +2066,7 @@ await gate("s5-hint2-live-A", { seed: 0 }, async (t) => {
 await gate("s4-done-text", { mode: "reduced" }, async (t) => {
   const { page } = t;
   const done = async (label, round, key) => {
-    t.eq(await liveText(page), L(key), `${label}: live`);
+    t.eq(await liveText(page), key === "l5.s4.round3Success" ? `${L("l5.status.beaconLit")} ${L(key)}` : L(key), `${label}: live`);
     const got = await s4State(page);
     t.eq(JSON.stringify(got), JSON.stringify({ diagnosis: "done", text: L("l5.s4.textDone"), prompt: null, line: L(key), zone: null }), `${label}: Screen 4 says`);
     const chip = page.locator(`[data-chip="round${round}"]`);
@@ -3008,7 +3008,7 @@ for (const window of ["1280x640", "1024x768"])
     await kbMove(page, "h6", "R+6");
     await click(page, '[data-action="hint"]');
     await click(page, '[data-action="hint"]');
-    t.eq(await page.locator("[data-hint]").innerText(), L("l5.s5.hint2Row"), "Hint 2 frames the whole strip area (Check 3)");
+    t.eq(await page.locator("[data-hint]").innerText(), L("l5.s5.hint2Short"), "Hint 2 frames the whole strip area (Check 3)");
     const gapPx = await page.evaluate(() => {
       const zone = document.querySelector(".on5-view .on5-zone");
       const edge = zone.getBoundingClientRect().top - (parseFloat(getComputedStyle(zone).strokeWidth) / 2) * (zone.getBoundingClientRect().width / zone.width.baseVal.value);
