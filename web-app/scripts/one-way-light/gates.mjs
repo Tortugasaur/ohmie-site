@@ -66,6 +66,9 @@
 //   switch-contrast-forced-* switches on Screens 1, 2, 4 and 5 in forced light and dark at 1280x640, 1101x700,
 //                            1024x512 and 960x681: Canvas housing, border and focus outline drawn and 3:1 against
 //                            what lies beside them on the screenshot (Neon e6457)
+//   s2-depth-fit-*           Screen 2 Explain after the pick with the depth open, all 16 pairs in three palettes at
+//                            43 sizes round every breakpoint edge: the rail never scrolls; run in headed Chrome and in
+//                            the headless shell (OWL_CHROME), which wraps the depth text to one more line
 //   s2-rail-*                Screen 2 Explain for all 16 pairs, depth closed and open, at 1280x720, 1366x768,
 //                            1280x800 and 1440x900: 0 px inner overflow, heading, step bar and Continue whole; the
 //                            recap cards step back under 790 px of height and stay at 1280x800
@@ -3028,6 +3031,12 @@ for (const size of [
   { id: "1280x900-forced", width: 1280, height: 900, recap: true, forced: true },
   { id: "1280x920-forced", width: 1280, height: 920, recap: true, forced: true },
   { id: "1280x920-forced-dark", width: 1280, height: 920, recap: true, forced: true, scheme: "dark" },
+  { id: "1280x859", width: 1280, height: 859, recap: true },
+  { id: "1280x860", width: 1280, height: 860, recap: true },
+  { id: "1280x860-forced-dark", width: 1280, height: 860, recap: true, forced: true, scheme: "dark" },
+  { id: "1280x964", width: 1280, height: 964, recap: true },
+  { id: "1280x965", width: 1280, height: 965, recap: true },
+  { id: "1280x965-forced", width: 1280, height: 965, recap: true, forced: true },
   { id: "1280x919", width: 1280, height: 919, recap: true },
   { id: "1280x920", width: 1280, height: 920, recap: true },
   { id: "1280x939-forced", width: 1280, height: 939, recap: true, forced: true },
@@ -3084,7 +3093,8 @@ for (const size of [
       t.eq([v.professor, v.depthToggle, v.depthText], [true, true, open ? true : null], `${where}: Professor's line and the Engineering depth ${open ? "text" : "toggle"} whole and on screen`);
       if (open) t.eq(v.depthWords, L("l3.s2.eng"), `${where}: the Engineering depth is the approved line, the tester's built-in protection`);
       const shown = [".il-guess", ".il5-echo"].map((sel) => !!v.cards[sel] && v.cards[sel].display !== "none" && v.cards[sel].h >= 20 && v.cards[sel].whole && v.cards[sel].opacity === "1");
-      if (size.recap) t.eq(shown, [true, true], `${where}: Student Ohmie's guess and the recap stay on screen`);
+      // With the depth open the cards step back under 860 px of height and return when it closes.
+      if (size.recap && !(open && size.height < 860)) t.eq(shown, [true, true], `${where}: Student Ohmie's guess and the recap stay on screen`);
       else t.eq([".il-guess", ".il5-echo"].map((sel) => !v.cards[sel] || v.cards[sel].display === "none"), [true, true], `${where}: the recap cards step back at this height`);
     };
     await d.passS1();
@@ -3704,6 +3714,75 @@ for (const scheme of ["light", "dark"]) {
     await d.solve();
     await look("s5 solved", { outlines: [], lit: true });
     t.note("leastClearancePx", least);
+  });
+}
+
+// ── Screen 2 Explain with the Engineering depth open, at every breakpoint edge ─────────────────────────────────
+
+/** Where the lesson's Explain sizes hand over (Astra e6535, Leo e6537, Neon e6538): all 16 answer pairs, so every
+ * feedback line, after the pick with the depth open. One page is resized through every size; the rail never scrolls.
+ * Chromium's headless shell wraps the depth paragraph to one more line than headed Chrome, so the freeze runs this
+ * gate in both (OWL_CHROME); the room left at each size is recorded. */
+const DEPTH_FIT_SIZES = [
+  [960, 640], [1024, 640], [1100, 640], [1101, 640], [1280, 640], [960, 681], [1100, 700], [1280, 720], [1366, 768],
+  [1280, 789], [1280, 790], [1280, 799], [1280, 800], [1280, 805], [1280, 810], [1280, 815], [1280, 820], [1280, 821], [1280, 830], [1280, 839], [1280, 840], [1280, 850],
+  [1280, 899], [1280, 900], [1280, 919], [1280, 920], [1280, 930], [1280, 939], [1280, 940], [1280, 944], [1280, 945], [1280, 950], [1280, 954], [1280, 955], [1280, 960], [1280, 1000],
+  [1366, 900], [1366, 940], [1440, 900], [1440, 960], [1279, 900], [1101, 821], [1100, 820],
+];
+for (const mode of [
+  { id: "normal", forced: false },
+  { id: "forced-light", forced: true, scheme: "light" },
+  { id: "forced-dark", forced: true, scheme: "dark" },
+]) {
+  gate(`s2-depth-fit-${mode.id}`, { width: 1280, height: 800, forced: mode.forced, scheme: mode.scheme ?? "light", reduced: true, timeout: 900000 }, async ({ t, d, page, shot }) => {
+    const room = {};
+    let first = true;
+    for (let predict = 0; predict < 4; predict += 1)
+      for (let why = 0; why < 4; why += 1) {
+        if (!first) await d.reload();
+        first = false;
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await d.toS2();
+        await d.toS2Test({ predict, why });
+        if (!(await d.snap()).sw) await d.sw();
+        await d.flip();
+        await d.flip();
+        await d.primary();
+        await d.settle(200);
+        await d.poke(`[data-reconcile="${(predict + why) % 2}"]`);
+        await d.settle(300);
+        await d.poke(".il-depth-toggle");
+        await d.settle(200);
+        const over = [];
+        for (const [width, height] of DEPTH_FIT_SIZES) {
+          await page.setViewportSize({ width, height });
+          await d.settle(70);
+          const r = await page.evaluate(() => {
+            const body = document.querySelector(".il-card-body");
+            const last = [...body.children].filter((el) => el.getBoundingClientRect().height > 0).at(-1);
+            const text = document.querySelector(".il-depth-text")?.getBoundingClientRect();
+            const b = body.getBoundingClientRect();
+            return {
+              open: !!document.querySelector('.il-depth-toggle[aria-expanded="true"]'),
+              overflow: body.scrollHeight - body.clientHeight,
+              slack: Math.round(b.bottom - parseFloat(getComputedStyle(body).paddingBottom) - last.getBoundingClientRect().bottom),
+              textWhole: !!text && text.height > 0 && text.bottom <= b.bottom + 0.5 && text.top >= b.top - 0.5,
+              pageScroll: [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight],
+            };
+          });
+          const at = `${width}x${height}`;
+          if (!r.open || r.overflow > 0 || !r.textWhole || r.pageScroll[0] > 0 || r.pageScroll[1] > 0) over.push(`${at} +${r.overflow}${r.textWhole ? "" : " (depth text cut)"}`);
+          room[at] = Math.min(room[at] ?? Infinity, r.slack);
+        }
+        t.none(over, `predict ${predict}, why ${why}, depth open: the rail fits with the whole depth text in view at all ${DEPTH_FIT_SIZES.length} sizes`);
+        if (predict === 0 && why === 0) {
+          await page.setViewportSize({ width: 1280, height: 800 });
+          await shot("depth-open-1280x800");
+          await page.setViewportSize({ width: 1024, height: 640 });
+          await shot("depth-open-1024x640");
+        }
+      }
+    t.note("leastRoomPx", room);
   });
 }
 
