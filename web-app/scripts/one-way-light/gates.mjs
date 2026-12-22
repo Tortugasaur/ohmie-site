@@ -1547,14 +1547,15 @@ gate("s4-partition", {}, async ({ t, d, shot }) => {
 
 // ── Screen 5 ──────────────────────────────────────────────────────────────────
 
-/** Marker 1 is lit: one neutral line and Next marker. No XP, no result, no next pair, and the bench is locked. */
-async function marker1Lit(t, d, where) {
+/** Marker `n` (1 or 2 of 3) is lit: one neutral line and Next marker. No XP, no result, no next set, and the bench is
+ * locked. */
+async function marker1Lit(t, d, where, n = 1) {
   let s = await d.snap();
-  t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, MARKER_DONE(1), MARKER_DONE(1), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker 1 lit shows one line and only Next marker`);
-  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next pair, no replay, no teaser, no hint on marker 1`);
-  t.ok(!/XP/.test(`${s.rail} ${s.live}`), `${where}: no XP is named on marker 1`, `${s.rail} / ${s.live}`);
-  t.ok(s.live.endsWith(MARKER_DONE(1)), `${where}: the live line ends with the way on`, s.live);
-  t.eq(s.marker, { n: "1", text: MARKER(1) }, `${where}: still Marker 1 of 2`);
+  t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, MARKER_DONE(n), MARKER_DONE(n), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker ${n} lit shows one line and only Next marker`);
+  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next pair, no replay, no teaser, no hint on marker ${n}`);
+  t.ok(!/XP/.test(`${s.rail} ${s.live}`), `${where}: no XP is named on marker ${n}`, `${s.rail} / ${s.live}`);
+  t.ok(s.live.endsWith(MARKER_DONE(n)), `${where}: the live line ends with the way on`, s.live);
+  t.eq(s.marker, { n: String(n), text: MARKER(n) }, `${where}: still Marker ${n} of ${MARKERS}`);
   // The lit bench takes no input.
   await d.flip();
   await d.sw();
@@ -1652,9 +1653,10 @@ gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
 });
 
 gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
-  await d.toS5({ deal: [MR, MF] });
+  // Reversed, forward, reversed, with the minus, minus and plus clips open.
+  await d.toS5({ deal: setSetups("RFR", ["minus", "minus", "plus"]) });
   let s = await d.snap();
-  t.eq([s.text, s.hintBtn, s.focus, s.sw], [L("l3.s5.text"), L("l3.s5.showHintBtn"), "owl-heading", false], "first pair: the first-visit line, focus on the heading, switch off");
+  t.eq([s.text, s.hintBtn, s.focus, s.sw], [L("l3.s5.text"), L("l3.s5.showHintBtn"), "owl-heading", false], "first set: the first-visit line, focus on the heading, switch off");
   // Marker 1: turn the LED with the switch off, then test.
   await d.flip();
   s = await d.snap();
@@ -1672,7 +1674,16 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   await d.clip("minus");
   await d.sw();
   s = await d.snap();
-  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn"), true], "both markers lit by their first test, no hint, on an unseen pair: unaided, +30");
+  t.eq([s.lit, s.live, s.solved, s.results], [true, `${L("l3.s5.liveSwitchOnLit")} ${MARKER_DONE(2)}`, null, []], "the first power test lights marker 2: the way on to marker 3, and still no result and no XP");
+  await marker1Lit(t, d, "unaided run, marker 2", 2);
+  await d.act("next-marker");
+  s = await d.snap();
+  t.eq([s.sw, s.lit, s.open, s.way, s.observation, s.marker], [false, false, ["plus"], "reversed", L("l3.s5.neutralInitial"), { n: "3", text: MARKER(3) }], "marker 3 starts off, with its own bench");
+  await d.flip();
+  await d.clip("plus");
+  await d.sw();
+  s = await d.snap();
+  t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn"), true], "all three markers lit by their first test, no hint, on an unseen set: unaided, +30");
   t.eq(s.focus, "owl-heading", "the solve moves focus to the heading");
   // The solved bench locks.
   await d.flip();
@@ -1868,20 +1879,21 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, shot 
   }
   s = await d.snap();
   noCue(t, s, "skipped run on entry");
-  t.eq(await d.solvePair(), "rightBottom", "the session's first pair is rightBottom");
+  t.eq(await d.solvePair(), SET_IDS[0], `the session's first set is ${SET_IDS[0]}, all three markers lit`);
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal, s.restart, s.skip], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolved") }, [L("l3.s5.xpSkipped")], null, true, false], "a solve after skipped screens: 0 XP, replay only");
   await shot("s5-skipped-solved");
   await d.act("restart");
   await d.toS5();
   s = await d.snap();
-  // Skip from marker 2 of this pair: the recap, and this pair is used up too.
+  // Skip from marker 2 of this set: the recap, and this set is used up too.
   const sides = [s.plus];
   await d.solve();
   await d.act("next-marker");
   sides.push((await d.snap()).plus);
-  const second = PAIR_IDS.find((id) => PAIRS[id].join() === sides.join());
-  t.ok(["rightTop", "bottomTop"].includes(second), "the pair shown in the skipped run is not dealt again", sides.join("+"));
+  const second = SET_IDS.find((id) => SETS[id].slice(0, 2).join() === sides.join());
+  t.ok(SET_IDS.slice(1).includes(second), "the set shown in the skipped run is not dealt again", sides.join("+"));
+  t.eq((await d.snap()).marker, { n: "2", text: MARKER(2) }, "marker 2 of 3 is on the bench");
   await d.act("skip");
   s = await d.snap();
   t.eq([s.text, s.results, s.deal, s.restart], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null, true], "a skip on marker 2: the recap, 0 XP, although marker 1 was lit");
@@ -1889,9 +1901,9 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, shot 
   await d.toS5();
   s = await d.snap();
   const third = await d.solvePair();
-  t.ok(["rightTop", "bottomTop"].includes(third) && third !== second, "the third pair is the one not seen yet", `${second} then ${third}`);
+  t.ok(SET_IDS.slice(1).includes(third) && third !== second, "the third set is the one not seen yet", `${second} then ${third}`);
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run on the last unseen pair still earns unaided +30");
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run on the last unseen set, three markers lit by their first test, still earns unaided +30");
 });
 
 // Leo's matrix (e6179): 3 rotations x 4 clip-side combinations x FF / FR / RF / RR = 48 deals, 16 per rotation. Each
