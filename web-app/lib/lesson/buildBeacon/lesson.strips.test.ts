@@ -209,9 +209,10 @@ describe("eighth repair, Screen 4: every strip-level board, switch off and on", 
         // Ninth repair. One series end already on a battery rail and the other in a far rail: the chip closes the loop
         // and the line names the one end. Joining that far rail to the named battery rail lights the beacon, and no
         // far end moved or far rail joined to either battery rail trips the cutoff.
-        if (line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd" || line === "l4.s4.wrongUnpoweredReturn") {
-          if (chip !== "l4.s4.promptCloseLoop") fail("single missing end without the close-loop chip", placed, on);
-        }
+        if ((line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd") && chip !== "l4.s4.promptCloseLoop") fail("single missing end without the close-loop chip", placed, on);
+        if (line === "l4.s4.wrongUnpoweredReturn" && chip !== "l4.s4.promptPoweredRails") fail("far return jumper without its chip", placed, on);
+        // A return end named as sitting in a far rail really has a part leg in one.
+        if (line === "l4.s4.wrongUnpoweredReturnEnd" && ![led!.a, led!.b, resistor!.a, resistor!.b].some((h) => FAR.LP.includes(stripOf(h)))) fail("return end with no leg in a far rail", placed, on);
         if (line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd") {
           const net = nets(placed);
           const open = FAR.LP.filter((rail) => net(rail) !== net("LP") && net(rail) !== net("LM"));
@@ -224,7 +225,7 @@ describe("eighth repair, Screen 4: every strip-level board, switch off and on", 
           if (!ends.includes(net(to === "LM" ? "LP" : "LM"))) fail("single end: the other end is not on its battery rail", placed, on);
         }
         // The whole-loop rails advice is kept for loops with no series end on a battery rail.
-        if (chip === "l4.s4.promptPoweredRails" || line === "l4.s4.wrongUnpoweredRails") {
+        if (line === "l4.s4.wrongUnpoweredRails" || (chip === "l4.s4.promptPoweredRails" && s4Gap(state.bench) !== "unpoweredReturn")) {
           const net = nets(placed);
           const ends = [led, resistor].flatMap((s) => (s ? [net(stripOf(s.a)), net(stripOf(s.b))] : []));
           if (ends.includes(net("LP")) || ends.includes(net("LM"))) fail("rails advice with a series end already on a battery rail", placed, on);
@@ -693,7 +694,7 @@ describe("ninth repair, Screen 4: one missing end is named as one end (Astra e64
 
   it("the return jumper in a far rail keeps its own line; a loop with no end on the battery keeps the rails line", () => {
     const jumper = step(s4Board(null, ["c3", "c5"], ["e5", "z5"]), SWITCH);
-    expect([s4Gap(jumper.bench), ...chips(jumper)]).toEqual(["unpoweredReturn", "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn"]);
+    expect([s4Gap(jumper.bench), ...chips(jumper)]).toEqual(["unpoweredReturn", "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
     expect(run(jumper, move("jumper1", "b", "x5")).s4.done).toBe(true);
     const loop = step(s4Board(["y5", "j5"], ["i5", "i7"], ["h7", "z7"]), SWITCH);
     expect(chips(loop)).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"]);

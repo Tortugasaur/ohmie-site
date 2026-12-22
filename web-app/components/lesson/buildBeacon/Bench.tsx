@@ -8,7 +8,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { COLORS, Label, Stage } from "@/components/lesson/instantLoop5/art";
-import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, colOf, hole, isHole, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
+import { COLS, JUMPER_IDS, RAILS, ROWS, STRIPS, colOf, hole, isHole, isRail, legAt, railMark, rowOf, stripOf, type HoleId, type PartId, type RailId, type Seated, type StripId } from "@/lib/lesson/buildBeacon/board";
 import { L4 } from "@/lib/lesson/buildBeacon/contract";
 import {
   BOARD_H,
@@ -27,6 +27,11 @@ import {
   isGridKey,
   jumperD,
   leadFerrule,
+  FERRULE_STROKE,
+  RAIL_CUE,
+  RAIL_STRIPE_DX,
+  RAIL_STRIPE_W,
+  railCueBox,
   leadPath,
   partNear,
   polylineD,
@@ -81,7 +86,6 @@ const BOARD_COLORS = { body: "#FBFAF6", edge: "#D9D4C8", base: "#E4DED0", hole: 
 const JUMPER_COLOR: Record<string, string> = { jumper1: BOARD_COLORS.plus, jumper2: COLORS.minusJacket, jumper3: "#5F8F78" };
 const RAIL_COL = { LP: "w", LM: "x", RP: "y", RM: "z" } as const;
 /** Each rail's stripe runs along its outer or inner edge, clear of the holes. */
-const RAIL_STRIPE_DX: Record<RailId, number> = { LP: -17, LM: 17, RP: -17, RM: 17 };
 /** The sign disc at the head of a jumper-fed rail's stripe. With its ring it is painted at least 2 px clear of the
  * board's rounded corner and top edge, the stage's edge, the fort clip's top border and the rail's printed sign. */
 const CARRY_DX = 16;
@@ -294,7 +298,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
                   className="l4-rail-stripe"
                   d={`M ${x + RAIL_STRIPE_DX[rail]} ${TOP_BAND + 4} V ${TOP_BAND + ROWS.length * PITCH - 4}`}
                   stroke={powered === false ? BOARD_COLORS.idleRail : neutral ? BOARD_COLORS.hole : carriesPlus ? BOARD_COLORS.plus : COLORS.minusJacket}
-                  strokeWidth={fed?.feed === "battery" ? 4.5 : 3}
+                  strokeWidth={fed?.feed === "battery" ? RAIL_STRIPE_W.battery : RAIL_STRIPE_W.other}
                   strokeDasharray={powered === false ? "3 6" : undefined}
                   strokeLinecap="round"
                 />
@@ -342,24 +346,29 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             })
           : null}
         {cues.map((strip) => {
+          // A rail's outline keeps inside its stripe and above its lead ferrule.
+          if (isRail(strip)) {
+            const c = railCueBox(strip);
+            return <rect key={strip} className="l4-cue" data-cue={strip} x={c.x} y={c.y} width={c.w} height={c.h} rx={RAIL_CUE.radius} fill="rgba(26, 127, 191, 0.12)" stroke={BOARD_COLORS.cue} strokeWidth={RAIL_CUE.stroke} />;
+          }
           const b = stripBox(strip);
           return <rect key={strip} className="l4-cue" data-cue={strip} x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="rgba(26, 127, 191, 0.12)" stroke={BOARD_COLORS.cue} strokeWidth={2.5} />;
         })}
         {hintRails.map((rail) => {
           // The cue outlines the rail's open holes: under a fort clip it starts below the clip. Where a part's ring
           // sits on one of the outline's rounded ends, the outline stops short of the ring instead of tangling with it.
-          const whole = stripBox(rail);
-          let top = cover ? cover.y + cover.h + 10 : whole.y - 7;
-          let bottom = whole.y + whole.h + 7;
-          const left = whole.x - 7;
-          const right = whole.x + whole.w + 7;
+          const whole = railCueBox(rail);
+          let top = cover ? cover.y + cover.h + 10 : whole.y;
+          let bottom = whole.y + whole.h;
+          const left = whole.x;
+          const right = whole.x + whole.w;
           for (const ring of hintRings) {
             const reach = ring.r + CUE_RING.stroke / 2;
             if (ring.x + reach < left - 2 || ring.x - reach > right + 2) continue;
             if (ring.y - reach < top + 16 && ring.y + reach > top - 2) top = ring.y + reach + 4;
             else if (ring.y + reach > bottom - 16 && ring.y - reach < bottom + 2) bottom = ring.y - reach - 4;
           }
-          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={left} y={top} width={right - left} height={Math.max(0, bottom - top)} rx={13} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={2.5} strokeDasharray="6 5" />;
+          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={left} y={top} width={right - left} height={Math.max(0, bottom - top)} rx={RAIL_CUE.radius} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={RAIL_CUE.stroke} strokeDasharray="6 5" />;
         })}
         {cover ? (
           <g className="l4-clip" data-clip="true" aria-hidden="true">
@@ -455,7 +464,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
               <g key={side} data-lead={side} data-lead-rail={rail}>
                 <path className="l4-fc-halo" d={d} fill="none" stroke="#FBFAF6" strokeWidth={4.6} strokeLinejoin="round" />
                 <path className="l4-lead-wire" d={d} fill="none" stroke={side === "plus" ? BOARD_COLORS.plus : COLORS.minusJacket} strokeWidth={2.6} strokeLinejoin="round" />
-                <rect className="l4-ferrule" data-ferrule={rail} x={fx} y={fy} width={f.w} height={f.h} rx={2} fill={BOARD_COLORS.pin} stroke={BOARD_COLORS.pinEdge} strokeWidth={1.2} />
+                <rect className="l4-ferrule" data-ferrule={rail} x={fx} y={fy} width={f.w} height={f.h} rx={2} fill={BOARD_COLORS.pin} stroke={BOARD_COLORS.pinEdge} strokeWidth={FERRULE_STROKE} />
                 <rect className="l4-fc-ink" x={fx - 1.5} y={fy + f.h - 5} width={f.w + 3} height={5} rx={1.5} fill={side === "plus" ? BOARD_COLORS.plus : COLORS.minusJacket} stroke={side === "plus" ? COLORS.plusEdge : COLORS.minusEdge} strokeWidth={1} />
               </g>
             );

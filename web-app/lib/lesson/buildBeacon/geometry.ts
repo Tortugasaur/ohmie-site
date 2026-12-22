@@ -85,12 +85,30 @@ const RAIL_COL: Record<RailId, Col> = { LP: "w", LM: "x", RP: "y", RM: "z" };
 export const railTerminal = (rail: RailId): Pt => ({ x: COL_X[RAIL_COL[rail]], y: TOP_BAND + ROWS.length * PITCH + 1 });
 /** The two lead lanes in the band below row 10 (board-local y). */
 export const LEAD_LANE = { plus: BOARD_H - 5.5, minus: BOARD_H - 2 } as const;
+/** Clear plastic between a rail's row 10 recess and the top of its lead ferrule: room for a rail cue's outline. */
+const FERRULE_GAP = 6;
+/** The ferrule's outline width. */
+export const FERRULE_STROKE = 1.2;
 /** A lead's metal ferrule: it rises from the rail's terminal to just under the rail's row 10 hole, so the lead is seen
  * to plug into that rail and no other (board-local). Drawn above the board face. */
 export function leadFerrule(rail: RailId): Box {
   const end = railTerminal(rail);
-  const top = rowY(ROWS.length) + HOLE_RECESS / 2 + 3;
+  const top = rowY(ROWS.length) + HOLE_RECESS / 2 + FERRULE_GAP;
   return { x: end.x - 3.5, y: top, w: 7, h: end.y - top };
+}
+/** Each rail's printed stripe runs beside its holes, on the side away from the pair's other rail (board-local dx). */
+export const RAIL_STRIPE_DX: Record<RailId, number> = { LP: -17, LM: 17, RP: -17, RM: 17 };
+/** Stripe widths: the battery's own rails are drawn heavy, every other rail lighter. */
+export const RAIL_STRIPE_W = { battery: 4.5, other: 3 } as const;
+/** A rail's cue outline (Screen 4 cue, Screen 5 More help): the centre line of a stroke `stroke` wide. It runs
+ * around the rail's ten holes, inside the stripe and above the lead ferrule, so its stroke touches neither. */
+export const RAIL_CUE = { half: 12, stroke: 2.5, radius: 12 } as const;
+export function railCueBox(rail: RailId): Box {
+  const x = COL_X[RAIL_COL[rail]];
+  const top = rowY(1) - HOLE_RECESS / 2 - 9;
+  // Its lower edge runs midway between row 10's recess and the ferrule's outline.
+  const bottom = rowY(ROWS.length) + HOLE_RECESS / 2 + (FERRULE_GAP - FERRULE_STROKE / 2) / 2;
+  return { x: x - RAIL_CUE.half, y: top, w: 2 * RAIL_CUE.half, h: bottom - top };
 }
 /** Where a rail pair's name is printed: upright between its two columns, centred on the rows the fort clip leaves
  * open, so the clip never hides it (board-local). */

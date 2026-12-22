@@ -1900,11 +1900,13 @@ describe("sixth repair: series before any return, truthful Screen 4 chips and li
     expect(on.live).toContain(L4["l4.s4.wrongUnpoweredReturn"]);
     // The move the line names, with the switch on: the rail end goes to the left minus rail and the beacon lights.
     expect(run(on, [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x5")]).s4.done).toBe(true);
-    // The far plus rail, and a part leg sitting in a far rail with no jumper, get the rails line instead.
+    // The far plus rail gets the same line. A part leg sitting in a far rail with no jumper is one missing end: the
+    // return end is named, and the chip closes the loop (ninth repair, Leo e6468).
     const farPlus = step(s4Board(null, ["c3", "c5"], ["e5", "y5"]), SWITCH);
     expect([s4PromptKey(farPlus), s4LineKey(farPlus)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
     const legInRail = step(s4Board(null, ["c3", "z5"], ["e6", "e8"]), SWITCH);
-    expect([s4Gap(legInRail.bench), s4PromptKey(legInRail), s4LineKey(legInRail)]).toEqual(["unpoweredFeed", "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"]);
+    expect([s4Gap(legInRail.bench), s4PromptKey(legInRail), s4LineKey(legInRail)]).toEqual(["unpoweredReturnEnd", "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd"]);
+    expect(run(legInRail, [{ type: "moveEnd", part: "led", end: "b" }, tap("x5")]).s4.done).toBe(true);
     // A real row error still gets the row line.
     expect(s4LineKey(step(s4Board(null, ["c4", "c5"], ["e5", "x5"]), SWITCH))).toBe("l4.s4.wrongRowMismatch");
   });

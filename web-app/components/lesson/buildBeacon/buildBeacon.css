@@ -277,7 +277,8 @@
   .l4-stage .il-art .l4-trench-wall { fill: Canvas; stroke: CanvasText; }
   .l4-stage .il-art .l4-rownum { stroke: Canvas; stroke-width: 4px; paint-order: stroke; }
   .l4-stage .il-art .l4-rail-name { stroke: Canvas; stroke-width: 4px; paint-order: stroke; }
-  .l4-stage .il-art .l4-rail-name[data-powered="false"] { fill: GrayText; }
+  /* Only a pair nothing feeds is greyed: a bridged, crossed or resistor-fed pair keeps the system ink. */
+  .l4-stage .il-art .l4-rail-name[data-rails-kind="none"] { fill: GrayText; }
   .l4-stage .il-art .l4-led-mark { stroke: Canvas; stroke-width: 3px; paint-order: stroke; }
   /* What a jumper-fed rail carries: the sign in Canvas on a CanvasText disc. */
   .l4-stage .il-art .l4-carry-disc { fill: CanvasText; }

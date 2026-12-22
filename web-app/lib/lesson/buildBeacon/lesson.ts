@@ -640,13 +640,15 @@ export function rowLineHolds(bench: Bench): boolean {
  *   bypassBare       a jumper joins the LED's two strips and the resistor is not in series with the LED
  *   reversed         in series, with the LED facing away from the end that is already on a battery rail
  *   unpoweredReturn  in series from battery plus, and a jumper takes the minus end to a rail without the battery
- *   unpoweredFeed    in series, and a free end reaches a rail without the battery some other way
+ *   unpoweredReturnEnd  in series from battery plus, and the minus end sits in a rail without the battery some other way
+ *   unpoweredFeedEnd    in series back to battery minus, and the plus end sits in a rail without the battery
+ *   unpoweredFeed    in series with neither free end on a battery rail, and one reaches a rail without the battery
  *   return           the guided order (plus rail, resistor, LED longer leg) held by the two parts alone, with the
  *                    minus end not on the minus rail
  *   connect          the resistor comes off the plus rail and the LED's longer leg is free to join its strip
  *   noSeries         the resistor is not in series with the LED
  *   open             in series, with a gap somewhere else */
-export type S4Gap = "bypassSeries" | "bypassBare" | "reversed" | "unpoweredReturn" | "unpoweredFeed" | "return" | "connect" | "noSeries" | "open";
+export type S4Gap = "bypassSeries" | "bypassBare" | "reversed" | "unpoweredReturn" | "unpoweredReturnEnd" | "unpoweredFeedEnd" | "unpoweredFeed" | "return" | "connect" | "noSeries" | "open";
 export function s4Gap(bench: Bench): S4Gap | null {
   const { led, resistor } = bench.placed;
   if (!bench.power || !led || !resistor || stripOf(led.a) === stripOf(led.b)) return null;
@@ -679,7 +681,13 @@ export function s4Gap(bench: Bench): S4Gap | null {
   });
   if (far(chain.minusEnd) && farReturn && !farMoveTrips(bench)) return "unpoweredReturn";
   // Never when one leg moved from a far rail to a battery rail would trip the cutoff: that board is only open.
-  if (far(chain.plusEnd) || far(chain.minusEnd)) return farMoveTrips(bench) ? "open" : "unpoweredFeed";
+  if (far(chain.plusEnd) || far(chain.minusEnd)) {
+    if (farMoveTrips(bench)) return "open";
+    // One end already on its battery rail: only the other end is missing (Leo e6468).
+    if (chain.plusEnd === plus && far(chain.minusEnd)) return "unpoweredReturnEnd";
+    if (chain.minusEnd === minus && far(chain.plusEnd)) return "unpoweredFeedEnd";
+    return "unpoweredFeed";
+  }
   // The guided order has to stand on the parts alone: Screen 4's one jumper cannot feed the LED and return it too.
   return g?.led && guidedWiring({ ...bench, placed: { led, resistor } })?.led ? "return" : "open";
 }
@@ -719,6 +727,8 @@ export function s4LineKey(state: Lesson): L4Key | null {
   // A gap is named only once every part is down.
   if (!allSeated(state)) return null;
   if (gap === "unpoweredReturn") return "l4.s4.wrongUnpoweredReturn";
+  if (gap === "unpoweredReturnEnd") return "l4.s4.wrongUnpoweredReturnEnd";
+  if (gap === "unpoweredFeedEnd") return "l4.s4.wrongUnpoweredFeedEnd";
   if (gap === "unpoweredFeed") return "l4.s4.wrongUnpoweredRails";
   // The row line names row 3 and the return jumper, so it speaks only when both of its moves are true of this board
   // and safe in either order (rowLineHolds). Otherwise an open board is only open.
@@ -765,6 +775,10 @@ export function s4PromptKey(state: Lesson): L4Key {
       return wantsReturn ? "l4.s4.promptJumper" : "l4.s4.promptCloseLoop";
     case "reversed":
       return "l4.s4.promptFlipLed";
+    case "unpoweredReturnEnd":
+    case "unpoweredFeedEnd":
+      // One series end is on its battery rail already and the other sits in a far rail: one connection closes the loop.
+      return "l4.s4.promptCloseLoop";
     case "unpoweredReturn":
     case "unpoweredFeed":
       return "l4.s4.promptPoweredRails";
@@ -913,10 +927,11 @@ export function railFeeds(bench: Bench): Record<RailId, RailFeed> {
     else if (net(rail) === net(bench.power.minus)) out[rail] = { feed: "jumper", carries: "minus" };
     else out[rail] = { feed: "none", carries: null };
   }
-  // With no rail bridged and no rail short, a rail of the other pair that the resistor joins to a battery rail is fed
-  // through the resistor: it is no longer unpowered, and it carries neither battery side outright.
+  // With no rail short, a rail of the other pair that the resistor joins to a battery rail is fed through the
+  // resistor: it is no longer unpowered, and it carries neither battery side outright. Each rail is read on its own:
+  // a jumper bridging the pair's other rail changes nothing for this one.
   const res = bench.placed.resistor;
-  if (bench.power && res && net(bench.power.plus) !== net(bench.power.minus) && !RAILS.some((rail) => out[rail].feed === "jumper")) {
+  if (bench.power && res && net(bench.power.plus) !== net(bench.power.minus)) {
     const battery = [net(bench.power.plus), net(bench.power.minus)];
     const r = [net(stripOf(res.a)), net(stripOf(res.b))];
     for (const rail of RAILS) {
@@ -936,13 +951,21 @@ export function bridgedRails(bench: Bench): 0 | 1 | 2 {
   const other = otherPower(bench.power);
   return ([other.plus, other.minus].filter((rail) => feeds[rail].feed === "jumper").length) as 0 | 1 | 2;
 }
+/** How many rails of the other pair are fed through the resistor: 0, 1, or 2 when a jumper joins the two. */
+export function resistorFedRails(bench: Bench): 0 | 1 | 2 {
+  if (!bench.power) return 0;
+  const feeds = railFeeds(bench);
+  const other = otherPower(bench.power);
+  return ([other.plus, other.minus].filter((rail) => feeds[rail].feed === "resistor").length) as 0 | 1 | 2;
+}
 /** Metal joins battery plus straight to battery minus. */
 export function railShort(bench: Bench): boolean {
   if (!bench.power) return false;
   const net = nets(bench.placed);
   return net(bench.power.plus) === net(bench.power.minus);
 }
-/** What jumpers have done to the pair without the battery. one / both: joined to the battery side each rail's own
+/** What jumpers have done to the pair without the battery (the pair's one name; each rail's own stripe follows
+ * railFeeds, so a rail fed through the resistor beside a bridged one keeps its stripe under the bridge's name). one / both: joined to the battery side each rail's own
  * printed mark names. oneCrossed / bothCrossed: joined to the opposite side. bothPlus / bothMinus: both rails joined
  * to one battery side. During a rail short every joined rail touches both sides, so only the count is reported. */
 export type OtherRails = "none" | "resistorFed" | "one" | "oneCrossed" | "both" | "bothCrossed" | "bothPlus" | "bothMinus";
@@ -983,7 +1006,10 @@ const OTHER_RAILS_ARIA: Record<Exclude<OtherRails, "none">, L4Key> = {
 export const otherRailsLabel = (bench: Bench): string => L4[OTHER_RAILS_LABEL[otherRails(bench)]];
 export function otherRailsAria(bench: Bench): string | null {
   const kind = otherRails(bench);
-  return kind === "none" ? null : L4[OTHER_RAILS_ARIA[kind]];
+  if (kind === "none") return null;
+  // A rail fed through the resistor beside a bridged one is said after the bridge's own line.
+  const mixed = kind !== "resistorFed" && resistorFedRails(bench) > 0;
+  return mixed ? `${L4[OTHER_RAILS_ARIA[kind]]} ${L4["l4.canvas.railResistorFedAria"]}` : L4[OTHER_RAILS_ARIA[kind]];
 }
 /** What to say when a bench change alters what the other pair carries: its new state, once, with the action that
  * made it. Nothing during a rail short (the cutoff line speaks), and nothing when the pair is as it was. */
@@ -991,9 +1017,10 @@ export function otherRailsLive(before: Bench, after: Bench): string | null {
   if (railShort(after)) return null;
   const was = railShort(before) ? null : otherRails(before);
   const now = otherRails(after);
-  if (was === now) return null;
+  // Under an unchanged bridge, a rail newly fed through the resistor is said on its own.
+  if (was === now) return now !== "none" && now !== "resistorFed" && resistorFedRails(after) > 0 && resistorFedRails(before) === 0 ? L4["l4.canvas.railResistorFedAria"] : null;
   if (now === "none") return was === null ? null : L4["l4.canvas.railUnpoweredLive"];
-  return L4[OTHER_RAILS_ARIA[now]];
+  return otherRailsAria(after);
 }
 /** The same board with the LED turned round. */
 const flippedLed = (placed: Placement): Placement => (placed.led ? { ...placed, led: { a: placed.led.b, b: placed.led.a } } : placed);
