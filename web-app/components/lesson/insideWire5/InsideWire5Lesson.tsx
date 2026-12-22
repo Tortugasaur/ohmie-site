@@ -10,7 +10,7 @@
 // ref and applies each action to it at once, so two actions in one tick both count in order. All learner-facing words
 // come from the copy contract. The QA route saves nothing.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { playSfx, playSoundFile, useSfxMuted } from "@/lib/curriculum/sfx";
 import { reviewSkipAllowed } from "@/lib/lesson/lessonGates";
@@ -321,12 +321,14 @@ export function InsideWire5Lesson() {
     );
   }
 
-  /** Locked stage controls say why: the "Controls locked" chip and the line under the rail's button. */
-  const lockedBy = (screen === "s2" || screen === "s4") && !live && !done ? "iw5-controls-locked il-lock-line" : undefined;
+  /** Locked stage controls say why: the "Controls locked" chip and, while it is on the page, the line under the
+   *  rail's button (a picked Predict or Why choice opens the button and takes that line away). */
+  const stageLocked = (screen === "s2" || screen === "s4") && !live && !done;
+  let lockLineShown = false;
   const stageLabel = screen === "s1" ? L2[s1SceneAriaKey(state)] : `${PANE_ARIA[screen]}. ${pill}.`;
   const caption = screen === "s3" ? s3CaptionKey(state) : null;
 
-  const benchPane = (
+  const benchPaneFor = (lockedBy: string | undefined) => (
     <div className="il-bench il5-bench iw5-bench" data-screen={screen} data-more-x={benchMore || undefined}>
       <div className="il-bench-top">
         <span className="il-pill" data-lit={lit ? "true" : "false"}>
@@ -335,7 +337,10 @@ export function InsideWire5Lesson() {
         </span>
         <span className="il-chips">{chips}</span>
       </div>
-      <Bench state={state} label={stageLabel} reduced={reduced} lockedBy={lockedBy} act={act} />
+      {/* The frame is the stage's own box under the status row: the sideways-scroll cues are drawn on its edges. */}
+      <div className="iw5-stage-frame">
+        <Bench state={state} label={stageLabel} reduced={reduced} lockedBy={lockedBy} act={act} />
+      </div>
       {screen === "s3" ? (
         // The caption arrives with the first inspected layer; its slot is held from the start so the stage never
         // changes size.
@@ -387,18 +392,21 @@ export function InsideWire5Lesson() {
   let rail: ReactNode;
   let primary: ReactNode;
   /** The standard footer: one button (Continue, the Screen 2 step button or Check fort extension) with its lock line. */
-  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void, action = "primary", describedBy?: string) => (
-    <div className="il-primary">
-      <button type="button" className="sio-btn sio-btn-primary" data-primary="true" data-action={action} aria-disabled={!ready} aria-describedby={ready ? undefined : lock ? "il-lock-line" : describedBy} onClick={() => ready && onPress()}>
-        {label}
-      </button>
-      {!ready && lock ? (
-        <p className="il-lock-line" id="il-lock-line">
-          {lock}
-        </p>
-      ) : null}
+  const footer = (label: string, ready: boolean, lock: string | null, onPress: () => void, action = "primary", describedBy?: string) => {
+    if (!ready && lock) lockLineShown = true;
+    return (
+      <div className="il-primary">
+        <button type="button" className="sio-btn sio-btn-primary" data-primary="true" data-action={action} aria-disabled={!ready} aria-describedby={ready ? undefined : lock ? "il-lock-line" : describedBy} onClick={() => ready && onPress()}>
+          {label}
+        </button>
+        {!ready && lock ? (
+          <p className="il-lock-line" id="il-lock-line">
+            {lock}
+          </p>
+        ) : null}
     </div>
-  );
+    );
+  };
   const goNext = () => act({ type: "continue" });
 
   if (screen === "s1") {
@@ -458,7 +466,8 @@ export function InsideWire5Lesson() {
       );
       primary = footer(L2["l2.s2.commitTest"], canAdvance(state), s2LockLine(state), () => act({ type: "advance" }));
     } else if (s2.step === "test") {
-      stepName = "iw5-test-text iw5-nudge";
+      // The nudge line is part of the step's name only while it is on the page.
+      stepName = s2Nudge(state) ? "iw5-test-text iw5-nudge" : "iw5-test-text";
       body = (
         <>
           {summary(true)}
@@ -666,8 +675,18 @@ export function InsideWire5Lesson() {
       </button>
     ) : null;
 
+  /** Keyboard focus on a stage control: the browser does not scroll a sideways-scrolling bench far enough to clear
+   *  the edge cue (or at all, for a control that is partly in view), so the lesson scrolls it whole into view. The
+   *  control's scroll margin (insideWire5.css) keeps its focus ring clear of the cue. A pointer press scrolls nothing. */
+  const showFocusedStageControl = (event: FocusEvent<HTMLElement>) => {
+    const el = event.target;
+    if (el.matches(".il-stage-wrap .il-hit:focus-visible")) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
+  const benchPane = benchPaneFor(stageLocked ? (lockLineShown ? "iw5-controls-locked il-lock-line" : "iw5-controls-locked") : undefined);
+
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root iw5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={ended ? "true" : undefined} data-reflow={textZoom > 1 ? "true" : undefined} style={textZoom > 1 ? { zoom: textZoom } : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root iw5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={ended ? "true" : undefined} data-reflow={textZoom > 1 ? "true" : undefined} onFocus={showFocusedStageControl} style={textZoom > 1 ? { zoom: textZoom } : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L2["l2.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>

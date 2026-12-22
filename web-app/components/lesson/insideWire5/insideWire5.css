@@ -232,17 +232,39 @@
   .iw5-root:not([data-reflow="true"]) .il-stage { width: max(566px, min(100%, calc((100dvh - 150px) * var(--il-arn, 1.63)))); }
 }
 
-/* The bench scrolls sideways (windows under about 590 px wide): a fade and an arrow on the edge that has more. */
-.iw5-root .iw5-bench[data-more-x]::before, .iw5-root .iw5-bench[data-more-x]::after {
-  position: absolute; top: 52px; bottom: 10px; width: 30px; z-index: 5; pointer-events: none;
+/* The stage's own box under the status row. It takes the stage's place in the bench column, so the stage is sized
+   exactly as before. */
+.iw5-root .iw5-stage-frame { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
+@media (max-width: 959px), (max-height: 535px) {
+  .iw5-root .iw5-stage-frame { flex: none; }
+}
+.iw5-root[data-reflow="true"] .iw5-stage-frame { flex: none; }
+
+/* The bench scrolls sideways (windows under about 615 px wide): a fade and an arrow on the edge that has more. The
+   cues are drawn on the stage frame, so they cover the stage alone and never the status chips above it (which wrap
+   onto a second row on a narrow window) or the caption under it. */
+.iw5-root .iw5-bench[data-more-x] .iw5-stage-frame::before, .iw5-root .iw5-bench[data-more-x] .iw5-stage-frame::after {
+  position: absolute; top: 0; bottom: 0; width: 30px; z-index: 5; pointer-events: none;
   display: none; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; color: #2F3440;
 }
-.iw5-root .iw5-bench[data-more-x~="right"]::after { content: "\203A"; display: flex; right: 0; background: linear-gradient(to right, rgba(243, 239, 229, 0), rgba(243, 239, 229, 0.94) 60%); border-radius: 0 18px 18px 0; }
-.iw5-root .iw5-bench[data-more-x~="left"]::before { content: "\2039"; display: flex; left: 0; background: linear-gradient(to left, rgba(243, 239, 229, 0), rgba(243, 239, 229, 0.94) 60%); border-radius: 18px 0 0 18px; }
+.iw5-root .iw5-bench[data-more-x~="right"] .iw5-stage-frame::after { content: "\203A"; display: flex; right: 0; background: linear-gradient(to right, rgba(243, 239, 229, 0), rgba(243, 239, 229, 0.94) 60%); }
+.iw5-root .iw5-bench[data-more-x~="left"] .iw5-stage-frame::before { content: "\2039"; display: flex; left: 0; background: linear-gradient(to left, rgba(243, 239, 229, 0), rgba(243, 239, 229, 0.94) 60%); }
 
-/* Keyboard focus on a choice inside a scrolling rail: the focused radio is the small input, so it carries the scroll
-   margin that keeps its whole card (and focus ring) clear of the rail's bottom fade and top edge. */
-.iw5-root .il-option input { scroll-margin-bottom: 56px; scroll-margin-top: 24px; }
+/* Keyboard focus is scrolled whole into view. The browser scrolls a focused control only far enough to show its box,
+   so each control carries a scroll margin for what is drawn around it or over it:
+   - any control: its focus ring (5 px), when the page itself scrolls;
+   - a control inside the scrolling rail (a choice's small radio input stands for its whole card, and the reconcile
+     choices, Engineering depth and the hint buttons count too): the rail's 36 px bottom fade and its top edge;
+   - a stage control on a sideways-scrolling bench: the 30 px edge cue, its focus ring and halo. */
+.iw5-root :is(a, button, input) { scroll-margin: 12px; }
+.iw5-root .il-card-body :is(a, button, input) { scroll-margin-bottom: 56px; scroll-margin-top: 24px; }
+.iw5-root .il-stage-wrap .il-hit { scroll-margin: 12px 40px; }
+/* Engineering depth is the last line of the rail, 5 px or less above its edge on a short window: its ring sits 1 px
+   closer so the whole ring stays inside the rail. */
+.iw5-root .il-depth-toggle:focus-visible { outline-offset: 1px; }
+/* The top bar's two buttons sit 2 px under the window's top edge: their focus ring is drawn inside the button, where
+   none of it is cut off. */
+.iw5-root .sio-chrome :is(a, button):focus-visible { outline-offset: -3px; }
 
 @media (forced-colors: active) {
   .iw5-root .il-option:has(input:focus-visible), .iw5-root .il-option-btn:focus-visible { outline-color: Highlight; }
@@ -263,9 +285,9 @@
      their own colours; the rack cells stay in the system colours so the picked cell's name is readable. */
   .iw5-root[data-ended="true"] .iw5-cell[aria-disabled="true"] { forced-color-adjust: auto; border: 2px dashed GrayText; background: Canvas; color: ButtonText; }
   .iw5-root[data-ended="true"] .iw5-cell[aria-disabled="true"][aria-pressed="true"] { border: 4px solid Highlight; }
-  .iw5-root .iw5-bench[data-more-x~="right"]::after, .iw5-root .iw5-bench[data-more-x~="left"]::before { background: Canvas; color: CanvasText; width: 22px; }
-  .iw5-root .iw5-bench[data-more-x~="right"]::after { border-left: 2px dashed CanvasText; }
-  .iw5-root .iw5-bench[data-more-x~="left"]::before { border-right: 2px dashed CanvasText; }
+  .iw5-root .iw5-bench[data-more-x~="right"] .iw5-stage-frame::after, .iw5-root .iw5-bench[data-more-x~="left"] .iw5-stage-frame::before { background: Canvas; color: CanvasText; width: 22px; }
+  .iw5-root .iw5-bench[data-more-x~="right"] .iw5-stage-frame::after { border-left: 2px dashed CanvasText; }
+  .iw5-root .iw5-bench[data-more-x~="left"] .iw5-stage-frame::before { border-right: 2px dashed CanvasText; }
   /* The bench art keeps its own colours while the bench under it turns to the system Canvas. On a dark palette the
      slate jacket, its collars, the return wires, the clip leads and the open clip jaws would sink into it, so on the
      bench their edges take the system text colour (3:1 or more against Canvas on every palette). The rack cells and
