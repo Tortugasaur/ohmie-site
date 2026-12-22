@@ -45,6 +45,12 @@
 //   focus-led-*              keyboard focus on the LED in three palettes at 1101x700, 1280x640 and 960x681, on every
 //                            bench it can land on (locked, live, lit by Enter, solved, skipped): the cradle is the
 //                            mark, 3 px, drawn on all four sides and 3:1 against what lies beside it on the screenshot
+//   focus-rings-*            keyboard focus on the switch and both clips beside a Professor, guide or hint ring, three
+//                            palettes at 960x540, 1024x512, 640x360, 1280x640 and 1440x900: the outline, corners
+//                            included, 1 px or more inside the ring's line and backing, and drawn whole
+//   rocker-forced-*          the rocker in forced light and dark on all five screens, live, locked, lit and under
+//                            the pointer: system-colour paddles with a text-colour edge, inside the switch's border;
+//                            Screen 3's static switch keeps a frame
 //   label-clearance-*        every label 1 px clear of wire strokes, holder, housing, card, rings, controls, jaws,
 //                            insets and other labels at 960x681, 1024x768, 1101x700 and 1280x640, every turn
 //   rings-*                  guide, hint and Professor rings in three palettes: colour, backing, dashes, and 3:1
@@ -4457,6 +4463,207 @@ async function benchWalk(d, look) {
     await look(`${where} lit`, { rings: [] });
     if (n < MARKERS) await d.act("next-marker");
   }
+}
+
+// Keyboard focus against the rings (Neon e6538, Darren e6544, Astra e6535): with a ring round the switch or a clip,
+// the control's focus outline, corners included, stays inside the ring's line and its backing by 1 px or more in
+// every direction, and the outline is drawn whole, at 960x540, 1024x512, 640x360, 1280x640 and 1440x900.
+const FOCUS_RING_SIZES = [[960, 540], [1024, 512], [640, 360], [1280, 640], [1440, 900]];
+const FOCUS_RING_CONTROL = { switch: '[data-control="switch"]', plusClip: '[data-clip="plus"]', minusClip: '[data-clip="minus"]' };
+for (const mode of PALETTES) {
+  gate(`focus-rings-${mode.id}`, { width: 1280, height: 640, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 600000 }, async ({ t, d, page, shot }) => {
+    const least = {};
+    const seen = new Set();
+    await benchWalk(d, async (where, { rings }) => {
+      const parts = rings.map((r) => r.split(" ").at(-1)).filter((part) => FOCUS_RING_CONTROL[part]);
+      if (!parts.length) return;
+      for (const [width, height] of FOCUS_RING_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(140);
+        for (const part of parts) {
+          const at = `${where}, ${part} at ${width}x${height}`;
+          const m = await page.evaluate(
+            ([part, sel]) => {
+              const el = document.querySelector(sel);
+              const ring = document.querySelector(`.owl-ring[data-part="${part}"]`);
+              if (!el || !ring) return null;
+              el.scrollIntoView({ block: "center" });
+              el.focus({ preventScroll: true, focusVisible: true });
+              const cs = getComputedStyle(el);
+              const r = el.getBoundingClientRect();
+              const px = (v, side) => (v.endsWith("%") ? (side * parseFloat(v)) / 100 : parseFloat(v));
+              const rad = Math.min(px(cs.borderTopLeftRadius, Math.min(r.width, r.height)), Math.min(r.width, r.height) / 2);
+              const grow = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+              const line = ring.querySelector(".owl-ring-line");
+              const back = ring.querySelector(".owl-ring-back");
+              const k = line.getScreenCTM().a;
+              const c = line.getScreenCTM();
+              const cx = c.a * line.cx.baseVal.value + c.c * line.cy.baseVal.value + c.e;
+              const cy = c.b * line.cx.baseVal.value + c.d * line.cy.baseVal.value + c.f;
+              const radius = Math.hypot(c.a, c.b) * line.r.baseVal.value;
+              const scale = Math.hypot(c.a, c.b);
+              const w = (e) => parseFloat(getComputedStyle(e).strokeWidth) * (getComputedStyle(e).vectorEffect === "non-scaling-stroke" ? 1 : scale);
+              // The outline's farthest point from the ring's centre: its four corner arcs.
+              const hx = r.width / 2 + grow;
+              const hy = r.height / 2 + grow;
+              const R = rad > 0 ? rad + grow : 0;
+              const mx = r.left + r.width / 2;
+              const my = r.top + r.height / 2;
+              let reach = 0;
+              for (const sx of [-1, 1]) for (const sy of [-1, 1]) reach = Math.max(reach, Math.hypot(mx + sx * (hx - R) - cx, my + sy * (hy - R) - cy) + R);
+              return {
+                focused: document.activeElement === el && el.matches(":focus-visible"),
+                box: [r.left, r.top, r.right, r.bottom],
+                rad,
+                outline: { color: cs.outlineColor, w: parseFloat(cs.outlineWidth), offset: parseFloat(cs.outlineOffset), style: cs.outlineStyle },
+                reach: +reach.toFixed(2),
+                ring: { radius: +radius.toFixed(2), line: +w(line).toFixed(2), back: +w(back).toFixed(2), k },
+                canvas: (() => { const e = document.createElement("span"); e.style.color = "Canvas"; document.body.append(e); const v = getComputedStyle(e).color; e.remove(); return v; })(),
+              };
+            },
+            [part, FOCUS_RING_CONTROL[part]],
+          );
+          t.ok(!!m && m.focused, `${at}: the control takes keyboard focus beside its ring`, JSON.stringify(m && m.focused));
+          if (!m) continue;
+          await d.settle(60);
+          const toLine = +(m.ring.radius - m.ring.line / 2 - m.reach).toFixed(2);
+          const toBack = +(m.ring.radius - m.ring.back / 2 - m.reach).toFixed(2);
+          t.ok(toLine >= 1 && toBack >= 1, `${at}: the focus outline, corners included, is 1 px or more inside the ring's line and its backing`, `line ${toLine} px, backing ${toBack} px (outline reaches ${m.reach} px, ring radius ${m.ring.radius} px, line ${m.ring.line} px, backing ${m.ring.back} px)`);
+          const png = decodePng(await page.screenshot());
+          const by = m.outline.offset + m.outline.w / 2;
+          const want = mode.forced ? paintedOn(m.outline.color, rgbOf(m.canvas)) : rgbOf(m.outline.color);
+          const px = focusPixels(png, { box: [m.box[0] - by, m.box[1] - by, m.box[2] + by, m.box[3] + by], rad: m.rad + by, w: m.outline.w }, want);
+          t.ok(Object.values(px.drawn).every((v) => v >= 0.7) && px.outside.share >= 0.7 && px.outside.median >= MIN_CONTRAST, `${at}: on the screenshot the focus outline is drawn on all four sides and reads ${MIN_CONTRAST}:1 against what lies outside it`, JSON.stringify(px));
+          const key = `${part} ${width}x${height}`;
+          if (!least[key] || toBack < least[key].backing) least[key] = { line: toLine, backing: toBack, where };
+          seen.add(part);
+          if (width === 960 && !least[`shot ${part} ${where.slice(0, 2)}`]) {
+            least[`shot ${part} ${where.slice(0, 2)}`] = { backing: -Infinity };
+            await shot(`${where}-${part}-960x540`.replace(/[^a-z0-9]+/gi, "-"));
+          }
+          await page.evaluate(() => document.activeElement?.blur());
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await d.settle(120);
+    });
+    t.eq([...seen].sort(), ["minusClip", "plusClip", "switch"], "the switch and both clips were focused beside a ring");
+    t.note("leastClearancePx", Object.fromEntries(Object.entries(least).filter(([k]) => !k.startsWith("shot"))));
+  });
+}
+
+// The rocker in forced colours (Neon e6538, Darren e6544): on all five screens, live, locked, lit and with the pointer
+// over it, both paddles are system colours with a text-colour edge that reads on Canvas, they differ from each other,
+// and they lie inside the switch's border; Screen 3's switch takes no input and keeps a text-colour frame.
+for (const scheme of ["light", "dark"]) {
+  gate(`rocker-forced-${scheme}`, { width: 1280, height: 800, forced: true, reduced: true, scheme, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const probe = () =>
+      page.evaluate(() => {
+        const sys = (name) => { const el = document.createElement("span"); el.style.color = name; document.body.append(el); const v = getComputedStyle(el).color; el.remove(); return v; };
+        const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+        const buttons = [...document.querySelectorAll(".il-stage .il-hit-switch")].map((e) => ({ box: box(e), border: parseFloat(getComputedStyle(e).borderTopWidth), color: getComputedStyle(e).borderTopColor, id: e.dataset.control }));
+        return {
+          sys: { Canvas: sys("Canvas"), CanvasText: sys("CanvasText") },
+          housings: [...document.querySelectorAll(".il-stage .owl-housing")].map((h) => ({ box: box(h), fill: getComputedStyle(h).fill, stroke: getComputedStyle(h).stroke })),
+          rockers: [...document.querySelectorAll(".il-stage .il5-rocker")].map((g) => {
+            const [bezel, left, right] = g.querySelectorAll(":scope > rect");
+            const paddle = (e) => ({ box: box(e), fill: getComputedStyle(e).fill, stroke: getComputedStyle(e).stroke, w: parseFloat(getComputedStyle(e).strokeWidth) });
+            const b = box(bezel);
+            const mid = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+            const button = buttons.find((u) => mid[0] > u.box[0] && mid[0] < u.box[2] && mid[1] > u.box[1] && mid[1] < u.box[3]) ?? null;
+            return { bezel: { box: b, fill: getComputedStyle(bezel).fill }, left: paddle(left), right: paddle(right), button, glyphs: [getComputedStyle(g.querySelector("circle")).stroke, getComputedStyle(g.querySelector("line")).stroke] };
+          }),
+        };
+      });
+    let rockers = 0;
+    const look = async (where, { count, buttons }) => {
+      for (const [width, height] of [[1280, 800], [1440, 900], [960, 681], [1280, 640]]) {
+        await page.setViewportSize({ width, height });
+        await page.mouse.move(2, 2);
+        await page.evaluate(() => document.activeElement?.blur());
+        await d.settle(160);
+        let b = await probe();
+        t.eq([b.rockers.length, b.rockers.filter((r) => r.button).length], [count, buttons], `${where} at ${width}x${height}: the rockers on the stage and how many are controls`);
+        const canvas = rgbOf(b.sys.Canvas);
+        const text = rgbOf(b.sys.CanvasText);
+        for (const hover of [false, true]) {
+          if (hover && !buttons) continue;
+          if (hover) {
+            const u = b.rockers.find((r) => r.button).button.box;
+            await page.mouse.move((u[0] + u[2]) / 2, u[3] - 6);
+            await d.settle(120);
+            b = await probe();
+          }
+          const png = decodePng(await page.screenshot());
+          b.rockers.forEach((r, i) => {
+            if (hover && i !== b.rockers.findIndex((x) => x.button)) return;
+            const at = `${where} at ${width}x${height}, rocker ${i + 1}${hover ? ", pointer over it" : ""}`;
+            rockers += 1;
+            const fills = [r.left.fill, r.right.fill].sort();
+            t.eq(fills, [b.sys.Canvas, b.sys.CanvasText].sort(), `${at}: one paddle is Canvas and the other CanvasText`);
+            t.eq([r.left.stroke, r.right.stroke, r.left.w >= 1.2, r.right.w >= 1.2], [b.sys.CanvasText, b.sys.CanvasText, true, true], `${at}: both paddles have a CanvasText edge of 1.2 px or more`);
+            t.eq(r.glyphs.map((g) => g === b.sys.Canvas || g === b.sys.CanvasText), [true, true], `${at}: the O and I marks are system colours`);
+            // Pixels: the middle of each paddle's outer edge is the text colour, 3:1 on Canvas; inside, the paddles differ.
+            const edges = [
+              [r.left.box[0], (r.left.box[1] + r.left.box[3]) / 2],
+              [r.right.box[2], (r.right.box[1] + r.right.box[3]) / 2],
+              [(r.left.box[0] + r.left.box[2]) / 2, r.left.box[3]],
+              [(r.right.box[0] + r.right.box[2]) / 2, r.right.box[3]],
+            ].map(([x, y]) => nearestAt(png, [x, y], text).c);
+            const edge = edges.map((c) => +contrast(c, canvas).toFixed(2));
+            t.ok(edge.every((v) => v >= MIN_CONTRAST), `${at}: on the screenshot each paddle's edge reads ${MIN_CONTRAST}:1 on Canvas`, JSON.stringify(edge));
+            const inner = (p) => png.pixel(Math.round(p.box[0] + (p.box[2] - p.box[0]) * 0.5), Math.round(p.box[1] + (p.box[3] - p.box[1]) * 0.2));
+            const two = +contrast(inner(r.left), inner(r.right)).toFixed(2);
+            t.ok(two >= MIN_CONTRAST, `${at}: on the screenshot the two paddles differ by ${MIN_CONTRAST}:1`, String(two));
+            if (r.button) {
+              const u = r.button;
+              const room = Math.min(...[r.left, r.right].flatMap((p) => [p.box[0] - (u.box[0] + u.border), p.box[1] - (u.box[1] + u.border), u.box[2] - u.border - p.box[2], u.box[3] - u.border - p.box[3]]));
+              t.ok(room >= 0.5, `${at}: both paddles lie inside the switch's border`, `${room.toFixed(2)} px`);
+              const bezel = Math.min(r.bezel.box[0] - u.box[0], u.box[2] - r.bezel.box[2]);
+              t.ok(bezel >= 0, `${at}: the rocker's bezel does not run past the switch's border`, `${bezel.toFixed(2)} px`);
+            } else {
+              const h = b.housings.find((x) => r.bezel.box[0] > x.box[0] && r.bezel.box[2] < x.box[2]);
+              t.eq([h?.fill, h?.stroke], [b.sys.Canvas, b.sys.CanvasText], `${at}: a switch that takes no input keeps a text-colour frame on its housing`);
+            }
+          });
+        }
+        if (width === 1440 || width === 960) await shot(`${where}-${width}x${height}`.replace(/[^a-z0-9]+/gi, "-"));
+      }
+      await page.mouse.move(2, 2);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await d.settle(140);
+    };
+    await look("s1 start", { count: 2, buttons: 2 });
+    await d.flipBulb();
+    await d.sw();
+    await look("s1 both on", { count: 2, buttons: 2 });
+    await d.primary();
+    await d.waitScreen("s2");
+    await look("s2 predict, locked", { count: 1, buttons: 1 });
+    await d.toS2Test();
+    await look("s2 test, live", { count: 1, buttons: 1 });
+    if (!(await d.snap()).sw) await d.sw();
+    await d.flip();
+    await d.flip();
+    await d.primary();
+    await d.poke('[data-reconcile="0"]');
+    await d.primary();
+    await d.waitScreen("s3");
+    await look("s3 clues, a static tester", { count: 1, buttons: 0 });
+    await d.passS3();
+    await look("s4 before the check, locked", { count: 1, buttons: 1 });
+    await d.profCheck();
+    await look("s4 repair, live", { count: 1, buttons: 1 });
+    await d.sw();
+    await look("s4 repair, switched off", { count: 1, buttons: 1 });
+    await d.sw();
+    await d.flip();
+    await look("s4 solved, lit", { count: 1, buttons: 1 });
+    await d.primary();
+    await d.waitScreen("s5");
+    await look("s5 marker 1, live", { count: 1, buttons: 1 });
+    t.ok(rockers >= 80, "rockers were measured on all five screens", String(rockers));
+  });
 }
 
 for (const mode of PALETTES) {

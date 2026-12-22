@@ -17,7 +17,7 @@ import {
   SMALL_PROTECTION,
   STAGE_H,
   STAGE_W,
-  SWITCH_MIN_PX,
+  SWITCH_HIT,
   clipCenter,
   frameTransform,
   jawBox,
@@ -36,7 +36,10 @@ import { Doorway, HolderArt, INK, LedArt, LoopLabel, LoopMarks, LoopRocker, Plus
 
 // ── Controls ─────────────────────────────────────────────────────────────────────
 
-function SwitchButton({ center, on, locked, label, id, onToggle }: { center: Pt; on: boolean; locked: boolean; label: string; id: string; onToggle: () => void }) {
+function SwitchButton({ at, on, locked, label, id, onToggle }: { at: Placement; on: boolean; locked: boolean; label: string; id: string; onToggle: () => void }) {
+  const center = switchCenter(at);
+  // The button is SWITCH_HIT of the loop's units and never under SWITCH_MIN_PX (the shared min-width), so on a large
+  // stage its border clears the rocker's paddles.
   return (
     <button
       type="button"
@@ -46,7 +49,7 @@ function SwitchButton({ center, on, locked, label, id, onToggle }: { center: Pt;
       aria-disabled={locked || undefined}
       className="il-hit il-hit-switch"
       data-control={id}
-      style={over(center.x, center.y, STAGE_W, STAGE_H, SWITCH_MIN_PX, SWITCH_MIN_PX)}
+      style={over(center.x, center.y, STAGE_W, STAGE_H, SWITCH_HIT * at.k, SWITCH_HIT * at.k)}
       onClick={() => {
         if (!locked) onToggle();
       }}
@@ -124,8 +127,8 @@ export function BenchScene({ label, lamp, tester, ledLit, onFlipBulb, onLamp, on
   const overlay = (
     <>
       <WordedButton id="flip-bulb" center={S1.flip} text={L3["l3.s1.flipBulbBtn"]} locked={false} onPress={onFlipBulb} />
-      <SwitchButton id="bulb-switch" center={switchCenter(S1.bulb)} on={lamp.on} locked={false} label={L3["l3.s1.bulbSwitchAria"]} onToggle={onLamp} />
-      <SwitchButton id="led-switch" center={switchCenter(S1.tester)} on={tester.on} locked={false} label={L3["l3.s1.ledSwitchAria"]} onToggle={onSwitch} />
+      <SwitchButton id="bulb-switch" at={S1.bulb} on={lamp.on} locked={false} label={L3["l3.s1.bulbSwitchAria"]} onToggle={onLamp} />
+      <SwitchButton id="led-switch" at={S1.tester} on={tester.on} locked={false} label={L3["l3.s1.ledSwitchAria"]} onToggle={onSwitch} />
     </>
   );
   return (
@@ -210,7 +213,7 @@ export function LoopScene({ screen, label, at, tester, lit, locked, switchLabel,
       ) : null}
       {clips ? <ClipButton id="plus" center={clipCenter("plus", at)} jaw={jawBox("plus", at)} name={clips.plus} on={tester.clips.plus} locked={locked} asSwitch={clipSwitch} onToggle={() => onClip?.("plus")} /> : null}
       {clips ? <ClipButton id="minus" center={clipCenter("minus", at)} jaw={jawBox("minus", at)} name={clips.minus} on={tester.clips.minus} locked={locked} asSwitch={clipSwitch} onToggle={() => onClip?.("minus")} /> : null}
-      <SwitchButton id="switch" center={switchCenter(at)} on={tester.on} locked={locked} label={switchLabel} onToggle={onSwitch} />
+      <SwitchButton id="switch" at={at} on={tester.on} locked={locked} label={switchLabel} onToggle={onSwitch} />
     </>
   );
   // The LED's ring is a frame round its cradle, drawn with the card under the LED; the others are round, on top.

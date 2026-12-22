@@ -98,10 +98,20 @@
      has keyboard focus: then the focus outline is its edge. */
   .owl-housing { fill: Canvas; stroke: Canvas; }
   .owl-root[data-bench-lit="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing, .owl-root.il5-root[data-ended="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing { stroke: CanvasText; }
-  /* The rocker's dark bezel is wider than the switch's 48 px button at larger stage scales, where it ran through the
-     border into the gap under the focus outline: here it is the page colour, and the two halves sit inside the
-     border. */
+  /* Screen 3's tester is a picture with no switch control: its housing keeps the text-colour edge. */
+  .owl-root .il-stage:not(:has(.il-hit-switch)) .owl-housing { stroke: CanvasText; }
+  /* The rocker is drawn in system colours (Neon e6538, Darren e6544): no bezel, the raised paddle the page colour, the
+     recessed one the text colour, each with a text-colour edge that keeps its width at every stage scale, and the
+     O and I marks in the colour that reads on their paddle. The shared art's fills are matched by value. */
   .owl-root .il5-rocker > rect:first-child { fill: Canvas; }
+  .owl-root .il5-rocker > rect:nth-child(2), .owl-root .il5-rocker > rect:nth-child(3) { stroke: CanvasText; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+  .owl-root .il5-rocker > rect[fill="#F3F1EC"], .owl-root .il5-rocker > rect[fill="#A9A59D"] { fill: Canvas; }
+  .owl-root .il5-rocker > rect[fill="#57524B"] { fill: CanvasText; }
+  .owl-root .il5-rocker > rect:nth-child(4) { display: none; }
+  .owl-root .il5-rocker > [stroke="#2A2724"] { stroke: CanvasText; }
+  .owl-root .il5-rocker > [stroke="#F8FAFC"] { stroke: Canvas; }
+  /* The pointer over a switch leaves the paddles as they are. */
+  .owl-root .il-hit.il-hit-switch:hover { background: transparent; }
   /* Rings and Professor's sweep: the page colour under them (dashed like the line under a dashed hint ring, so its
      gaps show and the line keeps a page-colour edge on the holder's pale art) and the link colour on top, which is
      neither the focus colour nor a control's outline colour. */
@@ -118,9 +128,13 @@
   .owl-clue-mark[data-state="done"] .owl-clue-glyph { fill: Canvas; }
   /* A lit bench takes no input and its rays reach past the controls' outlines: locked outlines step back. */
   .owl-root[data-bench-lit="true"] .il-hit[aria-disabled="true"] { forced-color-adjust: none; border-color: transparent; }
-  /* A clip's outline is round, so it sits inside the ring drawn round the clip. */
-  .owl-root .il-hit.il-hit-clip { border-radius: 50%; }
 }
+
+/* A clip's button is round and the switch's has 24 px corners (round at 48 px), in every palette: their focus
+   outlines then reach 27 and 29 px from the centre in every direction and stay inside the ring drawn round the part,
+   corners included (Neon e6538, Darren e6544). */
+.owl-root .il-hit.il-hit-clip { border-radius: 50%; }
+.owl-root .il-hit.il-hit-switch { border-radius: 24px; }
 
 /* Top bar: Exit and the sound button are 44 px in a 48 px bar that clips, so their 3 px focus ring is drawn inside them. */
 .owl-root.il5-root .sio-exit:focus-visible,

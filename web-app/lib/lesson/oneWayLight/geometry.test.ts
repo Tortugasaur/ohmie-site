@@ -34,7 +34,10 @@ import {
   SMALL_PROTECTION,
   STAGE_H,
   STAGE_W,
+  SWITCH,
   SWITCH_MIN_PX,
+  switchBox,
+  SWITCH_HIT,
   TURN,
   boxesOverlap,
   calloutBox,
@@ -326,12 +329,30 @@ describe("the LED's control: outline, focus mark and ring", () => {
     }
   });
 
-  it("the switch ring and its widest backing clear the middle of each side of the switch focus outline", () => {
-    // Focus is a 3 px outline 2 px off the button; a hint ring's backing is 8 units wide in forced colours.
+  it("a focused clip or switch stays inside its ring and the ring's widest backing, corners included (Neon e6538, Darren e6544)", () => {
+    // Focus is a 3 px outline 2 px off the button; a hint ring's backing is 8 units wide in forced colours. A clip's
+    // button is round. The switch's has 24 px corners, so its outline's far point is a corner arc.
+    const SWITCH_CORNER_PX = 24;
     for (const scale of SCALES) {
-      const outline = Math.max(SWITCH_MIN_PX, SWITCH_MIN_PX * scale) / 2 + 2 + 3;
-      expect((PART_RING.switch.r - 4) * scale - outline).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+      const clip = Math.max(CLIP_MIN_PX, CLIP_MIN_PX * scale) / 2 + 2 + 3;
+      for (const id of ["plusClip", "minusClip"] as const) expect((PART_RING[id].r - 4) * scale - clip, `${id} at ${scale}`).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+      const half = Math.max(SWITCH_MIN_PX, SWITCH_HIT * scale) / 2;
+      const reach = (half - SWITCH_CORNER_PX) * Math.SQRT2 + SWITCH_CORNER_PX + 2 + 3;
+      expect((PART_RING.switch.r - 4) * scale - reach, `switch at ${scale}`).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
     }
+  });
+
+  it("the switch's border clears the rocker's paddles and bezel at every stage scale, and stays inside the housing (Neon e6538)", () => {
+    // The shared rocker: paddles 54 x 28 units, bezel 60 x 34. The button's border is 2 px in forced colours.
+    for (const k of [0.8, 1])
+      for (const scale of [0.6, 0.67, 0.7, 0.75, 0.8, 0.88, 0.94, 1, 1.1, 1.2, 1.3]) {
+        const box = switchBox({ cx: 0, cy: 0, plus: "left", k }, scale);
+        const half = ((box.right - box.left) / 2) * scale;
+        expect(half * 2, `k ${k} at ${scale}`).toBeGreaterThanOrEqual(SWITCH_MIN_PX - 0.001);
+        expect(half - 2 - 27 * k * scale, `paddles, k ${k} at ${scale}`).toBeGreaterThanOrEqual(1.5);
+        expect(half - 30 * k * scale, `bezel, k ${k} at ${scale}`).toBeGreaterThanOrEqual(0);
+        if (SWITCH_HIT * k * scale >= SWITCH_MIN_PX) expect(SWITCH.half * k * scale - half, `housing, k ${k} at ${scale}`).toBeGreaterThanOrEqual(4);
+      }
   });
 
   it("rings stay on the stage at every turn, and no two rings touch", () => {

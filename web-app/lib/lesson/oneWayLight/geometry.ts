@@ -17,6 +17,10 @@ export const STAGE_H = 560;
 export const CLIP_MIN_PX = 44;
 export const CLUE_MIN_PX = 44;
 export const SWITCH_MIN_PX = 48;
+/** The switch button's side in frame units of its loop: wider than the rocker's bezel (60), inside the housing (76).
+ * On a small stage the button keeps SWITCH_MIN_PX; on a large one it grows with the art, so its border never cuts
+ * the rocker's paddles (Neon e6538, Darren e6544). */
+export const SWITCH_HIT = 64;
 export const FLIP_MIN_PX = 48;
 /** Controls keep at least this many CSS px between their boxes. */
 export const HIT_CLEAR_PX = 8;
@@ -182,9 +186,10 @@ export type PartId = "led" | "switch" | "plusClip" | "minusClip" | "batteryPlus"
 export const PART_RING: Record<Exclude<PartId, "led">, { at: Pt; r: number }> = {
   // 55, so the ring and its backing clear the switch focus outline (29 px from the centre) at stage scale 0.6.
   switch: { at: { x: SWITCH.x, y: SWITCH.y }, r: 55 },
-  // 40, so a round 44 px clip button's outline sits inside the ring at every stage scale from 0.6 up.
-  plusClip: { at: LOOP_CLIPS.plus, r: 40 },
-  minusClip: { at: LOOP_CLIPS.minus, r: 40 },
+  // 51, so a round 44 px clip button's focus outline (2 px off, 3 px wide: 27 px from the centre) sits inside the ring
+  // and its widest backing at every stage scale from 0.6 up (Neon e6538, Darren e6544).
+  plusClip: { at: LOOP_CLIPS.plus, r: 51 },
+  minusClip: { at: LOOP_CLIPS.minus, r: 51 },
   batteryPlus: { at: { x: HOLDER.plusMark.x, y: HOLDER.plusMark.y }, r: 20 },
 };
 
@@ -282,10 +287,12 @@ export interface Control {
 }
 
 const controlBox = (center: Pt, scale: number, minPx: number): Box => hitBox(center, scale, minPx, minPx);
+/** The switch button of a loop on the stage: SWITCH_HIT of the loop's own units, never under SWITCH_MIN_PX. */
+export const switchBox = (at: Placement, scale: number): Box => hitBox(switchCenter(at), scale, SWITCH_HIT * at.k, SWITCH_MIN_PX);
 
 /** Every control of a loop scene at a stage scale, as it is hit in the browser. */
 export function loopControls(at: Placement, scale: number, opts: { clips: boolean; led: boolean }): Control[] {
-  const controls: Control[] = [{ id: "switch", box: controlBox(switchCenter(at), scale, SWITCH_MIN_PX) }];
+  const controls: Control[] = [{ id: "switch", box: switchBox(at, scale) }];
   if (opts.led) controls.push({ id: "led", box: controlBox(ledHitCenter(at), scale, FLIP_MIN_PX) });
   if (opts.clips) for (const id of ["plus", "minus"] as ClipId[]) controls.push({ id: `clip-${id}`, box: controlBox(clipCenter(id, at), scale, CLIP_MIN_PX) });
   return controls;
@@ -298,13 +305,21 @@ export function loopControls(at: Placement, scale: number, opts: { clips: boolea
 // widest stroke, WIRE_STROKE_MAX), the holder, the switch housing, the card, a ring, a control or another label.
 
 type LabelId = "holder" | "switch" | "protection";
-const BASE_LABELS: Record<"left" | "bottom", Record<LabelId, CalloutBox>> = {
+const BASE_LABELS: Record<"left" | "bottom" | "top", Record<LabelId, CalloutBox>> = {
   left: {
     holder: { x: -6, y: 40, w: 104, to: { x: -16, y: 52 } },
     switch: { x: 138, y: 150, w: 96, anchor: "end", to: { x: 162, y: 162 } },
     protection: { x: -94, y: -164, w: 142, anchor: "end", to: { x: -28.6, y: -121 } },
   },
   bottom: {
+    holder: { x: 40, y: -30, w: 104, to: { x: 100, y: 16 } },
+    switch: { x: 62, y: -126, w: 96, to: { x: 150, y: -162 } },
+    // Plus on the bottom: the label grows down toward the plus clip's ring on a small stage, so it sits a little higher.
+    protection: { x: -96, y: 108, w: 142, to: { x: -105, y: 34 } },
+  },
+  // Plus on the top, given as for plus on the bottom and turned half way round: there the label grows toward the
+  // holder, so it keeps its place.
+  top: {
     holder: { x: 40, y: -30, w: 104, to: { x: 100, y: 16 } },
     switch: { x: 62, y: -126, w: 96, to: { x: 150, y: -162 } },
     protection: { x: -96, y: 115, w: 142, to: { x: -105, y: 34 } },
@@ -321,7 +336,7 @@ const halfTurn = (spec: CalloutBox): CalloutBox => ({
 
 /** The three loop labels on the stage for a placement. */
 export function loopLabels(at: Placement): Record<LabelId, CalloutBox> {
-  const base = BASE_LABELS[at.plus === "left" || at.plus === "right" ? "left" : "bottom"];
+  const base = BASE_LABELS[at.plus === "left" || at.plus === "right" ? "left" : at.plus];
   const turned = at.plus === "right" || at.plus === "top";
   const out = {} as Record<LabelId, CalloutBox>;
   for (const id of Object.keys(base) as LabelId[]) {
