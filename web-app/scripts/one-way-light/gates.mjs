@@ -665,8 +665,8 @@ function rendered(page) {
  * them, no raised jaw sits on another control, no label box sits on a control, a jaw or another label, and everything
  * is inside the stage and the viewport.
  */
-function geoProbe(page) {
-  return page.evaluate(() => {
+function geoProbe(page, { scroll = false } = {}) {
+  return page.evaluate((scroll) => {
     const name = (el) => el.dataset.clip ?? el.dataset.clue ?? el.dataset.control ?? "hit";
     const isControl = ".il-stage .il-hit, .il-stage .owl-stage-btn";
     const hits = [...document.querySelectorAll(isControl)].map((el) => ({ el, r: el.getBoundingClientRect(), name: name(el), owner: name(el) }));
@@ -678,14 +678,25 @@ function geoProbe(page) {
     const gap = (a, b) => Math.max(Math.max(a.left, b.left) - Math.min(a.right, b.right), Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
 
     const misses = [];
+    const home = [scrollX, scrollY];
     for (const { el, r, name: n } of hits) {
       const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
       const k = Math.max(3, rad * 0.3 + 2);
       const pts = [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2], [r.left + r.width / 2, r.top + 2], [r.left + r.width / 2, r.bottom - 2], [r.left + k, r.top + k], [r.right - k, r.top + k], [r.left + k, r.bottom - k], [r.right - k, r.bottom - k], [r.left + r.width / 2, r.top + r.height / 2]];
+      // On a page that scrolls (zoom), each control is brought into view for its own hit test.
+      let dx = 0;
+      let dy = 0;
+      if (scroll) {
+        el.scrollIntoView({ block: "center", inline: "center" });
+        const now = el.getBoundingClientRect();
+        dx = now.left - r.left;
+        dy = now.top - r.top;
+      }
       for (const [x, y] of pts) {
-        const got = document.elementFromPoint(x, y)?.closest(isControl);
+        const got = document.elementFromPoint(x + dx, y + dy)?.closest(isControl);
         if (got !== el) misses.push(`${n}@${x.toFixed(0)},${y.toFixed(0)}`);
       }
+      if (scroll) scrollTo(home[0], home[1]);
     }
     const tight = [];
     let minGap = Infinity;
@@ -705,7 +716,7 @@ function geoProbe(page) {
     const frameHits = [];
     for (const f of frames) for (const o of [...hits, ...jaws]) if (cut(f.r, o.r)) frameHits.push(`${f.name} x ${o.name}`);
     const stage = document.querySelector(".il-stage").getBoundingClientRect();
-    const out = (r) => r.left < stage.left - 0.5 || r.top < stage.top - 0.5 || r.right > stage.right + 0.5 || r.bottom > stage.bottom + 0.5 || r.right > innerWidth || r.bottom > innerHeight;
+    const out = (r) => r.left < stage.left - 0.5 || r.top < stage.top - 0.5 || r.right > stage.right + 0.5 || r.bottom > stage.bottom + 0.5 || r.right > innerWidth || (!scroll && r.bottom > innerHeight);
     const outside = [...hits, ...jaws, ...callouts, ...frames].filter(({ r }) => out(r)).map((o) => o.name);
     let minLabel = { px: Infinity, text: "" };
     for (const tEl of document.querySelectorAll("svg.il-art text")) {
@@ -735,7 +746,7 @@ function geoProbe(page) {
       domeFill: dome ? getComputedStyle(dome).fill : null,
       scale: document.querySelector(".il-stage")?.dataset.scale,
     };
-  });
+  }, scroll);
 }
 
 function geoChecks(t, g, where, { forced = false, ended = false } = {}) {
@@ -3917,6 +3928,809 @@ for (const play of PLAYS) {
     if (play.forced) t.note("contrast", measured);
   });
 }
+
+// ── Review holds at ba2b7be: keyboard focus on the LED, labels, rings, zoom, forced-colour marks, safety bridge ──
+
+const PALETTES = [
+  { id: "normal", forced: false },
+  { id: "forced-light", forced: true, scheme: "light" },
+  { id: "forced-dark", forced: true, scheme: "dark" },
+];
+
+/**
+ * The bench as drawn, in CSS px: the LED's button and the cradle that is its outline and focus mark, every label box,
+ * every solid thing a label must keep off (holder, switch housing, tester card, controls, raised jaws, insets), every
+ * wire as points along its centre line with its widest stroke, every ring with its line and backing, and the system
+ * colours. Geometry only; the gates decide what passes.
+ */
+function benchProbe(page) {
+  return page.evaluate(() => {
+    const shown = (c) => !!c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent" && c !== "none";
+    const num = (el, a) => parseFloat(el.getAttribute(a));
+    const pt = (m, x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    const rectOf = (el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    };
+    /** A rect in the art, as a screen box with its corner radius (parts turn by quarter turns only). */
+    const artBox = (el) => {
+      const m = el.getScreenCTM();
+      const k = Math.hypot(m.a, m.b);
+      const a = pt(m, num(el, "x"), num(el, "y"));
+      const b = pt(m, num(el, "x") + num(el, "width"), num(el, "y") + num(el, "height"));
+      return { k, box: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], rad: (num(el, "rx") || 0) * k };
+    };
+    const strokeOf = (el) => {
+      const cs = getComputedStyle(el);
+      const m = el.getScreenCTM();
+      const k = Math.hypot(m.a, m.b);
+      return { stroke: shown(cs.stroke) ? cs.stroke : "none", w: shown(cs.stroke) ? parseFloat(cs.strokeWidth) * (cs.vectorEffect === "non-scaling-stroke" ? 1 : k) : 0, dash: cs.strokeDasharray };
+    };
+    const root = document.querySelector(".owl-root");
+    const sys = Object.fromEntries(
+      [["Canvas", "Canvas"], ["CanvasText", "CanvasText"], ["Highlight", "Highlight"], ["ButtonText", "ButtonText"], ["GrayText", "GrayText"], ["LinkText", "LinkText"], ["focus", "var(--il-focus)"]].map(([name, value]) => {
+        const probe = document.createElement("span");
+        probe.style.color = value;
+        probe.style.forcedColorAdjust = name === "focus" ? "none" : "auto";
+        root.appendChild(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return [name, c];
+      }),
+    );
+    const stageEl = document.querySelector(".il-stage");
+    const scale = Number(stageEl?.dataset.scale);
+    const hit = document.querySelector(".il-stage .owl-hit-led");
+    const cradleEl = document.querySelector("svg.il-art .owl-loop .owl-cradle");
+    let cradle = null;
+    if (cradleEl) {
+      const cs = getComputedStyle(cradleEl);
+      const a = artBox(cradleEl);
+      cradle = { box: a.box, rad: a.rad, fill: cs.fill, control: cradleEl.dataset.control ?? null, ...strokeOf(cradleEl) };
+    }
+    let led = null;
+    if (hit) {
+      const cs = getComputedStyle(hit);
+      led = { focused: document.activeElement === hit && hit.matches(":focus-visible"), disabled: hit.getAttribute("aria-disabled") === "true", box: [cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0 && shown(cs.outlineColor), cs.borderTopStyle !== "none" && parseFloat(cs.borderTopWidth) > 0 && shown(cs.borderTopColor), cs.boxShadow], rect: rectOf(hit) };
+    }
+    const labels = [...document.querySelectorAll("svg.il-art .il-callout > rect")].map((el) => ({ name: el.parentNode.textContent.trim().slice(0, 28), box: rectOf(el) }));
+    const solids = [];
+    const add = (sel, name) => {
+      for (const el of document.querySelectorAll(sel)) solids.push({ name: typeof name === "function" ? name(el) : name, box: rectOf(el) });
+    };
+    add("svg.il-art .owl-holder > rect:first-child", "holder");
+    add("svg.il-art .owl-housing", "switch housing");
+    add("svg.il-art .owl-loop .owl-card .owl-board", "tester card");
+    add(".il-stage .il-hit, .il-stage .owl-stage-btn", (el) => `control ${el.dataset.clip ? `${el.dataset.clip} clip` : (el.dataset.control ?? el.dataset.clue ?? "hit")}`);
+    add(".il-stage .il-hit-jaw", "raised jaw");
+    add(".owl-doorway > rect, .owl-teaser > svg, .owl-underside > rect", (el) => el.parentNode.getAttribute("class").split(" ")[0]);
+    const wires = [];
+    let wireStroke = 0;
+    for (const g of document.querySelectorAll("svg.il-art .il5-wire")) {
+      const paths = [...g.querySelectorAll("path")].filter((p) => shown(getComputedStyle(p).stroke));
+      if (!paths.length) continue;
+      const m = paths[0].getScreenCTM();
+      const k = Math.hypot(m.a, m.b);
+      const units = Math.max(...paths.map((p) => parseFloat(getComputedStyle(p).strokeWidth)));
+      wireStroke = Math.max(wireStroke, units);
+      const pts = [];
+      for (const p of paths.slice(0, 1)) {
+        const len = p.getTotalLength();
+        for (let s = 0; s <= len; s += 1.5) {
+          const q = p.getPointAtLength(s);
+          pts.push(pt(m, q.x, q.y));
+        }
+        const q = p.getPointAtLength(len);
+        pts.push(pt(m, q.x, q.y));
+      }
+      wires.push({ side: g.dataset.side, w: units * k, pts });
+    }
+    const rings = [];
+    for (const g of document.querySelectorAll("svg.il-art .owl-ring")) {
+      const lineEl = g.querySelector(".owl-ring-line");
+      const backEl = g.querySelector(".owl-ring-back");
+      const m = lineEl.getScreenCTM();
+      const k = Math.hypot(m.a, m.b);
+      const base = { name: `${g.dataset.ring} ring on ${g.dataset.part}`, kind: g.dataset.ring, part: g.dataset.part, line: strokeOf(lineEl), back: backEl ? strokeOf(backEl) : null };
+      if (lineEl.tagName === "rect") {
+        const f = artBox(lineEl);
+        rings.push({ ...base, shape: "frame", box: f.box, rad: f.rad });
+      } else {
+        const [cx, cy] = pt(m, num(lineEl, "cx"), num(lineEl, "cy"));
+        rings.push({ ...base, shape: "circle", cx, cy, r: num(lineEl, "r") * k });
+      }
+    }
+    const sweepEl = document.querySelector("svg.il-art .owl-sweep");
+    const sweep = sweepEl ? { back: strokeOf(sweepEl.querySelector(".owl-sweep-back")), line: strokeOf(sweepEl.querySelector(".owl-sweep-line")) } : null;
+    const se = document.scrollingElement;
+    return { scale, sys, led, cradle, labels, solids, wires, wireStroke, rings, sweep, stage: stageEl ? rectOf(stageEl) : null, hScroll: Math.max(0, se.scrollWidth - innerWidth), view: [innerWidth, innerHeight] };
+  });
+}
+
+const rectGap = (a, b) => Math.max(Math.max(a[0], b[0]) - Math.min(a[2], b[2]), Math.max(a[1], b[1]) - Math.min(a[3], b[3]));
+const pointGap = (a, p) => Math.hypot(Math.max(a[0] - p[0], 0, p[0] - a[2]), Math.max(a[1] - p[1], 0, p[1] - a[3]));
+const MIN_LABEL_CLEAR_PX = 1;
+
+/** Clear space between every label box and everything it must keep off, in CSS px (negative: they touch). A wire
+ * is its full stroke; a ring is its line with its backing. */
+function labelGaps(b) {
+  const out = [];
+  b.labels.forEach((l, i) => {
+    const push = (obstacle, gap) => out.push({ label: l.name, obstacle, gap: +gap.toFixed(2) });
+    for (const o of b.solids) push(o.name, rectGap(l.box, o.box));
+    b.labels.forEach((o, j) => {
+      if (j > i) push(`label "${o.name}"`, rectGap(l.box, o.box));
+    });
+    for (const w of b.wires) {
+      let least = Infinity;
+      for (const p of w.pts) least = Math.min(least, pointGap(l.box, p) - w.w / 2);
+      push(`${w.side} wire`, least);
+    }
+    for (const r of b.rings) {
+      const w = Math.max(r.line.w, r.back?.w ?? 0);
+      if (r.shape === "frame") {
+        push(r.name, rectGap(l.box, [r.box[0] - w / 2, r.box[1] - w / 2, r.box[2] + w / 2, r.box[3] + w / 2]));
+        continue;
+      }
+      const near = pointGap(l.box, [r.cx, r.cy]);
+      const far = Math.max(...[[0, 1], [2, 1], [0, 3], [2, 3]].map(([x, y]) => Math.hypot(l.box[x] - r.cx, l.box[y] - r.cy)));
+      if (near >= r.r + w / 2) push(r.name, near - r.r - w / 2);
+      else if (far <= r.r - w / 2) push(r.name, r.r - w / 2 - far);
+      else push(r.name, -Math.min(r.r + w / 2 - near, far - (r.r - w / 2)));
+    }
+  });
+  return out;
+}
+
+function labelChecks(t, b, at, { forced, min = 3 } = {}) {
+  const gaps = labelGaps(b);
+  t.ok(b.labels.length >= min, `${at}: at least ${min} labels on the stage`, b.labels.map((l) => l.name).join(" | "));
+  t.ok(b.wireStroke >= (forced ? 17.9 : 15.9), `${at}: wires measured at their full stroke (${forced ? 18 : 16} units)`, String(b.wireStroke));
+  t.none(
+    gaps.filter((g) => g.gap < MIN_LABEL_CLEAR_PX).map((g) => `"${g.label}" x ${g.obstacle} ${g.gap} px`),
+    `${at}: every label keeps ${MIN_LABEL_CLEAR_PX} px from every wire's full stroke, the holder, the switch housing, the tester card, every ring, control, raised jaw, inset and other label (${gaps.length} pairs, scale ${b.scale})`,
+  );
+  return gaps;
+}
+
+/** A CSS colour as it lands on the screenshot: one with alpha (Chromium's emulated Highlight is 80% opaque) is
+ * mixed with the surface under it. */
+const paintedOn = (css, under) => {
+  const v = (css.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+  const a = v.length > 3 ? v[3] : 1;
+  return [0, 1, 2].map((i) => Math.round(v[i] * a + under[i] * (1 - a)));
+};
+const rgbDist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+/** The pixel of the 3 x 3 round a point that is nearest a colour. */
+const nearestPixel = (png, p, color) => {
+  let best = null;
+  for (let dx = -1; dx <= 1; dx += 1)
+    for (let dy = -1; dy <= 1; dy += 1) {
+      const c = png.pixel(Math.round(p[0]) + dx, Math.round(p[1]) + dy);
+      if (!best || rgbDist(c, color) < rgbDist(best, color)) best = c;
+    }
+  return best;
+};
+const median = (list) => (list.length ? [...list].sort((x, y) => x - y)[Math.floor(list.length / 2)] : 0);
+
+/** Points along the straight sides of a rounded frame, each with its outward normal. */
+function frameSamples(box, rad) {
+  const [l, t, r, b] = box;
+  const m = Math.min(rad, (r - l) / 2, (b - t) / 2) + 2;
+  const sides = { top: [], right: [], bottom: [], left: [] };
+  for (let x = l + m; x <= r - m; x += 1) {
+    sides.top.push({ p: [x, t], n: [0, -1] });
+    sides.bottom.push({ p: [x, b], n: [0, 1] });
+  }
+  for (let y = t + m; y <= b - m; y += 1) {
+    sides.left.push({ p: [l, y], n: [-1, 0] });
+    sides.right.push({ p: [r, y], n: [1, 0] });
+  }
+  return sides;
+}
+
+/** The LED's focus mark on the screenshot: how much of each side of the cradle's frame is drawn in the focus colour,
+ * and that colour against the pixels just inside and just outside the stroke. */
+function focusPixels(png, cradle, color) {
+  const sides = frameSamples(cradle.box, cradle.rad);
+  // The pixel next to the stroke on either side: at the smallest stage the LED's ring is under 2 px further out.
+  const off = cradle.w / 2 + 1;
+  const drawn = {};
+  const inside = [];
+  const outside = [];
+  let on = 0;
+  let all = 0;
+  for (const [side, list] of Object.entries(sides)) {
+    let hit = 0;
+    for (const { p, n } of list) {
+      const c = nearestPixel(png, p, color);
+      all += 1;
+      if (rgbDist(c, color) > 40) continue;
+      hit += 1;
+      on += 1;
+      outside.push(contrast(c, png.pixel(Math.round(p[0] + n[0] * off), Math.round(p[1] + n[1] * off))));
+      inside.push(contrast(c, png.pixel(Math.round(p[0] - n[0] * off), Math.round(p[1] - n[1] * off))));
+    }
+    drawn[side] = list.length ? +(hit / list.length).toFixed(2) : 0;
+  }
+  const share = (list) => (list.length ? +(list.filter((v) => v >= MIN_CONTRAST).length / list.length).toFixed(2) : 0);
+  return { drawn, total: all ? +(on / all).toFixed(2) : 0, inside: { median: +median(inside).toFixed(2), share: share(inside) }, outside: { median: +median(outside).toFixed(2), share: share(outside) } };
+}
+
+/** A ring on the screenshot: how much of its line is drawn in its colour, that colour against the pixels just
+ * inside and outside the line, and how white the band is where the backing would be. */
+function ringPixels(png, r) {
+  const color = rgbOf(r.line.stroke);
+  const samples = [];
+  if (r.shape === "circle") for (let a = 0; a < 360; a += 3) samples.push({ p: [r.cx + r.r * Math.cos((a * Math.PI) / 180), r.cy + r.r * Math.sin((a * Math.PI) / 180)], n: [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)] });
+  else samples.push(...Object.values(frameSamples(r.box, r.rad)).flat());
+  const off = r.line.w / 2 + 1.5;
+  const sidesOk = [];
+  let on = 0;
+  let white = 0;
+  for (const { p, n } of samples) {
+    const c = nearestPixel(png, p, color);
+    const a = png.pixel(Math.round(p[0] + n[0] * off), Math.round(p[1] + n[1] * off));
+    const b = png.pixel(Math.round(p[0] - n[0] * off), Math.round(p[1] - n[1] * off));
+    if (Math.min(...a) > 215) white += 1;
+    if (Math.min(...b) > 215) white += 1;
+    if (rgbDist(c, color) > 45) continue;
+    on += 1;
+    sidesOk.push(contrast(c, a) >= MIN_CONTRAST && contrast(c, b) >= MIN_CONTRAST);
+  }
+  return { drawn: +(on / samples.length).toFixed(2), clear: sidesOk.length ? +(sidesOk.filter(Boolean).length / sidesOk.length).toFixed(2) : 0, whiteBeside: +(white / (2 * samples.length)).toFixed(2), color: hex(color) };
+}
+
+// Keyboard focus on the LED is visible on every bench it can land on (Astra e6287, Neon finding 1): Screen 4 locked,
+// live and lit by Enter; Screen 5 live, lit and locked, solved and skipped. The mark is the cradle: the focus colour,
+// 3 px, solid, different from the cradle unfocused; the button draws no box of its own; and on the screenshot the
+// frame is drawn in that colour on all four sides with 3:1 against what lies beside it.
+const FOCUS_SIZES = [[1101, 700], [1280, 640], [960, 681]];
+for (const mode of PALETTES) {
+  gate(`focus-led-${mode.id}`, { width: 1280, height: 640, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const seen = {};
+    const look = async (where, { keep = false } = {}) => {
+      let before = null;
+      if (!keep) {
+        await page.evaluate(() => document.activeElement?.blur());
+        await d.settle(80);
+        before = await benchProbe(page);
+        t.ok(before.led && before.cradle, `${where}: the LED is a control on this bench, standing in its cradle`);
+        if (!before.led) return;
+        t.eq(before.led.focused, false, `${where}: not focused yet`);
+        t.ok(await d.tabTo(".il-stage .owl-hit-led"), `${where}: Tab reaches the LED`);
+      }
+      for (const [width, height] of FOCUS_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(160);
+        const b = await benchProbe(page);
+        const at = `${where}, LED focused at ${width}x${height}`;
+        const want = mode.forced ? b.sys.Highlight : b.sys.focus;
+        t.eq([b.led?.focused, b.cradle?.stroke, b.cradle?.w, b.cradle?.dash], [true, want, 3, "none"], `${at}: the cradle is the focus mark: ${mode.forced ? "Highlight" : "the focus colour"}, 3 px, solid`);
+        if (before) t.ok(before.cradle.stroke !== b.cradle.stroke && before.cradle.w < b.cradle.w, `${at}: the mark differs from the cradle unfocused in colour and width`, `${before.cradle.stroke} ${before.cradle.w} px`);
+        t.eq(b.led.box, [false, false, "none"], `${at}: the button draws no outline, border or shadow of its own across the dome`);
+        t.ok(b.cradle.box[0] >= b.stage[0] && b.cradle.box[1] >= b.stage[1] && b.cradle.box[2] <= b.stage[2] && b.cradle.box[3] <= b.stage[3] && b.cradle.box[3] <= height, `${at}: the mark is inside the stage and the window`);
+        // In forced colours the cradle and the card under its stroke are both Canvas.
+        const px = focusPixels(decodePng(await page.screenshot()), b.cradle, paintedOn(want, rgbOf(mode.forced ? b.sys.Canvas : "rgb(229, 223, 209)")));
+        t.ok(Object.values(px.drawn).every((v) => v >= 0.55) && px.total >= 0.8, `${at}: all four sides of the frame are drawn in the focus colour on the screenshot (legs and rays cross it)`, JSON.stringify(px));
+        t.ok(px.inside.share >= 0.7 && px.outside.share >= 0.7 && px.inside.median >= MIN_CONTRAST && px.outside.median >= MIN_CONTRAST, `${at}: the focus colour reads at least ${MIN_CONTRAST}:1 against what lies inside and outside the frame`, JSON.stringify(px));
+        const key = `${where} ${width}x${height}`;
+        seen[key] = { ...px, rings: b.rings.map((r) => r.name) };
+        if ((mode.id === "forced-light" && width === 1101) || (mode.id === "forced-dark" && width === 1280) || (mode.id === "normal" && width === 960)) await shot(`${where.replace(/[^a-z0-9]+/gi, "-")}-${width}x${height}`);
+      }
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await d.settle(160);
+    };
+    await d.toS4();
+    await look("s4 locked before the check");
+    await d.profCheck();
+    await look("s4 repair, live, with the guide ring");
+    // Enter on the focused LED turns it and lights the bench: the mark is still there.
+    await page.keyboard.press("Enter");
+    await d.settle(200);
+    let s = await d.snap();
+    t.eq(s.lit, true, "s4: Enter on the LED lights the bench");
+    const stayed = (await benchProbe(page)).led?.focused === true;
+    t.note("s4FocusStaysOnTheLedAfterEnter", stayed);
+    await look("s4 lit by Enter", { keep: stayed });
+    if (stayed) await look("s4 lit, focus returning to the LED");
+    await d.primary();
+    await d.waitScreen("s5");
+    await d.settle(80);
+    await look("s5 marker 1, live");
+    await d.solve();
+    await look("s5 marker 1 lit, locked");
+    await d.act("next-marker");
+    await d.solve();
+    await look("s5 marker 2 lit, locked");
+    await d.act("next-marker");
+    await d.solve();
+    s = await d.snap();
+    t.eq([s.ended, !!s.solved], [true, true], "s5: the set is solved");
+    await look("s5 solved");
+    await d.reload();
+    await d.toS5();
+    await d.act("skip");
+    s = await d.snap();
+    t.eq(s.results, [L("l3.s5.xpSkipped")], "s5: skipped");
+    await look("s5 skipped");
+    t.note("focusPixels", seen);
+  });
+}
+
+// Labels in the browser (Neon finding 3, Fable e6318): at the four smallest desktop stages, on Screen 2, Screen 4 and
+// every Screen 5 turn, with every ring the lesson can draw, no label box touches a wire's full stroke, the holder,
+// the switch housing, the tester card, a ring, a control (the worded Flip button included), a jaw or another label.
+const LABEL_SIZES = [[960, 681], [1024, 768], [1101, 700], [1280, 640]];
+/** The walk both the label and the ring gates take: every bench state that puts a ring on the stage, and the plain ones. */
+async function benchWalk(d, look) {
+  await d.toS2();
+  await d.toS2Test();
+  if (!(await d.snap()).sw) await d.sw();
+  await look("s2 test, forward lit", { rings: [] });
+  await d.flip();
+  await look("s2 test, reversed dark", { rings: [] });
+  await d.flip();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  await d.passS3();
+  await look("s4 before the check", { rings: [] });
+  await d.act("prof-trace");
+  await look("s4 Professor step 1", { rings: ["prof ring on switch", "prof ring on plusClip", "prof ring on minusClip"] });
+  await d.act("prof-trace");
+  await look("s4 repair", { rings: ["guide ring on led"] });
+  await d.clip("plus");
+  await d.clip("minus");
+  await d.sw();
+  await look("s4 everything wrong", { rings: ["guide ring on led", "guide ring on switch", "guide ring on plusClip", "guide ring on minusClip"] });
+  await d.clip("plus");
+  await d.clip("minus");
+  await d.sw();
+  await d.flip();
+  await look("s4 solved", { rings: [] });
+  const setups = setSetups("RFR", ["minus", "plus", "minus"]);
+  await d.force(setups);
+  await d.primary();
+  await d.waitScreen("s5");
+  for (let n = 1; n <= MARKERS; n += 1) {
+    const m = setups[n - 1];
+    const other = m.open === "plus" ? "minus" : "plus";
+    const where = `s5 marker ${n} (plus on the ${SETS[SET_IDS[0]][n - 1]})`;
+    await look(`${where} dealt`, { rings: [] });
+    await d.act("hint");
+    await look(`${where} hint 1`, { rings: ["hint ring on batteryPlus", "hint ring on led"] });
+    await d.act("hint");
+    await d.clip(other);
+    await look(`${where} hint 2, both clips open`, { rings: [...(m.led === "reversed" ? ["hint ring on led"] : []), "hint ring on plusClip", "hint ring on minusClip"] });
+    await d.clip(other);
+    await d.clip(m.open);
+    if (m.led === "reversed") await d.flip();
+    await look(`${where} hint 2, ready for the test`, { rings: ["hint ring on switch"] });
+    await d.sw();
+    await look(`${where} lit`, { rings: [] });
+    if (n < MARKERS) await d.act("next-marker");
+  }
+}
+
+for (const mode of PALETTES) {
+  gate(`label-clearance-${mode.id}`, { width: 1280, height: 640, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 540000 }, async ({ t, d, page, shot }) => {
+    const least = {};
+    const turns = new Set();
+    await benchWalk(d, async (where, { rings }) => {
+      for (const [width, height] of LABEL_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(140);
+        const b = await benchProbe(page);
+        const at = `${where} at ${width}x${height}`;
+        t.eq(b.rings.map((r) => r.name).sort(), [...rings].sort(), `${at}: the rings on the stage`);
+        const gaps = labelChecks(t, b, at, { forced: mode.forced });
+        t.ok(where.startsWith("s2") ? b.solids.some((o) => o.name === "control flip-led") : true, `${at}: the Flip control is measured`);
+        for (const g of gaps) {
+          const key = `${g.label.replace(/: (on|off)$/, "")} x ${g.obstacle.replace(/^(guide|hint|prof) /, "")}`;
+          if (!(key in least) || g.gap < least[key].gap) least[key] = { gap: g.gap, at };
+        }
+        if (width === 960 && /dealt|s2 test, forward|everything wrong|both clips open/.test(where)) await shot(`${where.replace(/[^a-z0-9]+/gi, "-")}-960x681`);
+      }
+      turns.add((await d.snap()).plus);
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await d.settle(140);
+    });
+    t.eq([...turns].sort(), ["bottom", "left", "right", "top"], "all four turns of the loop were measured");
+    t.note("leastLabelClearancePx", Object.fromEntries(Object.entries(least).sort((a, b) => a[1].gap - b[1].gap).slice(0, 24)));
+  });
+}
+
+// Rings (Neon finding 4, Darren e6305): the ring colour reads 3:1 on what it is drawn on in all three palettes; in
+// forced colours rings and Professor's sweep are LinkText on a Canvas backing, which is neither the focus colour nor
+// a control's outline; a hint ring is dashed and its backing is dashed the same way (none in forced colours), so on a
+// black Canvas nothing white is drawn beside it.
+const RING_SIZES = [[960, 681], [1280, 640]];
+for (const mode of PALETTES) {
+  gate(`rings-${mode.id}`, { width: 1280, height: 640, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 540000 }, async ({ t, d, page, shot }) => {
+    const measured = {};
+    const kinds = new Set();
+    let sweeps = 0;
+    await benchWalk(d, async (where, { rings }) => {
+      if (!rings.length) return;
+      for (const [width, height] of RING_SIZES) {
+        await page.setViewportSize({ width, height });
+        await d.settle(160);
+        const b = await benchProbe(page);
+        const png = decodePng(await page.screenshot());
+        const at = `${where} at ${width}x${height}`;
+        t.eq(b.rings.map((r) => r.name).sort(), [...rings].sort(), `${at}: the rings on the stage`);
+        const canvas = rgbOf(b.sys.Canvas);
+        for (const r of b.rings) {
+          const ring = `${at}, ${r.name}`;
+          kinds.add(`${r.kind}:${r.part}`);
+          const line = rgbOf(r.line.stroke);
+          t.ok(r.line.stroke !== b.sys.focus && r.line.stroke !== b.sys.Highlight && (!mode.forced || (r.line.stroke !== b.sys.ButtonText && r.line.stroke !== b.sys.CanvasText && r.line.stroke !== b.sys.GrayText)), `${ring}: the ring's colour is not the focus colour${mode.forced ? ", a control's outline colour or the text colour" : ""}`, r.line.stroke);
+          if (mode.forced) {
+            t.eq([r.line.stroke, r.back?.stroke], [b.sys.LinkText, r.kind === "hint" ? "none" : b.sys.Canvas], `${ring}: LinkText on ${r.kind === "hint" ? "no backing" : "a Canvas backing"}`);
+            t.ok(contrast(line, canvas) >= MIN_CONTRAST, `${ring}: LinkText reads ${MIN_CONTRAST}:1 on Canvas`, contrast(line, canvas).toFixed(2));
+          } else {
+            t.ok(contrast(line, [255, 255, 255]) >= MIN_CONTRAST && r.back?.stroke === "rgb(255, 255, 255)" && r.back.w > r.line.w, `${ring}: the ring's colour reads ${MIN_CONTRAST}:1 on its white backing, which is wider than the line`, `${r.line.stroke} ${contrast(line, [255, 255, 255]).toFixed(2)} back ${JSON.stringify(r.back)}`);
+          }
+          const dashed = r.line.dash !== "none";
+          t.eq(dashed, r.kind === "hint", `${ring}: ${r.kind === "hint" ? "a hint ring is dashed" : "a solid line"}`);
+          if (r.kind === "hint" && r.back?.stroke !== "none") t.eq(r.back.dash, r.line.dash, `${ring}: a hint ring's backing is dashed like its line`);
+          const px = ringPixels(png, r);
+          t.ok(dashed ? px.drawn >= 0.25 && px.drawn <= 0.85 : px.drawn >= 0.8, `${ring}: on the screenshot the line is ${dashed ? "drawn in dashes, with gaps" : "drawn whole"} in its colour`, JSON.stringify(px));
+          t.ok(px.clear >= 0.75, `${ring}: the drawn line reads ${MIN_CONTRAST}:1 against the pixels on both sides of it`, JSON.stringify(px));
+          if (mode.id === "forced-dark") t.ok(px.whiteBeside <= 0.2, `${ring}: nothing white is drawn beside the ring on a black Canvas`, JSON.stringify(px));
+          const key = `${r.kind} ${r.part} ${width}`;
+          if (!measured[key] || px.clear < measured[key].clear) measured[key] = px;
+        }
+        if (b.sweep) {
+          sweeps += 1;
+          if (mode.forced) t.eq([b.sweep.line.stroke, b.sweep.back.stroke], [b.sys.LinkText, b.sys.Canvas], `${at}: Professor's sweep is LinkText on Canvas`);
+          else t.ok(b.sweep.line.stroke !== b.sys.focus, `${at}: Professor's sweep is not the focus colour`, b.sweep.line.stroke);
+        }
+        if (width === 960) await shot(`${where.replace(/[^a-z0-9]+/gi, "-")}-960x681`);
+      }
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await d.settle(140);
+    });
+    t.eq([...kinds].sort(), ["guide:led", "guide:minusClip", "guide:plusClip", "guide:switch", "hint:batteryPlus", "hint:led", "hint:minusClip", "hint:plusClip", "hint:switch", "prof:minusClip", "prof:plusClip", "prof:switch"], "every ring the lesson draws was measured");
+    t.note("sweepsSeen", sweeps);
+    t.note("ringPixels", measured);
+  });
+}
+
+/** The rail and top bar as laid out: blocks that overlap, text cut off inside its box, and sideways page scroll. */
+function railProbe(page) {
+  return page.evaluate(() => {
+    const root = document.querySelector(".owl-root");
+    const clipTo = (el) => {
+      const r = el.getBoundingClientRect();
+      let box = [r.left, r.top, r.right, r.bottom];
+      for (let p = el.parentElement; p && p !== root.parentElement; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const q = p.getBoundingClientRect();
+        box = [Math.max(box[0], q.left), Math.max(box[1], q.top), Math.min(box[2], q.right), Math.min(box[3], q.bottom)];
+      }
+      return box;
+    };
+    const sel = "button, .il-option, .il-pill, .il-chip, .il-text, .il-prompt, .il-observation, .il-result, .il-lock-line, .il-prof-text, .il-note, .il-caption, .il-stem, .il-evidence, .il-guess, .il-depth-text, h1, h2, .sio-upnext, .owl-marker, .sio-progress";
+    const name = (el) => `${el.tagName.toLowerCase()}.${(el.getAttribute("class") ?? "").split(" ")[0]} "${el.textContent.replace(/\s+/g, " ").trim().slice(0, 22)}"`;
+    const els = [...root.querySelectorAll(sel)]
+      .filter((el) => !el.closest(".il-stage") && !el.closest(".sr-only") && !el.closest('[aria-hidden="true"]'))
+      .map((el) => ({ el, box: clipTo(el), cs: getComputedStyle(el) }))
+      .filter((e) => e.box[2] - e.box[0] > 1 && e.box[3] - e.box[1] > 1 && e.cs.visibility !== "hidden" && e.cs.display !== "none" && Number(e.cs.opacity) > 0);
+    const overlaps = [];
+    for (let i = 0; i < els.length; i += 1)
+      for (let j = i + 1; j < els.length; j += 1) {
+        const a = els[i];
+        const b = els[j];
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        const w = Math.min(a.box[2], b.box[2]) - Math.max(a.box[0], b.box[0]);
+        const h = Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]);
+        if (w > 1 && h > 1) overlaps.push(`${name(a.el)} x ${name(b.el)} ${w.toFixed(0)}x${h.toFixed(0)}`);
+      }
+    const cut = els.filter((e) => e.el.tagName === "BUTTON" || e.cs.overflowX !== "visible" || e.cs.overflowY !== "visible").filter((e) => e.el.scrollWidth > e.el.clientWidth + 1 || (e.cs.overflowY !== "visible" && e.cs.overflowY !== "auto" && e.cs.overflowY !== "scroll" && e.el.scrollHeight > e.el.clientHeight + 1)).map((e) => `${name(e.el)} ${e.el.scrollWidth}>${e.el.clientWidth}`);
+    const offside = els.filter((e) => e.box[0] < -0.5 || e.box[2] > innerWidth + 0.5).map((e) => name(e.el));
+    const se = document.scrollingElement;
+    const main = document.querySelector(".il-main");
+    const pane = document.querySelector(".sio-bench-pane")?.getBoundingClientRect();
+    const rail = document.querySelector(".sio-rail")?.getBoundingClientRect();
+    return { blocks: els.length, overlaps, cut, offside, hScroll: Math.max(0, se.scrollWidth - innerWidth), columns: getComputedStyle(main).gridTemplateColumns.split(" ").length, stacked: !!pane && !!rail && pane.bottom <= rail.top + 1, fontSizes: els.map((e) => parseFloat(e.cs.fontSize)) };
+  });
+}
+
+function railLayoutChecks(t, r, where) {
+  t.none(r.overlaps, `${where}: no two blocks of the rail or the top bar overlap (${r.blocks} blocks)`);
+  t.none(r.cut, `${where}: no button or clipped block cuts its text off`);
+  t.none(r.offside, `${where}: nothing in the rail or the top bar runs off the side of the window`);
+  t.eq(r.hScroll, 0, `${where}: the page does not scroll sideways`);
+}
+
+/** The stops the zoom and text-resize gates measure: every screen, with its fullest stage states. */
+async function zoomWalk(d, stop) {
+  await stop("s1 start", 1);
+  await d.flipBulb();
+  await d.sw();
+  await stop("s1 both on", 1);
+  await d.primary();
+  await d.waitScreen("s2");
+  await stop("s2 predict", 2);
+  await d.toS2Test();
+  if (!(await d.snap()).sw) await d.sw();
+  await stop("s2 test", 2, { labels: true });
+  await d.flip();
+  await stop("s2 test reversed", 2, { labels: true });
+  await d.flip();
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await stop("s2 explained", 2, { labels: true });
+  await d.primary();
+  await d.waitScreen("s3");
+  await stop("s3 start", 3);
+  for (const id of ["long", "short", "flat"]) await d.clue(id);
+  await stop("s3 clues", 3);
+  await d.flip();
+  await stop("s3 aligned", 3);
+  await d.primary();
+  await d.waitScreen("s4");
+  await stop("s4 start", 4, { labels: true });
+  await d.act("prof-trace");
+  await stop("s4 Professor step 1", 4, { labels: true });
+  await d.act("prof-trace");
+  await stop("s4 repair", 4, { labels: true });
+  await d.clip("plus");
+  await d.clip("minus");
+  await d.sw();
+  await stop("s4 everything wrong", 4, { labels: true });
+  await d.clip("plus");
+  await d.clip("minus");
+  await d.sw();
+  await d.flip();
+  await stop("s4 solved", 4, { labels: true });
+  const setups = setSetups("RFR", ["minus", "plus", "minus"]);
+  await d.force(setups);
+  await d.primary();
+  await d.waitScreen("s5");
+  for (let n = 1; n <= MARKERS; n += 1) {
+    const other = setups[n - 1].open === "plus" ? "minus" : "plus";
+    await stop(`s5 marker ${n} dealt`, 5, { labels: true });
+    await d.act("hint");
+    await stop(`s5 marker ${n} hint 1`, 5, { labels: true });
+    await d.act("hint");
+    await d.clip(other);
+    await stop(`s5 marker ${n} hint 2, both clips open`, 5, { labels: true });
+    await d.clip(other);
+    await d.solve();
+    await stop(`s5 marker ${n} lit`, 5, { labels: true });
+    if (n < MARKERS) await d.act("next-marker");
+  }
+}
+
+// Browser zoom (Neon finding 2): 200% of 1280x800, 1280x720 and 1440x900 and 150% of 1280x800 are windows of
+// 640x400, 640x360, 720x450 and 853x533 CSS px. Under 960 px the lesson is one column, so the stage keeps a scale of
+// at least 0.6 instead of being crushed beside the rail: controls keep their sizes and their 8 px, no control, label
+// or ring overlaps, nothing runs off the side, and the page scrolls down only.
+for (const [width, height, what] of [[640, 400, "200% of 1280x800"], [640, 360, "200% of 1280x720"], [720, 450, "200% of 1440x900"], [853, 533, "150% of 1280x800"]]) {
+  for (const mode of [PALETTES[0], PALETTES[2]]) {
+    gate(`zoom-${width}x${height}${mode.forced ? `-${mode.id}` : ""}`, { width, height, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 420000 }, async ({ t, d, page, shot }) => {
+      const scales = {};
+      await zoomWalk(d, async (where, n, { labels = false } = {}) => {
+        await d.settle(140);
+        const at = `${where} at ${width}x${height} (${what})`;
+        const s = await d.snap();
+        t.eq([s.progress, s.h1], [SCREEN_OF(n), [L("l3.meta.title")]], `${at}: the screen's progress line and one h1`);
+        const b = await benchProbe(page);
+        t.ok(b.scale >= 0.6, `${at}: the stage is drawn at a scale of at least 0.6`, String(b.scale));
+        t.ok(b.stage[0] >= -0.5 && b.stage[2] <= width + 0.5, `${at}: the stage is inside the window's width`, JSON.stringify(b.stage));
+        geoChecks(t, await geoProbe(page, { scroll: true }), at, { forced: mode.forced, ended: s.ended });
+        if (labels) labelChecks(t, b, at, { forced: mode.forced });
+        const r = await railProbe(page);
+        railLayoutChecks(t, r, at);
+        t.eq([r.columns, r.stacked], [1, true], `${at}: one column, the bench above the rail`);
+        scales[where] = b.scale;
+        if (/s2 test$|s3 clues|everything wrong|marker 1 hint 2|marker 3 lit/.test(where)) {
+          await page.evaluate(() => document.querySelector(".il-stage").scrollIntoView({ block: "start" }));
+          await shot(where.replace(/[^a-z0-9]+/gi, "-"));
+        }
+      });
+      t.note("stageScale", scales);
+    });
+  }
+}
+
+// Text resize (WCAG 1.4.4): with the page's root font size doubled, at 1280x800 and 1440x900, nothing overlaps, no
+// button cuts its text off, the stage keeps its geometry and the page does not scroll sideways. How much of the
+// rail's text grows with the root size is recorded: sizes set in px in the shared styles do not.
+for (const [width, height] of [[1280, 800], [1440, 900]]) {
+  gate(`text-resize-200-${width}x${height}`, { width, height, reduced: true, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const before = await railProbe(page);
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await d.settle(200);
+    const after = await railProbe(page);
+    const grew = after.fontSizes.filter((v, i) => v > (before.fontSizes[i] ?? v) + 0.5).length;
+    t.eq(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "32px", "the root font size is doubled");
+    t.note("railTextThatGrowsWithTheRootSize", { blocks: after.fontSizes.length, grew });
+    await zoomWalk(d, async (where, n, { labels = false } = {}) => {
+      await d.settle(140);
+      const at = `${where} at ${width}x${height}, root font 200%`;
+      const s = await d.snap();
+      t.eq(s.progress, SCREEN_OF(n), `${at}: the screen's progress line`);
+      const b = await benchProbe(page);
+      geoChecks(t, await geoProbe(page, { scroll: true }), at, { ended: s.ended });
+      if (labels) labelChecks(t, b, at, {});
+      railLayoutChecks(t, await railProbe(page), at);
+      if (/s2 explained|s5 marker 3 lit/.test(where)) await shot(where.replace(/[^a-z0-9]+/gi, "-"));
+    });
+  });
+}
+
+// Forced colours, both palettes (Darren e6305): Screen 3's clue marks and the teaser's breadboard corner follow the
+// palette, as computed and on the screenshot.
+for (const scheme of ["light", "dark"]) {
+  gate(`fix-forced-marks-${scheme}`, { width: 1280, height: 640, forced: true, reduced: true, scheme, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    const marks = () =>
+      page.evaluate(() => {
+        const sys = Object.fromEntries(
+          ["Canvas", "CanvasText"].map((name) => {
+            const probe = document.createElement("span");
+            probe.style.color = name;
+            document.body.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return [name, c];
+          }),
+        );
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom];
+        };
+        return {
+          sys,
+          clues: [...document.querySelectorAll(".owl-clue-mark")].map((g) => {
+            const ring = g.querySelector(".owl-clue-ring");
+            const glyph = g.querySelector(".owl-clue-glyph");
+            return { state: g.dataset.state ?? null, ring: ring ? { fill: getComputedStyle(ring).fill, stroke: getComputedStyle(ring).stroke, box: rect(ring) } : null, glyph: glyph ? getComputedStyle(glyph).fill : null };
+          }),
+          board: [...document.querySelectorAll(".owl-teaser-board")].map((el) => ({ fill: getComputedStyle(el).fill, stroke: getComputedStyle(el).stroke, box: rect(el) })),
+          holes: [...document.querySelectorAll(".owl-teaser-hole")].map((el) => ({ fill: getComputedStyle(el).fill, box: rect(el) })),
+        };
+      });
+    const near = (png, p, color) => rgbDist(nearestPixel(png, p, color), color) <= 40;
+    const clueLook = async (where, done) => {
+      for (const [width, height] of [[1280, 640], [960, 681]]) {
+        await page.setViewportSize({ width, height });
+        await d.settle(160);
+        const m = await marks();
+        const png = decodePng(await page.screenshot());
+        const at = `${where} at ${width}x${height}`;
+        const canvas = rgbOf(m.sys.Canvas);
+        const text = rgbOf(m.sys.CanvasText);
+        t.ok(luminance(canvas) < 0.1 === (scheme === "dark"), `${at}: forced colours with the ${scheme} palette`, m.sys.Canvas);
+        t.eq(m.clues.length, 3, `${at}: three clue marks`);
+        t.eq(m.clues.map((c) => c.state === "done").filter(Boolean).length, done, `${at}: ${done} inspected`);
+        for (const [i, c] of m.clues.entries()) {
+          const isDone = c.state === "done";
+          t.eq([c.ring?.fill, c.ring?.stroke, c.glyph], [isDone ? m.sys.CanvasText : m.sys.Canvas, m.sys.CanvasText, isDone ? m.sys.Canvas : m.sys.CanvasText], `${at}, clue mark ${i + 1}: ${isDone ? "inspected: a CanvasText disc with a Canvas glyph" : "a Canvas disc with a CanvasText edge and glyph"}`);
+          if (!c.ring) continue;
+          const [l, top, r, b] = c.ring.box;
+          const cx = (l + r) / 2;
+          const cy = (top + b) / 2;
+          const rad = (r - l) / 2;
+          const at8 = (f) => [0, 45, 90, 135, 180, 225, 270, 315].map((a) => [cx + rad * f * Math.cos((a * Math.PI) / 180), cy + rad * f * Math.sin((a * Math.PI) / 180)]);
+          const fill = isDone ? text : canvas;
+          const body = at8(0.72).filter((p) => near(png, p, fill)).length;
+          // The edge is thinner than two pixels at the smallest stage, so it is anti-aliased: the pixel nearest the
+          // text colour must still read 3:1 against the page colour beside it.
+          const edge = at8(0.97).filter((p) => contrast(nearestPixel(png, p, text), canvas) >= MIN_CONTRAST).length;
+          t.ok(body >= 6 && edge >= 6, `${at}, clue mark ${i + 1}: on the screenshot the disc is ${isDone ? "CanvasText" : "Canvas"} inside an edge that reads ${MIN_CONTRAST}:1 on the page colour`, `body ${body}/8 edge ${edge}/8`);
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await d.settle(140);
+    };
+    await d.toS3();
+    await clueLook("s3 start", 0);
+    await shot("s3-clue-marks");
+    await d.clue("flat");
+    await clueLook("s3 flat clue inspected", 1);
+    await d.clue("long");
+    await d.clue("short");
+    await clueLook("s3 all clues inspected", 3);
+    await shot("s3-clue-marks-done");
+    await d.flip();
+    await d.primary();
+    await d.waitScreen("s4");
+    await d.passS4();
+    await d.solveSet();
+    for (const [width, height] of [[1280, 640], [960, 681]]) {
+      await page.setViewportSize({ width, height });
+      await d.settle(200);
+      const m = await marks();
+      const png = decodePng(await page.screenshot());
+      const at = `s5 teaser at ${width}x${height}`;
+      const canvas = rgbOf(m.sys.Canvas);
+      const text = rgbOf(m.sys.CanvasText);
+      t.eq([m.board.length, m.board[0]?.fill, m.board[0]?.stroke], [1, m.sys.Canvas, m.sys.CanvasText], `${at}: the breadboard corner is Canvas with a CanvasText edge`);
+      t.ok(m.holes.length >= 4 && m.holes.every((h) => h.fill === m.sys.CanvasText), `${at}: its holes are CanvasText (${m.holes.length})`);
+      const mid = (h) => [(h.box[0] + h.box[2]) / 2, (h.box[1] + h.box[3]) / 2];
+      const holesOn = m.holes.filter((h) => near(png, mid(h), text)).length;
+      t.ok(holesOn >= m.holes.length * 0.6, `${at}: on the screenshot the holes are drawn in CanvasText where nothing covers them`, `${holesOn}/${m.holes.length}`);
+      if (m.board[0]) {
+        const [l, top, r, b] = m.board[0].box;
+        const pts = [];
+        for (let i = 1; i < 12; i += 1) for (let j = 1; j < 6; j += 1) pts.push([l + ((r - l) * i) / 12, top + ((b - top) * j) / 6]);
+        const inside = pts.filter((p) => p[0] >= 0 && p[1] >= 0 && p[0] < width && p[1] < height);
+        const system = inside.filter((p) => rgbDist(png.pixel(Math.round(p[0]), Math.round(p[1])), canvas) <= 40 || rgbDist(png.pixel(Math.round(p[0]), Math.round(p[1])), text) <= 40).length;
+        t.ok(inside.length >= 20 && system >= inside.length * 0.85, `${at}: on the screenshot the board is the page colour and the text colour, not its own paint`, `${system}/${inside.length}`);
+      }
+      if (width === 960) await shot("s5-teaser-960x681");
+    }
+  });
+}
+
+// The safety bridge (Leo's contract, section 2): each screen shows its line that ties the live virtual bench to
+// powering real circuits off, word for word from the canonical copy.
+gate("safety-bridge", { timeout: 300000 }, async ({ t, d }) => {
+  const BRIDGE = [
+    ["l3.s1.text", "On this virtual bench"],
+    ["l3.s2.test.simNote", "Virtual tester only: power off real circuits before turning parts around."],
+    ["l3.s3.text", "in this virtual tester"],
+    ["l3.s3.explain", "before turning an LED circuit on."],
+    ["l3.s4.textRepair", "Flip it live on this virtual bench, then inspect powered off next."],
+    ["l3.s4.success", "Next, inspect powered off first."],
+    ["l3.s4.successRestored", "Next, inspect powered off before testing."],
+  ];
+  for (const [key, words] of BRIDGE) t.has(L(key), words, `${key} carries the bridge words Leo's contract quotes`);
+  for (const key of ["l3.s5.text", "l3.s5.entryLive", "l3.s5.neutralInitial"]) t.ok(/powered off/.test(L(key)), `${key} says the marker is powered off`, L(key));
+  let s = await d.snap();
+  t.eq(s.text, L("l3.s1.text"), "Screen 1 shows its line");
+  await d.passS1();
+  await d.toS2Test();
+  s = await d.snap();
+  t.eq([s.caption2, s.live.includes(L("l3.s2.test.simNote"))], [{ text: L("l3.s2.test.simNote"), hidden: false }, true], "Screen 2's test shows and announces the sim note");
+  if (!s.sw) await d.sw();
+  await d.flip();
+  await d.flip();
+  t.eq((await d.snap()).caption2, { text: L("l3.s2.test.simNote"), hidden: false }, "the sim note stays through the test");
+  await d.primary();
+  await d.poke('[data-reconcile="0"]');
+  await d.primary();
+  await d.waitScreen("s3");
+  s = await d.snap();
+  t.eq(s.text, L("l3.s3.text"), "Screen 3 shows its line");
+  for (const id of ["long", "short", "flat"]) await d.clue(id);
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.prof, s.live.endsWith(L("l3.s3.explain"))], [L("l3.s3.explain"), true], "Screen 3's explanation is shown and announced");
+  await d.primary();
+  await d.waitScreen("s4");
+  await d.profCheck();
+  s = await d.snap();
+  t.eq(s.prof, L("l3.s4.textRepair"), "Screen 4's repair shows its line");
+  await d.flip();
+  s = await d.snap();
+  t.eq([s.s4line, s.live.endsWith(L("l3.s4.success"))], [L("l3.s4.success"), true], "Screen 4's success line is shown and announced");
+  await d.primary();
+  await d.waitScreen("s5");
+  s = await d.snap();
+  t.eq([s.text, s.live, s.observation, s.sw], [L("l3.s5.text"), L("l3.s5.entryLive"), L("l3.s5.neutralInitial"), false], "Screen 5 shows and announces that the marker starts powered off");
+  for (let n = 2; n <= MARKERS; n += 1) {
+    await d.solve();
+    await d.act("next-marker");
+    s = await d.snap();
+    t.eq([s.observation, s.sw, s.live], [L("l3.s5.neutralInitial"), false, `${MARKER(n)}. ${L("l3.s5.neutralInitial")}`], `marker ${n} starts powered off, and says so`);
+  }
+  // The restored line: a detour through an open clip on Screen 4.
+  await d.reload();
+  await d.toS4();
+  await d.profCheck();
+  await d.clip("minus");
+  await d.flip();
+  await d.clip("minus");
+  s = await d.snap();
+  t.eq([s.lit, s.s4line], [true, L("l3.s4.successRestored")], "Screen 4 after a detour shows the restored line");
+});
 
 // ── Run ───────────────────────────────────────────────────────────────────────
 
