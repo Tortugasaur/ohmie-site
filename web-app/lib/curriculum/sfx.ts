@@ -1,8 +1,11 @@
+"use client";
+
 // Lightweight browser-safe SFX manager for Ohmie Web App.
 // Uses `.wav` assets from `/curriculum/sounds` (or `NEXT_PUBLIC_CURRICULUM_CDN_URL`),
 // skips `.caf` files on non-Safari browsers, no-ops cleanly in SSR/Node, and persists
 // the mute toggle in `localStorage` under `ohmie_web_sfx_muted`.
 
+import { useSyncExternalStore } from "react";
 import { getSoundUrl } from "./loader";
 
 export const SFX_MUTED_STORAGE_KEY = "ohmie_web_sfx_muted";
@@ -44,18 +47,56 @@ function safeWriteStorage(key: string, value: string): void {
   }
 }
 
+type SfxListener = () => void;
+const sfxListeners = new Set<SfxListener>();
+
+function notifySfxListeners(): void {
+  for (const listener of sfxListeners) {
+    listener();
+  }
+}
+
+export function subscribeSfxMuted(listener: SfxListener): () => void {
+  sfxListeners.add(listener);
+  if (typeof window === "undefined") {
+    return () => {
+      sfxListeners.delete(listener);
+    };
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === SFX_MUTED_STORAGE_KEY) {
+      listener();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    sfxListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 export function isSfxMuted(): boolean {
   return safeReadStorage(SFX_MUTED_STORAGE_KEY) === "1";
 }
 
 export function setSfxMuted(muted: boolean): void {
   safeWriteStorage(SFX_MUTED_STORAGE_KEY, muted ? "1" : "0");
+  notifySfxListeners();
 }
 
 export function toggleSfxMuted(): boolean {
   const next = !isSfxMuted();
   setSfxMuted(next);
   return next;
+}
+
+export function useSfxMuted(): [boolean, () => boolean, (muted: boolean) => void] {
+  const muted = useSyncExternalStore(
+    subscribeSfxMuted,
+    isSfxMuted,
+    () => false,
+  );
+  return [muted, toggleSfxMuted, setSfxMuted];
 }
 
 const audioPool = new Map<string, HTMLAudioElement>();

@@ -65,6 +65,9 @@ export interface SubjectSummary {
   name: string;
   blurb: string;
   icon: string;
+  tintHex?: string;
+  tintDarkHex?: string;
+  visibleInCatalog?: boolean;
   comingSoon: boolean;
   chapters: ChapterSummary[];
   sections: SectionSummary[];
@@ -418,8 +421,12 @@ export function isWave1ReadyLesson(lesson: Pick<Lesson, "wave1Ready">): boolean 
   return lesson.wave1Ready === true;
 }
 
-export function getPlayableStatus(lesson: Pick<Lesson, "wave1Ready">): LessonPlayableStatus {
-  if (isWave1ReadyLesson(lesson)) {
+export function getPlayableStatus(
+  lesson: Pick<Lesson, "wave1Ready"> & { playable?: boolean },
+): LessonPlayableStatus {
+  const isPlayable =
+    lesson.playable !== undefined ? lesson.playable : isWave1ReadyLesson(lesson);
+  if (isPlayable) {
     return { playable: true, status: "playable", label: null };
   }
   return {

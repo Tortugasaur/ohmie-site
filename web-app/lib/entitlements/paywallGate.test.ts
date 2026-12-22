@@ -167,10 +167,16 @@ describe("mergeGuestPreviewIntoSnapshot (ProgressSync v2 safety)", () => {
 });
 
 function createMockSupabase(tables: {
-  subscriptions?: Array<{ status: string | null; expires_at: string | null }>;
+  subscriptions?: Array<{
+    status: string | null;
+    expires_at: string | null;
+    store?: string | null;
+    current_period_end?: string | null;
+    will_renew?: boolean | null;
+  }>;
   org_members?: Array<{
     status: string | null;
-    organizations?: { status: string | null; expires_at: string | null } | null;
+    organizations?: { name?: string | null; status: string | null; expires_at: string | null } | null;
   }>;
 }): EntitlementSupabaseLike {
   return {
@@ -209,10 +215,42 @@ describe("checkProEntitlement & resolveProEntitlement (D-1875 3-source check)", 
       now,
       checkRevenueCat: async () => false,
     });
-    expect(res).toEqual({ isPro: true, source: "subscription" });
+    expect(res).toEqual({
+      isPro: true,
+      source: "subscription",
+      subscriptionStore: null,
+      subscriptionStatus: "active",
+      currentPeriodEnd: "2027-01-01T00:00:00.000Z",
+      willRenew: null,
+    });
     expect(
       await checkProEntitlement("user-1", { supabase, now, checkRevenueCat: async () => false }),
     ).toBe(true);
+
+    // Populates optional subscription metadata when present
+    const richSupabase = createMockSupabase({
+      subscriptions: [
+        {
+          status: "trialing",
+          expires_at: "2027-02-01T00:00:00.000Z",
+          store: "APP_STORE",
+          will_renew: true,
+        },
+      ],
+    });
+    const richRes = await resolveProEntitlement("user-1", {
+      supabase: richSupabase,
+      now,
+      checkRevenueCat: async () => false,
+    });
+    expect(richRes).toEqual({
+      isPro: true,
+      source: "subscription",
+      subscriptionStore: "APP_STORE",
+      subscriptionStatus: "trialing",
+      currentPeriodEnd: "2027-02-01T00:00:00.000Z",
+      willRenew: true,
+    });
   });
 
   it("grants Pro via active Supabase org_members seat in an active organization", async () => {
@@ -221,7 +259,11 @@ describe("checkProEntitlement & resolveProEntitlement (D-1875 3-source check)", 
       org_members: [
         {
           status: "active",
-          organizations: { status: "active", expires_at: "2027-06-30T00:00:00.000Z" },
+          organizations: {
+            name: "MIT Robotics Club",
+            status: "active",
+            expires_at: "2027-06-30T00:00:00.000Z",
+          },
         },
       ],
     });
@@ -230,7 +272,12 @@ describe("checkProEntitlement & resolveProEntitlement (D-1875 3-source check)", 
       now,
       checkRevenueCat: async () => false,
     });
-    expect(res).toEqual({ isPro: true, source: "organization" });
+    expect(res).toEqual({
+      isPro: true,
+      source: "organization",
+      orgName: "MIT Robotics Club",
+      orgExpiresAt: "2027-06-30T00:00:00.000Z",
+    });
   });
 
   it("falls back to RevenueCat Web Billing when Supabase has no active sub or org seat", async () => {
@@ -248,7 +295,11 @@ describe("checkProEntitlement & resolveProEntitlement (D-1875 3-source check)", 
       now,
       checkRevenueCat: async () => true,
     });
-    expect(res).toEqual({ isPro: true, source: "revenuecat" });
+    expect(res).toEqual({
+      isPro: true,
+      source: "revenuecat",
+      subscriptionStore: "RC_BILLING",
+    });
   });
 
   it("returns non-Pro when all 3 sources are inactive or expired", async () => {
@@ -330,6 +381,30 @@ describe("evaluateLessonAccess (D-1828 & D-1874)", () => {
         wave1Ready: true,
       }),
     ).toEqual({ allowed: false, reason: "paywall_required" });
+  });
+
+  it("respects optional playable override when evaluating Wave 2 lesson access", () => {
+    expect(
+      evaluateLessonAccess({
+        isSignedIn: true,
+        isPro: true,
+        hasUsedGuestPreview: false,
+        lessonId: 5000,
+        wave1Ready: false,
+        playable: true,
+      }),
+    ).toEqual({ allowed: true, reason: "pro" });
+
+    expect(
+      evaluateLessonAccess({
+        isSignedIn: true,
+        isPro: true,
+        hasUsedGuestPreview: false,
+        lessonId: 4000,
+        wave1Ready: true,
+        playable: false,
+      }),
+    ).toEqual({ allowed: false, reason: "ios_only" });
   });
 });
 

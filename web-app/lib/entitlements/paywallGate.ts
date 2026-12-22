@@ -223,6 +223,7 @@ export interface LessonAccessInput {
   hasUsedGuestPreview: boolean;
   lessonId: number;
   wave1Ready: boolean;
+  playable?: boolean;
 }
 
 export interface LessonAccessDecision {
@@ -231,8 +232,9 @@ export interface LessonAccessDecision {
 }
 
 export function evaluateLessonAccess(input: LessonAccessInput): LessonAccessDecision {
-  // D-1874: non-Wave-1 lessons are never playable on web regardless of entitlement.
-  if (!input.wave1Ready) {
+  // D-1874: non-playable lessons are never playable on web regardless of entitlement.
+  const isPlayable = input.playable ?? input.wave1Ready;
+  if (!isPlayable) {
     return { allowed: false, reason: "ios_only" };
   }
   if (input.isPro) {
@@ -251,9 +253,13 @@ export function evaluateLessonAccess(input: LessonAccessInput): LessonAccessDeci
 export interface SubscriptionRowLike {
   status: string | null;
   expires_at: string | null;
+  store?: string | null;
+  current_period_end?: string | null;
+  will_renew?: boolean | null;
 }
 
 export interface OrgRecordLike {
+  name?: string | null;
   status: string | null;
   expires_at: string | null;
 }
@@ -273,6 +279,12 @@ export type ProEntitlementSource = "subscription" | "organization" | "revenuecat
 export interface ProEntitlementResult {
   isPro: boolean;
   source: ProEntitlementSource;
+  subscriptionStore?: string | null;
+  subscriptionStatus?: string | null;
+  currentPeriodEnd?: string | null;
+  willRenew?: boolean | null;
+  orgName?: string | null;
+  orgExpiresAt?: string | null;
 }
 
 export interface CheckProEntitlementOptions {
@@ -328,13 +340,22 @@ export async function resolveProEntitlement(
     try {
       const { data: subs } = await options.supabase
         .from("subscriptions")
-        .select("status, expires_at")
+        .select("status, expires_at, store, will_renew")
         .eq("user_id", normalizedUserId);
-      if (
-        Array.isArray(subs) &&
-        subs.some((row) => isSubscriptionActive(row as SubscriptionRowLike, now))
-      ) {
-        return { isPro: true, source: "subscription" };
+      if (Array.isArray(subs)) {
+        const activeSub = (subs as SubscriptionRowLike[]).find((row) =>
+          isSubscriptionActive(row, now),
+        );
+        if (activeSub) {
+          return {
+            isPro: true,
+            source: "subscription",
+            subscriptionStore: activeSub.store ?? null,
+            subscriptionStatus: activeSub.status ?? null,
+            currentPeriodEnd: activeSub.current_period_end ?? activeSub.expires_at ?? null,
+            willRenew: typeof activeSub.will_renew === "boolean" ? activeSub.will_renew : null,
+          };
+        }
       }
     } catch {
       // Fall through to org_members & RevenueCat checks.
@@ -343,14 +364,24 @@ export async function resolveProEntitlement(
     try {
       const { data: seats } = await options.supabase
         .from("org_members")
-        .select("status, organizations(status, expires_at)")
+        .select("status, organizations(name, status, expires_at)")
         .eq("user_id", normalizedUserId)
         .eq("status", "active");
-      if (
-        Array.isArray(seats) &&
-        seats.some((row) => isOrgSeatActive(row as OrgMembershipRowLike, now))
-      ) {
-        return { isPro: true, source: "organization" };
+      if (Array.isArray(seats)) {
+        const activeSeat = (seats as OrgMembershipRowLike[]).find((row) =>
+          isOrgSeatActive(row, now),
+        );
+        if (activeSeat) {
+          const org = Array.isArray(activeSeat.organizations)
+            ? activeSeat.organizations[0]
+            : activeSeat.organizations;
+          return {
+            isPro: true,
+            source: "organization",
+            orgName: org?.name ?? null,
+            orgExpiresAt: org?.expires_at ?? null,
+          };
+        }
       }
     } catch {
       // Fall through to RevenueCat check.
@@ -365,7 +396,11 @@ export async function resolveProEntitlement(
         return billing.hasPro();
       });
     if (await rcCheck(supabaseUserId)) {
-      return { isPro: true, source: "revenuecat" };
+      return {
+        isPro: true,
+        source: "revenuecat",
+        subscriptionStore: "RC_BILLING",
+      };
     }
   } catch {
     // RevenueCat Web Billing may be unconfigured in local dev; treat as non-Pro.
@@ -405,6 +440,7 @@ export interface PaywallGateState {
   requestLessonAccess: (input: {
     lessonId: number;
     wave1Ready: boolean;
+    playable?: boolean;
     source?: string;
   }) => LessonAccessDecision;
   triggerPaywall: (source: string, lessonId?: number) => void;
@@ -469,7 +505,12 @@ export function usePaywallGate(options: UsePaywallGateOptions): PaywallGateState
   }, []);
 
   const requestLessonAccess = useCallback(
-    (input: { lessonId: number; wave1Ready: boolean; source?: string }): LessonAccessDecision => {
+    (input: {
+      lessonId: number;
+      wave1Ready: boolean;
+      playable?: boolean;
+      source?: string;
+    }): LessonAccessDecision => {
       const used = store.hasUsedPreview();
       setHasUsedGuestPreview(used);
       const decision = evaluateLessonAccess({
@@ -478,6 +519,7 @@ export function usePaywallGate(options: UsePaywallGateOptions): PaywallGateState
         hasUsedGuestPreview: used,
         lessonId: input.lessonId,
         wave1Ready: input.wave1Ready,
+        playable: input.playable,
       });
 
       if (!decision.allowed && decision.reason === "paywall_required") {

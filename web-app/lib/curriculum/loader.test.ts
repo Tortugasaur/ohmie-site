@@ -3,11 +3,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearCurriculumCache,
+  fetchAssetsManifest,
   fetchCourse,
   fetchCurriculumManifest,
   findLessonById,
   getCourseCacheSize,
   getCurriculumBaseUrl,
+  getFirstPlayableLesson,
   getFirstWave1Lesson,
   getImageUrl,
   getLottieUrl,
@@ -166,11 +168,18 @@ describe("Curriculum loader against real Phase 0 export", () => {
     expect(counter.calls).toHaveLength(4);
   });
 
-  it("normalizes base URL trailing slashes and builds asset URLs", () => {
+  it("normalizes base URL trailing slashes and builds asset URLs including .jpg photos", () => {
     expect(getCurriculumBaseUrl()).toBe("/curriculum");
     expect(getLottieUrl("atom_charge")).toBe("/curriculum/lottie/atom_charge.json");
     expect(getSoundUrl("answer_right")).toBe("/curriculum/sounds/answer_right.wav");
     expect(getImageUrl("photo_arduino_uno")).toBe("/curriculum/images/photo_arduino_uno.png");
+    expect(getImageUrl("photo_dimmer_knob")).toBe("/curriculum/images/photo_dimmer_knob.jpg");
+    expect(getImageUrl("photo_led_breadboard")).toBe("/curriculum/images/photo_led_breadboard.jpg");
+    expect(getImageUrl("photo_multimeter")).toBe("/curriculum/images/photo_multimeter.jpg");
+    expect(getImageUrl("photo_dimmer_knob", "webp")).toBe(
+      "/curriculum/images/photo_dimmer_knob.webp",
+    );
+    expect(getImageUrl("custom_photo.jpeg")).toBe("/curriculum/images/custom_photo.jpeg");
 
     process.env.NEXT_PUBLIC_CURRICULUM_CDN_URL = "https://cdn.ohmie.io/curriculum///";
     expect(getCurriculumBaseUrl()).toBe("https://cdn.ohmie.io/curriculum");
@@ -180,5 +189,68 @@ describe("Curriculum loader against real Phase 0 export", () => {
     expect(getSoundUrl("continue_tap.wav")).toBe(
       "https://cdn.ohmie.io/curriculum/sounds/continue_tap.wav",
     );
+  });
+
+  it("returns the first playable lesson via getFirstPlayableLesson", async () => {
+    const counter = { calls: [] as string[] };
+    const fetchImpl = createDiskFetch(counter);
+
+    const firstProg = await getFirstPlayableLesson("programming", fetchImpl);
+    expect(firstProg).not.toBeNull();
+    expect(firstProg!.wave1Ready).toBe(true);
+
+    const firstDrones = await getFirstPlayableLesson("drones", fetchImpl);
+    expect(firstDrones).toBeNull();
+  });
+
+  it("deduplicates concurrent in-flight fetches when fetchImpl is omitted and cleans up on error", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    let shouldFail = false;
+
+    const diskFetch = createDiskFetch({ calls: [] });
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push(url);
+      await Promise.resolve();
+      if (shouldFail) {
+        return new Response("Server Error", { status: 500 });
+      }
+      return diskFetch(url);
+    }) as typeof globalThis.fetch;
+
+    try {
+      const [m1, m2] = await Promise.all([
+        fetchCurriculumManifest(),
+        fetchCurriculumManifest(),
+      ]);
+      expect(m1).toBe(m2);
+      expect(calls.filter((u) => u.endsWith("/manifest.json"))).toHaveLength(1);
+
+      const [a1, a2] = await Promise.all([
+        fetchAssetsManifest(),
+        fetchAssetsManifest(),
+      ]);
+      expect(a1).toBe(a2);
+      expect(calls.filter((u) => u.endsWith("/assets-manifest.json"))).toHaveLength(1);
+
+      const [c1, c2] = await Promise.all([
+        fetchCourse("programming"),
+        fetchCourse("programming"),
+      ]);
+      expect(c1).toBe(c2);
+      expect(calls.filter((u) => u.endsWith("/courses/programming.json"))).toHaveLength(1);
+
+      // Verify in-flight promise is cleared on rejection so retries work
+      clearCurriculumCache();
+      shouldFail = true;
+      await expect(fetchCourse("programming")).rejects.toThrow("500");
+
+      shouldFail = false;
+      const recovered = await fetchCourse("programming");
+      expect(recovered.subjectID).toBe("programming");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

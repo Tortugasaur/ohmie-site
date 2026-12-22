@@ -24,10 +24,12 @@ import type { Session, User } from "@supabase/supabase-js";
 import { identifyLearner, resetLearnerIdentity } from "../analytics/posthog";
 import { configureWebBilling, resetWebBillingSession } from "../billing/revenuecat";
 import {
-  checkProEntitlement,
   GuestPreviewStore,
   hasCompletedGuestPreview,
   mergeGuestPreviewIntoSnapshot,
+  resolveProEntitlement,
+  type ProEntitlementResult,
+  type ProEntitlementSource,
 } from "../entitlements/paywallGate";
 import { getSupabaseBrowserClient, isRealOhmieUser } from "../supabase/client";
 import { ProgressSyncController } from "../sync/progressSync";
@@ -57,6 +59,13 @@ export interface AuthContextValue {
   session: Session | null;
   isSignedIn: boolean;
   isPro: boolean;
+  proSource: ProEntitlementSource;
+  subscriptionStore: string | null;
+  subscriptionStatus: string | null;
+  currentPeriodEnd: string | null;
+  willRenew: boolean | null;
+  orgName: string | null;
+  orgExpiresAt: string | null;
   loading: boolean;
   coppaStatus: CoppaStatus;
   confirmCoppa13Plus: (is13Plus: boolean) => Promise<CoppaStatus>;
@@ -90,10 +99,45 @@ async function mergeGuestPreviewForUser(userId: string): Promise<void> {
   }
 }
 
+interface ProEntitlementState {
+  isPro: boolean;
+  proSource: ProEntitlementSource;
+  subscriptionStore: string | null;
+  subscriptionStatus: string | null;
+  currentPeriodEnd: string | null;
+  willRenew: boolean | null;
+  orgName: string | null;
+  orgExpiresAt: string | null;
+}
+
+const EMPTY_PRO_STATE: ProEntitlementState = {
+  isPro: false,
+  proSource: "none",
+  subscriptionStore: null,
+  subscriptionStatus: null,
+  currentPeriodEnd: null,
+  willRenew: null,
+  orgName: null,
+  orgExpiresAt: null,
+};
+
+function toProEntitlementState(res: ProEntitlementResult): ProEntitlementState {
+  return {
+    isPro: res.isPro,
+    proSource: res.source,
+    subscriptionStore: res.subscriptionStore ?? null,
+    subscriptionStatus: res.subscriptionStatus ?? null,
+    currentPeriodEnd: res.currentPeriodEnd ?? null,
+    willRenew: res.willRenew ?? null,
+    orgName: res.orgName ?? null,
+    orgExpiresAt: res.orgExpiresAt ?? null,
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [isPro, setIsPro] = useState<boolean>(false);
+  const [proState, setProState] = useState<ProEntitlementState>(EMPTY_PRO_STATE);
   const [loading, setLoading] = useState<boolean>(true);
   const [coppaStatus, setCoppaStatus] = useState<CoppaStatus>("unknown");
   const activeUserIdRef = useRef<string | null>(null);
@@ -106,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     activeUserIdRef.current = null;
     setSession(null);
     setUser(null);
-    setIsPro(false);
+    setProState(EMPTY_PRO_STATE);
     setCoppaStatus("unknown");
     resetLearnerIdentity();
     resetWebBillingSession();
@@ -116,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProEntitlement = useCallback(async (): Promise<boolean> => {
     const currentUserId = activeUserIdRef.current;
     if (!currentUserId) {
-      setIsPro(false);
+      setProState(EMPTY_PRO_STATE);
       return false;
     }
     let supabase = null;
@@ -126,14 +170,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       supabase = null;
     }
     try {
-      const pro = await checkProEntitlement(currentUserId, { supabase });
+      const result = await resolveProEntitlement(currentUserId, { supabase });
       if (activeUserIdRef.current === currentUserId) {
-        setIsPro(pro);
+        setProState(toProEntitlementState(result));
       }
-      return pro;
+      return result.isPro;
     } catch {
       if (activeUserIdRef.current === currentUserId) {
-        setIsPro(false);
+        setProState(EMPTY_PRO_STATE);
       }
       return false;
     }
@@ -161,13 +205,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setSession(null);
           setUser(null);
-          setIsPro(false);
+          setProState(EMPTY_PRO_STATE);
         }
         return;
       }
 
       const isNewSignIn = activeUserIdRef.current !== nextUser.id;
       activeUserIdRef.current = nextUser.id;
+
+      if (isNewSignIn) {
+        // Merge any completed guest preview lesson into ProgressSync v2 BEFORE
+        // publishing `user`/`session` to React state so ProgressProvider never
+        // pulls a pre-merge `noRow` snapshot and overwrites guest XP.
+        await mergeGuestPreviewForUser(nextUser.id);
+        if (activeUserIdRef.current !== nextUser.id) return;
+      }
+
       setSession(nextSession);
       setUser(nextUser);
 
@@ -207,18 +260,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           supabase = null;
         }
         try {
-          const pro = await checkProEntitlement(nextUser.id, { supabase });
+          const result = await resolveProEntitlement(nextUser.id, { supabase });
           if (activeUserIdRef.current === nextUser.id) {
-            setIsPro(pro);
+            setProState(toProEntitlementState(result));
           }
         } catch {
           if (activeUserIdRef.current === nextUser.id) {
-            setIsPro(false);
+            setProState(EMPTY_PRO_STATE);
           }
         }
-
-        // Merge any completed guest preview lesson into ProgressSync v2.
-        await mergeGuestPreviewForUser(nextUser.id);
       }
     },
     [handleSignedOutCleanup],
@@ -290,7 +340,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       session,
       isSignedIn: Boolean(user),
-      isPro,
+      isPro: proState.isPro,
+      proSource: proState.proSource,
+      subscriptionStore: proState.subscriptionStore,
+      subscriptionStatus: proState.subscriptionStatus,
+      currentPeriodEnd: proState.currentPeriodEnd,
+      willRenew: proState.willRenew,
+      orgName: proState.orgName,
+      orgExpiresAt: proState.orgExpiresAt,
       loading,
       coppaStatus,
       confirmCoppa13Plus,
@@ -300,7 +357,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       user,
       session,
-      isPro,
+      proState,
       loading,
       coppaStatus,
       confirmCoppa13Plus,
