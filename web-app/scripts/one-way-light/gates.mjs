@@ -1834,7 +1834,7 @@ gate("s5-mastery-negatives", { timeout: 540000 }, async ({ t, d, shot }) => {
 });
 
 gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
-  await d.toS5({ deal: [MR, MF] });
+  await d.toS5({ deal: setSetups("RFR", ["minus", "minus", "plus"]) });
   await d.act("hint");
   let s = await d.snap();
   t.eq([s.hint, s.rings, s.hintBtn], [{ level: "1", text: L("l3.s5.hint1") }, ["hint:batteryPlus", "hint:led"], L("l3.s5.moreHelpBtn")], "hint 1 frames battery plus and the LED, never the switch");
@@ -1863,11 +1863,11 @@ gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
   await d.act("restart");
   await d.toS5();
   s = await d.snap();
-  t.eq([s.text, s.hint, s.rings, s.sw, s.hintBtn], [L("l3.s5.replayTextFresh"), null, [], false, L("l3.s5.showHintBtn")], "the unseen pair starts off with no hint and no ring");
+  t.eq([s.text, s.hint, s.rings, s.sw, s.hintBtn], [L("l3.s5.replayTextFresh"), null, [], false, L("l3.s5.showHintBtn")], "the unseen set starts off with no hint and no ring");
   const second = await d.solvePair();
-  t.ok(["rightTop", "bottomTop"].includes(second), "after the skip and a replay a different, unseen pair is dealt", second);
+  t.ok(SET_IDS.slice(1).includes(second), "after the skip and a replay a different, unseen set is dealt", second);
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the unseen pair lit first try without hints: unaided, +30");
+  t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the unseen set, three markers lit first try without hints: unaided, +30");
 });
 
 gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, shot }) => {
