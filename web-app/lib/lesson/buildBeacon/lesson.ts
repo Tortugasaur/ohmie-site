@@ -29,6 +29,7 @@ import {
   RIGHT_POWER,
   colOf,
   evaluate,
+  holesOf,
   isHole,
   isPart,
   isRail,
@@ -547,22 +548,89 @@ export function s4Steps(state: Lesson): { phase: "demo" | "build"; steps: [StepS
 }
 
 /** Screen 4: the strips to mark for the part in hand, from connectivity: the whole net the next leg belongs in,
- * never one hole. Screen 5 never marks any. */
+ * never one hole. Screen 5 never marks any. A strip is marked only when seating the leg there, with the part's other
+ * end where it already is, is a good move: no rail short, no LED without its resistor (straight across the battery
+ * or on a tapped junction), no bypassed LED, never both ends in one strip. The return jumper is marked only while the
+ * return is still missing and its seated end is on one of the two strips it joins; its marked strip lights the loop. */
 export function s4Cues(state: Lesson): StripId[] {
   const { bench } = state;
   const hand = bench.hand;
-  if (state.screen !== "s4" || !controlsLive(state) || !hand) return [];
+  const power = bench.power;
+  if (state.screen !== "s4" || !controlsLive(state) || !hand || !power) return [];
   const g = guidedWiring(bench);
   if (!g) return [];
   const stripsOf = (target: StripId | null): StripId[] => (target === null ? [] : STRIPS.filter((strip) => g.net(strip) === target));
+  const seatedAt = (strip: StripId, fixed: { a: HoleId | null; b: HoleId | null }): Seated => {
+    const free = holesOf(strip)[0];
+    return { a: fixed.a ?? free, b: fixed.b ?? free };
+  };
+  const after = (seat: Seated): Bench => ({ ...bench, placed: { ...bench.placed, [hand.part]: seat }, hand: null });
+  const sound = (seat: Seated): boolean => {
+    if (stripOf(seat.a) === stripOf(seat.b)) return false;
+    const next = after(seat);
+    const w = wiring(next.placed, power);
+    if (w.kind === "short" || w.kind === "unprotected" || noProtection(next)) return false;
+    return !(w.kind === "dark" && (w.reason === "ledOneStrip" || w.reason === "ledBypassed"));
+  };
   // The LED's longer leg belongs on the strip the resistor feeds, wherever the resistor's ends were put.
-  if (hand.part === "led") return hand.next === "a" ? stripsOf(g.feed) : [];
-  if (hand.part !== "jumper1" || !g.led) return [];
-  // The return jumper joins the LED's flat-edge strip to the powered minus rail, either end first.
+  if (hand.part === "led") {
+    if (hand.next !== "a") return [];
+    const targets = stripsOf(g.feed);
+    return hand.b === null ? targets : targets.filter((strip) => sound(seatedAt(strip, hand)));
+  }
+  // The return jumper joins the LED's flat-edge strip to the powered minus rail, either end first. Nothing is marked
+  // once the LED already reaches minus, or while the seated end is on neither of those two strips.
+  if (hand.part !== "jumper1" || !g.led || g.returned) return [];
   const down = hand.a ?? hand.b;
   if (down === null) return stripsOf(g.ledMinus);
   const at = g.net(stripOf(down));
-  return at === g.ledMinus ? stripsOf(g.minus) : at === g.minus ? stripsOf(g.ledMinus) : stripsOf(g.ledMinus);
+  const targets = at === g.ledMinus ? stripsOf(g.minus) : at === g.minus ? stripsOf(g.ledMinus) : [];
+  return targets.filter((strip) => {
+    const seat = seatedAt(strip, hand);
+    return sound(seat) && wiring(after(seat).placed, power).kind === "lit";
+  });
+}
+
+/** A jumper end already sits on battery plus: a seated jumper, or the seated end of the one in hand. Such a wire is
+ * never sent on to the minus side: its other end there would short the rails or leave the LED unprotected. */
+export function plusAnchored(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const net = nets(bench.placed);
+  const plus = net(bench.power.plus);
+  const ends: HoleId[] = JUMPER_IDS.flatMap((id) => (bench.placed[id] ? [bench.placed[id]!.a, bench.placed[id]!.b] : []));
+  const hand = bench.hand;
+  if (hand && (JUMPER_IDS as readonly string[]).includes(hand.part)) for (const end of [hand.a, hand.b]) if (end) ends.push(end);
+  return ends.some((end) => net(stripOf(end)) === plus);
+}
+
+/** Screen 4's row line holds: "Plug the LED longer leg into row 3 and the return jumper into the shorter leg's
+ * strip." The resistor itself runs from the battery plus rail to row 3, neither LED leg is in a rail, a jumper really
+ * is the return (exactly one end in the battery minus rail), a part misses its row, and the line's two moves light
+ * the beacon with no cutoff and no unprotected LED whichever is made first. */
+export function rowLineHolds(bench: Bench): boolean {
+  const power = bench.power;
+  const { led, resistor } = bench.placed;
+  if (!power || !led || !resistor) return false;
+  const ends = [stripOf(resistor.a), stripOf(resistor.b)];
+  if (!ends.includes("L3") || !ends.includes(power.plus)) return false;
+  if (isRail(stripOf(led.a)) || isRail(stripOf(led.b))) return false;
+  const g = guidedWiring(bench);
+  if (!g?.resistor || g.feed !== g.net("L3")) return false;
+  const id = JUMPER_IDS.find((j) => {
+    const seat = bench.placed[j];
+    return !!seat && (stripOf(seat.a) === power.minus) !== (stripOf(seat.b) === power.minus);
+  });
+  if (!id) return false;
+  const seat = bench.placed[id]!;
+  const free: Leg = stripOf(seat.a) === power.minus ? "b" : "a";
+  if (stripOf(led.a) === "L3" && stripOf(seat[free]) === stripOf(led.b)) return false;
+  const ledMoved: Seated = { a: holesOf("L3")[0], b: led.b };
+  const jumperMoved: Seated = { ...seat, [free]: led.b };
+  const safe = (placed: Placement): boolean => {
+    const w = wiring(placed, power);
+    return w.kind !== "short" && w.kind !== "unprotected" && !noProtection({ ...bench, placed });
+  };
+  return safe({ ...bench.placed, led: ledMoved }) && safe({ ...bench.placed, [id]: jumperMoved }) && wiring({ ...bench.placed, led: ledMoved, [id]: jumperMoved }, power).kind === "lit";
 }
 
 /** What the learner's Screen 4 board still lacks once the LED sits across two strips, the resistor is seated and no
@@ -631,7 +699,6 @@ export function s4LineKey(state: Lesson): L4Key | null {
   if (w.kind !== "dark") return null;
   const res = bench.placed.resistor;
   const led = bench.placed.led;
-  const g = guidedWiring(bench);
   // Both legs in one strip: a power rail is named as a rail, a half-row as a five-hole strip.
   if (res && sameStrip(res.a, res.b)) return isRail(stripOf(res.a)) ? "l4.s4.wrongSameRailResistor" : "l4.s4.wrongSameRowResistor";
   // The resistor is off the board. A lifted end says nothing yet: the learner is still moving it.
@@ -653,23 +720,13 @@ export function s4LineKey(state: Lesson): L4Key | null {
   if (!allSeated(state)) return null;
   if (gap === "unpoweredReturn") return "l4.s4.wrongUnpoweredReturn";
   if (gap === "unpoweredFeed") return "l4.s4.wrongUnpoweredRails";
-  // The row line names row 3, so it speaks only while the resistor still feeds row 3 and a part really misses its
-  // row: the LED's longer leg is off row 3, or the jumper is off the shorter leg's strip.
-  // (Fable e6345) The resistor itself runs from the battery plus rail to row 3, not through a jumper the line would
-  // send elsewhere, and the LED's shorter leg is in no rail: a jumper sent to that strip could short the rails.
-  const res3 = [stripOf(res.a), stripOf(res.b)];
-  const starter = !!g?.resistor && g.feed === g.net("L3") && res3.includes("L3") && res3.includes(bench.power!.plus) && !!led && !isRail(stripOf(led.b));
-  const jumperOnMinusStrip = JUMPER_IDS.some((id) => !!bench.placed[id] && g?.net(stripOf(bench.placed[id]!.a)) === g?.ledMinus);
-  if (gap === "return") return starter && !jumperOnMinusStrip ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongOpenLoop";
+  // The row line names row 3 and the return jumper, so it speaks only when both of its moves are true of this board
+  // and safe in either order (rowLineHolds). Otherwise an open board is only open.
+  const row = rowLineHolds(bench);
   if (gap === "open") return "l4.s4.wrongOpenLoop";
-  if (gap === "connect") return starter ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongOpenLoop";
-  // Not in series. The row line's two moves have to be safe one at a time, so it never speaks to an LED with a leg
-  // on battery plus: a return jumper from that LED would trip the cutoff.
-  const net = nets(bench.placed);
-  const plus = net(bench.power!.plus);
-  const ledOnPlus = net(stripOf(led!.a)) === plus || net(stripOf(led!.b)) === plus;
-  const rowError = net(stripOf(led!.a)) !== net("L3") || !JUMPER_IDS.some((id) => !!bench.placed[id] && net(stripOf(bench.placed[id]!.a)) === net(stripOf(led!.b)));
-  return starter && rowError && !ledOnPlus ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongResistorUnseated";
+  if (gap === "return" || gap === "connect") return row ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongOpenLoop";
+  // Not in series.
+  return row ? "l4.s4.wrongRowMismatch" : "l4.s4.wrongResistorUnseated";
 }
 export const s4Line = (state: Lesson): string | null => {
   const key = s4LineKey(state);
@@ -698,17 +755,21 @@ export function s4PromptKey(state: Lesson): L4Key {
   // In hand, or seated with both legs in one strip: it still has to go across two strips.
   if (!led || stripOf(led.a) === stripOf(led.b)) return "l4.s4.promptLed";
   if (!bench.placed.resistor) return "l4.s4.promptKeepResistor";
+  // The minus return is asked for only while it is really missing (the guided order stands on the two parts alone and
+  // the LED's flat-edge strip is not on minus yet) and no jumper end is on battery plus.
+  const base = guidedWiring({ ...bench, placed: { led, resistor: bench.placed.resistor } });
+  const wantsReturn = !!base?.led && !base.returned && !plusAnchored(bench);
   switch (s4Gap(bench)) {
     case "bypassSeries":
       // Without the jumper the guided order stands: the jumper belongs on the way to minus.
-      return guidedWiring({ ...bench, placed: { led, resistor: bench.placed.resistor } })?.led ? "l4.s4.promptJumper" : "l4.s4.promptCloseLoop";
+      return wantsReturn ? "l4.s4.promptJumper" : "l4.s4.promptCloseLoop";
     case "reversed":
       return "l4.s4.promptFlipLed";
     case "unpoweredReturn":
     case "unpoweredFeed":
       return "l4.s4.promptPoweredRails";
     case "return":
-      return "l4.s4.promptJumper";
+      return wantsReturn ? "l4.s4.promptJumper" : "l4.s4.promptCloseLoop";
     case "connect":
       return "l4.s4.promptConnectResistorStrip";
     case "open":
@@ -840,7 +901,7 @@ export function extensionNote(bench: Bench): string | null {
 
 /** How each power rail is fed: straight from the battery pack, through jumpers from a battery rail, or not at all.
  * `carries` is the battery side the rail is joined to (both are joined in a rail short: plus is reported). */
-export type RailFeed = { feed: "battery" | "jumper" | "none"; carries: "plus" | "minus" | null };
+export type RailFeed = { feed: "battery" | "jumper" | "resistor" | "none"; carries: "plus" | "minus" | null };
 export function railFeeds(bench: Bench): Record<RailId, RailFeed> {
   const out = {} as Record<RailId, RailFeed>;
   const net = nets(bench.placed);
@@ -851,6 +912,18 @@ export function railFeeds(bench: Bench): Record<RailId, RailFeed> {
     else if (net(rail) === net(bench.power.plus)) out[rail] = { feed: "jumper", carries: "plus" };
     else if (net(rail) === net(bench.power.minus)) out[rail] = { feed: "jumper", carries: "minus" };
     else out[rail] = { feed: "none", carries: null };
+  }
+  // With no rail bridged and no rail short, a rail of the other pair that the resistor joins to a battery rail is fed
+  // through the resistor: it is no longer unpowered, and it carries neither battery side outright.
+  const res = bench.placed.resistor;
+  if (bench.power && res && net(bench.power.plus) !== net(bench.power.minus) && !RAILS.some((rail) => out[rail].feed === "jumper")) {
+    const battery = [net(bench.power.plus), net(bench.power.minus)];
+    const r = [net(stripOf(res.a)), net(stripOf(res.b))];
+    for (const rail of RAILS) {
+      if (out[rail].feed !== "none") continue;
+      const here = net(rail);
+      if ((r[0] === here && battery.includes(r[1])) || (r[1] === here && battery.includes(r[0]))) out[rail] = { feed: "resistor", carries: null };
+    }
   }
   return out;
 }
@@ -872,7 +945,7 @@ export function railShort(bench: Bench): boolean {
 /** What jumpers have done to the pair without the battery. one / both: joined to the battery side each rail's own
  * printed mark names. oneCrossed / bothCrossed: joined to the opposite side. bothPlus / bothMinus: both rails joined
  * to one battery side. During a rail short every joined rail touches both sides, so only the count is reported. */
-export type OtherRails = "none" | "one" | "oneCrossed" | "both" | "bothCrossed" | "bothPlus" | "bothMinus";
+export type OtherRails = "none" | "resistorFed" | "one" | "oneCrossed" | "both" | "bothCrossed" | "bothPlus" | "bothMinus";
 export function otherRails(bench: Bench): OtherRails {
   if (!bench.power) return "none";
   const feeds = railFeeds(bench);
@@ -880,7 +953,7 @@ export function otherRails(bench: Bench): OtherRails {
   const p = feeds[other.plus];
   const m = feeds[other.minus];
   const fed = (p.feed === "jumper" ? 1 : 0) + (m.feed === "jumper" ? 1 : 0);
-  if (fed === 0) return "none";
+  if (fed === 0) return p.feed === "resistor" || m.feed === "resistor" ? "resistorFed" : "none";
   if (railShort(bench)) return fed === 2 ? "both" : "one";
   if (fed === 1) return (p.feed === "jumper" ? p.carries === "plus" : m.carries === "minus") ? "one" : "oneCrossed";
   if (p.carries === m.carries) return p.carries === "plus" ? "bothPlus" : "bothMinus";
@@ -888,6 +961,7 @@ export function otherRails(bench: Bench): OtherRails {
 }
 const OTHER_RAILS_LABEL: Record<OtherRails, L4Key> = {
   none: "l4.canvas.railUnpowered",
+  resistorFed: "l4.canvas.railResistorFed",
   one: "l4.canvas.railOneBridged",
   oneCrossed: "l4.canvas.railOneCrossed",
   both: "l4.canvas.railBothBridged",
@@ -896,6 +970,7 @@ const OTHER_RAILS_LABEL: Record<OtherRails, L4Key> = {
   bothMinus: "l4.canvas.railBothSameMinus",
 };
 const OTHER_RAILS_ARIA: Record<Exclude<OtherRails, "none">, L4Key> = {
+  resistorFed: "l4.canvas.railResistorFedAria",
   one: "l4.canvas.railOneBridgedAria",
   oneCrossed: "l4.canvas.railOneCrossedAria",
   both: "l4.canvas.railBothBridgedAria",
@@ -934,7 +1009,8 @@ export function unpoweredLoop(bench: Bench): boolean {
   // a junction a jumper ties to the battery is no loop to move, it is an LED with nothing between it and the battery.
   return seriesPair(bench) && !farMoveTrips(bench);
 }
-/** Moving one resistor or LED leg from a rail without the battery to either battery rail would trip the cutoff.
+/** Moving one resistor leg, LED leg or jumper end from a rail without the battery to either battery rail would trip
+ * the cutoff.
  * Advice to bring a loop over to the battery rails is never given to such a board. */
 export function farMoveTrips(bench: Bench): boolean {
   if (!bench.power) return false;
@@ -942,7 +1018,7 @@ export function farMoveTrips(bench: Bench): boolean {
   const other = otherPower(power);
   const railHole = (rail: StripId): HoleId => `${rail === "LP" ? "w" : rail === "LM" ? "x" : rail === "RP" ? "y" : "z"}1` as HoleId;
   const onFar = (hole: HoleId): boolean => stripOf(hole) === other.plus || stripOf(hole) === other.minus;
-  for (const part of ["led", "resistor"] as const) {
+  for (const part of ["led", "resistor", ...JUMPER_IDS] as const) {
     const seat = bench.placed[part];
     if (!seat) continue;
     for (const end of ["a", "b"] as const) {
@@ -1391,7 +1467,8 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
     case "deal": {
       if (state.screen !== "s5" || !state.attempt?.solved || state.skipped) return state;
       const next = dealAttempt(state, true, random);
-      return { ...next, live: `${s5EntryText(next)} ${L4["l4.s5.neutralInitial"]}` };
+      // The new setup is said once with the deal: the covered rows, and which rails the battery is wired to.
+      return { ...next, live: [`${s5EntryText(next)} ${L4["l4.s5.neutralInitial"]}`, setupAria(next.bench)].filter(Boolean).join(" ") };
     }
     case "continue": {
       if (state.screen === "s5" || !screenDone(state)) return state;

@@ -290,6 +290,16 @@
           "new": "Both opposite side rails connect to battery minus through jumpers, so the + rail carries minus."
         },
         {
+          "id": "l4.canvas.railResistorFed",
+          "role": "option",
+          "new": "Rail through resistor"
+        },
+        {
+          "id": "l4.canvas.railResistorFedAria",
+          "role": "bench_explanation",
+          "new": "An opposite side rail connects to the battery pack through the resistor."
+        },
+        {
           "id": "l4.canvas.railUnpoweredLive",
           "role": "bench_explanation",
           "new": "Opposite side rails are unpowered again."

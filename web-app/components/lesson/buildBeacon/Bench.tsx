@@ -285,7 +285,8 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             const powered = fed === null ? null : fed.feed !== "none";
             const carriesPlus = fed?.carries ? fed.carries === "plus" : plus;
             // During a rail short a jumper-fed rail touches both battery sides: its stripe takes neither side's colour.
-            const neutral = shorted && fed?.feed === "jumper";
+            // A rail fed through the resistor carries neither side outright: a solid stripe in no side's colour, no disc.
+            const neutral = (shorted && fed?.feed === "jumper") || fed?.feed === "resistor";
             const carryX = x + CARRY_DX * Math.sign(RAIL_STRIPE_DX[rail]);
             return (
               <g key={rail} data-rail={rail} data-powered={powered === null ? undefined : powered ? "true" : "false"} data-feed={fed?.feed} data-carries={neutral ? undefined : (fed?.carries ?? undefined)} data-neutral={neutral ? "true" : undefined}>
@@ -427,7 +428,9 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
               // stripes, the lead ferrules and the hole names still say which pair has the battery.
               // While More help outlines the battery rails, their name steps aside: the outline's inner edges run
               // through its corridor.
-              if (!clear || (powered && hintRails.length > 0)) return null;
+              // A Screen 4 cue on one of this pair's rails takes the same corridor: the name steps aside for it too.
+              const cued = cues.some((strip) => (side === "left" ? strip === "LP" || strip === "LM" : strip === "RP" || strip === "RM"));
+              if (!clear || cued || (powered && hintRails.length > 0)) return null;
               const at = clear;
               return (
                 <Label key={side} className="l4-rail-name" data-rail-name={side} data-clear="true" data-powered={powered ? "true" : "false"} data-bridged={powered ? undefined : String(bridgedRails(bench))} data-rails-kind={powered ? undefined : otherRails(bench)} x={at.x} y={at.y + 4} size={11} textAnchor="middle" fontWeight={800} fill={powered ? INK : COLORS.inkSoft} stroke={BOARD_COLORS.body} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" transform={`rotate(-90 ${at.x} ${at.y})`}>

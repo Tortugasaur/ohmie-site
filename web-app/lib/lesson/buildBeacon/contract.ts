@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 396e3092dca5c80034290cfbff39f2f7f6703a6e00b8021a893c86e2a12e58e9. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 f7a4e4d7cc6c83c7b12f609112f5e7b1334e9415a0a4fbc00c58b1b983f287cb. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -59,6 +59,8 @@ export const L4 = {
   "l4.canvas.railBothCrossedAria": "Jumpers cross both opposite side rails, so the + rail carries minus and the − rail carries plus.",
   "l4.canvas.railBothSamePlusAria": "Both opposite side rails connect to battery plus through jumpers, so the − rail carries plus.",
   "l4.canvas.railBothSameMinusAria": "Both opposite side rails connect to battery minus through jumpers, so the + rail carries minus.",
+  "l4.canvas.railResistorFed": "Rail through resistor",
+  "l4.canvas.railResistorFedAria": "An opposite side rail connects to the battery pack through the resistor.",
   "l4.canvas.railUnpoweredLive": "Opposite side rails are unpowered again.",
   "l4.canvas.seriesResistor": "Protective series resistor",
   "l4.canvas.redLed": "Red LED",
@@ -294,7 +296,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "396e3092dca5c80034290cfbff39f2f7f6703a6e00b8021a893c86e2a12e58e9";
+export const L4_CANONICAL_SHA256 = "f7a4e4d7cc6c83c7b12f609112f5e7b1334e9415a0a4fbc00c58b1b983f287cb";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

@@ -111,7 +111,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/buildBeacon/contra
 const L4 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l4\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(L4).length;
-if (COPY_KEYS !== 288) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 288`);
+if (COPY_KEYS !== 290) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 290`);
 const L = (key) => {
   if (!(key in L4)) throw new Error(`missing contract key ${key}`);
   return L4[key];
@@ -5251,6 +5251,414 @@ gate("s4-row-line-rail-leg", { query: "?review=1", reduced: true }, async ({ t, 
   await d.hole("c3");
   s = await d.snap();
   t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the chip's move, longer leg to row 3, lights with no cutoff");
+});
+
+// ── Eighth repair (e6385 Astra, e6387 and e6394 Leo, e6389 Darren, e6395 Neon, e6408 Fable) ───────────────────────────
+// Screen 4 cues are checked with the end that is really seated; a return that already stands marks nothing.
+for (const [tag, led, first, second] of [["astra", ["b3", "x5"], "w7", "x7"], ["darren", ["c3", "x5"], "w5", "x6"]]) {
+  gate(`s4-cue-returned-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+    await d.skipTo("s4");
+    await d.s4Demo();
+    await d.place("led", ...led);
+    let s = await d.snap();
+    t.eq([s.sw.on, s.prompt, s.s4line, s.cues], [false, L("l4.s4.promptSwitchOn"), L("l4.s4.wrongSwitchOff"), []], `starter resistor, LED ${led.join(" to ")}, switch off: the loop is complete and waits for its switch`);
+    await d.poke('.l4-tray[data-part="jumper1"]');
+    s = await d.snap();
+    t.eq([s.placing?.part, s.cues], ["jumper1", []], "jumper in hand: nothing is marked, the return already stands");
+    await d.hole(first);
+    s = await d.snap();
+    t.eq([s.inHand, s.cues, s.prompt], [1, [], L("l4.s4.promptSwitchOn")], `first end in ${first} (battery plus): still nothing marked, and the chip still names the switch`);
+    await shot("no-cue");
+    // The strip the old cue marked: the minus rail. Seating there is a rail short.
+    await d.hole(second);
+    s = await d.snap();
+    t.eq([s.prompt, s.cues], [L("l4.s4.promptRemoveShortBeforePower"), []], "the learner's own second end in the minus rail is named as a short before any power");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.cutoffMark, s.s4line, s.primary.ready], [true, L("l4.s4.wrongShort"), false], "under power it trips the cutoff: that is why it is never marked");
+  });
+}
+gate("s4-cue-plus-anchor", { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.place("led", "c3", "c5");
+  await d.poke('.l4-tray[data-part="jumper1"]');
+  let s = await d.snap();
+  t.eq([s.prompt, s.cues], [L("l4.s4.promptJumper"), ["L5"]], "LED c3-c5, jumper in hand: the missing return is asked for and the shorter leg's strip is marked");
+  await d.hole("w5");
+  s = await d.snap();
+  t.eq([s.prompt, s.cues], [L("l4.s4.promptCloseLoop"), []], "first end on battery plus: nothing is marked and the chip no longer sends this wire to minus");
+  await shot("plus-first");
+  await d.hole("e7");
+  await d.act("switch");
+  s = await d.snap();
+  t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark], [L("l4.s4.promptCloseLoop"), L("l4.s4.wrongOpenLoop"), "dark", false], "jumper w5-e7, switch on: the close-the-loop chip and the open-loop line, not the row line");
+  for (const end of ["move-a", "move-b"]) {
+    await d.menu("e7", end);
+    s = await d.snap();
+    t.eq([end, s.inHand, s.cues], [end, 1, []], `${end}: the end left seated is on neither strip of the return, so nothing is marked`);
+    await d.act("cancel-place");
+  }
+  // The same wire from row 3: the return is still asked for, but nothing is marked from row 3 (the old cue made a bypass).
+  await d.menu("e7", "remove");
+  await d.poke('.l4-tray[data-part="jumper1"]');
+  await d.hole("b3");
+  s = await d.snap();
+  t.eq(s.cues, [], "first end in row 3: nothing marked");
+  await d.hole("e7");
+  s = await d.snap();
+  t.eq([s.prompt, s.s4line, s.cutoffMark], [L("l4.s4.promptJumper"), L("l4.s4.wrongOpenLoop"), false], "jumper b3-e7: the return chip with the open-loop line");
+  // The genuine return: minus end right, other end in the wrong row. Chip, row line, cue, lit.
+  await d.menu("e7", "move-a");
+  await d.hole("x7");
+  s = await d.snap();
+  t.eq([s.prompt, s.s4line], [L("l4.s4.promptJumper"), L("l4.s4.wrongRowMismatch")], "jumper x7-e7: a real return jumper off the shorter leg's strip gets the row line");
+  await d.menu("e7", "move-b");
+  s = await d.snap();
+  t.eq(s.cues, ["L5"], "its free end lifted: the shorter leg's strip is marked");
+  await shot("genuine-cue");
+  await d.hole("d5");
+  s = await d.snap();
+  t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "seated in the marked strip: lit, no cutoff");
+});
+gate("s4-cue-led-own-strip", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.poke('.l4-tray[data-part="led"]');
+  let s = await d.snap();
+  t.eq(s.cues, ["L3"], "LED from the tray: row 3 is marked for the longer leg");
+  await d.holes("c5", "c3");
+  await d.menu("c5", "move-a");
+  s = await d.snap();
+  t.eq([s.inHand, s.cues], [1, []], "LED seated backwards c5-c3, longer leg lifted: row 3 holds its other leg and is not marked");
+  await d.act("cancel-place");
+  await d.menu("c5", "remove");
+  await d.place("led", "c4", "c5");
+  await d.menu("c4", "move-a");
+  s = await d.snap();
+  t.eq(s.cues, ["L3"], "LED c4-c5, longer leg lifted: row 3 is free of its other leg and is marked");
+  await d.hole("d3");
+  s = await d.snap();
+  t.eq([s.prompt, s.cues], [L("l4.s4.promptJumper"), []], "seated in row 3: the return is asked for next");
+});
+// Battery rails advice never where moving the jumper's far-rail end trips. [tag, resistor or null (starter), LED,
+// jumper, the jumper leg's hole, where the old advice sent it, what that does]
+const FAR_JUMPER = [
+  ["astra", ["y5", "z5"], ["w7", "a7"], ["z7", "b7"], "move-a", "x7", "unprotected"],
+  ["fable-a", ["y5", "z5"], ["w5", "a3"], ["z6", "b3"], "move-a", "x6", "unprotected"],
+  ["leo-a", ["y7", "z7"], ["w5", "f5"], ["g5", "y5"], "move-b", "x5", "unprotected"],
+  ["fable-b", null, ["b3", "y5"], ["w6", "z5"], "move-b", "x5", "short"],
+  ["darren", null, ["c3", "y5"], ["w1", "z5"], "move-b", "x5", "short"],
+  ["leo-b", ["y4", "c3"], ["w3", "a3"], ["w7", "z4"], "move-b", "x4", "short"],
+];
+for (const [tag, res, led, jumper, end, to, kind] of FAR_JUMPER) {
+  gate(`s4-far-jumper-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+    if (res) {
+      await s4Bare(d);
+      await d.place("resistor", ...res);
+    } else {
+      await d.skipTo("s4");
+      await d.s4Demo();
+    }
+    await d.place("led", ...led);
+    await d.place("jumper1", ...jumper);
+    const rails = [L("l4.s4.promptPoweredRails"), L("l4.s4.wrongUnpoweredRails"), L("l4.s4.wrongUnpoweredReturn")];
+    let s = await d.snap();
+    t.eq([s.sw.on, s.prompt, s.s4line, s.cues], [false, L("l4.s4.promptCloseLoop"), null, []], "switch off: the close-the-loop chip, no line, no cue");
+    t.lacks(s.rail + s.live, rails, "switch off: nothing sends this board to the battery rails");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark], [L("l4.s4.promptCloseLoop"), L("l4.s4.wrongOpenLoop"), "dark", false], "switch on: the close-the-loop chip and the open-loop line, dark, no cutoff");
+    t.lacks(s.rail + s.live, rails, "switch on: nothing sends this board to the battery rails");
+    await shot("advice");
+    // Why: the jumper's far-rail end moved to the battery rail of the same sign trips the cutoff.
+    await d.menu(jumper[end === "move-a" ? 0 : 1], end);
+    s = await d.snap();
+    t.eq(s.cues, [], "the jumper's far end lifted: nothing is marked");
+    await d.hole(to);
+    s = await d.snap();
+    t.eq([s.cutoffMark, s.s4line], [true, L(kind === "short" ? "l4.s4.wrongShort" : "l4.s4.wrongUnprotected")], `that end moved to ${to}: the safety cutoff (${kind})`);
+  });
+}
+// A loop standing alone on the far rails, jumper and all, is still sent over, and each end moves safely.
+gate("s4-far-loop-with-jumper", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await s4Bare(d);
+  await d.place("resistor", "y5", "j5");
+  await d.place("led", "i5", "i7");
+  await d.place("jumper1", "h7", "z7");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.prompt, s.s4line], [L("l4.s4.promptPoweredRails"), L("l4.s4.wrongUnpoweredRails")], "isolated loop on the right rails: the rails chip and line stay");
+  await d.menu("z7", "move-b");
+  await d.hole("x7");
+  s = await d.snap();
+  t.eq([s.cutoffMark, s.benchState], [false, "dark"], "the jumper's rail end moved to the left minus rail: no cutoff");
+  await d.menu("y5", "move-a");
+  await d.hole("w5");
+  s = await d.snap();
+  t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the resistor's rail end moved to the left plus rail: lit");
+});
+for (const [tag, led, jumper] of [["astra", ["b3", "x5"], ["c3", "x4"]], ["darren", ["c3", "x5"], ["e3", "x6"]]]) {
+  gate(`s4-return-already-made-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+    await d.skipTo("s4");
+    await d.s4Demo();
+    await d.place("led", ...led);
+    await d.place("jumper1", ...jumper);
+    let s = await d.snap();
+    t.eq([s.sw.on, s.prompt], [false, L("l4.s4.promptCloseLoop")], "switch off: no return is asked for, the LED already reaches minus");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line, s.benchState], [L("l4.s4.promptCloseLoop"), L("l4.s4.wrongLedJumperBypass"), "dark"], "switch on: the close-the-loop chip with the bypass line");
+    t.lacks(s.rail, [L("l4.s4.promptJumper")], "the minus-return chip is not shown");
+    await shot("advice");
+    await d.menu(jumper[0], "remove");
+    s = await d.snap();
+    t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the jumper lifted: lit");
+  });
+}
+// The bypass on the guided order (the return still missing) keeps the return chip.
+gate("s4-return-bypass-genuine", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.place("led", "c3", "c5");
+  await d.place("jumper1", "d3", "d5");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.prompt, s.s4line], [L("l4.s4.promptJumper"), L("l4.s4.wrongLedJumperBypass")], "jumper d3-d5 across the LED: the return chip and the bypass line");
+  await d.menu("d3", "move-a");
+  s = await d.snap();
+  t.eq(s.cues, ["LM"], "its row 3 end lifted, the other on the shorter leg's strip: the minus rail is marked");
+  await d.hole("x3");
+  s = await d.snap();
+  t.eq([s.ledLit, s.cutoffMark], ["true", false], "seated there: lit");
+});
+// The row line needs a real return jumper and an LED clear of the rails; real row errors keep it in both move orders.
+gate("s4-row-line-needs-return", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await s4Bare(d);
+  await d.place("resistor", "w1", "a3");
+  await d.place("led", "x1", "a4");
+  await d.place("jumper1", "w2", "y1");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.prompt, s.s4line, s.cutoffMark], [L("l4.s4.promptKeepResistor"), L("l4.s4.wrongResistorUnseated"), false], "Darren: LED longer leg in the minus rail, jumper from plus: the resistor chip and line agree, no row line");
+  await d.menu("w2", "remove");
+  await d.menu("x1", "remove");
+  await d.place("led", "c3", "c5");
+  for (const [a, b] of [["e7", "f7"], ["w7", "e7"], ["b3", "e7"]]) {
+    await d.place("jumper1", a, b);
+    s = await d.snap();
+    t.eq([`${a}-${b}`, s.s4line, s.cutoffMark], [`${a}-${b}`, L("l4.s4.wrongOpenLoop"), false], `LED c3-c5, jumper ${a}-${b} (no end in the minus rail): the open-loop line, not the row line`);
+    await d.menu(b, "remove");
+  }
+});
+for (const order of ["led-first", "jumper-first"]) {
+  gate(`s4-row-line-real-${order}`, { query: "?review=1", reduced: true }, async ({ t, d }) => {
+    await d.skipTo("s4");
+    await d.s4Demo();
+    await d.place("led", "c4", "c5");
+    await d.place("jumper1", "x7", "e7");
+    await d.act("switch");
+    let s = await d.snap();
+    t.eq([s.prompt, s.s4line], [L("l4.s4.promptConnectResistorStrip"), L("l4.s4.wrongRowMismatch")], "LED c4-c5, jumper x7-e7: a real return and two row errors get the row line");
+    const moves = [async () => { await d.menu("c4", "move-a"); await d.hole("d3"); }, async () => { await d.menu("e7", "move-b"); await d.hole("d5"); }];
+    if (order === "jumper-first") moves.reverse();
+    await moves[0]();
+    s = await d.snap();
+    t.eq([s.cutoffMark, s.ledLit], [false, "false"], "the first of the line's two moves: no cutoff, not lit yet");
+    await moves[1]();
+    s = await d.snap();
+    t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the second: lit");
+  });
+}
+// The rail name steps aside for a Screen 4 cue on its own pair.
+gate("s4-rail-name-cue", { query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.place("led", "c3", "c5");
+  let s = await d.snap();
+  t.ok(!!s.railNames.left && !!s.railNames.right, "at rest both rail pairs are named", JSON.stringify(s.railNames));
+  await d.poke('.l4-tray[data-part="jumper1"]');
+  s = await d.snap();
+  t.eq([s.cues, !!s.railNames.left], [["L5"], true], "the row cue leaves the battery rails' name in place");
+  await d.hole("e5");
+  s = await d.snap();
+  t.eq([s.cues, !!s.railNames.left, !!s.railNames.right], [["LM"], false, true], "the minus rail cue: the left pair's name steps aside, the right pair's stays");
+  const overlap = await page.evaluate(() => {
+    const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const cue = document.querySelector('[data-cue="LM"]').getBoundingClientRect();
+    return [...document.querySelectorAll("[data-rail-name]")].filter((e) => hit(e.getBoundingClientRect(), cue)).map((e) => e.dataset.railName);
+  });
+  t.eq(overlap, [], "no rail name touches the cue outline");
+  await shot("minus-cue");
+  await d.hole("x5");
+  s = await d.snap();
+  t.eq([s.cues, !!s.railNames.left], [[], true], "the jumper seated: the name is back");
+});
+// A rail of the other pair fed through the resistor (Leo e6394, F5): named, a solid stripe in no side's colour, no disc.
+const RES_FED = [["s4", 7, {}], ["standard", 4, {}], ["rightPower", 1, {}], ["covered", 7, {}], ["standard-forced-dark", 4, { forced: true, scheme: "dark" }], ["covered-forced-light", 7, { forced: true, scheme: "light" }]];
+for (const [tag, seed, extra] of RES_FED) {
+  gate(`rail-resistor-fed-${tag}`, { query: "?review=1", reduced: true, seed, ...extra }, async ({ t, d, page, shot }) => {
+    const setup = tag.split("-")[0];
+    if (setup === "s4") await s4Bare(d);
+    else await d.skipTo("s5");
+    const b = setup === "s4" ? { variant: "s4" } : await d.board();
+    if (setup !== "s4") t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+    const at = (h) => `${setup === "rightPower" ? MIRROR_COL[h[0]] : h[0]}${Number(h.slice(1)) + (setup === "covered" ? 2 : 0)}`;
+    const far = setup === "rightPower" ? "LP" : "RP";
+    const farMinus = setup === "rightPower" ? "LM" : "RM";
+    const side = setup === "rightPower" ? "left" : "right";
+    const fed = await liveDuring(page, d, () => d.place("resistor", at("w5"), at("y5")));
+    let r = await railProbe(page);
+    t.eq([r.rails[far].powered, r.rails[far].feed, r.rails[far].carries, r.rails[far].dashed, r.rails[far].width], ["true", "resistor", null, false, 3], "the far plus rail is fed through the resistor: a solid light stripe that claims neither side");
+    t.eq([r.rails[farMinus].powered, r.rails[farMinus].feed, r.rails[farMinus].dashed], ["false", "none", true], "the far minus rail stays unfed and dashed");
+    const strokes = [r.rails[far].stroke, r.rails.LP.stroke === r.rails[far].stroke ? null : "p", r.rails[farMinus].stroke === r.rails[far].stroke ? null : "m"];
+    if (!extra.forced) t.ok(r.rails[far].stroke !== r.rails[setup === "rightPower" ? "RP" : "LP"].stroke && r.rails[far].stroke !== r.rails[setup === "rightPower" ? "RM" : "LM"].stroke && r.rails[far].stroke !== r.rails[farMinus].stroke, "its stripe is in neither battery side's colour nor the idle colour", JSON.stringify(strokes));
+    t.eq((await carryProbe(page))[far], null, "no sign disc: it carries neither side outright");
+    t.eq([r.names[side]?.text, r.names[side]?.bridged, r.aria], [L("l4.canvas.railResistorFed"), "0", L("l4.canvas.railResistorFedAria")], "the pair's name and the power chip's screen-reader line say it is fed through the resistor");
+    t.eq(fed.live.split(L("l4.canvas.railResistorFedAria")).length - 1, 1, "said once when the resistor is seated");
+    let s = await d.snap();
+    t.has(s.stageLabel, L("l4.canvas.railResistorFedAria").replace(/\.$/, ""), "the stage label carries it");
+    const names = await railNameProbe(page);
+    t.none(names.filter((n) => n.hits.length > 0).map((n) => `${n.side} over ${n.hits}`), "the rail names sit clear of every part");
+    await shot("fed");
+    // Lifting the resistor: unpowered again, said once. A jumper bridge takes the name over.
+    const gone = await liveDuring(page, d, () => d.menu(at("w5"), "remove"));
+    r = await railProbe(page);
+    t.eq([r.rails[far].powered, r.rails[far].feed, r.rails[far].dashed, r.names[side]?.text, r.aria], ["false", "none", true, L("l4.canvas.railUnpowered"), null], "resistor lifted: the rail is unfed and dashed again, the pair unpowered");
+    t.eq(gone.live.split(L("l4.canvas.railUnpoweredLive")).length - 1, 1, "unpowered again is said once");
+    await d.place("resistor", at("w5"), at("y5"));
+    const bridged = await liveDuring(page, d, () => d.place("jumper1", at("x8"), at("z8")));
+    r = await railProbe(page);
+    t.eq([r.rails[far].feed, r.rails[farMinus].feed, r.aria], ["none", "jumper", L("l4.canvas.railOneBridgedAria")], "a jumper bridge beside it: the pair is named for the bridge");
+    t.has(bridged.live, L("l4.canvas.railOneBridgedAria"), "and the bridge is said");
+    const back = await liveDuring(page, d, () => d.menu(at("x8"), "remove"));
+    t.eq(back.live.split(L("l4.canvas.railResistorFedAria")).length - 1, 1, "the bridge lifted: fed through the resistor again, said once");
+    // The beacon lights through that rail, and the name stays true while it does.
+    await d.place("led", at("y7"), at("x7"));
+    await d.setSwitch(true);
+    s = await d.snap();
+    t.eq([s.ledLit, s.cutoffMark], ["true", false], "an LED from that rail to battery minus lights: the rail was never unpowered");
+    r = await railProbe(page);
+    t.eq([r.rails[far].feed, r.rails[far].dashed, r.aria], ["resistor", false, L("l4.canvas.railResistorFedAria")], "lit: still fed through the resistor");
+    await shot("lit");
+  });
+}
+// An unsafe far transfer on Screen 5 gets the open line with nothing marked (Leo e6394).
+for (const [setup, seed] of SETUPS) {
+  gate(`s5-far-jumper-open-${setup}`, { query: "?review=1", reduced: true, seed }, async ({ t, d, shot }) => {
+    await d.skipTo("s5");
+    const b = await d.board();
+    t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+    const at = (h) => `${setup === "rightPower" ? MIRROR_COL[h[0]] : h[0]}${Number(h.slice(1)) + (setup === "covered" ? 1 : 0)}`;
+    await d.act("hint");
+    await d.act("hint");
+    await d.place("resistor", at("y6"), at("z6"));
+    await d.place("led", at("w7"), at("a7"));
+    await d.place("jumper1", at("z8"), at("b7"));
+    await d.setSwitch(true);
+    let s = await d.snap();
+    t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.benchState, s.cutoffMark], [L("l4.s5.hint2Open"), "open", [], "dark", false], "resistor across the far rails, LED from battery plus, jumper to the far minus rail: the open line, nothing marked");
+    t.lacks(s.rail + s.live, [L("l4.s5.hint2UnpoweredRails")], "it is not called a loop on the unpowered rails");
+    await shot("hint-2");
+    await d.menu(at("z8"), "move-a");
+    await d.hole(at("x8"));
+    s = await d.snap();
+    t.eq([s.cutoffMark, s.observation?.text ?? s.rail.includes(L("l4.s5.rejectUnprotected"))], [true, s.observation?.text ?? true], "the jumper's far end moved to battery minus trips the cutoff: that is why the rails line is withheld");
+    t.has(s.rail, L("l4.s5.rejectUnprotected"), "the cutoff names the unprotected LED");
+  });
+}
+// Neon e6395: every dealt setup is said once with the deal (covered rows, which rails hold the battery).
+for (const [first, seed] of SETUPS) {
+  gate(`s5-deal-setup-live-${first}`, { reduced: true, seed, timeout: 300000 }, async ({ t, d, page }) => {
+    await d.toS5();
+    const seenKinds = new Set();
+    for (let i = 0; i < 5; i += 1) {
+      await d.act("hint");
+      await d.solve();
+      let s = await d.snap();
+      const fresh = s.deal === L("l4.s5.tryFreshBtn");
+      t.ok(s.deal === L("l4.s5.tryFreshBtn") || s.deal === L("l4.s5.practiceAnotherBtn"), `deal ${i + 1}: a next-board button is offered`, String(s.deal));
+      const dealt = await liveDuring(page, d, () => d.act("deal"));
+      const b = await d.board();
+      s = await d.snap();
+      const said = Object.entries(SETUP_ARIA).filter(([, line]) => dealt.live.includes(line)).map(([k]) => k);
+      // The clip line contains no other setup line and vice versa, so exactly one key matches.
+      t.eq([said, dealt.live.split(SETUP_ARIA[b.variant]).length - 1, dealt.live.endsWith(SETUP_ARIA[b.variant])], [[b.variant], 1, true], `deal ${i + 1} (${fresh ? "fresh" : "practice"}, ${b.variant}): the announcement ends with this setup's line, once`);
+      t.has(dealt.live, L("l4.s5.neutralInitial"), `deal ${i + 1}: the usual entry words are still said`);
+      t.eq([s.stageLabel?.includes(SETUP_ARIA[b.variant].replace(/\.$/, "")), s.clip, s.power], [true, b.variant === "covered", b.variant === "rightPower" ? "RP" : "LP"], `deal ${i + 1}: the stage label and the bench agree with what was said`);
+      seenKinds.add(`${fresh ? "fresh" : "practice"}:${b.variant}`);
+    }
+    t.note("deals", [...seenKinds]);
+    t.ok([...seenKinds].some((k) => k.startsWith("fresh:")) && [...seenKinds].some((k) => k.startsWith("practice:")), "fresh and practice deals were both made", [...seenKinds].join(" "));
+  });
+}
+// Neon e6395: the Sound button is a plain button whose name is its action; it claims no pressed state either way.
+gate("sound-button-states", { reduced: true }, async ({ t, d, page }) => {
+  const probe = async () => {
+    const dom = await page.evaluate(() => {
+      const b = document.querySelector(".sio-icon-btn");
+      return { label: b.getAttribute("aria-label"), pressed: b.getAttribute("aria-pressed"), sound: b.dataset.sound, glyph: b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height };
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    await cdp.detach();
+    const ax = nodes.filter((n) => n.role?.value === "button" && [L("l4.runner.soundOnAria"), L("l4.runner.soundOffAria")].includes(n.name?.value));
+    return { dom, ax: ax.map((n) => ({ name: n.name.value, pressed: n.properties?.find((p) => p.name === "pressed")?.value?.value ?? null })) };
+  };
+  const stored = await storageSnapshot(page);
+  let p = await probe();
+  t.eq([p.dom.label, p.dom.pressed, p.dom.sound, p.dom.glyph], [L("l4.runner.soundOffAria"), null, "on", "🔊"], "sound on: the button is named for its action, Turn sound off, with no aria-pressed");
+  t.eq(p.ax, [{ name: L("l4.runner.soundOffAria"), pressed: null }], "sound on: one button in the accessibility tree, no pressed state");
+  t.ok(p.dom.w >= CONTROL_MIN && p.dom.h >= CONTROL_MIN, "the button is a full-size target", `${p.dom.w}x${p.dom.h}`);
+  await d.poke(".sio-icon-btn");
+  p = await probe();
+  t.eq([p.dom.label, p.dom.pressed, p.dom.sound, p.dom.glyph], [L("l4.runner.soundOnAria"), null, "off", "🔇"], "sound off: named Turn sound on, with no aria-pressed");
+  t.eq(p.ax, [{ name: L("l4.runner.soundOnAria"), pressed: null }], "sound off: one button in the accessibility tree, no pressed state");
+  // Keyboard: Enter on the focused button turns sound back on.
+  await page.focus(".sio-icon-btn");
+  await page.keyboard.press("Enter");
+  await d.settle();
+  p = await probe();
+  t.eq([p.dom.label, p.dom.pressed, p.dom.sound], [L("l4.runner.soundOffAria"), null, "on"], "Enter turns sound back on: Turn sound off again, still no aria-pressed");
+  // The shared Sound preference is kept in local storage by the app shell (not by this lesson). It is recorded here
+  // and put back, so the gate's own storage check still covers everything else.
+  const after = await storageSnapshot(page);
+  t.note("soundPreferenceStored", after === stored ? "nothing" : await page.evaluate((before) => JSON.stringify(Object.entries(localStorage).filter(([k, v]) => !JSON.parse(before)[0].some(([k0, v0]) => k0 === k && v0 === v))), stored));
+  await page.evaluate((before) => {
+    const [local] = JSON.parse(before);
+    localStorage.clear();
+    for (const [k, v] of local) localStorage.setItem(k, v);
+  }, stored);
+});
+// Darren: hover styles only where a fine pointer can hover.
+gate("hover-fine-pointer-only", { reduced: true }, async ({ t, d, page }) => {
+  const rules = await page.evaluate(() => {
+    const out = [];
+    const walk = (list, media) => {
+      for (const rule of list) {
+        if (rule.cssRules && rule.conditionText !== undefined) walk(rule.cssRules, [...media, rule.conditionText]);
+        else if (rule.selectorText && /\.l4-[\w-]*[^,{]*:hover/.test(rule.selectorText)) out.push({ selector: rule.selectorText, media, sets: [...rule.style].join(",") });
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        walk(sheet.cssRules, []);
+      } catch {
+        /* a sheet the page cannot read holds none of the lesson's rules */
+      }
+    }
+    return out;
+  });
+  t.ok(rules.length >= 3, "the lesson's hover rules were found", String(rules.length));
+  // The one rule left outside only clears the hole's hover fill in forced colours: it adds no hover style.
+  const loose = rules.filter((r) => !r.media.some((m) => /hover:\s*hover/.test(m) && /pointer:\s*fine/.test(m)) && !(r.media.some((m) => /forced-colors/.test(m)) && r.sets.split(",").every((prop) => prop.startsWith("background"))));
+  t.none(loose.map((r) => `${r.selector} @ ${r.media.join(" & ") || "no media"}`), "every hover style sits inside (hover: hover) and (pointer: fine)");
+  const fine = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+  const box = await page.locator('[data-hole="c4"]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await d.settle(80);
+  const bg = await page.evaluate(() => getComputedStyle(document.querySelector('[data-hole="c4"]')).backgroundColor);
+  t.eq([fine, bg !== "rgba(0, 0, 0, 0)"], [true, true], "with a mouse the hovered hole still shows its tint");
 });
 
 // ── Run ───────────────────────────────────────────────────────────────────────

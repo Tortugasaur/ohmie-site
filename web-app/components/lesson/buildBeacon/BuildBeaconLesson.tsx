@@ -642,7 +642,7 @@ export function BuildBeaconLesson() {
         </div>
         <span className="sio-qa-tag">{L4["l4.runner.qaBadge"]}</span>
         {skipButton}
-        <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? L4["l4.runner.soundOnAria"] : L4["l4.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
+        <button type="button" className="sio-icon-btn" data-sound={sfxMuted ? "off" : "on"} aria-label={sfxMuted ? L4["l4.runner.soundOnAria"] : L4["l4.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
         </button>
       </header>

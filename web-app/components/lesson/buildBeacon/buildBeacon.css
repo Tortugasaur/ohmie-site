@@ -35,7 +35,7 @@
   -webkit-tap-highlight-color: transparent; z-index: 1;
 }
 .l4-hole[aria-disabled="true"] { cursor: default; }
-.l4-hole:hover:not([aria-disabled="true"]) { background: rgba(18, 101, 140, 0.12); }
+@media (hover: hover) and (pointer: fine) { .l4-hole:hover:not([aria-disabled="true"]) { background: rgba(18, 101, 140, 0.12); } }
 .l4-root .l4-hole:focus-visible { outline: 2.5px solid #12658C; outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(255, 255, 255, 0.9); z-index: 2; }
 @media (max-resolution: 1.99dppx) { .l4-root .l4-hole:focus-visible { outline-width: 3px; } }
 /* On the fort clip's grey plate the ring is white with a dark inner band, each at least 3:1 against the plate. */
@@ -48,7 +48,7 @@
   font: inherit; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: left;
   box-shadow: 0 2px 0 #D6D0C4;
 }
-.l4-ctl:hover:not([aria-disabled="true"]) { background: #F2F8FB; border-color: #12658C; }
+@media (hover: hover) and (pointer: fine) { .l4-ctl:hover:not([aria-disabled="true"]) { background: #F2F8FB; border-color: #12658C; } }
 .l4-ctl[aria-disabled="true"] { cursor: default; color: #57534E; background: #E9E5DC; box-shadow: none; }
 .l4-root .l4-ctl:focus-visible { outline: 2.5px solid #12658C; outline-offset: 2px; }
 .l4-traygroup { display: contents; }
@@ -70,7 +70,7 @@
 .l4-root[data-layout="stacked"] .l4-note { font-size: 12px; line-height: 1.2; padding: 2px 8px; }
 .l4-strip-btn[aria-pressed="true"] { background: #E3F1F8; border-color: #12658C; color: #0B4A68; }
 .l4-switch { justify-content: flex-start; padding-left: 10px; gap: 10px; border-radius: 14px; background: #2F3440; border-color: #1B1F27; color: #FFFFFF; box-shadow: 0 2px 0 #1B1F27; }
-.l4-switch:hover:not([aria-disabled="true"]) { background: #3A4050; border-color: #1B1F27; }
+@media (hover: hover) and (pointer: fine) { .l4-switch:hover:not([aria-disabled="true"]) { background: #3A4050; border-color: #1B1F27; } }
 .l4-switch[aria-disabled="true"] { background: #4A4F57; color: #E5E7EB; }
 .l4-switch-knob { flex: none; width: 38px; height: 22px; border-radius: 999px; background: #8A9099; position: relative; }
 .l4-switch-knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #FFFFFF; transition: transform 140ms ease-out; }
@@ -235,7 +235,8 @@
   /* An outline, not a border: the stage keeps every pixel, so hole cells stay 44 px. */
   .l4-root .l4-bench { box-shadow: none; outline: 1px solid CanvasText; outline-offset: -1px; }
   .l4-hole { forced-color-adjust: none; border: 0; background: transparent; }
-  .l4-hole:hover:not([aria-disabled="true"]) { background: transparent; outline: 2px dashed Highlight; outline-offset: -4px; }
+  .l4-hole:hover:not([aria-disabled="true"]) { background: transparent; }
+  @media (hover: hover) and (pointer: fine) { .l4-hole:hover:not([aria-disabled="true"]) { outline: 2px dashed Highlight; outline-offset: -4px; } }
   .l4-root .l4-hole:focus-visible, .l4-root .l4-hole[data-blocked="true"]:focus-visible { outline: 3px solid Highlight; outline-offset: -3px; box-shadow: none; }
   .l4-ctl { border: 2px solid ButtonText; box-shadow: none; }
   .l4-ctl[aria-disabled="true"] { border: 2px dashed GrayText; color: GrayText; }
