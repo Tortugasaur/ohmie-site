@@ -165,6 +165,27 @@ function farMoves(placed: Placement, power: Power): Placement[] {
   return out;
 }
 
+/** The whole loop carried over to the battery rails: every end in a far rail moved to a battery rail, like for like
+ * (plus to plus, minus to minus) or swapped, in every order (every subset of the ends is some stage of some order).
+ * The first stage that trips the cutoff or leaves the LED without its resistor, or null. */
+function wholeTransfer(placed: Placement, power: Power): string | null {
+  const far = FAR[power.plus];
+  const legs: Array<[PartId, "a" | "b", StripId]> = [];
+  for (const [part, s] of Object.entries(placed) as Array<[PartId, Seated]>) for (const end of ["a", "b"] as const) if (far.includes(stripOf(s[end]))) legs.push([part, end, stripOf(s[end])]);
+  for (const swapped of [false, true]) {
+    const to = (rail: StripId): StripId => ((rail === far[0]) !== swapped ? power.plus : power.minus);
+    for (let mask = 1; mask < 1 << legs.length; mask++) {
+      let p = placed;
+      legs.forEach(([part, end, rail], i) => {
+        if ((mask >> i) & 1) p = { ...p, [part]: { ...p[part]!, [end]: at(to(rail)) } };
+      });
+      if (trips(p, power)) return `${swapped ? "swapped" : "direct"} trips at ${legs.filter((_, i) => (mask >> i) & 1).map(([part, end]) => `${part}.${end}`).join(",")}`;
+      if (exposed(p, power)) return `${swapped ? "swapped" : "direct"} exposes the LED at ${legs.filter((_, i) => (mask >> i) & 1).map(([part, end]) => `${part}.${end}`).join(",")}`;
+    }
+  }
+  return null;
+}
+
 // ── Screen 4 ──────────────────────────────────────────────────────────────────
 
 const S4_FIXED: StripId[] = ["LP", "LM", "RP", "RM", "L3"];
@@ -210,7 +231,20 @@ describe("eighth repair, Screen 4: every strip-level board, switch off and on", 
         // and the line names the one end. Joining that far rail to the named battery rail lights the beacon, and no
         // far end moved or far rail joined to either battery rail trips the cutoff.
         if ((line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd") && chip !== "l4.s4.promptCloseLoop") fail("single missing end without the close-loop chip", placed, on);
-        if (line === "l4.s4.wrongUnpoweredReturn" && chip !== "l4.s4.promptPoweredRails") fail("far return jumper without its chip", placed, on);
+        if (line === "l4.s4.wrongUnpoweredReturn" && chip !== "l4.s4.promptCloseLoop") fail("far return jumper without the close-loop chip", placed, on);
+        // Tenth repair (Fable e6515 and e6517, Leo e6516). The rails chip and line ask for the whole loop to be moved:
+        // every end in a far rail carried to the battery rails, like for like or swapped, in any order, never trips
+        // the cutoff and never leaves the LED without its resistor on the way. The return jumper is not such a loop.
+        if (chip === "l4.s4.promptPoweredRails" || line === "l4.s4.wrongUnpoweredRails") {
+          const hazard = wholeTransfer(placed, P);
+          if (hazard) fail(`whole transfer: ${hazard}`, placed, on);
+          if (s4Gap(state.bench) === "unpoweredReturn") fail("rails chip for a return jumper", placed, on);
+        }
+        // No far-rail advice of any kind while a jumper joins the two far rails: carried over, it is a rail short.
+        if (chip === "l4.s4.promptPoweredRails" || line === "l4.s4.wrongUnpoweredRails" || line === "l4.s4.wrongUnpoweredReturn" || line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd") {
+          const net = nets(placed);
+          if (net("RP") === net("RM")) fail("far-rail advice with the far rails joined", placed, on);
+        }
         // A return end named as sitting in a far rail really has a part leg in one.
         if (line === "l4.s4.wrongUnpoweredReturnEnd" && ![led!.a, led!.b, resistor!.a, resistor!.b].some((h) => FAR.LP.includes(stripOf(h)))) fail("return end with no leg in a far rail", placed, on);
         if (line === "l4.s4.wrongUnpoweredReturnEnd" || line === "l4.s4.wrongUnpoweredFeedEnd") {
@@ -694,7 +728,7 @@ describe("ninth repair, Screen 4: one missing end is named as one end (Astra e64
 
   it("the return jumper in a far rail keeps its own line; a loop with no end on the battery keeps the rails line", () => {
     const jumper = step(s4Board(null, ["c3", "c5"], ["e5", "z5"]), SWITCH);
-    expect([s4Gap(jumper.bench), ...chips(jumper)]).toEqual(["unpoweredReturn", "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
+    expect([s4Gap(jumper.bench), ...chips(jumper)]).toEqual(["unpoweredReturn", "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn"]);
     expect(run(jumper, move("jumper1", "b", "x5")).s4.done).toBe(true);
     const loop = step(s4Board(["y5", "j5"], ["i5", "i7"], ["h7", "z7"]), SWITCH);
     expect(chips(loop)).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"]);
@@ -732,6 +766,64 @@ describe("ninth repair: a rail short that hides a bare LED (Astra e6454 P3, Leo 
     expect(s5Hint(s5)?.about).toBe("short");
     const gone = step(s5, { type: "removePart", part: "jumper1" });
     expect([reading(gone.bench)?.state, s5Hint(gone)?.about, gone.attempt?.cutoff]).toEqual(["cutoff", "unprotected", true]);
+  });
+});
+
+describe("tenth repair, Screen 4: the rails advice is followed to the end (Fable e6515 and e6517, Leo e6516)", () => {
+  const chips = (s: Lesson) => [s4PromptKey(s), s4LineKey(s)];
+  const RAILS_ADVICE = ["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"];
+
+  it("Fable's board: a junction on a far rail is only open, switch off and on, and the literal transfer is why", () => {
+    const off = s4Board(["y1", "a3"], ["y2", "z1"], ["w1", "w2"]);
+    expect([s4Gap(off.bench), ...chips(off)]).toEqual(["open", "l4.s4.promptCloseLoop", null]);
+    const on = step(off, SWITCH);
+    expect([s4Gap(on.bench), ...chips(on)]).toEqual(["open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"]);
+    // The move the old line asked for, like for like: it ends with the LED straight across the battery.
+    const moved = run(on, [...move("resistor", "a", "w3"), ...move("led", "a", "w5"), ...move("led", "b", "x5")]);
+    expect(reading(moved.bench)?.wiring.kind).toBe("unprotected");
+    // The same board with the jumper still on the tray: the chip alone never sends it to the battery rails either.
+    for (const s of [s4Board(["y1", "a3"], ["y2", "z1"], null), step(s4Board(["y1", "a3"], ["y2", "z1"], null), SWITCH)]) expect(RAILS_ADVICE).not.toContain(s4PromptKey(s));
+  });
+
+  it("the resistor across the far rails with the LED off their junction is only open", () => {
+    const on = step(s4Board(["y1", "z1"], ["y2", "a3"], ["a8", "a9"]), SWITCH);
+    expect([s4Gap(on.bench), ...chips(on)]).toEqual(["open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"]);
+  });
+
+  it("a jumper across the far rails takes every far-rail line away: whole loop and single end", () => {
+    const loop = step(s4Board(["y1", "a3"], ["b3", "a5"], ["y2", "z1"]), SWITCH);
+    expect([s4Gap(loop.bench), ...chips(loop)]).toEqual(["open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"]);
+    const end = step(s4Board(["w5", "a5"], ["b5", "y5"], ["y6", "z6"]), SWITCH);
+    expect([s4Gap(end.bench), ...chips(end)]).toEqual(["open", "l4.s4.promptCloseLoop", "l4.s4.wrongOpenLoop"]);
+  });
+
+  it("a bare LED across the far rails keeps the resistor chip and line, switch off and on", () => {
+    const off = s4Board(null, ["y2", "z1"], ["a8", "a9"]);
+    expect(chips(off)).toEqual(["l4.s4.promptKeepResistor", null]);
+    expect(chips(step(off, SWITCH))).toEqual(["l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated"]);
+  });
+
+  it("one safe missing end keeps its own line beside a rail fed through the resistor, and connecting it lights", () => {
+    const on = step(s4Board(["w5", "y5"], ["y6", "z6"], ["a8", "a9"]), SWITCH);
+    expect(chips(on)).toEqual(["l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd"]);
+    expect(run(on, move("led", "b", "x6")).s4.done).toBe(true);
+  });
+
+  it("the return jumper in a far rail gets the close-loop chip with its own line, switch off and on", () => {
+    for (const board of [s4Board(null, ["c3", "c5"], ["e5", "z5"]), s4Board(["w5", "y5"], ["y6", "c6"], ["e6", "z6"])]) {
+      expect([s4Gap(board.bench), ...chips(board)]).toEqual(["unpoweredReturn", "l4.s4.promptCloseLoop", null]);
+      const on = step(board, SWITCH);
+      expect(chips(on)).toEqual(["l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn"]);
+      expect(run(on, move("jumper1", "b", "x9")).s4.done).toBe(true);
+    }
+  });
+
+  it("a protected loop standing on the far rails alone keeps the rails chip and line, and both transfers are safe", () => {
+    for (const board of [s4Board(["y5", "j5"], ["i5", "i7"], ["h7", "z7"]), s4Board(["y5", "j5"], ["i5", "i7"], ["a8", "a9"])]) {
+      const on = step(board, SWITCH);
+      expect(chips(on)).toEqual(RAILS_ADVICE);
+      expect(wholeTransfer(on.bench.placed, P)).toBeNull();
+    }
   });
 });
 
@@ -792,6 +884,8 @@ describe("eighth repair, Screen 5: every strip-level board with up to two jumper
           if (about === "unpoweredRails") {
             if (farMoves(placed, power).some((p) => trips(p, power))) note("far transfer trips");
             if (!unpoweredLoop(bench)) note("rails line without a loop");
+            const hazard = wholeTransfer(placed, power);
+            if (hazard) note(`whole transfer: ${hazard}`);
           }
           if (about === "ledJumperBypassUnique" || about === "ledJumperBypass") {
             for (const id of JUMPER_IDS) {
