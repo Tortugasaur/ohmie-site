@@ -10,7 +10,7 @@ Five screens, one blanket fort story, on the private route. Nothing is public an
 
 | What | Where |
 | --- | --- |
-| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd` (Leo e6405 and e6406, taken in full), 261 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `99c77f4f2f030e595931bc4a0d2c07458d67e58b21bdd931c4182860143d77cf` (Leo e6501, taken in full), 264 keys `l5.*`, 3 questions (keys 2, 1, 0) |
 | Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
 | Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
 | Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
@@ -28,10 +28,10 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (142 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 45 s)
+2. `npx vitest run lib/lesson/openingNight5` (151 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 45 s)
 3. `node scripts/opening-night/build-copy.mjs --check` (copy contract matches the source JSON)
 4. `npx vite dev --host 127.0.0.1 --port 5195 --strictPort`, then
-   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (217 gates, about 35 minutes; evidence in `/tmp/on5-gates`:
+   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (225 gates, about 40 minutes; evidence in `/tmp/on5-gates`:
    `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset. A worker's processes are
    stopped when the worker exits, so a preview that must outlive it runs in `orca terminal create --keep-open`.
 
@@ -101,7 +101,32 @@ every scroll offset (`scroll-cue-<window>-<mode>`); focus rings on the dark entr
 carried into Screen 3 (`s2-equivalent-into-s3`). Unit tests add whole-stack random walks: every key in
 `instructionKeys` for every reachable board, and each suggested move made, with no cutoff.
 
+Review e7bb0c6 regressions (225 gates in all): `font-size-<px>-1280x640` (browser font size 20, 24 and 32 px: one
+column, the rail grown by the same factor, no sideways scroll, overlap or clipped card), `narrow-320x568`,
+`s2-predict-fit-1024x620` and `-1226x634`, `copper-contrast`, `heading-focus`; the fault gates now expect the
+fault paragraph, prompt and hints on Screens 4 and 5. Unit tests: Astra's three repros, every Screen 4 hazard
+diagnosis in every round, Hint 1 and Hint 2 said once on each change, assisted kept after the fault clears, and the
+whole-stack random walk with the checklist lines banned beside a fault and fault lines banned on a clear board.
+
 ## Decisions in the code
+
+- **Fault guidance first on Screens 4 and 5 (review e7bb0c6; Astra e6497, Leo e6501):** while `wiringFault(board)`
+  stands (tripped, waiting behind the switch or a clip, or one flip away) every slot is the fault's own. Screen 4:
+  paragraph `l5.s2.test.textHazard` (not `textChanged`), with the prompt, line and frame as before. Screen 5:
+  `s5EntryText` is `textHazard`, `s5Prompt` is `promptCutoff`, `promptBeforePower` or `promptBeforeFlip`, Hint 1 is
+  `hint1Hazard`, Hint 2 is `hint2Short` (frame: Check 3) or `hint2Unprotected` (frame: Check 4). Show hint and More
+  help say that hint and still latch assisted. An open hint whose text changed is said once after the hardware line
+  and the warning; unchanged, never again. The moment the fault clears, the usual paragraph, prompt, observation
+  and hints are back, with assisted kept.
+- **Round 3 lit (Fable):** `round3Success` does not say the beacon lit, so the live line says the status
+  (`l5.status.beaconLit`) ahead of it.
+- **Browser font size (Neon):** type in the shell and the lesson is in px. The lesson reads the browser's default
+  font size (`useFontScale`), and from 1.1 times sets `data-font-scaled` and `--on5-font-scale`: one column, and
+  the rail and fault banner scaled by `zoom`, as page zoom would.
+- **Under 640 px of window:** the stage keeps its 640 px layout and the bench scrolls sideways (holes 41 px, no
+  overlay overlaps); the rail and the lesson grid reflow.
+- **Copper strands** `#B5652F`: 3.6:1 on the locked clip plate, 4.1:1 on the open one.
+- **Heading focus:** `#on5-heading:focus-visible` draws a teal outline (the shared rule removes it).
 
 - **Flip hazard and the fault banner (review 9837b40; Astra e6396, Leo e6405):** `flipHazard(board)` is a board one
   LED flip from the cutoff; `wiringFault(board)` is `active` (tripped), `latent` (waiting behind the switch or a
@@ -151,6 +176,8 @@ carried into Screen 3 (`s2-equivalent-into-s3`). Unit tests add whole-stack rand
   width up to 680 px tall, the narrow rail up to 800 px, and `data-s2-step="explain-open"` on the root for the
   last padding cuts). Lesson text never goes under 13 px and options stay 44 px. The shared shell's own 12.5 px
   depth-locked line under 681 px is untouched.
+- **Also one column up to 1226 px wide when under 635 px tall** (Screen 2 Predict ran 5 to 15 px over its card
+  there, Fable).
 - **Under 1024 px of window width or 620 px of height** (a zoomed desktop window; lesson-local rule, review
   9837b40, Darren) the lesson is one column: the stacked stage takes the full width at its own height and the
   page scrolls. 1024x640 and larger keep two columns.
@@ -299,9 +326,13 @@ carried into Screen 3 (`s2-equivalent-into-s3`). Unit tests add whole-stack rand
   controls keep a disabled Tab stop; Flip LED while an LED leg is lifted keeps that end lifted (announced truly).
 - Touch, trackpad and other browser engines are untested. Real zoom is Chromium's own page zoom set as the
   profile default through `chrome://settings` in headless Chromium, not through the browser menu.
-- **Copy leftovers for Leo (not changed: the copy is taken byte for byte):** `l5.s5.hint2Led` still says to match
-  the LED's longer leg toward battery plus while a flip hazard stands (Leo named Check 4; the warning above it
-  orders the resistor first); Screen 4's `textChanged` says "four-point check in order" beside a fault prompt
-  (Fable P3-9).
+- **Shared limitations, not changed here (no shared edits):**
+  - The shell header (title, chapter, Private QA preview, Next page, sound) is px and is not scaled by the browser
+    font size; nor are the stage's own labels, status pill and Inspect, which scale with page zoom only.
+  - The shell header overflows the page sideways at narrow widths: from 440 px with `?review=1` (131 px at 320 px),
+    16 px at 320 px without it. The lesson's own grid does not overflow.
+  - Shell badge text is 12 px and "Up next" 11 px, under the lesson's 13 px floor. The QA-only Next page is 36 px
+    tall. Under WCAG text spacing the rail card scrolls with no scroll cue.
+
 - The QA-only Next page skip is 36 px tall (shared shell, private route only). The status pill clears the nearest
   target by 7.7 px at its tightest, accepted by Darren.
