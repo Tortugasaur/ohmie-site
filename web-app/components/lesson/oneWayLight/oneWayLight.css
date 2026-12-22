@@ -198,3 +198,13 @@
   .owl-root.il5-root .il-prof-head img,
   .owl-root.il5-root .il5-step[data-step="explain"] .il-prof-head img { margin-block: -7px; }
 }
+
+/* Under 960 px of width (a desktop window zoomed to 150% or 200%) the shared shell stacks the bench over the rail and
+   lets the page scroll, but Instant Loop's own column rule keeps two columns up to 1100 px, which would crush the
+   stage. This lesson takes the single column there, and a bench tall enough for the stage to use the full width under
+   its status row and caption, so the stage is drawn no smaller than in a 960 px window and every control keeps its
+   size and its distance from the others. */
+@media (max-width: 959px) {
+  .owl-root.il5-root .il-main { grid-template-columns: minmax(0, 1fr); }
+  .owl-root.il5-root .sio-bench-pane { height: calc(64vw + 84px); }
+}
