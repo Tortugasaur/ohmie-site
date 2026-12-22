@@ -65,6 +65,10 @@
 //   s4-rail-cue-clearance-*   ninth repair: a resistor-fed rail beside a bridged one in both directions (each stripe
 //                 its own, the pair's name kept, lit, forced colours ink), one missing end named as one end and
 //                 carried out, a short hiding a bare LED, rail cue outlines clear of ferrules and stripes
+//   s4-transfer-*  tenth repair: the rails chip and line only where the whole loop can be carried to the battery
+//                 rails; Fable's junction on a far rail (built and carried out with real clicks, switch on and off),
+//                 the resistor or a jumper across the far rails are only open; a safe loop is carried over, like for
+//                 like and swapped; the return jumper in a far rail under the close-the-loop chip
 //   zoom-reflow-*, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at 640x360, 720x450
 //                 and 320x512; Screen 3 depth open at 1400 px wide from 821 to 860 px tall
 //   text-zoom-200-WxH[-review]   the reader's font size doubled at 1280x640, 1280x720, 1024x768 and 1440x900, played
@@ -4967,7 +4971,9 @@ const S4_ADVISED = [
   // Astra e6252: the LED's longer leg straight on battery plus. The minus return would put it across the battery.
   ["bare-led-with-plus-jumper", [null, ["led", "w6", "b7"], ["jumper1", "w8", "a7"]], "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated", [["w6", "move-a", "c3", "l4.s4.promptKeepResistor"], ["w8", "move-a", "x8"]]],
   // Fable e6256: a return sent to the unpowered minus rail is that, not a row error.
-  ["unpowered-return", [null, ["led", "c3", "c5"], ["jumper1", "e5", "z5"]], "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn", [["z5", "move-b", "x5"]]],
+  ["unpowered-return", [null, ["led", "c3", "c5"], ["jumper1", "e5", "z5"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn", [["z5", "move-b", "x5"]]],
+  // Tenth repair (Leo low 1): the same with a rail fed through the resistor beside it. Only the return jumper is missing.
+  ["unpowered-return-resistor-fed", [["resistor", "w5", "y5"], ["led", "y6", "c6"], ["jumper1", "e6", "z6"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn", [["z6", "move-b", "x9"]]],
   // Ninth repair (Astra e6454, Leo e6461 and e6468, Fable L4): one series end already on its battery rail, the other in a
   // far rail. The chip closes the loop, the line names the one end, and moving the leg or bridging with the jumper lights.
   ["return-end-leo", [["resistor", "w5", "y5"], ["led", "y6", "z6"], ["jumper1", "a7", "b7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["z6", "move-b", "x6"]]],
@@ -5418,6 +5424,110 @@ gate("s4-far-loop-with-jumper", { query: "?review=1", reduced: true }, async ({ 
   s = await d.snap();
   t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the resistor's rail end moved to the left plus rail: lit");
 });
+
+// ── Tenth repair (Fable e6515 and e6517, Leo e6516) ───────────────────────────
+// The rails chip and line ask for the whole loop to be carried to the battery rails. Where that transfer, followed to
+// the end like for like, trips the cutoff, the board is only open: the close-the-loop chip, the open-loop line, and
+// nothing that names the battery rails as the place to move a loop.
+const RAILS_ADVICE = ["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredRails"];
+// Fable's exact board, built the way the report says: the starter resistor's end 1 moved to y1, LED longer leg y2 and
+// flat leg z1, jumper w1 to w2. Then the old instruction carried out move by move, switch on and switch off.
+for (const live of [true, false]) {
+  gate(`s4-transfer-fable-junction-${live ? "on" : "off"}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+    const rails = RAILS_ADVICE.map(L);
+    await d.skipTo("s4");
+    await d.s4Demo();
+    await d.menu("w3", "move-a");
+    await d.hole("y1");
+    await d.place("led", "y2", "z1");
+    await d.place("jumper1", "w1", "w2");
+    let s = await d.snap();
+    t.eq([s.sw.on, s.seated.length, s.prompt, s.s4line], [false, 3, L("l4.s4.promptCloseLoop"), null], "resistor y1-a3, LED y2-z1, jumper w1-w2, switch off: the close-the-loop chip, no line");
+    t.lacks(s.rail + s.live, rails, "switch off: nothing sends a loop to the battery rails");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark], [L("l4.s4.promptCloseLoop"), L("l4.s4.wrongOpenLoop"), "dark", false], "switch on: the close-the-loop chip and the open-loop line, dark, no cutoff");
+    t.lacks(s.rail + s.live, rails, "switch on: nothing sends a loop to the battery rails");
+    await shot("advice");
+    if (!live) await d.act("switch");
+    // The transfer the old line asked for, like for like. The chip is recorded after every move.
+    const told = [];
+    for (const [leg, action, to] of [["y1", "move-a", "w3"], ["y2", "move-a", "w5"]]) {
+      await d.menu(leg, action);
+      await d.hole(to);
+      s = await d.snap();
+      told.push([to, s.prompt, s.s4line]);
+      t.eq([s.cutoffMark, s.benchState === "cutoff"], [false, false], `${leg} carried to ${to}: no cutoff yet`);
+      t.lacks(s.rail + s.live, rails, `${leg} carried to ${to}: still nothing sends a loop to the battery rails`);
+      t.eq(s.prompt, L("l4.s4.promptKeepResistor"), `${leg} carried to ${to}: the chip asks for the LED through the resistor`);
+    }
+    await d.menu("z1", "move-b");
+    await d.hole("x5");
+    s = await d.snap();
+    told.push(["x5", s.prompt, s.s4line]);
+    // Why the rails advice is gone: this last leg puts the LED straight across the battery.
+    if (live) t.eq([s.cutoffMark, s.s4line], [true, L("l4.s4.wrongUnprotected")], "z1 carried to x5 with the switch on: the safety cutoff (LED straight across the battery)");
+    else {
+      t.eq([s.cutoffMark, s.prompt, s.s4line], [false, L("l4.s4.promptKeepResistor"), null], "z1 carried to x5 with the switch off: the chip still asks for the resistor, no line");
+      t.ok(s.prompt !== L("l4.s4.prompt") && s.prompt !== L("l4.s4.promptSwitchOn"), "the chip never offers the switch for that board", s.prompt);
+    }
+    t.note("chip and line after each move", told);
+    await shot("carried-out");
+  });
+}
+// Leo's other boards with no rails advice: the resistor across the far rails, a jumper across the far rails under a
+// whole loop and under one missing end.
+for (const [tag, res, led, jumper] of [
+  ["resistor-across", ["y1", "z1"], ["y2", "a3"], ["a8", "a9"]],
+  ["jumper-across-loop", ["y1", "a3"], ["b3", "a5"], ["y2", "z1"]],
+  ["jumper-across-end", ["w5", "a5"], ["b5", "y5"], ["y6", "z6"]],
+]) {
+  gate(`s4-transfer-open-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+    const far = [...RAILS_ADVICE, "l4.s4.wrongUnpoweredReturn", "l4.s4.wrongUnpoweredReturnEnd", "l4.s4.wrongUnpoweredFeedEnd"].map(L);
+    await s4Bare(d);
+    await d.place("resistor", ...res);
+    await d.place("led", ...led);
+    await d.place("jumper1", ...jumper);
+    let s = await d.snap();
+    t.eq([s.sw.on, s.prompt, s.s4line], [false, L("l4.s4.promptCloseLoop"), null], "switch off: the close-the-loop chip, no line");
+    t.lacks(s.rail + s.live, far, "switch off: no far-rail line or chip");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark], [L("l4.s4.promptCloseLoop"), L("l4.s4.wrongOpenLoop"), "dark", false], "switch on: the close-the-loop chip and the open-loop line, dark, no cutoff");
+    t.lacks(s.rail + s.live, far, "switch on: no far-rail line or chip");
+    await shot("advice");
+  });
+}
+// A protected loop standing on the far rails keeps the rails advice, and the whole transfer is carried out safely:
+// like for like and swapped, every end, with the switch on all the way.
+for (const [tag, moves] of [
+  ["direct", [["y5", "move-a", "w5"], ["z7", "move-b", "x7"]]],
+  ["direct-minus-first", [["z7", "move-b", "x7"], ["y5", "move-a", "w5"]]],
+  ["swapped", [["y5", "move-a", "x5"], ["z7", "move-b", "w7"]]],
+]) {
+  gate(`s4-transfer-safe-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d }) => {
+    await s4Bare(d);
+    await d.place("resistor", "y5", "j5");
+    await d.place("led", "i5", "i7");
+    await d.place("jumper1", "h7", "z7");
+    let s = await d.snap();
+    t.eq([s.sw.on, s.prompt], [false, L("l4.s4.promptPoweredRails")], "a protected loop on the right rails, switch off: the rails chip");
+    await d.act("switch");
+    s = await d.snap();
+    t.eq([s.prompt, s.s4line], RAILS_ADVICE.map(L), "switch on: the rails chip and line");
+    const told = [];
+    for (const [i, [leg, action, to]] of moves.entries()) {
+      await d.menu(leg, action);
+      await d.hole(to);
+      s = await d.snap();
+      told.push([to, s.prompt, s.s4line]);
+      t.eq([s.cutoffMark, s.benchState === "cutoff"], [false, false], `${leg} carried to ${to} with the switch on: no cutoff`);
+      if (i === moves.length - 1 && tag !== "swapped") t.eq([s.ledLit, s.primary.ready], ["true", true], "the whole loop on the battery rails: lit, Continue open");
+    }
+    if (tag === "swapped") t.eq([s.ledLit, s.s4line], ["false", L("l4.s4.wrongReversedLed")], "carried over swapped: dark and safe, the reversed LED line");
+    t.note("chip and line after each move", told);
+  });
+}
 for (const [tag, led, jumper] of [["astra", ["b3", "x5"], ["c3", "x4"]], ["darren", ["c3", "x5"], ["e3", "x6"]]]) {
   gate(`s4-return-already-made-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
     await d.skipTo("s4");
