@@ -56,6 +56,11 @@
 //                 and cancels a placement from the tray, Cancel and the switch
 //   forced-cutoff-dot-*, fifth-minor-*   the cutoff diamond and lit rim in system colours; chip border, lit rim and
 //                 Next page target; the battery rail name aside for More help; LED sign halos; the locked next lesson
+//   s4-cue-*, s4-far-jumper-*, s4-return-*, s4-row-line-needs-return, s4-row-line-real-*, s4-rail-name-cue,
+//   rail-resistor-fed-*, s5-far-jumper-open-*, s5-deal-setup-live-*, sound-button-states, hover-fine-pointer-only
+//                 eighth repair: cues checked against the end really seated, no rails advice where a jumper's far
+//                 end would trip, the return chip only while the return is missing, the row line only for a real
+//                 return jumper, a rail fed through the resistor, each dealt setup said once, the Sound button
 //   zoom-reflow-*, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at 640x360, 720x450
 //                 and 320x512; Screen 3 depth open at 1400 px wide from 821 to 860 px tall
 //   text-zoom-200-WxH[-review]   the reader's font size doubled at 1280x640, 1280x720, 1024x768 and 1440x900, played
@@ -5495,7 +5500,7 @@ gate("s4-rail-name-cue", { query: "?review=1", reduced: true }, async ({ t, d, p
   t.eq([s.cues, !!s.railNames.left], [[], true], "the jumper seated: the name is back");
 });
 // A rail of the other pair fed through the resistor (Leo e6394, F5): named, a solid stripe in no side's colour, no disc.
-const RES_FED = [["s4", 7, {}], ["standard", 4, {}], ["rightPower", 1, {}], ["covered", 7, {}], ["standard-forced-dark", 4, { forced: true, scheme: "dark" }], ["covered-forced-light", 7, { forced: true, scheme: "light" }]];
+const RES_FED = [["s4", 7, {}], ["standard", 4, {}], ["rightPower", 1, {}], ["covered", 7, {}], ["standard-forced-dark", 4, { forced: true, scheme: "dark" }], ["covered-forced-light", 7, { forced: true, scheme: "light" }], ["standard-1024x768", 4, { width: 1024, height: 768 }], ["rightPower-1440x900", 1, { width: 1440, height: 900 }]];
 for (const [tag, seed, extra] of RES_FED) {
   gate(`rail-resistor-fed-${tag}`, { query: "?review=1", reduced: true, seed, ...extra }, async ({ t, d, page, shot }) => {
     const setup = tag.split("-")[0];
