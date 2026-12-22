@@ -2583,6 +2583,25 @@ for (const size of [
   }
 }
 
+/** Every seated slot: its visible words, the least gap from any word to the inside of its border, and whether it scrolls. */
+async function seatedSlotFit(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll(".l4-seated-slot")].map((slot) => {
+      const sb = slot.getBoundingClientRect();
+      const cs = getComputedStyle(slot);
+      const inner = { l: sb.left + parseFloat(cs.borderLeftWidth), r: sb.right - parseFloat(cs.borderRightWidth), t: sb.top + parseFloat(cs.borderTopWidth), b: sb.bottom - parseFloat(cs.borderBottomWidth) };
+      let gap = Infinity;
+      const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) gap = Math.min(gap, r.left - inner.l, inner.r - r.right, r.top - inner.t, inner.b - r.bottom);
+      }
+      return { part: slot.dataset.part, text: slot.textContent.replace(/\s+/g, " ").replace("✓", "").trim(), gap: Number(gap.toFixed(2)), w: sb.width, h: sb.height, fits: slot.scrollHeight <= slot.clientHeight + 1 && slot.scrollWidth <= slot.clientWidth + 1 };
+    }),
+  );
+}
 // Stacked dock: a slot's text keeps clear of its border, on the tray and seated.
 for (const mode of DEPTH_MODES) {
   gate(`stacked-slots-1024x768-${mode.tag}`, { width: 1024, height: 768, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
@@ -2604,22 +2623,7 @@ for (const mode of DEPTH_MODES) {
     await d.place("jumper1", `${b.g[2]}${b.r[2]}`, `${b.M}${b.r[2]}`);
     await d.place("jumper2", `${b.g[3]}${b.r[3]}`, `${b.far[1]}${b.r[4]}`);
     await d.place("jumper3", `${b.far[2]}${b.r[3]}`, `${b.far[3]}${b.r[4]}`);
-    const slots = await page.evaluate(() =>
-      [...document.querySelectorAll(".l4-seated-slot")].map((slot) => {
-        const sb = slot.getBoundingClientRect();
-        const cs = getComputedStyle(slot);
-        const inner = { l: sb.left + parseFloat(cs.borderLeftWidth), r: sb.right - parseFloat(cs.borderRightWidth), t: sb.top + parseFloat(cs.borderTopWidth), b: sb.bottom - parseFloat(cs.borderBottomWidth) };
-        let gap = Infinity;
-        const walker = document.createTreeWalker(slot, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (!n.textContent.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          for (const r of range.getClientRects()) gap = Math.min(gap, r.left - inner.l, inner.r - r.right, r.top - inner.t, inner.b - r.bottom);
-        }
-        return { part: slot.dataset.part, gap: Number(gap.toFixed(2)), w: sb.width, h: sb.height, fits: slot.scrollHeight <= slot.clientHeight + 1 && slot.scrollWidth <= slot.clientWidth + 1 };
-      }),
-    );
+    const slots = await seatedSlotFit(page);
     t.eq(slots.length, 5, "five seated slots");
     for (const slot of slots) t.ok(slot.gap >= 2 && slot.fits, `${slot.part}: the seated slot's text sits at least 2 px inside its border`, JSON.stringify(slot));
     t.note("slots", slots);
@@ -2627,6 +2631,41 @@ for (const mode of DEPTH_MODES) {
     await shot("seated-slots");
   });
 }
+
+// Tenth repair (Darren P1, Leo low 4, Fable F5, Neon F4.2): a seated slot says which side a rail hole is on (L+2 to
+// R+2, never "+2 to +2"), every rail end on the board reads differently, and the longer words still fit the slot in
+// both layouts, row 10 included.
+for (const [w, h, layout] of [[1280, 640, "landscape"], [1024, 768, "stacked"]])
+  for (const mode of DEPTH_MODES) {
+    gate(`dock-rail-side-${w}x${h}-${mode.tag}`, { width: w, height: h, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+      await d.skipTo("s5");
+      const b = await d.board();
+      t.eq((await d.snap()).layout, layout, `${w}x${h} is the ${layout} layout`);
+      // Rows clear of the fort clip in any dealt setup; row 10 gives the longest names.
+      const [r1, r2, r3] = [b.r[1], b.r[2], b.r[3]];
+      const SEATS = [
+        ["resistor", "w10", "y10", "L+10 to R+10"],
+        ["jumper1", "x10", "z10", "L−10 to R−10"],
+        ["jumper2", `w${r1}`, `y${r1}`, `L+${r1} to R+${r1}`],
+        ["jumper3", `x${r2}`, `z${r2}`, `L−${r2} to R−${r2}`],
+        ["led", `y${r3}`, `c${r3}`, `R+${r3} to c${r3}`],
+      ];
+      for (const [part, a, z] of SEATS) await d.place(part, a, z);
+      const slots = await seatedSlotFit(page);
+      t.eq(slots.length, 5, "five seated slots");
+      for (const [part, , , holes] of SEATS) {
+        const slot = slots.find((x) => x.part === part);
+        t.ok(!!slot && slot.text.endsWith(`: ${holes}`), `${part}: the slot reads "${holes}"`, slot?.text ?? "none");
+        t.ok(!!slot && slot.gap >= 2 && slot.fits, `${part}: the words sit at least 2 px inside the slot's border`, JSON.stringify(slot));
+      }
+      t.eq(new Set(slots.map((x) => x.text.split(": ")[1])).size, 5, "no two slots read alike");
+      t.ok(slots.every((x) => !/^([+−]\d+) to \1$/.test(x.text.split(": ")[1])), "no slot reads as one hole twice");
+      const s = await d.snap();
+      t.ok(Object.values(s.seatedSlots).every((x) => /(Left|Right)/.test(x.name)), "each slot's accessible name still spells the side out", JSON.stringify(Object.values(s.seatedSlots).map((x) => x.name)));
+      t.note("slots", slots);
+      await shot("dock");
+    });
+  }
 
 // A rail pair's name keeps clear of parts that cross its rails: it moves along the pair to a clear stretch. With no
 // clear stretch it is left out.

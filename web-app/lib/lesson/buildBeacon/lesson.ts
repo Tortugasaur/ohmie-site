@@ -115,8 +115,13 @@ const railHoleName = (id: HoleId): string => fill(L4[RAIL_HOLE_KEY[stripOf(id) a
 export const holeLabel = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : `${colOf(id)}${rowOf(id)}`);
 /** A hole's own accessible name: where it is, never what it connects to. */
 export const holeName = (id: HoleId): string => (isRailHole(id) ? railHoleName(id) : fill(L4["l4.canvas.holeGridAria"], { row: rowOf(id), col: colOf(id) }));
-/** A hole as the board prints it: e4 in the main grid, the rail's mark and row on a rail (+3, −3). */
-export const holeShort = (id: HoleId): string => (isRailHole(id) ? `${L4[(stripOf(id) as RailId)[1] === "P" ? "l4.canvas.symbolPlus" : "l4.canvas.symbolMinus"]}${rowOf(id)}` : `${colOf(id)}${rowOf(id)}`);
+/** A hole in the tray's short form: e4 in the main grid; on a rail its side, mark and row (L+3, R−3), so a part from
+ *  the left plus rail to the right plus rail on one row never reads as one hole twice. */
+export const holeShort = (id: HoleId): string => {
+  if (!isRailHole(id)) return `${colOf(id)}${rowOf(id)}`;
+  const rail = stripOf(id) as RailId;
+  return `${rail[0]}${L4[rail[1] === "P" ? "l4.canvas.symbolPlus" : "l4.canvas.symbolMinus"]}${rowOf(id)}`;
+};
 export const PROBE_NAMES = { a: L4["l4.canvas.probeA"], b: L4["l4.canvas.probeB"] } as const;
 export type Leg = "a" | "b";
 /** A part leg's name. The LED's leg a is its longer leg. */

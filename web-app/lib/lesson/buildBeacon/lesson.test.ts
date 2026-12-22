@@ -1069,9 +1069,14 @@ describe("long spans keep every electrically valid layout", () => {
 
   it("prints a seated part's holes as the board marks them", () => {
     expect(holeShort("e4")).toBe("e4");
-    expect(holeShort("w3")).toBe("+3");
-    expect(holeShort("z10")).toBe("−10");
-    expect(seatedChip("resistor", { a: "w3", b: "a3" })).toBe("Series resistor: +3 to a3".replace("Series resistor", L4["l4.canvas.seriesResistor"]));
+    // Tenth repair (Darren P1, Leo low 4, Fable F5, Neon F4.2): a rail hole says its side, so w2 to y2 is not "+2 to +2".
+    expect(["w3", "x5", "y2", "z10"].map((h) => holeShort(h as HoleId))).toEqual(["L+3", "L−5", "R+2", "R−10"]);
+    expect(seatedChip("resistor", { a: "w3", b: "a3" })).toBe(`${L4["l4.canvas.seriesResistor"]}: L+3 to a3`);
+    expect(seatedChip("jumper1", { a: "w2", b: "y2" })).toBe(`${L4["l4.canvas.jumperWire"]} 1: L+2 to R+2`);
+    expect(seatedChip("resistor", { a: "x5", b: "z5" })).toBe(`${L4["l4.canvas.seriesResistor"]}: L−5 to R−5`);
+    // Every rail hole on the board has its own short name.
+    const rails = ["w", "x", "y", "z"].flatMap((c) => Array.from({ length: 10 }, (_, i) => holeShort(`${c}${i + 1}` as HoleId)));
+    expect(new Set(rails).size).toBe(40);
   });
 });
 

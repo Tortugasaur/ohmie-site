@@ -164,7 +164,8 @@
 /* Stacked dock: a slot's two lines keep clear of its border, seated or not. */
 .l4-root[data-layout="stacked"] .l4-slot { font-size: 11.5px; line-height: 1.12; padding: 0 6px; gap: 4px; }
 .l4-root[data-layout="stacked"] .l4-slot .l4-glyph { width: 26px; height: auto; }
-.l4-root[data-layout="stacked"] .l4-seated-slot { padding: 0 8px; }
+/* A seated slot's longest words (the resistor from one rail's row 10 to another's: "L+10 to R+10") stay on two lines. */
+.l4-root[data-layout="stacked"] .l4-seated-slot { padding: 0 5px; gap: 3px; }
 
 /* A window smaller than both supported sizes shrinks the stage below 1.0x. The words on its controls shrink with it,
    so none spills over its border: each size is the smaller of its usual value and the same share of the stage. */
@@ -176,6 +177,7 @@
 .l4-root[data-layout="stacked"] .l4-slot { font-size: min(11.5px, calc(100cqw * 11.5 / var(--l4-w))); }
 .l4-root .l4-glyph { max-width: calc(100cqw * 34 / var(--l4-w)); height: auto; }
 .l4-root[data-layout="stacked"] .l4-slot .l4-glyph { max-width: calc(100cqw * 26 / var(--l4-w)); }
+.l4-root[data-layout="stacked"] .l4-seated-slot { font-size: min(11px, calc(100cqw * 11 / var(--l4-w))); }
 
 /* Narrow and zoomed windows (under 960 px wide: 1280 px at 200 % zoom and beyond). One column: the bench, then the
    rail, and the page scrolls. The stage is a two-dimensional board, so it keeps at least 92 % of its full
@@ -224,6 +226,7 @@
 .l4-root[data-text="large"][data-layout="stacked"] .l4-action, .l4-root[data-text="large"][data-layout="stacked"] .l4-note { font-size: calc(100cqw * 12 / var(--l4-w)); }
 .l4-root[data-text="large"][data-layout="stacked"] .l4-slot { font-size: calc(100cqw * 11.5 / var(--l4-w)); }
 .l4-root[data-text="large"][data-layout="stacked"] .l4-slot .l4-glyph { width: calc(100cqw * 26 / var(--l4-w)); max-width: none; }
+.l4-root[data-text="large"][data-layout="stacked"] .l4-seated-slot { font-size: calc(100cqw * 11 / var(--l4-w)); }
 .l4-root[data-text="large"] .l4-switch-knob { zoom: var(--l4-text, 1); }
 
 @media (prefers-reduced-motion: reduce) {
