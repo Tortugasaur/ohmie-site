@@ -99,7 +99,7 @@ export function ExtWire({ kind, x0, x1, y, tip = GAP.tip, jacket = GAP.jacket, c
   const ja = kind === "unstrippedLeft" ? x0 : x0 + tip;
   const jb = kind === "unstrippedRight" ? x1 : x1 - tip;
   const full = runPath(x0, x1, x0, x1, y, bow);
-  const collar = (x: number) => <rect key={x} x={x - 2.5} y={y - jacket / 2 - 2.5} width={5} height={jacket + 5} fill="#33373E" stroke={SLATE_EDGE} strokeWidth={1.2} className="iw5-collar" />;
+  const collar = (x: number) => <rect key={x} x={x - 2.5} y={y - jacket / 2 - 2.5} width={5} height={jacket + 5} fill="#33373E" stroke={SLATE_EDGE} strokeWidth={1.2} className="iw5-collar iw5-edge" />;
   return (
     <g className="iw5-extwire" data-shape={SHAPE[kind]} aria-hidden="true">
       <path d={full} fill="none" stroke={copper ? COLORS.copperEdge : PALE_EDGE} strokeWidth={core + 2.4} strokeLinecap="butt" />
@@ -108,7 +108,7 @@ export function ExtWire({ kind, x0, x1, y, tip = GAP.tip, jacket = GAP.jacket, c
       {copper ? <path d={full} fill="none" stroke="#6B3A18" strokeWidth={core} strokeDasharray="1.4 4.2" strokeLinecap="butt" opacity={0.6} className="iw5-grooves" /> : null}
       {hasJacket ? (
         <>
-          <path d={runPath(ja, jb, x0, x1, y, bow)} fill="none" stroke={INK} strokeWidth={jacket + 4} strokeLinecap="butt" />
+          <path d={runPath(ja, jb, x0, x1, y, bow)} fill="none" stroke={INK} strokeWidth={jacket + 4} strokeLinecap="butt" className="iw5-edge" />
           <path d={runPath(ja + (ja === x0 ? 2 : 0), jb - (jb === x1 ? 2 : 0), x0, x1, y, bow)} fill="none" stroke={SLATE} strokeWidth={jacket} strokeLinecap="butt" className="iw5-jacket" />
           {[ja, jb].filter((x) => x !== x0 && x !== x1).map(collar)}
         </>
@@ -126,7 +126,7 @@ export function ClipPart({ clip, point, pos }: { clip: ClipId; point: Pt; pos: C
   return (
     <g transform={`translate(${point.x} ${point.y})`} className="iw5-clip" data-clip={clip} data-pos={pos} aria-hidden="true">
       {open ? (
-        <path d="M -6 16 L -12 -8 M 6 16 L 12 -8" fill="none" stroke="#3C4450" strokeWidth={3.4} strokeLinecap="round" />
+        <path d="M -6 16 L -12 -8 M 6 16 L 12 -8" fill="none" stroke="#3C4450" strokeWidth={3.4} strokeLinecap="round" className="iw5-edge" />
       ) : (
         <>
           <path d="M -7 16 L -5 -7 Q 0 -12 5 -7 L 7 16 Z" fill="#C9CED6" stroke="#22262C" strokeWidth={1.4} strokeLinejoin="round" />
@@ -134,8 +134,8 @@ export function ClipPart({ clip, point, pos }: { clip: ClipId; point: Pt; pos: C
         </>
       )}
       <circle cx={0} cy={12} r={2} fill="#22262C" />
-      <rect x={-9} y={15} width={18} height={23} rx={4} fill={SLATE} stroke={SLATE_EDGE} strokeWidth={1.4} />
-      <rect x={-5} y={37} width={10} height={8} rx={2} fill="#2F3440" stroke={SLATE_EDGE} strokeWidth={1} />
+      <rect x={-9} y={15} width={18} height={23} rx={4} fill={SLATE} stroke={SLATE_EDGE} strokeWidth={1.4} className="iw5-edge" />
+      <rect x={-5} y={37} width={10} height={8} rx={2} fill="#2F3440" stroke={SLATE_EDGE} strokeWidth={1} className="iw5-edge" />
     </g>
   );
 }
@@ -146,7 +146,7 @@ export function Lead({ anchor, point }: { anchor: Pt; point: Pt }) {
   const d = `M ${anchor.x} ${anchor.y} C ${anchor.x + dir * 34} ${anchor.y}, ${point.x} ${point.y + 74}, ${point.x} ${point.y + 44}`;
   return (
     <g aria-hidden="true" className="iw5-lead">
-      <path d={d} fill="none" stroke={SLATE_EDGE} strokeWidth={9} strokeLinecap="round" />
+      <path d={d} fill="none" stroke={SLATE_EDGE} strokeWidth={9} strokeLinecap="round" className="iw5-edge" />
       <path d={d} fill="none" stroke={SLATE} strokeWidth={6} strokeLinecap="round" />
     </g>
   );

@@ -90,9 +90,11 @@ export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson;
   const clipLabel = (clip: ClipId) => (screen === "s5" ? (clip === "left" ? L2["l2.s5.leftClipAria"] : L2["l2.s5.rightClipAria"]) : clip === "left" ? L2["l2.s4.leftClipAria"] : L2["l2.s4.rightClipAria"]);
   const clipState = (clip: ClipId) => (screen === "s5" ? s5ClipState(clip, bench[clip]) : wireClipState(clip, bench[clip]));
 
-  // A finished Screen 5 bench takes no input: its locked controls leave the Tab order, so Tab goes from Sound straight
-  // to the rail's buttons.
-  const out = screen === "s5" && !live ? -1 : undefined;
+  // A finished Screen 4 or Screen 5 bench takes no input: its locked controls leave the Tab order, so Tab goes from
+  // Sound straight to the rail's buttons.
+  const out = (screen === "s5" || (screen === "s4" && s4.done)) && !live ? -1 : undefined;
+  // Screen 5 before a cable is picked: the clips and the cover probe wait for a wire, and the task line says so.
+  const needsWire = screen === "s5" && live && attempt?.selected == null ? "iw5-s5-prompt" : undefined;
   const described = (...ids: Array<string | undefined>) => ids.filter(Boolean).join(" ") || undefined;
 
   const overlay = (
@@ -143,7 +145,7 @@ export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson;
                 data-clip={clip}
                 data-pos={bench[clip]}
                 aria-label={clipLabel(clip)}
-                aria-describedby={described(`iw5-desc-clip-${clip}`, lockedBy)}
+                aria-describedby={described(`iw5-desc-clip-${clip}`, lockedBy, needsWire)}
                 aria-disabled={!on || undefined}
                 tabIndex={out}
                 style={at(c.x, c.y, STAGE_W, STAGE_H, 44, 44)}
@@ -159,7 +161,7 @@ export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson;
           className="il-hit iw5-hit-probe"
           data-control="probe"
           aria-label={screen === "s4" ? L2["l2.s4.coverProbeAria"] : L2["l2.s5.testCoverBtn"]}
-          aria-describedby={described("iw5-desc-probe", lockedBy)}
+          aria-describedby={described("iw5-desc-probe", lockedBy, needsWire)}
           aria-disabled={!probeLive || undefined}
           tabIndex={out}
           style={at(PROBE.hit.x, PROBE.hit.y, STAGE_W, STAGE_H, PROBE.hit.w, PROBE.hit.h)}

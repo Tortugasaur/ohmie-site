@@ -73,6 +73,7 @@
 //                            Screen 2 recap and depth-open fit, screenshots
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -193,7 +194,7 @@ const MULBERRY = (seed) => {
 // The app-wide sound preference (lib/curriculum/sfx.ts) is the one thing the Sound button may store.
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).filter(([k]) => k !== "ohmie_web_sfx_muted").sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7 }) {
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7, noFonts = false }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     reducedMotion: reduced ? "reduce" : "no-preference",
@@ -209,6 +210,8 @@ async function openPage(browser, { width = 1280, height = 640, reduced = false, 
       return route.abort();
     },
   );
+  // noFonts: the lesson's web fonts never arrive, so every line is set in the system fallback font.
+  if (noFonts) await ctx.route((url) => url.host === HOST && /\.woff2?$/.test(url.pathname), (route) => route.abort());
   await ctx.addInitScript(MULBERRY, seed);
   const page = await ctx.newPage();
   const errors = [];
@@ -2670,14 +2673,23 @@ gate("locked-controls-described", { query: "?review=1", reduced: true, timeout: 
   t.eq([s.swDesc, s.clipDescs.left.length, s.probeDescs], [[], 1, [PROBE_TEXT.none]], "Screen 4 repair: live controls carry only their own description");
   await d.probe();
   await d.clip("right");
+  // Screen 4 solved: the bench is finished, so its four locked controls leave the Tab order.
+  s = await d.snap();
+  t.eq([s.primary.ready, s.swLocked, s.clips.left.locked, s.clips.right.locked, s.probe.locked, s.stageTabStops], [true, true, true, true, true, []], "Screen 4 solved: switch, clips and probe are locked and out of the Tab order");
+  await page.locator('[data-action="sound"]').focus();
+  await page.keyboard.press("Tab");
+  t.eq((await d.snap()).focus, "primary", "Screen 4 solved: Tab from Sound goes straight to Continue");
   await d.primary();
   await d.waitScreen("s5");
   await d.settle(120);
   s = await d.snap();
   t.eq([s.primary.ready, s.primaryDesc], [false, [L("l2.s5.prompt")]], "Screen 5 entry: the locked Check fort extension is described by the task line");
+  const open5 = (side) => fill(L("l2.s5.clipStateOpen"), { side: SIDES[side] });
+  t.eq([s.clips.left.locked, s.clips.right.locked, s.probe.locked, s.clipDescs, s.probeDescs], [true, true, true, { left: [open5("left"), L("l2.s5.prompt")], right: [open5("right"), L("l2.s5.prompt")] }, [PROBE_TEXT.none, L("l2.s5.prompt")]], "Screen 5 entry, no wire picked: the locked clips and cover probe say their state, then the task line that asks for a wire");
   await d.wire(0);
   s = await d.snap();
   t.eq([s.primary.ready, s.primaryDesc], [true, []], "a wire in the gap: Check is ready and carries no lock description");
+  t.eq([s.clips.left.locked, s.probe.locked, s.clipDescs.left.length, s.probeDescs.length], [false, false, 1, 1], "a wire in the gap: clips and probe are live and carry only their own description");
   t.none(await railTargets(page), "every top bar and rail target is 44 px or more, the QA Next page button included");
 
   // Solved: Tab goes from Sound straight to the rail's buttons.
@@ -2956,6 +2968,144 @@ for (const scheme of BAND_SCHEMES) {
 }
 
 // ── Gates: tours (geometry, rail, copy, modes) ────────────────────────────────
+
+const FALLBACK_HEIGHTS = [672, 700];
+
+// ── Forced colours: bench edges against the system Canvas ───────────────────────
+
+/** A screenshot as raw pixels (8-bit RGB or RGBA PNG, not interlaced). */
+function decodePng(buf) {
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 4;
+  const idat = [];
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at);
+    const type = buf.toString("latin1", at + 4, at + 8);
+    const data = buf.subarray(at + 8, at + 8 + len);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      if (data[8] !== 8 || (data[9] !== 2 && data[9] !== 6) || data[12] !== 0) throw new Error("unsupported PNG");
+      channels = data[9] === 6 ? 4 : 3;
+    } else if (type === "IDAT") idat.push(data);
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const f = raw[y * (stride + 1)];
+    for (let i = 0; i < stride; i += 1) {
+      const x = raw[y * (stride + 1) + 1 + i];
+      const a = i >= channels ? px[y * stride + i - channels] : 0;
+      const b = y > 0 ? px[(y - 1) * stride + i] : 0;
+      const c = y > 0 && i >= channels ? px[(y - 1) * stride + i - channels] : 0;
+      const pa = Math.abs(b - c);
+      const pb = Math.abs(a - c);
+      const pc = Math.abs(a + b - 2 * c);
+      const pred = f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      px[y * stride + i] = (x + pred) & 255;
+    }
+  }
+  return { width, height, at: (x, y) => [px[(y * width + x) * channels], px[(y * width + x) * channels + 1], px[(y * width + x) * channels + 2]] };
+}
+const luminance = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+/**
+ * Walks each scan line (stage units, from bare bench towards a part) across a screenshot: where the line first leaves
+ * the bench colour, the edge it meets (that pixel or the two after it) must stand 3:1 or more against the bench.
+ */
+async function edgeScans(page, scans) {
+  const box = await page.evaluate(() => {
+    const r = document.querySelector("svg.il-art").getBoundingClientRect();
+    return { left: r.left, top: r.top, k: r.width / 880 };
+  });
+  const img = decodePng(await page.screenshot());
+  return scans.map(({ name, from, to }) => {
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * box.k);
+    const line = Array.from({ length: steps + 1 }, (_, i) => img.at(Math.round(box.left + (from[0] + ((to[0] - from[0]) * i) / steps) * box.k), Math.round(box.top + (from[1] + ((to[1] - from[1]) * i) / steps) * box.k)));
+    const bench = line[0];
+    const first = line.findIndex((c) => contrast(c, bench) >= 1.25);
+    const edge = first < 0 ? 0 : Math.max(...line.slice(first, first + 3).map((c) => contrast(c, bench)));
+    return { name, ratio: Math.round(edge * 100) / 100, bench: bench.join(",") };
+  });
+}
+/** Bench parts that stand on the bare bench, with a scan line that reaches each from clear bench. */
+const EDGE_SCANS = {
+  wire: [
+    { name: "wire jacket", from: [340, 416], to: [340, 440] },
+    { name: "jacket collar", from: [318, 416], to: [318, 440] },
+  ],
+  bench: [
+    { name: "return wire, right", from: [744, 400], to: [770, 400] },
+    { name: "return wire, left", from: [14, 330], to: [40, 330] },
+  ],
+  openClip: [
+    // Both lines keep off the clip control's own border at every scale (its box is 44 px or 44 units, whichever is more).
+    { name: "open clip jaw", from: [232, 444], to: [232, 464] },
+    { name: "clip grip", from: [227, 497], to: [244, 497] },
+  ],
+};
+for (const scheme of BAND_SCHEMES.filter((m) => m.forced)) {
+  gate(`forced-edges-${scheme.name}`, { forced: true, scheme: scheme.scheme ?? "light", reduced: true, width: 1280, height: 720, timeout: 240000 }, async ({ t, page, d, shot }) => {
+    const check = async (where, scans) => {
+      for (const size of [{ width: 1280, height: 720 }, { width: 960, height: 640 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(size);
+        await d.settle(160);
+        const got = await edgeScans(page, scans);
+        t.none(got.filter((g) => g.ratio < 3).map((g) => `${g.name} ${g.ratio}:1 on ${g.bench}`), `${where} at ${size.width}x${size.height}: ${scans.map((x) => x.name).join(", ")} stand 3:1 or more against the bench`);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await d.settle(160);
+    };
+    await check("Screen 1", [...EDGE_SCANS.wire, ...EDGE_SCANS.bench]);
+    await shot("s1");
+    await d.toS5();
+    let s = await d.snap();
+    t.eq([s.clips.left.pos, s.clips.right.pos], ["open", "open"], "Screen 5 entry: both clips rest open");
+    await check("Screen 5 entry", [...EDGE_SCANS.bench, ...EDGE_SCANS.openClip]);
+    await d.wire(s.rack.find((c) => c.shape === "tips").slot);
+    s = await d.snap();
+    t.eq(s.gapWire, "tips", "the insulated wire lies in the gap");
+    await check("Screen 5, insulated wire in the gap", [...EDGE_SCANS.wire, ...EDGE_SCANS.bench, ...EDGE_SCANS.openClip]);
+    await shot("s5-insulated-wire");
+  });
+}
+
+// ── Lesson fonts blocked: the rail still fits in the system fallback font ───────
+
+for (const scheme of BAND_SCHEMES) {
+  gate(`s2-fallback-fonts-${scheme.name}`, { forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, noFonts: true, width: 1024, height: 700, timeout: 720000 }, async ({ t, page, d, shot }) => {
+    const base = { width: 1024, height: 700 };
+    t.eq(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").length), 0, "no lesson web font loaded: every line is set in the system fallback font");
+    const sweep = () => railSweep(page, d, [960, 1024, 1100], range(FALLBACK_HEIGHTS[0], FALLBACK_HEIGHTS[1]), base);
+    let first = true;
+    for (const r of [1, 0]) {
+      if (!first) await d.reload();
+      const where = `predict 3, why 0, pick ${r}`;
+      await d.toS2Test({ predict: 3, why: 0 });
+      await d.testSamples();
+      await d.primary();
+      await d.poke(`[data-reconcile="${r}"]`);
+      await d.settle(120);
+      let b = await sweep();
+      t.none(b.bad, `${where}: depth closed, the rail fits at ${b.count} window sizes (960 to 1100 wide, ${FALLBACK_HEIGHTS[0]} to ${FALLBACK_HEIGHTS[1]} tall)`);
+      await d.poke(".il-depth-toggle");
+      await d.settle(140);
+      b = await sweep();
+      t.none(b.bad, `${where}: depth open, the rail fits at ${b.count} window sizes`);
+      if (first) {
+        await page.setViewportSize({ width: 1024, height: 681 });
+        await shot("s2-1024x681-depth-open-fallback-font");
+        await page.setViewportSize(base);
+        await d.settle(120);
+      }
+      first = false;
+    }
+  });
+}
 
 const MODES = [
   { name: "1280x640", width: 1280, height: 640 },

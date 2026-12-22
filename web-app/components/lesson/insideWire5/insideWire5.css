@@ -122,10 +122,12 @@
   .iw5-root .il-phases { gap: 4px; }
 }
 
-/* Narrow rail (windows 960 to 1100 px wide) on a short window (up to 680 px tall): Screen 2 Explain is the fullest
+/* Narrow rail (windows 960 to 1100 px wide) on a short window (up to 719 px tall): Screen 2 Explain is the fullest
    rail state and its lines wrap more on the 320 px rail, so its gaps and card paddings close up further. Nothing is
-   hidden and every choice keeps its 44 px target. */
-@media (min-width: 960px) and (max-width: 1100px) and (max-height: 680px) {
+   hidden and every choice keeps its 44 px target. It runs through the whole compact band (to 719 px), not only to
+   680 px: with the lesson fonts blocked or replaced by a wider system font the evidence lines wrap to a third line,
+   and the rail overflowed by up to 12 px from 681 px. */
+@media (min-width: 960px) and (max-width: 1100px) and (max-height: 719px) {
   .iw5-root.il5-root .il-card-body:has(> .il5-step[data-step="explain"]) { gap: 4px; padding-top: 7px; padding-bottom: 5px; }
   .iw5-root.il5-root .il5-step[data-step="explain"] { gap: 4px; }
   .iw5-root.il5-root .il5-step[data-step="explain"] .il-guess { padding: 3px 10px 4px; gap: 1px; }
@@ -191,4 +193,10 @@
   .iw5-root .iw5-hit-probe[aria-disabled="true"] { border: 2px dashed GrayText; }
   .iw5-root .iw5-probe-chip[data-reading="lit"] { border: 3px solid Highlight; }
   .iw5-root .iw5-recede { opacity: 0.6; }
+  /* The bench art keeps its own colours while the bench under it turns to the system Canvas. On a dark palette the
+     slate jacket, its collars, the return wires, the clip leads and the open clip jaws would sink into it, so on the
+     bench their edges take the system text colour (3:1 or more against Canvas on every palette). The rack cells and
+     close-ups sit on white tiles and keep their own edges. */
+  .iw5-root svg.il-art .iw5-edge,
+  .iw5-root svg.il-art .il5-wire[data-side="minus"] > path:nth-of-type(3) { stroke: CanvasText; }
 }
