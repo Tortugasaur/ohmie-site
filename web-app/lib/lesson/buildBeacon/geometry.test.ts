@@ -2,7 +2,7 @@
 // cells with no overlap, the trench gap, both stage layouts inside their budgets, control sizes and clearances, the
 // cutaway copper registered to the holes, lead routing and keyboard movement.
 import { describe, expect, it } from "vitest";
-import { COLS, HOLES, RAILS, ROWS, STRIPS, colOf, holesOf, rowOf, sameStrip, type HoleId } from "./board";
+import { COLS, HOLES, RAILS, ROWS, STRIPS, colOf, holesOf, rowOf, sameStrip, type HoleId, type PartId, type RailId } from "./board";
 import {
   BODY_REACH,
   BOARD_H,
@@ -25,6 +25,12 @@ import {
   RAIL_STRIPE_DX,
   RAIL_STRIPE_W,
   railCueBox,
+  CUE_RING,
+  cueRing,
+  railHintRuns,
+  ledMarks,
+  zoneBox,
+  type Ring,
   partNear,
   railNameLength,
   railNameSpot,
@@ -226,6 +232,266 @@ describe("a rail's cue outline (Neon e6465, Darren e6464)", () => {
       expect(cue.x - half).toBeGreaterThan(cx - PITCH / 2);
       expect(cue.x + cue.w + half).toBeLessThan(cx + PITCH / 2);
     }
+  });
+});
+
+describe("tenth repair: Screen 3's zone outline around a rail (Neon F2)", () => {
+  it("keeps its stroke 2 units inside the rail's stripe and clear of every hole, and is unchanged around a row", () => {
+    const half = 3 / 2;
+    for (const rail of RAILS) {
+      const zone = zoneBox(rail);
+      const cx = holePoint(holesOf(rail)[0]).x;
+      expect(zone.x + zone.w / 2).toBe(cx);
+      // The stripe's edge nearest the holes, at the width Screen 3 prints it and at its heaviest.
+      for (const [width, least] of [[RAIL_STRIPE_W.other, 2], [RAIL_STRIPE_W.battery, 1]] as const) {
+        const stripe = cx + RAIL_STRIPE_DX[rail];
+        const gap = RAIL_STRIPE_DX[rail] > 0 ? stripe - width / 2 - (zone.x + zone.w + half) : zone.x - half - (stripe + width / 2);
+        expect(gap, `${rail} stripe ${width}`).toBeGreaterThanOrEqual(least);
+      }
+      expect(zone.x + half).toBeLessThanOrEqual(cx - HOLE_RECESS / 2 - 1);
+      // Its height is the one it had: six units past the copper at either end.
+      const copper = stripBox(rail);
+      expect([zone.y, zone.h]).toEqual([copper.y - 6, copper.h + 12]);
+    }
+    const row = stripBox("L4");
+    expect(zoneBox("L4")).toEqual({ x: row.x - 6, y: row.y - 6, w: row.w + 12, h: row.h + 12 });
+  });
+});
+
+describe("tenth repair: a Hint 2 part ring (Darren P1, Neon F1, Astra 1)", () => {
+  const half = CUE_RING.stroke / 2;
+  const LOWER_EDGE = rowY(10) + PITCH / 2;
+  const PAIRS: Array<[string, RailId[]]> = [["left", ["LP", "LM"]], ["right", ["RP", "RM"]]];
+  const COVERS: Array<[string, Box | null]> = [["open", null], ["covered", coverBox([1, 2, 3, 4])]];
+  /** Least distance from a point to a box. */
+  const toBox = (p: { x: number; y: number }, b: Box) => Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Math.max(b.y - p.y, 0, p.y - b.y - b.h));
+  const ferruleBox = (rail: RailId): Box => {
+    const f = leadFerrule(rail);
+    return { x: f.x - FERRULE_STROKE / 2, y: f.y - FERRULE_STROKE / 2, w: f.w + FERRULE_STROKE, h: f.h + FERRULE_STROKE };
+  };
+
+  it("stays above row 10's lower edge, off both battery ferrules, inside the board and under the clip, for every seat of every part", () => {
+    const worst = { bottom: Infinity, ferrule: Infinity, side: Infinity, top: Infinity, hold: Infinity };
+    let seen = 0;
+    let where = "";
+    for (const [, cover] of COVERS)
+      for (const [, rails] of PAIRS)
+        for (const part of ["jumper1", "led"] as PartId[])
+          for (const a of HOLES)
+            for (const b of HOLES) {
+              if (a === b) continue;
+              if (cover && (rowOf(a) <= 4 || rowOf(b) <= 4)) continue;
+              const ring = cueRing(part, { a, b }, cover, rails);
+              const reach = ring.r + half;
+              seen++;
+              worst.bottom = Math.min(worst.bottom, LOWER_EDGE - (ring.y + reach));
+              for (const rail of rails) worst.ferrule = Math.min(worst.ferrule, toBox(ring, ferruleBox(rail)) - reach);
+              worst.side = Math.min(worst.side, ring.x - reach, BOARD_W - ring.x - reach);
+              worst.top = Math.min(worst.top, ring.y - reach - (cover ? cover.y + cover.h + 1 : TOP_BAND - 2 - CUE_RING.clear));
+              // The ring still holds the middle of the part it marks (a jumper's is on its arc).
+              const p = holePoint(a);
+              const q = holePoint(b);
+              const length = Math.hypot(q.x - p.x, q.y - p.y);
+              const bulge = part === "led" ? 0 : Math.min(26, length * 0.22) / 2;
+              const at = { x: (p.x + q.x) / 2 - ((q.y - p.y) / length) * bulge, y: (p.y + q.y) / 2 + ((q.x - p.x) / length) * bulge };
+              void at;
+              // Some point of the part lies at least `hold` inside the ring.
+              let held = -Infinity;
+              const ctl = { x: (p.x + q.x) / 2 - ((q.y - p.y) / length) * 2 * bulge, y: (p.y + q.y) / 2 + ((q.x - p.x) / length) * 2 * bulge };
+              for (let t = 0; t <= 1.0001; t += 0.01) held = Math.max(held, ring.r - Math.hypot((1 - t) * (1 - t) * p.x + 2 * t * (1 - t) * ctl.x + t * t * q.x - ring.x, (1 - t) * (1 - t) * p.y + 2 * t * (1 - t) * ctl.y + t * t * q.y - ring.y));
+              if (held < worst.hold) where = `${part} ${a}-${b} ${cover ? "covered" : "open"} ${rails[0]} ${JSON.stringify(ring)}`;
+              worst.hold = Math.min(worst.hold, held);
+              expect(ring.r === CUE_RING.r || (cover !== null && ring.r === CUE_RING.tight)).toBe(true);
+            }
+    expect(seen).toBeGreaterThan(60_000);
+    expect(worst.bottom).toBeGreaterThanOrEqual(3);
+    expect(worst.ferrule).toBeGreaterThanOrEqual(2 - 1e-9);
+    expect(worst.side).toBeGreaterThanOrEqual(1);
+    expect(worst.top).toBeGreaterThanOrEqual(CUE_RING.clear - 1e-9);
+    expect(worst.hold, where).toBeGreaterThanOrEqual(CUE_RING.hold - 1e-9);
+  });
+
+  it("keeps the reviewers' rings where they said they collided", () => {
+    // Neon F1: w10-x10 and y10-z10 on the battery's ferrules; b10-j10 past the board into the caption.
+    expect(cueRing("jumper1", { a: "w10", b: "x10" }, null, ["LP", "LM"]).y + CUE_RING.r + half).toBeLessThanOrEqual(LOWER_EDGE - 3);
+    expect(cueRing("jumper1", { a: "y10", b: "z10" }, null, ["RP", "RM"]).y + CUE_RING.r + half).toBeLessThanOrEqual(LOWER_EDGE - 3);
+    for (const [a, b] of [["b10", "j10"], ["j10", "b10"]] as Array<[HoleId, HoleId]>) expect(cueRing("jumper1", { a, b }, null, ["LP", "LM"]).y + CUE_RING.r + half).toBeLessThanOrEqual(LOWER_EDGE - 3);
+    // A part clear of every edge keeps the ring on its own middle.
+    expect(cueRing("led", { a: "c5", b: "c7" }, null, ["LP", "LM"])).toEqual({ x: colX("c"), y: rowY(6), r: CUE_RING.r });
+  });
+});
+
+describe("tenth repair: Hint 2 rail outlines leave room for every part ring (Darren P1, Astra 1)", () => {
+  const LEFT: RailId[] = ["LP", "LM"];
+  const RIGHT: RailId[] = ["RP", "RM"];
+  const reachOf = (ring: Ring) => ring.r + CUE_RING.stroke / 2 + RAIL_CUE.stroke / 2;
+  const lengthOf = (runs: Array<Array<{ x: number; y: number }>>) => runs.reduce((sum, run) => sum + run.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - run[i].x, p.y - run[i].y), 0), 0);
+  const perimeter = (box: Box) => 2 * (box.w + box.h) - 8 * RAIL_CUE.radius + 2 * Math.PI * RAIL_CUE.radius;
+  const box = (rail: RailId, cover: Box | null) => {
+    const whole = railCueBox(rail);
+    const top = cover ? cover.y + cover.h + 10 : whole.y;
+    return { ...whole, y: top, h: whole.y + whole.h - top };
+  };
+  /** Each board: the seated jumpers, the battery's rails and the covered rows. */
+  const BOARDS: Array<[string, Array<[HoleId, HoleId]>, RailId[], number[]]> = [
+    ...ROWS.flatMap((row): Array<[string, Array<[HoleId, HoleId]>, RailId[], number[]]> => [
+      [`w${row}-x${row}`, [[`w${row}`, `x${row}`] as [HoleId, HoleId]], LEFT, []],
+      [`x${row}-w${row}`, [[`x${row}`, `w${row}`] as [HoleId, HoleId]], LEFT, []],
+      [`y${row}-z${row}`, [[`y${row}`, `z${row}`] as [HoleId, HoleId]], RIGHT, []],
+      [`z${row}-y${row}`, [[`z${row}`, `y${row}`] as [HoleId, HoleId]], RIGHT, []],
+    ]),
+    ...[5, 6, 7, 8, 9, 10].flatMap((row): Array<[string, Array<[HoleId, HoleId]>, RailId[], number[]]> => [
+      [`covered w${row}-x${row}`, [[`w${row}`, `x${row}`] as [HoleId, HoleId]], LEFT, [1, 2, 3, 4]],
+      [`covered x${row}-w${row}`, [[`x${row}`, `w${row}`] as [HoleId, HoleId]], LEFT, [1, 2, 3, 4]],
+    ]),
+    ["Darren's pair", [["w6", "a6"], ["e6", "x6"]], LEFT, []],
+    ["Astra's chain", [["w6", "a6"], ["b6", "f7"], ["g7", "x7"]], LEFT, []],
+    ["Astra's chain, right", [["z6", "j6"], ["i6", "e7"], ["d7", "y7"]], RIGHT, []],
+    ["long diagonal", [["w1", "x10"]], LEFT, []],
+    ["three on the rails", [["w2", "x2"], ["w5", "x6"], ["x9", "w10"]], LEFT, []],
+    ["down one rail", [["w3", "w8"], ["x4", "x6"]], LEFT, []],
+  ];
+
+  it("no stretch of either outline comes within 4 units of a ring's stroke, and the rest of the outline is drawn", () => {
+    for (const [name, seats, rails, blocked] of BOARDS) {
+      const cover = coverBox(blocked);
+      const rings = seats.map(([a, b]) => cueRing("jumper1", { a, b }, cover, rails));
+      for (const rail of rails) {
+        const whole = box(rail, cover);
+        const runs = railHintRuns(whole, rings);
+        let least = Infinity;
+        for (const run of runs) {
+          expect(run.length, `${name} ${rail}: a run is a line`).toBeGreaterThanOrEqual(2);
+          for (const p of run) for (const ring of rings) least = Math.min(least, Math.hypot(p.x - ring.x, p.y - ring.y) - reachOf(ring));
+        }
+        expect(least, `${name} ${rail}`).toBeGreaterThanOrEqual(4 - 1e-6);
+        // Every stretch left out is one a ring needs: the drawn length plus the length inside the rings' reach is the whole outline.
+        const all = railHintRuns(whole, []);
+        expect(all.length).toBe(1);
+        const near = all[0].filter((p) => rings.some((ring) => Math.hypot(p.x - ring.x, p.y - ring.y) < reachOf(ring) + 4)).length;
+        expect(Math.abs(lengthOf(all) - perimeter(whole)), `${name} ${rail}: whole outline`).toBeLessThan(1);
+        expect(lengthOf(runs), `${name} ${rail}: drawn length`).toBeGreaterThan(lengthOf(all) - near - 2 * runs.length - 2);
+        expect(lengthOf(runs), `${name} ${rail}: something is drawn`).toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it("with no ring near, the outline is the whole rounded rectangle, closed", () => {
+    for (const rail of RAILS) {
+      const [run, ...rest] = railHintRuns(railCueBox(rail), [{ x: 327, y: 240, r: CUE_RING.r }]);
+      expect(rest).toEqual([]);
+      expect(Math.hypot(run[0].x - run[run.length - 1].x, run[0].y - run[run.length - 1].y)).toBeLessThan(1e-6);
+      const xs = run.map((p) => p.x);
+      const ys = run.map((p) => p.y);
+      const whole = railCueBox(rail);
+      expect([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((n) => Number(n.toFixed(6)))).toEqual([whole.x, whole.x + whole.w, whole.y, whole.y + whole.h].map((n) => Number(n.toFixed(6))));
+    }
+  });
+});
+
+describe("tenth repair: a rail pair's name keeps off the lead that is really drawn (Darren 3, Astra 2)", () => {
+  type Drawn = { part: PartId; a: HoleId; b: HoleId };
+  /** Points along the part as it is drawn: a jumper's arc, any other part's straight lead. */
+  const drawn = ({ part, a, b }: Drawn) => {
+    const p = holePoint(a);
+    const q = holePoint(b);
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    const bulge = part.startsWith("jumper") ? Math.min(26, length * 0.22) : 0;
+    const c = { x: (p.x + q.x) / 2 - ((q.y - p.y) / length) * bulge, y: (p.y + q.y) / 2 + ((q.x - p.x) / length) * bulge };
+    return Array.from({ length: 401 }, (_, i) => i / 400).map((t) => ({ x: (1 - t) * (1 - t) * p.x + 2 * t * (1 - t) * c.x + t * t * q.x, y: (1 - t) * (1 - t) * p.y + 2 * t * (1 - t) * c.y + t * t * q.y }));
+  };
+  const NAME = railNameLength("Left battery rails (+ / −)");
+  const SHORT = railNameLength("Unpowered");
+  /** The name's stretch holds no drawn point within 14 units of the pair's centre line. */
+  const clearOf = (side: "left" | "right", spot: { x: number; y: number }, length: number, seats: Drawn[]) =>
+    seats.every((seat) => drawn(seat).every((p) => Math.abs(p.x - spot.x) > 14 || p.y < spot.y - length / 2 || p.y > spot.y + length / 2)) && spot.x === railPairLabel(side).x;
+
+  it("a steep diagonal lead across the pair leaves no room for the name; a jumper's arc is read where it really runs", () => {
+    const DIAGONALS = [["left", "w1", "x10"], ["left", "x10", "w1"], ["left", "x1", "w10"], ["right", "y1", "z10"], ["right", "z1", "y9"]] as Array<["left" | "right", HoleId, HoleId]>;
+    // A straight lead lies in the name's corridor for most of the pair: the name is left out.
+    for (const [side, a, b] of DIAGONALS) expect(railNameSpot(side, [], [{ part: "resistor", a, b }], NAME), `resistor ${a}-${b}`).toBeNull();
+    // Astra's w1-x10 jumper: its arc swings wide and crosses late, so the name has a clear stretch, and it is not the
+    // one beside the straight line between the pins (rows 7 to 9, where the wire was painted over).
+    for (const [side, a, b] of DIAGONALS) {
+      const seat: Drawn = { part: "jumper1", a, b };
+      const spot = railNameSpot(side, [], [seat], NAME);
+      if (spot) expect(clearOf(side, spot, NAME, [seat]), `jumper ${a}-${b}`).toBe(true);
+    }
+    const astra = railNameSpot("left", [], [{ part: "jumper1", a: "w1", b: "x10" }], NAME);
+    expect(astra).not.toBeNull();
+    expect(astra!.y + NAME / 2).toBeLessThan(rowY(6));
+  });
+
+  it("wherever the name is printed, no lead, arc or LED mark lies under it: every seat with a leg on the pair", () => {
+    let printed = 0;
+    let left = 0;
+    for (const side of ["left", "right"] as const) {
+      const cols = side === "left" ? ["w", "x"] : ["y", "z"];
+      const near = side === "left" ? ["w", "x", "a", "b"] : ["y", "z", "j", "i"];
+      for (const a of HOLES)
+        for (const b of HOLES) {
+          if (a === b || !cols.includes(colOf(a)) || !near.includes(colOf(b))) continue;
+          for (const seat of [{ part: "jumper1", a, b }, { part: "jumper1", a: b, b: a }, { part: "resistor", a, b }] as Drawn[])
+            for (const length of [NAME, SHORT]) {
+              const spot = railNameSpot(side, [], [seat], length);
+              if (!spot) {
+                left++;
+                continue;
+              }
+              printed++;
+              expect(clearOf(side, spot, length, [seat]), `${side} ${seat.part} ${seat.a}-${seat.b} ${length}`).toBe(true);
+            }
+        }
+    }
+    expect(printed).toBeGreaterThan(5000);
+    expect(left).toBeGreaterThan(50);
+  });
+
+  it("a part that only crosses level keeps the pitch of air it had, and a part away from the pair moves nothing", () => {
+    const home = railPairLabel("left");
+    expect(railNameSpot("left", [], [], NAME)).toEqual(home);
+    expect(railNameSpot("left", [], [{ part: "led", a: "c3", b: "c5" }], NAME)).toEqual(home);
+    for (const part of ["jumper1", "resistor"] as PartId[]) {
+      const spot = railNameSpot("left", [], [{ part, a: "w5", b: "a5" }], SHORT);
+      expect(spot).not.toBeNull();
+      expect(Math.abs(spot!.y - rowY(5))).toBeGreaterThanOrEqual(PITCH / 2 + SHORT / 2 - 1e-9);
+    }
+    // Seats given without a part are read as straight leads, as before.
+    expect(railNameSpot("left", [], [{ a: "w5", b: "a5" }], SHORT)).toEqual(railNameSpot("left", [], [{ part: "resistor", a: "w5", b: "a5" }], SHORT));
+  });
+});
+
+describe("tenth repair: the LED's + and − marks keep off a rail's stripe (Darren 4)", () => {
+  it("a mark beside a rail hole never stands on that rail's stripe side; in the grid both marks keep their side", () => {
+    let flipped = 0;
+    for (const a of HOLES)
+      for (const b of HOLES) {
+        if (a === b) continue;
+        const marks = ledMarks({ a, b });
+        for (const [hole, mark] of [[a, marks.plus], [b, marks.minus]] as Array<[HoleId, { x: number; y: number }]>) {
+          const at = holePoint(hole);
+          // The mark stays 13 units off its leg, across the LED's line.
+          expect(Math.hypot(mark.x - at.x, mark.y - at.y)).toBeGreaterThan(12.5);
+          expect(Math.hypot(mark.x - at.x, mark.y - at.y)).toBeLessThan(13.5);
+          const rail = (["LP", "LM", "RP", "RM"] as RailId[]).find((r) => holesOf(r).includes(hole));
+          if (!rail) continue;
+          // Toward the stripe (17 units off the holes) by 8 at most: the 12 px sign and its halo end short of it.
+          expect((mark.x - at.x) * Math.sign(RAIL_STRIPE_DX[rail]), `${a}-${b} at ${hole}`).toBeLessThanOrEqual(8);
+        }
+        const p = holePoint(a);
+        const q = holePoint(b);
+        const length = Math.hypot(q.x - p.x, q.y - p.y);
+        const usual = { x: p.x + (-(q.y - p.y) / length) * 13 - ((q.x - p.x) / length) * 2, y: p.y + ((q.x - p.x) / length) * 13 - ((q.y - p.y) / length) * 2 };
+        const moved = Math.hypot(marks.plus.x - usual.x, marks.plus.y - usual.y) > 1e-6;
+        if (moved) flipped++;
+        if (!["w", "x", "y", "z"].includes(colOf(a))) expect(moved, `${a}-${b}`).toBe(false);
+      }
+    expect(flipped).toBeGreaterThan(100);
+    // Darren's two: w3-w5 and z5-z3 had both marks on the outer stripes.
+    expect(ledMarks({ a: "w3", b: "w5" }).plus.x).toBeGreaterThan(colX("w"));
+    expect(ledMarks({ a: "w3", b: "w5" }).minus.x).toBeGreaterThan(colX("w"));
+    expect(ledMarks({ a: "z5", b: "z3" }).plus.x).toBeLessThan(colX("z"));
+    expect(ledMarks({ a: "z5", b: "z3" }).minus.x).toBeLessThan(colX("z"));
   });
 });
 

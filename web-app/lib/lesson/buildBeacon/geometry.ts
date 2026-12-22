@@ -110,6 +110,122 @@ export function railCueBox(rail: RailId): Box {
   const bottom = rowY(ROWS.length) + HOLE_RECESS / 2 + (FERRULE_GAP - FERRULE_STROKE / 2) / 2;
   return { x: x - RAIL_CUE.half, y: top, w: 2 * RAIL_CUE.half, h: bottom - top };
 }
+/** Screen 3's zone outline around a strip: the centre line of a stroke 3 wide. Around a row it stands six units off
+ * the copper. Around a rail it keeps the rail cue's half-width, so its stroke stays two units inside the stripe. */
+export const ZONE_STROKE = 3;
+export function zoneBox(strip: StripId): Box {
+  const b = stripBox(strip);
+  if (!(strip in RAIL_COL)) return { x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 };
+  const x = COL_X[RAIL_COL[strip as RailId]];
+  return { x: x - RAIL_CUE.half, y: b.y - 6, w: 2 * RAIL_CUE.half, h: b.h + 12 };
+}
+
+/** A Hint 2 part ring: its usual radius, the smaller one it takes in the row right under the fort clip, and the air
+ * it keeps: `clear` from the clip, the band above row 1 and row 10's lower edge, `ferrule` from a battery lead's
+ * ferrule, `side` from the board's left and right edges, `hold` between the marked point and the ring itself. */
+export const CUE_RING = { r: 24, tight: 19.5, stroke: 2.5, clear: 3, ferrule: 2, side: 1, hold: 3 } as const;
+export interface Ring {
+  x: number;
+  y: number;
+  r: number;
+}
+/** Where a part's Hint 2 ring goes: on the part's middle (a jumper's is on its arc), kept clear of the fort clip, the
+ * band above row 1, the battery lead ferrules, the lead lanes below row 10 and the board's edges. Where the middle
+ * leaves no such place (a jumper over a ferrule in row 10), the ring marks the nearest point along the part that does. */
+export function cueRing(part: PartId, seat: { a: HoleId; b: HoleId }, cover: Box | null, ferrules: readonly RailId[] = []): Ring {
+  const p = holePoint(seat.a);
+  const q = holePoint(seat.b);
+  const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  const bulge = (JUMPER_IDS as readonly string[]).includes(part) ? Math.min(26, length * 0.22) : 0;
+  // The quadratic's control point, as jumperD draws it.
+  const c = { x: (p.x + q.x) / 2 - ((q.y - p.y) / length) * bulge, y: (p.y + q.y) / 2 + ((q.x - p.x) / length) * bulge };
+  const half = CUE_RING.stroke / 2;
+  const floor = cover ? cover.y + cover.h + 1 + CUE_RING.clear : TOP_BAND - 2;
+  const boxes = ferrules.map((rail) => {
+    const f = leadFerrule(rail);
+    return { x: f.x - FERRULE_STROKE / 2, y: f.y - FERRULE_STROKE / 2, w: f.w + FERRULE_STROKE };
+  });
+  const ringAt = (t: number): { ring: Ring; hold: number } => {
+    const at = { x: (1 - t) * (1 - t) * p.x + 2 * t * (1 - t) * c.x + t * t * q.x, y: (1 - t) * (1 - t) * p.y + 2 * t * (1 - t) * c.y + t * t * q.y };
+    let r: number = CUE_RING.r;
+    let y = at.y;
+    if (at.y - r - half < floor) {
+      r = cover ? CUE_RING.tight : CUE_RING.r;
+      y = Math.max(at.y, floor + r + half);
+    }
+    const reach = r + half;
+    const x = Math.min(BOARD_W - reach - CUE_RING.side, Math.max(reach + CUE_RING.side, at.x));
+    // Above row 10's lower edge: the lead lanes run in the band below it.
+    y = Math.min(y, rowY(ROWS.length) + PITCH / 2 - CUE_RING.clear - reach);
+    for (const f of boxes) {
+      const dx = Math.max(f.x - x, 0, x - f.x - f.w);
+      const R = reach + CUE_RING.ferrule;
+      if (dx < R) y = Math.min(y, f.y - Math.sqrt(R * R - dx * dx));
+    }
+    return { ring: { x, y, r }, hold: r - Math.hypot(at.x - x, at.y - y) };
+  };
+  let best = ringAt(0.5);
+  for (let step = 1; best.hold < CUE_RING.hold && step <= 20; step++)
+    for (const t of [0.5 + step * 0.02, 0.5 - step * 0.02]) {
+      const next = ringAt(t);
+      if (next.hold >= CUE_RING.hold) {
+        best = next;
+        break;
+      }
+      if (next.hold > best.hold) best = next;
+    }
+  return best.ring;
+}
+
+/** A Hint 2 rail outline with room left for the part rings: the rounded rectangle `box` (the centre line of a stroke
+ * RAIL_CUE.stroke wide) as runs of points, with every stretch left out that would come within `air` units of a
+ * ring's stroke. One closed run when no ring is near. */
+export function railHintRuns(box: Box, rings: readonly Ring[], air = 4): Pt[][] {
+  const r = Math.min(RAIL_CUE.radius, box.w / 2, box.h / 2);
+  const points: Pt[] = [];
+  const line = (from: Pt, to: Pt) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y)));
+    for (let i = 0; i < n; i++) points.push({ x: from.x + ((to.x - from.x) * i) / n, y: from.y + ((to.y - from.y) * i) / n });
+  };
+  const arc = (cx: number, cy: number, from: number) => {
+    const n = Math.max(1, Math.ceil((Math.PI / 2) * r));
+    for (let i = 0; i < n; i++) {
+      const a = from + ((Math.PI / 2) * i) / n;
+      points.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+    }
+  };
+  const [l, t, rt, bt] = [box.x, box.y, box.x + box.w, box.y + box.h];
+  if (box.w > 2 * r) line({ x: l + r, y: t }, { x: rt - r, y: t });
+  arc(rt - r, t + r, -Math.PI / 2);
+  if (box.h > 2 * r) line({ x: rt, y: t + r }, { x: rt, y: bt - r });
+  arc(rt - r, bt - r, 0);
+  if (box.w > 2 * r) line({ x: rt - r, y: bt }, { x: l + r, y: bt });
+  arc(l + r, bt - r, Math.PI / 2);
+  if (box.h > 2 * r) line({ x: l, y: bt - r }, { x: l, y: t + r });
+  arc(l + r, t + r, Math.PI);
+  const clear = (p: Pt) => rings.every((ring) => Math.hypot(p.x - ring.x, p.y - ring.y) >= ring.r + CUE_RING.stroke / 2 + RAIL_CUE.stroke / 2 + air);
+  const keep = points.map(clear);
+  if (keep.every(Boolean)) return [[...points, points[0]]];
+  // Start the walk at a left-out point so no run wraps around the end of the list.
+  const start = keep.indexOf(false);
+  const runs: Pt[][] = [];
+  let run: Pt[] = [];
+  for (let i = 1; i <= points.length; i++) {
+    const at = (start + i) % points.length;
+    if (keep[at]) run.push(points[at]);
+    else {
+      if (run.length >= 2) runs.push(run);
+      run = [];
+    }
+  }
+  return runs;
+}
+/** The same outline as SVG path data. */
+export const railHintD = (box: Box, rings: readonly Ring[]): string =>
+  railHintRuns(box, rings)
+    .map((run) => run.map((p, i) => `${i === 0 ? "M" : "L"} ${Number(p.x.toFixed(2))} ${Number(p.y.toFixed(2))}`).join(" "))
+    .join(" ");
+
 /** Where a rail pair's name is printed: upright between its two columns, centred on the rows the fort clip leaves
  * open, so the clip never hides it (board-local). */
 export function railPairLabel(side: "left" | "right", blocked: readonly number[] = []): Pt {
@@ -120,29 +236,70 @@ export function railPairLabel(side: "left" | "right", blocked: readonly number[]
 
 /** Printed length of a rail pair's name at its 11 px size, with a little air (board-local px). */
 export const railNameLength = (text: string): number => text.length * 5.6 + 10;
+/** Where the LED's + and − marks are printed: 13 units off each leg, across the LED's line, both on one side. A
+ * mark beside a rail hole that would stand more than 8 units toward that rail's stripe goes to the other side of its
+ * leg, so its sign and halo never cut the stripe. */
+export function ledMarks(seat: { a: HoleId; b: HoleId }): { plus: Pt; minus: Pt } {
+  const p = holePoint(seat.a);
+  const q = holePoint(seat.b);
+  const length = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+  const u = { x: (q.x - p.x) / length, y: (q.y - p.y) / length };
+  const side = { x: -u.y, y: u.x };
+  const mark = (hole: HoleId, at: Pt, along: number): Pt => {
+    const rail = (Object.keys(RAIL_COL) as RailId[]).find((id) => RAIL_COL[id] === colOf(hole));
+    const flip = rail !== undefined && (side.x * 13 + along * u.x) * Math.sign(RAIL_STRIPE_DX[rail]) > 8 ? -1 : 1;
+    return { x: at.x + flip * side.x * 13 + along * u.x, y: at.y + flip * side.y * 13 + along * u.y };
+  };
+  return { plus: mark(seat.a, p, -2), minus: mark(seat.b, q, 2) };
+}
+
 /** Where a rail pair's name goes with parts on the board: on the same line between its two columns, moved to the
  * clear stretch nearest its usual place, so no part or wire that crosses the pair lies under it. Null when no clear
- * stretch is long enough (the name then stays put and is painted over the parts on its halo). */
-export function railNameSpot(side: "left" | "right", blocked: readonly number[], seats: ReadonlyArray<{ a: HoleId; b: HoleId }>, length: number): Pt | null {
+ * stretch is long enough (the name is then left out). Each part is read as it is drawn: a jumper's arc, any other
+ * part's straight lead, the LED's two marks. A seat given without its part is a straight lead. */
+const NAME_CORRIDOR = 14;
+export function railNameSpot(side: "left" | "right", blocked: readonly number[], seats: ReadonlyArray<{ part?: PartId; a: HoleId; b: HoleId }>, length: number): Pt | null {
   const home = railPairLabel(side, blocked);
   const cover = coverBox(blocked);
   const top = cover ? cover.y + cover.h + 10 : TOP_BAND + 2;
   const bottom = rowY(ROWS.length) + HOLE_RECESS / 2 + 2;
-  // A part crosses the line between the two columns when its legs sit on either side of it. A jumper's arc and a
-  // part's body stand off the straight line between the legs: keep a hole pitch clear around the crossing.
-  const busy = seats
-    .map(({ a, b }) => [holePoint(a), holePoint(b)] as const)
-    .filter(([p, q]) => (p.x - home.x) * (q.x - home.x) < 0)
-    .map(([p, q]) => p.y + ((home.x - p.x) / (q.x - p.x)) * (q.y - p.y))
-    .sort((m, n) => m - n);
-  const edges = [top, ...busy.flatMap((y) => [y - PITCH / 2, y + PITCH / 2]), bottom];
+  const busy: Array<[number, number]> = [];
+  for (const { part, a, b } of seats) {
+    const p = holePoint(a);
+    const q = holePoint(b);
+    // A part crosses the line between the two columns when its legs sit on either side of it. A part's body stands
+    // off the straight line between the legs: keep a hole pitch clear around the crossing.
+    if ((p.x - home.x) * (q.x - home.x) < 0) {
+      const y = p.y + ((home.x - p.x) / (q.x - p.x)) * (q.y - p.y);
+      busy.push([y - PITCH / 2, y + PITCH / 2]);
+    }
+    // The drawn line itself, wherever it runs inside the name's corridor: a steep diagonal lies in it for many rows,
+    // and an arc can swing into it with both legs on one side.
+    const span = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const bulge = part !== undefined && (JUMPER_IDS as readonly string[]).includes(part) ? Math.min(26, span * 0.22) : 0;
+    const c = { x: (p.x + q.x) / 2 - ((q.y - p.y) / span) * bulge, y: (p.y + q.y) / 2 + ((q.x - p.x) / span) * bulge };
+    const steps = Math.max(8, Math.ceil(span / 2));
+    const points: Pt[] = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      return { x: (1 - t) * (1 - t) * p.x + 2 * t * (1 - t) * c.x + t * t * q.x, y: (1 - t) * (1 - t) * p.y + 2 * t * (1 - t) * c.y + t * t * q.y };
+    });
+    if (part === "led") {
+      const marks = ledMarks({ a, b });
+      points.push(marks.plus, marks.minus);
+    }
+    const ys = points.filter((at) => Math.abs(at.x - home.x) <= NAME_CORRIDOR + 2).map((at) => at.y);
+    if (ys.length > 0) busy.push([Math.min(...ys) - 8, Math.max(...ys) + 8]);
+  }
+  busy.sort((m, n) => m[0] - n[0]);
   let best: Pt | null = null;
-  for (let i = 0; i < edges.length; i += 2) {
-    const from = Math.max(top, edges[i]);
-    const to = Math.min(bottom, edges[i + 1]);
-    if (to - from < length) continue;
-    const y = Math.min(to - length / 2, Math.max(from + length / 2, home.y));
-    if (!best || Math.abs(y - home.y) < Math.abs(best.y - home.y)) best = { x: home.x, y };
+  let from = top;
+  for (const [start, end] of [...busy, [bottom, bottom] as [number, number]]) {
+    const to = Math.min(bottom, start);
+    if (to - from >= length) {
+      const y = Math.min(to - length / 2, Math.max(from + length / 2, home.y));
+      if (!best || Math.abs(y - home.y) < Math.abs(best.y - home.y)) best = { x: home.x, y };
+    }
+    from = Math.max(from, end);
   }
   return best;
 }

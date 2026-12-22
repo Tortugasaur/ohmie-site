@@ -686,6 +686,51 @@ describe("ninth repair: each rail of the other pair is fed on its own (Astra e64
   });
 });
 
+describe("tenth repair: a rail that stops being fed through the resistor is said (Leo low 3, Fable F2, Astra 3, Neon F4.3)", () => {
+  it("under a standing bridge the pair is said again, without the resistor line, once", () => {
+    const bridge = L4["l4.canvas.railOneBridgedAria"];
+    const fedLine = L4["l4.canvas.railResistorFedAria"];
+    const start = run(atS4Build(), [noStarter, ...seat("jumper1", "x7", "z7")]);
+    const fed = run(start, seat("resistor", "w5", "y5"));
+    expect(otherRailsAria(fed.bench)).toBe(`${bridge} ${fedLine}`);
+    // The resistor lifted: the bridge stands, the resistor rail is unpowered again.
+    const lifted = step(fed, { type: "removePart", part: "resistor" });
+    expect([otherRails(lifted.bench), resistorFedRails(lifted.bench), otherRailsAria(lifted.bench)]).toEqual([otherRails(fed.bench), 0, bridge]);
+    expect(otherRailsLive(fed.bench, lifted.bench)).toBe(bridge);
+    expect([lifted.live.split(bridge).length - 1, lifted.live.includes(fedLine)]).toEqual([1, false]);
+    // The same when only the resistor's far end is moved off the rail (Astra's w3-y5 beside x8-z8).
+    const astra = run(atS4Build(), [noStarter, ...seat("jumper1", "x8", "z8"), ...seat("resistor", "w3", "y5")]);
+    const moved = run(astra, move("resistor", "b", "a5"));
+    expect([resistorFedRails(astra.bench), resistorFedRails(moved.bench), otherRailsLive(astra.bench, moved.bench)]).toEqual([1, 0, bridge]);
+    // It is said with the action that takes the feed away (the end lifted), and not again when the end comes down.
+    const [lift, down] = move("resistor", "b", "a5");
+    const lifting = step(astra, lift);
+    expect([lifting.live.split(bridge).length - 1, lifting.live.includes(fedLine)]).toEqual([1, false]);
+    expect(step(lifting, down).live).not.toContain(bridge);
+    // Nothing is said again by a change that leaves the feeds alone.
+    expect(otherRailsLive(lifted.bench, run(lifted, seat("led", "c3", "c5")).bench)).toBeNull();
+    expect(otherRailsLive(fed.bench, run(fed, seat("led", "c3", "c5")).bench)).toBeNull();
+    // The resistor rail alone going dark keeps its own line.
+    const alone = s4Board(["w5", "y5"], null, null);
+    expect(otherRailsLive(alone.bench, step(alone, { type: "removePart", part: "resistor" }).bench)).toBe(L4["l4.canvas.railUnpoweredLive"]);
+  });
+
+  it("every single change on a mixed-feed board that drops the resistor feed under an unchanged bridge is announced", () => {
+    let dropped = 0;
+    for (const [ja, jb] of [["x7", "z7"], ["w7", "y7"], ["w7", "z7"], ["x7", "y7"]] as Array<[HoleId, HoleId]>)
+      for (const [ra, rb] of [["w5", "y5"], ["w5", "z5"], ["x5", "y5"], ["x5", "z5"], ["y5", "w5"], ["z5", "x5"]] as Array<[HoleId, HoleId]>) {
+        const before = run(atS4Build(), [noStarter, ...seat("jumper1", ja, jb), ...seat("resistor", ra, rb)]);
+        if (resistorFedRails(before.bench) === 0 || otherRails(before.bench) === "resistorFed") continue;
+        const after = step(before, { type: "removePart", part: "resistor" });
+        if (otherRails(after.bench) !== otherRails(before.bench)) continue;
+        dropped++;
+        expect(otherRailsLive(before.bench, after.bench), `${ja}-${jb} ${ra}-${rb}`).toBe(otherRailsAria(after.bench));
+        expect(after.live, `${ja}-${jb} ${ra}-${rb}`).toContain(otherRailsAria(after.bench)!);
+      }
+    expect(dropped).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe("ninth repair, Screen 4: one missing end is named as one end (Astra e6454, Leo e6461 and e6468, Fable L4)", () => {
   const chips = (s: Lesson) => [s4PromptKey(s), s4LineKey(s)];
 

@@ -859,7 +859,8 @@ export function s5Diagnosis(bench: Bench): S5Diagnosis {
   const resistorJoined = !!resistor && net(stripOf(resistor.a)) === net(stripOf(resistor.b));
   const unprotected = ledAcrossRails || resistorJoined || bareAcrossOtherRails(bench) || tappedJunction(bench);
   // Protection before power: with the switch off, a board that would trip the cutoff is never told to switch on.
-  if (!bench.switchOn) return plus === minus ? "short" : unprotected ? "unprotected" : "switch";
+  // With neither the resistor nor the LED seated there is no loop to test yet: the open line, never the switch.
+  if (!bench.switchOn) return plus === minus ? "short" : unprotected ? "unprotected" : led || resistor ? "switch" : "open";
   if (plus === minus) return "short";
   if (unprotected) return "unprotected";
   if (led && a === c) return stripOf(led.a) === stripOf(led.b) ? (isRail(stripOf(led.a)) ? "ledSameRail" : "ledBypassed") : ledBypassJumper(bench.placed) ? "ledJumperBypassUnique" : "ledJumperBypass";
@@ -1024,13 +1025,20 @@ export function otherRailsAria(bench: Bench): string | null {
   return mixed ? `${L4[OTHER_RAILS_ARIA[kind]]} ${L4["l4.canvas.railResistorFedAria"]}` : L4[OTHER_RAILS_ARIA[kind]];
 }
 /** What to say when a bench change alters what the other pair carries: its new state, once, with the action that
- * made it. Nothing during a rail short (the cutoff line speaks), and nothing when the pair is as it was. */
+ * made it. Nothing during a rail short (the cutoff line speaks), and nothing when the pair is as it was. Under an
+ * unchanged bridge a rail that starts or stops being fed through the resistor is a change too. */
 export function otherRailsLive(before: Bench, after: Bench): string | null {
   if (railShort(after)) return null;
   const was = railShort(before) ? null : otherRails(before);
   const now = otherRails(after);
   // Under an unchanged bridge, a rail newly fed through the resistor is said on its own.
-  if (was === now) return now !== "none" && now !== "resistorFed" && resistorFedRails(after) > 0 && resistorFedRails(before) === 0 ? L4["l4.canvas.railResistorFedAria"] : null;
+  if (was === now) {
+    if (now === "none" || now === "resistorFed") return null;
+    const [fedBefore, fedNow] = [resistorFedRails(before), resistorFedRails(after)];
+    if (fedNow > 0 && fedBefore === 0) return L4["l4.canvas.railResistorFedAria"];
+    // The resistor's rail gone dark beside the same bridge: the pair as it now stands, without the resistor line.
+    return fedBefore > 0 && fedNow === 0 ? otherRailsAria(after) : null;
+  }
   if (now === "none") return was === null ? null : L4["l4.canvas.railUnpoweredLive"];
   return otherRailsAria(after);
 }

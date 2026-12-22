@@ -32,6 +32,12 @@ import {
   RAIL_STRIPE_DX,
   RAIL_STRIPE_W,
   railCueBox,
+  CUE_RING,
+  ZONE_STROKE,
+  cueRing,
+  railHintD,
+  ledMarks,
+  zoneBox,
   leadPath,
   partNear,
   polylineD,
@@ -90,24 +96,6 @@ const RAIL_COL = { LP: "w", LM: "x", RP: "y", RM: "z" } as const;
  * board's rounded corner and top edge, the stage's edge, the fort clip's top border and the rail's printed sign. */
 const CARRY_DX = 16;
 const CARRY = { cy: 12, disc: 6.5, ring: 8, ringStroke: 1.3 } as const;
-/** A Hint 2 part ring: its usual radius, and the smaller one it takes in the row right under the fort clip. */
-const CUE_RING = { r: 24, tight: 19.5, stroke: 2.5, clear: 3 } as const;
-/** Where a part's Hint 2 ring goes: on the part's middle (a jumper's is on its arc), kept clear of the fort clip and
- * of the band above row 1. */
-function cueRing(part: PartId, seat: Seated, cover: Box | null): { x: number; y: number; r: number } {
-  const a = holePoint(seat.a);
-  const b = holePoint(seat.b);
-  const { mid, length } = span(seat.a, seat.b);
-  const ux = (b.x - a.x) / (length || 1);
-  const uy = (b.y - a.y) / (length || 1);
-  const bulge = (JUMPER_IDS as readonly string[]).includes(part) ? Math.min(26, length * 0.22) / 2 : 0;
-  const at = { x: mid.x - uy * bulge, y: mid.y + ux * bulge };
-  const floor = cover ? cover.y + cover.h + 1 + CUE_RING.clear : TOP_BAND - 2;
-  const half = CUE_RING.stroke / 2;
-  if (at.y - CUE_RING.r - half >= floor) return { ...at, r: CUE_RING.r };
-  const r = cover ? CUE_RING.tight : CUE_RING.r;
-  return { x: at.x, y: Math.max(at.y, floor + r + half), r };
-}
 const ZONE_STRIPS: Record<Zone, readonly StripId[]> = { row: ["L4", "R4"], trench: [], rail: RAILS };
 
 const place = (layout: Layout, box: Box): CSSProperties => ({ left: `${(box.x / layout.w) * 100}%`, top: `${(box.y / layout.h) * 100}%`, width: `${(box.w / layout.w) * 100}%`, height: `${(box.h / layout.h) * 100}%` });
@@ -239,7 +227,9 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
   const about = hint?.level === 2 ? hint.about : null;
   const hintParts: PartId[] = hint?.level === 2 ? hint.parts : [];
   const hintRails: RailId[] = (about === "short" || about === "unpoweredRails") && bench.power ? [bench.power.plus, bench.power.minus] : [];
-  const hintRings = hintParts.flatMap((part) => (bench.placed[part] ? [cueRing(part, bench.placed[part]!, cover)] : []));
+  // The battery's two lead ferrules stand under row 10 of its rails: a ring keeps off them.
+  const ferrules: RailId[] = bench.power ? [bench.power.plus, bench.power.minus] : [];
+  const hintRings = hintParts.flatMap((part) => (bench.placed[part] ? [cueRing(part, bench.placed[part]!, cover, ferrules)] : []));
   const note = building && !bench.hand && !menuPart ? extensionNote(bench) : null;
   const zone = screen === "s3" ? state.s3.zone : null;
   const parts = Object.entries(bench.placed) as Array<[PartId, Seated]>;
@@ -341,8 +331,9 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
         {zone === "trench" ? <rect className="l4-zone" data-zone="trench" x={TRENCH.x} y={TRENCH.y - 3} width={TRENCH.w} height={TRENCH.h + 6} rx={6} fill="none" stroke={COLORS.trace} strokeWidth={3} /> : null}
         {zone
           ? ZONE_STRIPS[zone].map((strip) => {
-              const b = stripBox(strip);
-              return <rect key={strip} className="l4-zone" data-zone={zone} x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} rx={12} fill="none" stroke={COLORS.trace} strokeWidth={3} />;
+              // Around a rail the outline keeps inside the rail's stripe.
+              const b = zoneBox(strip);
+              return <rect key={strip} className="l4-zone" data-zone={zone} x={b.x} y={b.y} width={b.w} height={b.h} rx={12} fill="none" stroke={COLORS.trace} strokeWidth={ZONE_STROKE} />;
             })
           : null}
         {cues.map((strip) => {
@@ -355,20 +346,11 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           return <rect key={strip} className="l4-cue" data-cue={strip} x={b.x - 7} y={b.y - 7} width={b.w + 14} height={b.h + 14} rx={13} fill="rgba(26, 127, 191, 0.12)" stroke={BOARD_COLORS.cue} strokeWidth={2.5} />;
         })}
         {hintRails.map((rail) => {
-          // The cue outlines the rail's open holes: under a fort clip it starts below the clip. Where a part's ring
-          // sits on one of the outline's rounded ends, the outline stops short of the ring instead of tangling with it.
+          // The cue outlines the rail's open holes: under a fort clip it starts below the clip. Every stretch that
+          // would run into a part's ring is left out, so the two dashed marks never tangle.
           const whole = railCueBox(rail);
-          let top = cover ? cover.y + cover.h + 10 : whole.y;
-          let bottom = whole.y + whole.h;
-          const left = whole.x;
-          const right = whole.x + whole.w;
-          for (const ring of hintRings) {
-            const reach = ring.r + CUE_RING.stroke / 2;
-            if (ring.x + reach < left - 2 || ring.x - reach > right + 2) continue;
-            if (ring.y - reach < top + 16 && ring.y + reach > top - 2) top = ring.y + reach + 4;
-            else if (ring.y + reach > bottom - 16 && ring.y - reach < bottom + 2) bottom = ring.y - reach - 4;
-          }
-          return <rect key={rail} className="l4-hintcue" data-hint-cue="rail" x={left} y={top} width={right - left} height={Math.max(0, bottom - top)} rx={RAIL_CUE.radius} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={RAIL_CUE.stroke} strokeDasharray="6 5" />;
+          const top = cover ? cover.y + cover.h + 10 : whole.y;
+          return <path key={rail} className="l4-hintcue" data-hint-cue="rail" d={railHintD({ ...whole, y: top, h: whole.y + whole.h - top }, hintRings)} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={RAIL_CUE.stroke} strokeDasharray="6 5" />;
         })}
         {cover ? (
           <g className="l4-clip" data-clip="true" aria-hidden="true">
@@ -398,7 +380,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
           {parts.map(([part, seat]) => (
             <PartArt key={part} layer="bodies" part={part} seat={seat} lit={lit} selected={false} hinted={false} />
           ))}
-          {parts.map(([part, seat]) => (hintParts.includes(part) ? <PartArt key={part} layer="cues" part={part} seat={seat} lit={lit} selected={false} hinted cover={cover} /> : null))}
+          {parts.map(([part, seat]) => (hintParts.includes(part) ? <PartArt key={part} layer="cues" part={part} seat={seat} lit={lit} selected={false} hinted cover={cover} ferrules={ferrules} /> : null))}
           {bench.hand
             ? ([bench.hand.a, bench.hand.b].filter(Boolean) as HoleId[]).map((id) => {
                 const p = holePoint(id);
@@ -432,7 +414,7 @@ export function Bench({ state, peek, layout, label, act, announce }: { state: Le
             {(["left", "right"] as const).map((side) => {
               const powered = side === powerSide;
               const text = powered ? (powerLabel(bench) ?? "") : otherRailsLabel(bench);
-              const clear = railNameSpot(side, bench.blocked, parts.map(([, seat]) => seat), railNameLength(text));
+              const clear = railNameSpot(side, bench.blocked, parts.map(([part, seat]) => ({ part, a: seat.a, b: seat.b })), railNameLength(text));
               // No clear stretch: the name is left out rather than laid over parts. The chip above the board, the
               // stripes, the lead ferrules and the hole names still say which pair has the battery.
               // While More help outlines the battery rails, their name steps aside: the outline's inner edges run
@@ -696,7 +678,7 @@ function Leg({ from, to, jacket, extended }: { from: Pt; to: Pt; jacket: string;
 /** One seated part, drawn in three passes so the board can put the trench numbers between them: "wires" is a
  * jumper whole and a component's legs and leads; "bodies" is a component's body, pins and polarity marks; "cues" is
  * the hint ring. The group that carries data-seated is the jumper's wire or the component's body: one per part. */
-function PartArt({ part, seat, lit, selected, hinted, layer, cover = null }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean; layer: "wires" | "bodies" | "cues"; cover?: Box | null }) {
+function PartArt({ part, seat, lit, selected, hinted, layer, cover = null, ferrules = [] }: { part: PartId; seat: Seated; lit: boolean; selected: boolean; hinted: boolean; layer: "wires" | "bodies" | "cues"; cover?: Box | null; ferrules?: readonly RailId[] }) {
   const a = holePoint(seat.a);
   const b = holePoint(seat.b);
   const { mid, length, angle } = span(seat.a, seat.b);
@@ -706,7 +688,7 @@ function PartArt({ part, seat, lit, selected, hinted, layer, cover = null }: { p
   const isJumper = (JUMPER_IDS as readonly string[]).includes(part);
   if (layer === "cues") {
     // A jumper's mark sits on its arc (the arc's middle is half the bulge off the straight line between its ends).
-    const cueAt = cueRing(part, seat, cover);
+    const cueAt = cueRing(part, seat, cover, ferrules);
     return hinted ? <circle className="l4-hintcue" data-hint-cue="part" data-hint-part={part} cx={cueAt.x} cy={cueAt.y} r={cueAt.r} fill="none" stroke={BOARD_COLORS.cue} strokeWidth={CUE_RING.stroke} strokeDasharray="6 5" /> : null;
   }
   const chosen = selected ? <path d={`M ${a.x} ${a.y} L ${b.x} ${b.y}`} stroke={COLORS.trace} strokeWidth={16} strokeLinecap="round" opacity={0.28} className="l4-selected" /> : null;
@@ -746,6 +728,8 @@ function PartArt({ part, seat, lit, selected, hinted, layer, cover = null }: { p
   // two colours as the battery leads: the longer leg's is the plus colour.
   const flat = { x: mid.x + ux * 13.5, y: mid.y + uy * 13.5 };
   const side = { x: -uy, y: ux };
+  // The + and − marks stand beside their legs, on the side away from a rail's stripe.
+  const marks = ledMarks(seat);
   const rim = (sign: number): Pt => ({ x: mid.x + sign * ux * 15, y: mid.y + sign * uy * 15 });
   if (layer === "wires")
     return (
@@ -773,10 +757,10 @@ function PartArt({ part, seat, lit, selected, hinted, layer, cover = null }: { p
       <path className="l4-fc-line l4-led-flat" d={`M ${flat.x - side.x * 8} ${flat.y - side.y * 8} L ${flat.x + side.x * 8} ${flat.y + side.y * 8}`} stroke={BOARD_COLORS.ledFlat} strokeWidth={3.4} strokeLinecap="round" />
       <Pin at={seat.a} />
       <Pin at={seat.b} />
-      <Label x={a.x + side.x * 13 - ux * 2} y={a.y + side.y * 13 - uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.plusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
+      <Label x={marks.plus.x} y={marks.plus.y + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.plusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
         {L4["l4.canvas.symbolPlus"]}
       </Label>
-      <Label x={b.x + side.x * 13 + ux * 2} y={b.y + side.y * 13 + uy * 2 + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.minusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
+      <Label x={marks.minus.x} y={marks.minus.y + 4} size={12} textAnchor="middle" fontWeight={800} fill={COLORS.minusEdge} className="l4-led-mark" stroke={BOARD_COLORS.body} strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
         {L4["l4.canvas.symbolMinus"]}
       </Label>
     </g>

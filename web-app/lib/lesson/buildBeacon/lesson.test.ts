@@ -806,9 +806,17 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     expect(s.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
     expect(s5Hint(s)).toEqual({ level: 1, text: L4["l4.s5.hint1"], about: null, part: null, parts: [] });
     s = step(s, { type: "hint" });
-    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
-    expect(s.live).toBe(L4["l4.s5.hint2Switch"]);
+    // Tenth repair (Leo low 5): an empty switched-off board is asked to build the loop, never to switch on.
+    expect(s5Hint(s)).toEqual({ level: 2, text: L4["l4.s5.hint2Open"], about: "open", part: null, parts: [] });
+    expect(s.live).toBe(L4["l4.s5.hint2Open"]);
     expect(step(s, { type: "hint" })).toBe(s);
+    // Jumpers alone are still no loop to test; the resistor or the LED seated brings the switch line back.
+    expect(s5Hint(run(s, seat("jumper1", "c3", "c5")))?.text).toBe(L4["l4.s5.hint2Open"]);
+    expect(s5Hint(run(s, seat("resistor", "w6", "a6")))).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
+    expect(s5Hint(run(s, seat("led", "b6", "b8")))?.text).toBe(L4["l4.s5.hint2Switch"]);
+    // A rail short on an otherwise empty board is still named first, switch off and on.
+    expect(s5Hint(run(s, seat("jumper1", "w6", "x6")))?.text).toBe(L4["l4.s5.hint2Short"]);
+    expect(s5Hint(step(s, SWITCH))?.text).toBe(L4["l4.s5.hint2Open"]);
     for (const key of ["l4.s5.hint1", "l4.s5.hint2Switch", "l4.s5.hint2Short", "l4.s5.hint2Unprotected", "l4.s5.hint2LedBypassed", "l4.s5.hint2LedJumperBypass", "l4.s5.hint2Polarity", "l4.s5.hint2Open"] as const)
       expect(L4[key]).not.toMatch(/\b[a-j](10|[1-9])\b|\brow \d/i);
   });
@@ -842,6 +850,8 @@ describe("Screen 5: hints never confer unaided mastery", () => {
     // missing protection path is named first (protection before power).
     const off = run(hinted, actions);
     if (about === "short" || about === "unprotected") expect(s5Hint(off)).toMatchObject({ level: 2, text: L4[key as keyof typeof L4], about, part: about === "unprotected" ? "resistor" : null });
+    // Tenth repair (Leo low 5): with neither the resistor nor the LED seated there is nothing to switch on yet.
+    else if (actions.length === 0) expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Open"], about: "open", part: null, parts: [] });
     else expect(s5Hint(off)).toEqual({ level: 2, text: L4["l4.s5.hint2Switch"], about: "switch", part: null, parts: [] });
     const on = step(off, SWITCH);
     expect(s5Diagnosis(on.bench)).toBe(about);
@@ -1761,7 +1771,9 @@ describe("fifth repair: protection before power, short chips, what the other rai
     expect(s5Hint(run(hinted, seat("led", "w6", "x6")))).toMatchObject({ about: "unprotected", part: "resistor" });
     expect(s5Hint(run(hinted, seat("led", "x6", "w6")))).toMatchObject({ about: "unprotected", part: "resistor" });
     expect(s5Hint(run(hinted, [...seat("resistor", "w6", "a6"), ...seat("led", "b8", "b6"), ...seat("jumper1", "c8", "x8")]))).toMatchObject({ about: "switch" });
-    expect(s5Hint(hinted)).toMatchObject({ about: "switch" });
+    // Tenth repair (Leo low 5): the empty board is asked for a loop, not for the switch.
+    expect(s5Hint(hinted)).toMatchObject({ about: "open", text: L4["l4.s5.hint2Open"] });
+    expect(s5Hint(run(hinted, seat("resistor", "w6", "a6")))).toMatchObject({ about: "switch" });
   });
 
   it("the other rail pair is named by what it really carries: straight, crossed, both on one side", () => {

@@ -1584,7 +1584,7 @@ gate("s4-truthful-steps", { query: "?review=1", reduced: true }, async ({ t, d, 
   await page.waitForSelector('.l4-tray[data-part="led"]', { timeout: 12000 });
   s = await d.snap();
   t.eq([s.profPhase, s.profSteps, s.seated, s.tray], ["build", ["done", "current", "todo"], ["resistor"], ["led", "jumper1"]], "at the handover only step 1 is ticked: the LED and the jumper are the learner's to place");
-  t.eq(s.seatedSlots, { resistor: { text: fill(L("l4.part.dockSeatedChip"), { part: L("l4.canvas.seriesResistor"), hole1: "+3", hole2: "a3" }), name: fill(L("l4.part.seatedSummary"), { part: L("l4.canvas.seriesResistor"), leg1: L("l4.part.resistorEnd1"), hole1: fill(L("l4.canvas.holeRailLeftPlus"), { row: "3" }), leg2: L("l4.part.resistorEnd2"), hole2: "a3" }), open: "false" } }, "the seated resistor keeps its dock slot, with where it sits");
+  t.eq(s.seatedSlots, { resistor: { text: fill(L("l4.part.dockSeatedChip"), { part: L("l4.canvas.seriesResistor"), hole1: "L+3", hole2: "a3" }), name: fill(L("l4.part.seatedSummary"), { part: L("l4.canvas.seriesResistor"), leg1: L("l4.part.resistorEnd1"), hole1: fill(L("l4.canvas.holeRailLeftPlus"), { row: "3" }), leg2: L("l4.part.resistorEnd2"), hole2: "a3" }), open: "false" } }, "the seated resistor keeps its dock slot, with where it sits");
   t.eq(s.trayGroup, { role: "group", name: L("l4.canvas.partsTrayAria"), buttons: 3 }, "the dock's three slots are one named group");
   // The LED in the wrong strip is not step 2.
   await d.place("led", "c4", "c5");
@@ -1611,7 +1611,7 @@ gate("s4-truthful-steps", { query: "?review=1", reduced: true }, async ({ t, d, 
   // Reseat the resistor the other way round: a3 first, then the plus rail.
   await d.place("resistor", "a3", "w3");
   s = await d.snap();
-  t.eq([s.profSteps, s.seatedSlots.resistor.text], [["done", "current", "todo"], fill(L("l4.part.dockSeatedChip"), { part: L("l4.canvas.seriesResistor"), hole1: "a3", hole2: "+3" })], "the resistor reseated a3 then +3 ticks step 1 again");
+  t.eq([s.profSteps, s.seatedSlots.resistor.text], [["done", "current", "todo"], fill(L("l4.part.dockSeatedChip"), { part: L("l4.canvas.seriesResistor"), hole1: "a3", hole2: "L+3" })], "the resistor reseated a3 then L+3 ticks step 1 again");
   await d.poke('.l4-tray[data-part="led"]');
   s = await d.snap();
   t.eq(s.cues, ["L3"], "the cue still marks row 3's left strip, never the plus rail");
@@ -5142,6 +5142,16 @@ const paintedProbe = (page) =>
     };
     const svg = face.ownerSVGElement;
     const clip = q(".l4-clip");
+    const along = (e) => {
+      const m = e.getScreenCTM();
+      const total = e.getTotalLength();
+      const pts = [];
+      for (let l = 0; l <= total; l += 0.5) {
+        const p = e.getPointAtLength(l);
+        pts.push({ x: (m.a * p.x + m.c * p.y + m.e - fb.x) / k, y: (m.b * p.x + m.d * p.y + m.f - fb.y) / k });
+      }
+      return { half: sw(e) / 2, length: total, dash: getComputedStyle(e).strokeDasharray, pts };
+    };
     return {
       scale: k,
       face: { w: Number(face.getAttribute("width")), h: Number(face.getAttribute("height")), rx: Number(face.getAttribute("rx")), stroke: sw(face) },
@@ -5156,11 +5166,52 @@ const paintedProbe = (page) =>
       clip: clip ? { body: rect(clip.querySelector("rect.l4-fc-surface")), feet: [...clip.querySelectorAll("rect.l4-fc-fill")].map(rect) } : null,
       rings: [...document.querySelectorAll('.l4-hintcue[data-hint-cue="part"]')].map((e) => ({ part: e.dataset.hintPart, ...circle(e) })),
       outlines: [...document.querySelectorAll('.l4-hintcue[data-hint-cue="rail"]')].map(rect),
+      // Painted lines as points along their centre line (board units) with half their stroke: the rail outlines with
+      // their gaps, the battery lead wires, the Screen 3 zone outlines.
+      outlinePts: [...document.querySelectorAll('.l4-hintcue[data-hint-cue="rail"]')].map(along),
+      leadPts: [...document.querySelectorAll(".l4-lead-wire")].map(along),
+      ferrules: [...document.querySelectorAll(".l4-ferrule")].map((e) => ({ rail: e.dataset.ferrule, ...rect(e) })),
+      stripes: [...document.querySelectorAll("[data-rail] .l4-rail-stripe")].map((e) => ({ rail: e.parentElement.dataset.rail, ...rect(e) })),
+      zones: [...document.querySelectorAll(".l4-zone")].map((e) => ({ zone: e.dataset.zone, ...rect(e) })),
+      caption: q(".l4-caption") ? u(q(".l4-caption").getBoundingClientRect()) : null,
       rails: Object.fromEntries([...document.querySelectorAll("[data-rail]")].map((g) => [g.dataset.rail, { neutral: g.dataset.neutral ?? null, carries: g.dataset.carries ?? null, feed: g.dataset.feed ?? null, stroke: getComputedStyle(g.querySelector(".l4-rail-stripe")).stroke, disc: !!g.querySelector(".l4-carry") }])),
     };
   });
 /** Gap between a painted circle and a rectangle (negative when they overlap). */
 const circleRectGap = (c, r) => Math.hypot(Math.max(r.x - c.x, 0, c.x - (r.x + r.w)), Math.max(r.y - c.y, 0, c.y - (r.y + r.h))) - c.r;
+/** Gap between a painted circle and a painted line given as points with half its stroke (Infinity with no points). */
+const circleLineGap = (c, line) => Math.min(Infinity, ...line.pts.map((p) => Math.hypot(p.x - c.x, p.y - c.y) - c.r - line.half));
+/** Every painted gap around the Hint 2 part rings, in board units: to the rail outlines, the battery lead ferrules, the
+ * lead wires, the board face (its stroke and rounded corners), the fort clip and the caption under the board. */
+function ringGaps(m) {
+  return m.rings.map((ring) => ({
+    part: ring.part,
+    at: [ring.x, ring.y, ring.r].map((n) => Math.round(n * 100) / 100),
+    outline: Math.min(Infinity, ...m.outlinePts.map((o) => circleLineGap(ring, o))),
+    ferrule: Math.min(Infinity, ...m.ferrules.map((f) => circleRectGap(ring, f))),
+    lead: Math.min(Infinity, ...m.leadPts.map((w) => circleLineGap(ring, w))),
+    face: faceGap(ring, m.face),
+    clip: m.clip ? circleRectGap(ring, m.clip.body) : Infinity,
+    caption: m.caption ? circleRectGap(ring, m.caption) : Infinity,
+  }));
+}
+/** The rings and outlines of one Hint 2 board keep clear of each other and of the art around them, strokes included. */
+function ringClearChecks(t, m, where, { rings, outlines }) {
+  const gaps = ringGaps(m);
+  const round = (g) => JSON.stringify(Object.fromEntries(Object.entries(g).map(([key, v]) => [key, typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : v])));
+  t.eq([m.rings.length, m.outlinePts.length], [rings, outlines], `${where}: ${rings} part ring${rings === 1 ? "" : "s"} and ${outlines} rail outline${outlines === 1 ? "" : "s"}`);
+  for (const g of gaps) {
+    t.ok(g.outline >= 3.5, `${where}, ${g.part}: the ring's stroke is 3.5 units or more from every rail outline's stroke`, round(g));
+    t.ok(g.ferrule >= 1.9, `${where}, ${g.part}: 1.9 units or more from each battery lead ferrule's outline`, round(g));
+    t.ok(g.lead >= 2, `${where}, ${g.part}: 2 units or more from the battery lead wires`, round(g));
+    t.ok(g.face >= 0.5, `${where}, ${g.part}: inside the board's edge`, round(g));
+    t.ok(g.clip >= 2, `${where}, ${g.part}: 2 units or more below the fort clip`, round(g));
+    t.ok(g.caption >= 2, `${where}, ${g.part}: 2 units or more above the caption under the board`, round(g));
+    t.ok(Math.min(g.outline, g.ferrule, g.lead, g.clip, g.caption) * m.scale >= 1.5, `${where}, ${g.part}: at least 1.5 px of that on screen at this window's scale`, `${m.scale.toFixed(3)} ${round(g)}`);
+  }
+  for (const o of m.outlinePts) t.ok(o.length >= 100 && o.dash !== "none", `${where}: the rest of each rail outline is still drawn, dashed`, `${o.length.toFixed(1)} ${o.dash}`);
+  return gaps;
+}
 /** Gap between a painted circle and the inside of the board face's stroke, rounded corners included. */
 const faceGap = (c, f) => {
   const half = f.stroke / 2;
@@ -5245,11 +5296,265 @@ for (const size of [{ width: 1280, height: 640 }, { width: 1024, height: 768 }])
       t.ok(m.clip.feet.length >= 2 && m.clip.feet.every((f) => f.y + f.h <= bottom + 0.01), "the clip's feet end flush with the clip", JSON.stringify([m.clip.feet, bottom]));
       t.ok(ring && m.clip.feet.every((f) => circleRectGap(ring, f) >= 2), "the ring is 2 px or more from each foot", JSON.stringify(m.clip.feet));
       t.eq(m.outlines.length, 2, "two rail outlines");
-      t.ok(ring && m.outlines.every((o) => circleRectGap(ring, o) >= 2 && o.h >= 44 && o.y >= bottom), "each rail outline starts below the clip and stops 2 px or more short of the ring", JSON.stringify([ring, m.outlines]));
+      t.ok(m.outlines.every((o) => o.h >= 44 && o.y >= bottom), "each rail outline starts below the clip", JSON.stringify([bottom, m.outlines]));
+      // Tenth repair: the outlines are paths with the ring's stretch left out, measured along their painted line.
+      t.ok(ring && m.outlinePts.every((o) => circleLineGap(ring, o) >= 2), "each rail outline's stroke stops 2 px or more short of the ring's", JSON.stringify(ring && m.outlinePts.map((o) => circleLineGap(ring, o))));
+      ringClearChecks(t, m, "w5-x5 under the clip", { rings: 1, outlines: 2 });
       t.note("painted", { ring, clip: m.clip, outlines: m.outlines, scale: m.scale });
       await shot("hint-2");
     });
   }
+}
+
+// Tenth repair (Darren P1, Neon F1, Astra 1): Screen 5 More help with a part ring beside the rail outlines. The ring
+// never meets a rail outline (rows 1 to 10, jumper either way round), a battery lead ferrule, the lead wires, the
+// board's edge or the caption under the board, with one jumper, two and three. Painted strokes are measured.
+const RING_BOARDS = {
+  standard: [
+    ...Array.from({ length: 10 }, (_, i) => i + 1).flatMap((row) => [[`w${row}-x${row}`, [["jumper1", `w${row}`, `x${row}`]], 1, 2], [`x${row}-w${row}`, [["jumper1", `x${row}`, `w${row}`]], 1, 2]]),
+    ["Darren's pair", [["jumper1", "w6", "a6"], ["jumper2", "e6", "x6"]], 2, 2],
+    ["Astra's chain", [["jumper1", "w6", "a6"], ["jumper2", "b6", "f7"], ["jumper3", "g7", "x7"]], 3, 2],
+    ["three shorts", [["jumper1", "w2", "x2"], ["jumper2", "x9", "w10"], ["jumper3", "w5", "x6"]], 0, 2],
+    ["down the plus rail and across", [["jumper1", "w8", "w3"], ["jumper2", "w9", "x9"]], 1, 2],
+  ],
+  rightPower: [
+    ...[1, 6, 10].flatMap((row) => [[`y${row}-z${row}`, [["jumper1", `y${row}`, `z${row}`]], 1, 2], [`z${row}-y${row}`, [["jumper1", `z${row}`, `y${row}`]], 1, 2]]),
+    ["Astra's chain, mirrored", [["jumper1", "z6", "j6"], ["jumper2", "i6", "e7"], ["jumper3", "d7", "y7"]], 3, 2],
+  ],
+  covered: [...[5, 6, 9, 10].flatMap((row) => [[`w${row}-x${row}`, [["jumper1", `w${row}`, `x${row}`]], 1, 2], [`x${row}-w${row}`, [["jumper1", `x${row}`, `w${row}`]], 1, 2]])],
+};
+for (const [setup, seed, size, mode] of [
+  ...DEPTH_MODES.flatMap((m) => [["standard", 4, { width: 1280, height: 640 }, m], ["standard", 4, STACKED, m]]),
+  ["rightPower", 1, { width: 1280, height: 640 }, DEPTH_MODES[0]],
+  ["rightPower", 1, STACKED, DEPTH_MODES[2]],
+  ["covered", 7, { width: 1280, height: 640 }, DEPTH_MODES[1]],
+  ["covered", 7, STACKED, DEPTH_MODES[0]],
+]) {
+  gate(`s5-hint2-ring-clear-${setup}-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed, timeout: 400000 }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    t.eq((await d.board()).variant, setup, `this seed deals the ${setup} setup`);
+    await d.act("hint");
+    await d.act("hint");
+    const worst = {};
+    for (const [name, seats, rings, outlines] of RING_BOARDS[setup]) {
+      for (const seat of seats) await d.place(...seat);
+      const s = await d.snap();
+      t.eq([s.hintAbout, s.sw.on, s.cutoffMark], ["short", false, false], `${name}: More help names the rail short, switch off, nothing tripped`);
+      const m = await paintedProbe(page);
+      for (const g of ringClearChecks(t, m, name, { rings, outlines })) for (const key of ["outline", "ferrule", "lead", "face", "clip", "caption"]) worst[key] = Math.min(worst[key] ?? Infinity, g[key]);
+      if (/^(w10-x10|x10-w10|y10-z10|w6-x6|Darren|Astra|w5-x5)/.test(name)) await shot(name.replace(/[^a-z0-9]+/gi, "-").toLowerCase());
+      for (const [, a] of seats) await d.menu(a, "remove");
+    }
+    t.note("least painted gaps, board units", Object.fromEntries(Object.entries(worst).map(([key, v]) => [key, Number.isFinite(v) ? Math.round(v * 100) / 100 : null])));
+  });
+}
+// Neon F1, second board: the long jumper b10 to j10 that bypasses the LED in row 10, switch on. Its ring stays on the
+// board, above the lead wires and the caption, either way round.
+for (const size of [{ width: 1280, height: 640 }, STACKED]) {
+  for (const mode of [DEPTH_MODES[0], DEPTH_MODES[2]]) {
+    gate(`s5-hint2-ring-row10-bypass-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed: 4 }, async ({ t, d, page, shot }) => {
+      await d.skipTo("s5");
+      await d.place("resistor", "w6", "a6");
+      await d.place("led", "a10", "f10");
+      await d.act("hint");
+      await d.act("hint");
+      for (const [a, b] of [["b10", "j10"], ["j10", "b10"]]) {
+        await d.place("jumper1", a, b);
+        await d.setSwitch(true);
+        const s = await d.snap();
+        t.eq([s.hintAbout, s.hintCues, s.cutoffMark], ["ledJumperBypassUnique", ["part:jumper1"], false], `jumper ${a}-${b}, switch on: More help names that jumper and rings it`);
+        const m = await paintedProbe(page);
+        const [g] = ringClearChecks(t, m, `${a}-${b}`, { rings: 1, outlines: 0 });
+        const ring = m.rings[0];
+        t.ok(ring.y + ring.r <= m.face.h - 8, `${a}-${b}: the ring's stroke ends above the band the battery leads run in`, JSON.stringify([ring, m.face.h]));
+        t.note(`${a}-${b} gaps`, g);
+        await shot(`${a}-${b}`);
+        await d.setSwitch(false);
+        await d.menu(a, "remove");
+      }
+    });
+  }
+}
+
+// Tenth repair (Neon F2): Screen 3's "Inspect side power rails" outline keeps its stroke inside each rail's stripe.
+for (const size of [{ width: 1280, height: 640 }, STACKED]) {
+  for (const mode of DEPTH_MODES) {
+    gate(`s3-rail-zone-clear-${size.width}x${size.height}-${mode.tag}`, { ...size, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+      await d.skipTo("s3");
+      for (const cutaway of [false, true]) {
+        if (cutaway) await d.act("cutaway");
+        await d.poke('[data-zone-btn="rail"]');
+        const m = await paintedProbe(page);
+        const where = cutaway ? "cutaway open" : "cutaway closed";
+        const zones = m.zones.filter((z) => z.zone === "rail");
+        t.eq([zones.length, m.stripes.length], [4, 4], `${where}: four rail zone outlines and four rail stripes`);
+        const gaps = zones.map((z) => {
+          const stripe = m.stripes.reduce((best, x) => (Math.abs(x.x + x.w / 2 - (z.x + z.w / 2)) < Math.abs(best.x + best.w / 2 - (z.x + z.w / 2)) ? x : best));
+          // The stripe runs beside the zone: the gap is sideways, between the two painted strokes.
+          return { rail: stripe.rail, gap: Math.round(Math.max(stripe.x - (z.x + z.w), z.x - (stripe.x + stripe.w)) * 100) / 100, others: Math.round(Math.min(...m.stripes.filter((x) => x !== stripe).map((x) => Math.max(x.x - (z.x + z.w), z.x - (x.x + x.w)))) * 100) / 100 };
+        });
+        for (const g of gaps) {
+          t.ok(g.gap >= 1.9, `${where}, ${g.rail}: the zone outline's stroke is 1.9 units or more inside the rail's stripe`, JSON.stringify(g));
+          t.ok(g.gap * m.scale >= 1.5, `${where}, ${g.rail}: at least 1.5 px of that on screen`, `${m.scale.toFixed(3)} ${JSON.stringify(g)}`);
+          t.ok(g.others >= 1.9, `${where}, ${g.rail}: and clear of the other rails' stripes`, JSON.stringify(g));
+        }
+        t.note(`${where} gaps`, gaps);
+        await shot(cutaway ? "rail-zone-cutaway" : "rail-zone");
+        await d.poke('[data-zone-btn="rail"]');
+      }
+    });
+  }
+}
+
+// Tenth repair, advisories (Leo low 3 and 5, Darren 3 and 4, Astra 2 and 3, Fable F2).
+
+// More help on an empty switched-off board asks for the loop, not for the switch. The switch line comes back once the
+// resistor or the LED is seated.
+gate("s5-hint2-empty-board", { query: "?review=1", reduced: true, seed: 4 }, async ({ t, d, shot }) => {
+  await d.skipTo("s5");
+  await d.act("hint");
+  await d.act("hint");
+  let s = await d.snap();
+  t.eq([s.sw.on, s.seated.length, s.hint?.text, s.hintAbout, s.hintCues], [false, 0, L("l4.s5.hint2Open"), "open", []], "empty board, switch off, More help: the open-loop line, nothing marked");
+  t.lacks(s.rail + s.live, [L("l4.s5.hint2Switch")], "nothing asks for the switch");
+  await shot("empty");
+  await d.place("jumper1", "c3", "c5");
+  s = await d.snap();
+  t.eq([s.hint?.text, s.hintCues], [L("l4.s5.hint2Open"), []], "a jumper alone: still the open-loop line");
+  await d.place("resistor", "w6", "a6");
+  s = await d.snap();
+  t.eq([s.hint?.text, s.hintAbout, s.hintCues], [L("l4.s5.hint2Switch"), "switch", ["switch"]], "the resistor seated: the switch line, the switch marked");
+  await d.menu("w6", "remove");
+  await d.place("led", "b6", "b8");
+  s = await d.snap();
+  t.eq([s.hint?.text, s.hintAbout], [L("l4.s5.hint2Switch"), "switch"], "the LED seated alone: the switch line");
+  await d.menu("b6", "remove");
+  await d.menu("c3", "remove");
+  await d.act("switch");
+  s = await d.snap();
+  t.eq([s.sw.on, s.hint?.text, s.cutoffMark], [true, L("l4.s5.hint2Open"), false], "the empty board switched on: the open-loop line");
+});
+
+// A rail that stops being fed through the resistor, under a bridge that stays: the pair is said again without the
+// resistor sentence, on Screen 4 and Screen 5, by lifting the resistor and by moving its far end away.
+for (const [tag, screen, jumper, res, bridgeKey] of [
+  ["s4-astra", "s4", ["x8", "z8"], ["w3", "y5"], "l4.canvas.railOneBridgedAria"],
+  ["s5-leo", "s5", ["x7", "z7"], ["w5", "y5"], "l4.canvas.railOneBridgedAria"],
+  ["s5-crossed", "s5", ["w7", "z7"], ["x5", "y5"], "l4.canvas.railOneCrossedAria"],
+]) {
+  gate(`rail-feed-removed-live-${tag}`, { query: "?review=1", reduced: true, seed: 4 }, async ({ t, d, shot }) => {
+    if (screen === "s4") await s4Bare(d);
+    else await d.skipTo("s5");
+    const fedLine = L("l4.canvas.railResistorFedAria");
+    await d.place("jumper1", ...jumper);
+    let s = await d.snap();
+    const bridge = L(bridgeKey);
+    const told = (x) => [x.stageLabel.includes(bridge), x.stageLabel.includes(fedLine)];
+    t.eq([told(s), s.live.includes(bridge)], [[true, false], true], "the bridge alone: the stage's label names the bridged pair, and it is said");
+    await d.place("resistor", ...res);
+    s = await d.snap();
+    t.eq([told(s), s.live.includes(fedLine)], [[true, true], true], "the resistor to the other far rail: both sentences in the stage's label, the resistor rail said");
+    await shot("mixed");
+    await d.menu(res[1], "remove");
+    s = await d.snap();
+    t.eq([told(s), s.live.split(bridge).length - 1, s.live.includes(fedLine)], [[true, false], 1, false], "the resistor lifted: the pair is said again, once, without the resistor sentence");
+    await d.place("resistor", ...res);
+    s = await d.snap();
+    t.eq([s.live.includes(fedLine), s.live.includes(bridge)], [true, false], "the resistor back: only its own rail is said");
+    await d.menu(res[1], "move-b");
+    s = await d.snap();
+    t.eq([s.live.split(bridge).length - 1, s.live.includes(fedLine)], [1, false], "its far end lifted to move: the pair is said again, once");
+    await d.hole(`a${res[1].slice(1)}`);
+    s = await d.snap();
+    t.eq([told(s), s.live.includes(bridge)], [[true, false], false], "the end set down in the grid: nothing more is said about the rails");
+    // A change that leaves the feeds alone says nothing about them.
+    await d.place("led", "c8", "c9");
+    s = await d.snap();
+    t.lacks(s.live, [bridge, fedLine], "the LED seated in the grid: no rail sentence");
+  });
+}
+
+/** Rail names and LED marks against the painted wires and stripes (screen px): each rail name's box with the wire
+ * points under it, each LED mark's box (its halo included) with its least gap to a rail stripe's painted box. */
+const printProbe = (page) =>
+  page.evaluate(() => {
+    const sw = (e) => parseFloat(getComputedStyle(e).strokeWidth) || 0;
+    const k = document.querySelector('[data-surface="board"]').getBoundingClientRect().width / Number(document.querySelector('[data-surface="board"]').getAttribute("width"));
+    const wires = [...document.querySelectorAll("[data-parts] path.l4-fc-line")].map((e) => {
+      const m = e.getScreenCTM();
+      const total = e.getTotalLength();
+      const pts = [];
+      for (let l = 0; l <= total; l += 0.5) {
+        const p = e.getPointAtLength(l);
+        pts.push([m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
+      }
+      return { half: (sw(e) * k) / 2, pts };
+    });
+    const stripes = [...document.querySelectorAll("[data-rail] .l4-rail-stripe")].map((e) => {
+      const b = e.getBoundingClientRect();
+      const h = (sw(e) * k) / 2;
+      return { rail: e.parentElement.dataset.rail, l: b.left - h, r: b.right + h, t: b.top, b: b.bottom };
+    });
+    return {
+      scale: k,
+      wires: wires.length,
+      names: [...document.querySelectorAll(".l4-rail-name")].map((e) => {
+        const b = e.getBoundingClientRect();
+        let under = 0;
+        for (const w of wires) for (const [x, y] of w.pts) if (x >= b.left - w.half && x <= b.right + w.half && y >= b.top - w.half && y <= b.bottom + w.half) under++;
+        return { side: e.dataset.railName, top: Math.round(b.top), bottom: Math.round(b.bottom), under };
+      }),
+      marks: [...document.querySelectorAll(".l4-led-mark")].map((e) => {
+        const b = e.getBoundingClientRect();
+        const h = (sw(e) * k) / 2;
+        // Only the stripes level with the mark count: the gap is sideways.
+        const gaps = stripes.filter((x) => x.t <= b.bottom && x.b >= b.top).map((x) => Math.max(x.l - (b.right + h), b.left - h - x.r));
+        return { text: e.textContent.trim(), x: Math.round((b.left + b.right) / 2), gap: Math.round((Math.min(...gaps) / k) * 100) / 100 };
+      }),
+    };
+  });
+
+// Astra 2, Darren 3: a jumper from w1 to x10 (and the other way, and on the right rails). The pair's name is printed
+// only where the wire really leaves room, and never over it.
+for (const [tag, screen, seed, seats, side] of [
+  ["s4-astra", "s4", 4, [["w1", "x10"], ["x10", "w1"], ["x1", "w10"]], "left"],
+  ["s5-right", "s5", 1, [["y1", "z10"], ["z10", "y1"], ["z1", "y9"]], "right"],
+]) {
+  gate(`rail-name-diagonal-${tag}`, { query: "?review=1", reduced: true, seed }, async ({ t, d, page, shot }) => {
+    if (screen === "s4") await s4Bare(d);
+    else await d.skipTo("s5");
+    const empty = await printProbe(page);
+    t.eq(empty.names.map((n) => [n.side, n.under]).sort(), [["left", 0], ["right", 0]], "the empty board prints both rail pairs' names");
+    for (const part of ["jumper1", "resistor"])
+      for (const [a, b] of seats) {
+        await d.place(part, a, b);
+        const m = await printProbe(page);
+        const name = m.names.find((n) => n.side === side);
+        t.ok(m.wires >= 1 && (!name || name.under === 0), `${part} ${a}-${b}: the ${side} pair's name is left out or lies over no part of the wire`, JSON.stringify(m.names));
+        t.ok(m.names.some((n) => n.side !== side && n.under === 0), `${part} ${a}-${b}: the other pair's name is printed as before`, JSON.stringify(m.names));
+        if (part === "jumper1" && a === seats[0][0]) await shot(`${a}-${b}`);
+        t.note(`${part} ${a}-${b}`, m.names);
+        await d.menu(a, "remove");
+      }
+  });
+}
+
+// Darren 4: an LED standing in an outer rail (w3 to w5, z5 to z3) had its + and − on the rail's stripe. Each mark now
+// stands on the side of its leg away from the stripe, in every rail and either way round.
+for (const mode of DEPTH_MODES) {
+  gate(`led-marks-off-stripes-${mode.tag}`, { forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed: 4 }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    for (const [a, b] of [["w3", "w5"], ["w5", "w3"], ["x3", "x5"], ["x5", "x3"], ["y3", "y5"], ["z5", "z3"], ["z3", "z5"], ["w2", "b4"], ["a4", "z6"]]) {
+      await d.place("led", a, b);
+      const m = await printProbe(page);
+      t.eq(m.marks.map((x) => x.text).sort(), [L("l4.canvas.symbolPlus"), L("l4.canvas.symbolMinus")].sort(), `LED ${a}-${b}: both marks are printed`);
+      t.ok(m.marks.every((x) => x.gap >= 1), `LED ${a}-${b}: each mark, halo included, is 1 unit or more from every rail stripe's paint`, JSON.stringify(m.marks));
+      const s = await d.snap();
+      t.eq(s.cutoffMark, false, `LED ${a}-${b}: switch off, nothing tripped`);
+      if (a === "w3" || a === "z5") await shot(`led-${a}-${b}`);
+      await d.menu(a, "remove");
+    }
+  });
 }
 
 // ── Seventh repair (e6333, e6339, e6345) ──────────────────────────────────────

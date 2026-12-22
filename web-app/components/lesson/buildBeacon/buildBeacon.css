@@ -177,7 +177,6 @@
 .l4-root[data-layout="stacked"] .l4-slot { font-size: min(11.5px, calc(100cqw * 11.5 / var(--l4-w))); }
 .l4-root .l4-glyph { max-width: calc(100cqw * 34 / var(--l4-w)); height: auto; }
 .l4-root[data-layout="stacked"] .l4-slot .l4-glyph { max-width: calc(100cqw * 26 / var(--l4-w)); }
-.l4-root[data-layout="stacked"] .l4-seated-slot { font-size: min(11px, calc(100cqw * 11 / var(--l4-w))); }
 
 /* Narrow and zoomed windows (under 960 px wide: 1280 px at 200 % zoom and beyond). One column: the bench, then the
    rail, and the page scrolls. The stage is a two-dimensional board, so it keeps at least 92 % of its full
@@ -226,7 +225,6 @@
 .l4-root[data-text="large"][data-layout="stacked"] .l4-action, .l4-root[data-text="large"][data-layout="stacked"] .l4-note { font-size: calc(100cqw * 12 / var(--l4-w)); }
 .l4-root[data-text="large"][data-layout="stacked"] .l4-slot { font-size: calc(100cqw * 11.5 / var(--l4-w)); }
 .l4-root[data-text="large"][data-layout="stacked"] .l4-slot .l4-glyph { width: calc(100cqw * 26 / var(--l4-w)); max-width: none; }
-.l4-root[data-text="large"][data-layout="stacked"] .l4-seated-slot { font-size: calc(100cqw * 11 / var(--l4-w)); }
 .l4-root[data-text="large"] .l4-switch-knob { zoom: var(--l4-text, 1); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -292,6 +290,8 @@
   .l4-selected { stroke: Highlight; opacity: 1; }
   .l4-probe[data-connected="true"] .l4-fc-surface { stroke: Highlight; }
   .l4-seated-slot, .l4-slot[data-slot="hand"] { border: 3px solid Highlight; box-shadow: none; }
+  /* The thicker border takes its width back from the padding, so the longest seated words stay on two lines. */
+  .l4-root[data-layout="stacked"] .l4-seated-slot { padding: 0 3px; }
   .l4-ctl[data-hint-cue="true"] { outline: 3px dashed Highlight; }
   .l4-power-chip { border: 2px solid CanvasText; }
   .l4-note { border: 1.5px solid CanvasText; }
