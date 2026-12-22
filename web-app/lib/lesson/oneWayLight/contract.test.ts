@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { L3, L3_CANONICAL_SHA256, L3_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "ed7b6c3e9650a73f3add8105cf525cf99979090e7cb89ec1bff4c01d1457e102";
+const APPROVED_SHA256 = "d9ee9c8c4dc5dfae6d26a6b823570890dd2fcf685dbe99b8d8abc5b5636d3d96";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/oneWayLight");
 const uiDir = join(root, "components/lesson/oneWayLight");

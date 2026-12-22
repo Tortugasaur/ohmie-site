@@ -59,6 +59,8 @@
 //   s4-professor-states, s4-professor-states-reduced
 //                            Professor's instruction on Screen 4 per power, clips and LED, before the check and solved
 //                            (Astra e6442, Leo e6453): "Flip it live" only while powered, closed and reversed
+//   s4-history-neutral       Screen 4: the aligned, closed, off bench reached switch first and by plus-clip, minus-clip
+//                            and two-clip detours: Professor names the bench, never an order of moves (Astra e6535)
 //   s2-off-flip-history      Screen 2 with flips made only while the switch is off: the test is credited and the
 //                            explanation names the powered, reversed result, not a flip that turned the light dark
 //   switch-contrast-forced-* switches on Screens 1, 2, 4 and 5 in forced light and dark at 1280x640, 1101x700,
@@ -4715,6 +4717,47 @@ for (const reduced of [false, true]) {
     await d.waitScreen("s5");
   });
 }
+
+// Screen 4, an aligned LED on a closed bench with the switch off (Astra e6535, Leo e6541): reached switch first, or
+// by opening the plus clip, the minus clip or both and flipping with the switch still on. Professor names the bench as
+// it stands every time and never praises an order of moves the learner may not have followed.
+gate("s4-history-neutral", { width: 1280, height: 640, reduced: true, timeout: 300000 }, async ({ t, d, page, shot }) => {
+  const ORDER = /\bfirst\b|habit|before you|after you/i;
+  const routes = {
+    "switch first": ["sw", "flip"],
+    "plus clip detour": ["plus", "flip", "sw", "plus"],
+    "minus clip detour": ["minus", "flip", "sw", "minus"],
+    "two clip detour": ["plus", "minus", "flip", "sw", "minus", "plus"],
+  };
+  let first = true;
+  for (const [name, moves] of Object.entries(routes)) {
+    if (!first) await d.reload();
+    first = false;
+    await d.toS4();
+    await d.profCheck();
+    let s = await d.snap();
+    t.eq(s.prof, L("l3.s4.textRepair"), `${name}: after the check Professor names the live flip`);
+    for (const move of moves) {
+      if (move === "sw") await d.sw();
+      else if (move === "flip") await d.flip();
+      else await d.clip(move);
+      s = await d.snap();
+      t.eq([ORDER.test(s.prof), ORDER.test(s.live ?? "")], [false, false], `${name}, after ${move}: neither Professor nor the live line speaks of an order of moves`, `${s.prof} | ${s.live}`);
+    }
+    const bench = await page.evaluate(() => ({
+      on: document.querySelector('[data-control="switch"]').getAttribute("aria-checked") === "true",
+      open: document.querySelectorAll(".il-hit-clip[data-open]").length,
+      way: document.querySelector(".owl-loop .owl-led").dataset.way,
+    }));
+    t.eq(bench, { on: false, open: 0, way: "forward" }, `${name}: the bench is off, closed and aligned`);
+    t.eq([s.prof, s.lit, s.primary.ready], [L("l3.s4.textAlignedOff"), false, false], `${name}: Professor says the aligned, closed, off line; the LED is dark and Continue is locked`);
+    t.eq(s.prof, "Both clips are closed and the LED is aligned. Power is off, so turn the switch on to test.", `${name}: the line is Leo's, word for word`);
+    await shot(name.replace(/ /g, "-"));
+    await d.sw();
+    s = await d.snap();
+    t.eq([s.lit, s.primary.ready, s.prof], [true, true, L("l3.s4.textSolved")], `${name}: switching on lights the LED and unlocks Continue`);
+  }
+});
 
 // Screen 2 with flips made only while the switch is off (Astra e6442): the test is credited, and the explanation
 // names the powered, reversed result, not a flip that turned the light dark.

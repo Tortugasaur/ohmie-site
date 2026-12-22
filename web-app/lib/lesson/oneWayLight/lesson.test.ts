@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy ed7b6c3e). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy d9ee9c8c). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -598,6 +598,28 @@ describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () =>
     const open = step(aligned, A.clip("plus"));
     expect(s4ProfessorKey(open)).toBe("l3.s4.textAlignedOffOpen");
     expect(s4ProfessorKey(step(open, A.sw))).toBe("l3.s4.textAlignedOpen");
+  });
+
+  it("names the tester as it stands, with no word on the order of the learner's moves, whichever way an aligned, closed, off bench was reached (Astra e6535, Leo e6541)", () => {
+    const routes: Record<string, Action[]> = {
+      "switch first": [A.sw, A.flip],
+      "plus clip detour": [A.clip("plus"), A.flip, A.sw, A.clip("plus")],
+      "minus clip detour": [A.clip("minus"), A.flip, A.sw, A.clip("minus")],
+      "two clip detour": [A.clip("plus"), A.clip("minus"), A.flip, A.sw, A.clip("minus"), A.clip("plus")],
+    };
+    for (const [name, moves] of Object.entries(routes)) {
+      let s = toRepair();
+      for (const move of moves) {
+        s = step(s, move);
+        // Every line on the way describes the bench and never an order of moves.
+        expect(L3[s4ProfessorKey(s)], name).not.toMatch(/\bfirst\b|habit|before you|after you/i);
+      }
+      expect(s.tester, name).toEqual({ on: false, clips: { plus: true, minus: true }, led: "forward" });
+      expect([s4ProfessorKey(s), s4PromptKey(s)], name).toEqual(["l3.s4.textAlignedOff", "l3.s4.promptSwitchOn"]);
+      const lit = step(s, A.sw);
+      expect([lit.s4.done, isLit(lit), s4ProfessorKey(lit)], name).toEqual([true, true, "l3.s4.textSolved"]);
+    }
+    expect(L3["l3.s4.textAlignedOff"]).toBe("Both clips are closed and the LED is aligned. Power is off, so turn the switch on to test.");
   });
 
   it("reaches every dark state by play without credit, and is done only when the LED lights", () => {

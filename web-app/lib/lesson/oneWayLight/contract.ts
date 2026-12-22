@@ -1,5 +1,5 @@
 // GENERATED from source/the_one_way_light_5screen_canonical.json by scripts/one-way-light/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 ed7b6c3e9650a73f3add8105cf525cf99979090e7cb89ec1bff4c01d1457e102. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 d9ee9c8c4dc5dfae6d26a6b823570890dd2fcf685dbe99b8d8abc5b5636d3d96. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L3 = {
   "l3.meta.chapter": "Electronics · Path & Loop",
@@ -171,7 +171,7 @@ export const L3 = {
   "l3.s4.textRepairOpen": "The loop is open and the LED is still backwards. Close the loop and flip the LED to light it.",
   "l3.s4.textRepairOff": "Power is off for safe inspection. The LED is still backwards, so flip it around and switch on to test.",
   "l3.s4.textRepairOffOpen": "Power is off, the loop is open, and the LED is backwards. Close the loop, flip the LED, then switch on.",
-  "l3.s4.textAlignedOff": "Good habit powering off first. Leave the aligned LED in place and turn the switch on to test.",
+  "l3.s4.textAlignedOff": "Both clips are closed and the LED is aligned. Power is off, so turn the switch on to test.",
   "l3.s4.textAlignedOffOpen": "Your LED already matches plus and minus. Leave it in place, close the open loop, then turn the switch on.",
   "l3.s4.textAlignedOpen": "The LED already matches plus and minus. Leave it in place and close the open loop to light it.",
   "l3.s4.textSolved": "Both steps check out. The loop is closed, and the LED clues match battery plus and minus.",
@@ -277,7 +277,7 @@ export const L3 = {
 
 export type L3Key = keyof typeof L3;
 
-export const L3_CANONICAL_SHA256 = "ed7b6c3e9650a73f3add8105cf525cf99979090e7cb89ec1bff4c01d1457e102";
+export const L3_CANONICAL_SHA256 = "d9ee9c8c4dc5dfae6d26a6b823570890dd2fcf685dbe99b8d8abc5b5636d3d96";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L3_QUESTIONS = {"L3_S2_Predict":{"correctIndex":2,"options":4},"L3_S2_Why":{"correctIndex":1,"options":4},"L3_S2_Reconcile":{"correctIndex":0,"options":2}} as const;
