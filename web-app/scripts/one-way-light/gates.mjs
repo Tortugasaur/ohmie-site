@@ -1072,7 +1072,7 @@ function contrastTargets(page) {
       push("minus wire edge", el, pairs[4].on, pairs.map((q) => q.out), { width: +(((edge - jacket) / 2) * k).toFixed(2), pairs });
     }
     const system = Object.fromEntries(
-      ["Canvas", "CanvasText", "Highlight"].map((name) => {
+      ["Canvas", "CanvasText", "Highlight", "ButtonText", "GrayText"].map((name) => {
         const probe = document.createElement("span");
         probe.style.color = name;
         document.body.appendChild(probe);
@@ -1081,9 +1081,19 @@ function contrastTargets(page) {
         return [name, c];
       }),
     );
+    // The cradle of a bench whose LED is a control is that control's outline: ButtonText while it takes input,
+    // GrayText while it is locked, Highlight under keyboard focus, and plain CanvasText on a lit or ended bench.
+    const ended = document.querySelector(".owl-root")?.dataset.ended === "true";
+    const ledFocused = !!document.querySelector(".owl-hit-led:focus-visible");
+    const outlineOf = (el) => {
+      if (!el.classList.contains("owl-cradle") || !el.closest(".owl-loop")) return "CanvasText";
+      if (ledFocused) return "Highlight";
+      if (ended || !el.dataset.control) return "CanvasText";
+      return el.dataset.control === "locked" ? "GrayText" : "ButtonText";
+    };
     const surfaces = [...document.querySelectorAll(`${art} .owl-board, ${art} .owl-cradle, ${art} .owl-window, ${art} .owl-loupe-bg, ${art} .owl-inset-bg, ${art} .owl-collar, ${art} .owl-teaser-bg, ${art} .owl-marker-plate`)].map((el) => {
       const cs = getComputedStyle(el);
-      return { name: el.getAttribute("class"), fill: cs.fill, fillOpacity: cs.fillOpacity, stroke: cs.stroke };
+      return { name: el.getAttribute("class"), fill: cs.fill, fillOpacity: cs.fillOpacity, stroke: cs.stroke, want: outlineOf(el) };
     });
     return { list, system, surfaces, marks, forced: matchMedia("(forced-colors: active)").matches, dark: matchMedia("(prefers-color-scheme: dark)").matches };
   });
@@ -1106,8 +1116,8 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
   const canvas = rgbOf(probe.system.Canvas);
   t.ok(probe.forced && (scheme === "dark" ? luminance(canvas) < 0.1 : luminance(canvas) > 0.8), `${where}: forced colours are on with the ${scheme} palette`, JSON.stringify(probe.system));
   t.none(
-    probe.surfaces.filter((s) => s.fill !== probe.system.Canvas || s.stroke !== probe.system.CanvasText || Number(s.fillOpacity) !== 1).map((s) => `${s.name} fill ${s.fill} stroke ${s.stroke}`),
-    `${where}: every surface under the LED is Canvas with a CanvasText outline (${probe.surfaces.length} surfaces)`,
+    probe.surfaces.filter((s) => s.fill !== probe.system.Canvas || s.stroke !== probe.system[s.want] || Number(s.fillOpacity) !== 1).map((s) => `${s.name} fill ${s.fill} stroke ${s.stroke} want ${s.want}`),
+    `${where}: every surface under the LED is Canvas with a CanvasText outline; a control LED's cradle is its outline (${probe.surfaces.map((s) => s.want).filter((w) => w !== "CanvasText").join(", ") || "none here"}) (${probe.surfaces.length} surfaces)`,
   );
   t.none(
     probe.marks.filter((m) => m.fill !== probe.system.CanvasText || m.edge !== probe.system.Canvas || m.edgeOutsidePx < 1.5).map((m) => JSON.stringify(m)),
@@ -1542,7 +1552,7 @@ gate("s4-partition", {}, async ({ t, d, shot }) => {
 async function marker1Lit(t, d, where, n = 1) {
   let s = await d.snap();
   t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, MARKER_DONE(n), MARKER_DONE(n), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker ${n} lit shows one line and only Next marker`);
-  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next pair, no replay, no teaser, no hint on marker ${n}`);
+  t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next set, no replay, no teaser, no hint on marker ${n}`);
   t.ok(!/XP/.test(`${s.rail} ${s.live}`), `${where}: no XP is named on marker ${n}`, `${s.rail} / ${s.live}`);
   t.ok(s.live.endsWith(MARKER_DONE(n)), `${where}: the live line ends with the way on`, s.live);
   t.eq(s.marker, { n: String(n), text: MARKER(n) }, `${where}: still Marker ${n} of ${MARKERS}`);
@@ -1702,7 +1712,7 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1");
   await d.toS5();
   s = await d.snap();
-  t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the pair is practice");
+  t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the set is practice");
   await d.solveSet();
   t.eq((await d.snap()).solved?.outcome, "practice", "a repeat after mastery never pays again");
 });
@@ -1866,11 +1876,11 @@ gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
   t.eq([s.hint?.text, s.rings], [L("l3.s5.hint2BothClips"), ["hint:led", "hint:minusClip", "hint:plusClip"]], "hint 2 with both clips open and a reversed LED: the both-clips words, and three frames, one per part named");
   t.ok(L("l3.s5.hint2BothClips") !== L("l3.s5.hint2Both") && s.live.endsWith(L("l3.s5.hint2BothClips")), "the both-clips hint has its own words and is announced", s.live);
   await shot("s5-hint2-both-clips");
-  // A skip uses the pair up: zero XP, and Replay from start deals an unseen pair, never this one again. The hint
+  // A skip uses the set up: zero XP, and Replay from start deals an unseen set, never this one again. The hint
   // and its frames go with the skip.
   await d.act("skip");
   s = await d.snap();
-  t.eq([s.text, s.results, s.deal, s.marker, s.nextMarker], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null, null, null], "skip: the recap, 0 XP, no next pair");
+  t.eq([s.text, s.results, s.deal, s.marker, s.nextMarker], [L("l3.s5.skippedRecap"), [L("l3.s5.xpSkipped")], null, null, null], "skip: the recap, 0 XP, no next set");
   t.eq([s.hint, s.rings, s.hintBtn], [null, [], null], "skip: no hint line, no frame on the stage and no hint button left behind");
   t.lacks(`${s.rail} | ${s.live}`, HINT_TEXTS, "skip: no hint words in the rail or the live region");
   await shot("s5-skipped-after-hint2");
@@ -3116,12 +3126,14 @@ for (const reduced of [false, true]) {
     await d.settle(reduced ? 80 : 500);
     await d.solve();
     await d.settle(reduced ? 80 : 500);
-    await d.act("next-marker");
-    await arrive("s5 marker 2");
-    await d.solve();
-    await d.settle(reduced ? 80 : 500);
+    for (const n of [2, 3]) {
+      await d.act("next-marker");
+      await arrive(`s5 marker ${n}`);
+      await d.solve();
+      await d.settle(reduced ? 80 : 500);
+    }
     let s = await d.snap();
-    t.eq([s.ended, s.teaser], [true, true], "the pair is solved and the teaser is up");
+    t.eq([s.ended, s.teaser], [true, true], "the set is solved and the teaser is up");
     const teaser = await page.evaluate(() => {
       const svg = document.querySelector(".owl-teaser > svg");
       const last = svg.lastElementChild;
@@ -3146,9 +3158,9 @@ for (const reduced of [false, true]) {
     shownOnly(t, (await turnState(page)).filter((e) => e.where === "teaser"), "teaser LED");
     await shot("s5-teaser");
     await d.act("deal");
-    await arrive("s5 next pair");
+    await arrive("s5 next set");
     s = await d.snap();
-    t.eq(s.marker?.n, "1", "a new pair starts on marker 1");
+    t.eq(s.marker?.n, "1", "a new set starts on marker 1");
   });
 }
 
@@ -3238,6 +3250,11 @@ for (const scheme of ["light", "dark"]) {
     await look("s5 marker 2 dark", 1, DARK);
     await shot("s5-marker2-dark");
     await d.solve();
+    await look("s5 marker 2 lit", 1, LIT);
+    await d.act("next-marker");
+    await look("s5 marker 3 dark", 1, DARK);
+    await shot("s5-marker3-dark");
+    await d.solve();
     await look("s5 solved with teaser", 2, [...LIT, "flat edge, teaser", "dome outline, teaser", "ray, doorway, lit", "teaser clip jaw", "teaser clip body"]);
     await shot("s5-forced-flat");
     t.note("contrast", measured);
@@ -3311,15 +3328,15 @@ for (const mode of MODES) {
     await d.clip("minus");
     await d.flip();
     await look("s4 lit");
-    await d.force(...SIX[0][1]);
+    await d.force(TOUR[0][1]);
     await d.primary();
     await d.waitScreen("s5");
     const seen = new Set();
-    for (let i = 0; i < SIX.length; i += 1) {
-      if (i > 0) await d.dealSix(i);
-      for (const n of [1, 2]) {
+    for (let i = 0; i < TOUR.length; i += 1) {
+      if (i > 0) await d.dealTour(i);
+      for (let n = 1; n <= MARKERS; n += 1) {
         let s = await d.snap();
-        const variant = (await dealtAs(t, d, `s5 ${SIX[i][0]} marker ${n}`, PAIRS[SIX[i][0]][n - 1], SIX[i][1][n - 1])).id;
+        const variant = (await dealtAs(t, d, `s5 ${TOUR[i][0]} marker ${n}`, SETS[TOUR[i][0]][n - 1], TOUR[i][1][n - 1])).id;
         seen.add(variant);
         await look(`s5 ${variant} dealt`);
         await shot(`s5-${variant}`);
@@ -3342,10 +3359,10 @@ for (const mode of MODES) {
         s = await d.snap();
         await look(`s5 ${variant} lit`, { ended: s.ended });
         await shot(`s5-${variant}-lit`);
-        if (n === 1) await d.act("next-marker");
+        if (n < MARKERS) await d.act("next-marker");
       }
     }
-    t.eq(seen.size, 6, `six marker benches measured (${[...seen].join(", ")})`);
+    t.eq(seen.size, 9, `nine different marker benches measured (${[...seen].join(", ")})`);
     if (mode.forced) t.ok(fills.lit && fills.dark && fills.lit !== fills.dark, "forced colours: a lit dome and a dark dome are filled differently", JSON.stringify(fills));
     t.note("domeFills", fills);
   });
@@ -3376,21 +3393,48 @@ function clearanceProbe(page) {
       }
       if (after.content !== "none" && parseFloat(after.borderTopWidth) > 0 && shown(after.borderTopColor)) outlines.push({ name: `${name} (::after)`, disabled, style: after.borderTopStyle, w: parseFloat(after.borderTopWidth), box: null, rad: 0, pseudo: true });
     }
-    for (const el of document.querySelectorAll("svg.il-art .owl-led-outline")) {
-      const cs = getComputedStyle(el);
-      if (cs.display === "none" || cs.visibility === "hidden" || !shown(cs.stroke)) continue;
+    // The LED's outline is the cradle it stands in: a control's outline while the bench takes input or is locked, and
+    // the keyboard focus mark on any bench. On a lit or ended bench with no focus it is plain card art.
+    const rootEl = document.querySelector(".owl-root");
+    const ledFocused = !!document.querySelector(".owl-hit-led:focus-visible");
+    /** A rect in the art, as a screen box with its corner radius (the card turns by quarter turns only). */
+    const artBox = (el) => {
       const m = el.getScreenCTM();
       const k = Math.hypot(m.a, m.b);
-      const [cx, cy] = pt(m, num(el, "cx"), num(el, "cy"));
-      outlines.push({ name: "flip-led", disabled: el.dataset.locked === "true", style: cs.strokeDasharray === "none" ? "solid" : "dashed", w: parseFloat(cs.strokeWidth) * (cs.vectorEffect === "non-scaling-stroke" ? 1 : k), circle: [cx, cy, num(el, "r") * k], stroke: cs.stroke });
+      const x = num(el, "x");
+      const y = num(el, "y");
+      const a = pt(m, x, y);
+      const b = pt(m, x + num(el, "width"), y + num(el, "height"));
+      return { k, box: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], rad: (num(el, "rx") || 0) * k };
+    };
+    for (const el of document.querySelectorAll("svg.il-art .owl-loop .owl-cradle")) {
+      const cs = getComputedStyle(el);
+      const control = el.dataset.control && rootEl.dataset.ended !== "true";
+      if (!(control || ledFocused) || !shown(cs.stroke)) continue;
+      const { k, box, rad } = artBox(el);
+      outlines.push({ name: "flip-led", disabled: el.dataset.control === "locked", style: cs.strokeDasharray === "none" ? "solid" : "dashed", w: parseFloat(cs.strokeWidth) * (cs.vectorEffect === "non-scaling-stroke" ? 1 : k), box, rad, stroke: cs.stroke, cradle: true });
     }
     const obstacles = [];
     for (const g of document.querySelectorAll("svg.il-art .owl-ring")) {
-      const el = g.querySelector("circle:last-child");
+      const el = g.querySelector(".owl-ring-line");
       const m = el.getScreenCTM();
       const k = Math.hypot(m.a, m.b);
-      const [cx, cy] = pt(m, num(el, "cx"), num(el, "cy"));
-      obstacles.push({ name: `${g.dataset.ring} ring on ${g.dataset.part}`, type: "ring", cx, cy, r: num(el, "r") * k, w: parseFloat(getComputedStyle(el).strokeWidth) * k });
+      const name = `${g.dataset.ring} ring on ${g.dataset.part}`;
+      // The ring's own line, as before: its backing is the page colour in forced colours.
+      const w = parseFloat(getComputedStyle(el).strokeWidth) * k;
+      if (el.tagName === "rect") {
+        // The LED's ring is a rounded frame outside the cradle.
+        const f = artBox(el);
+        obstacles.push({ name, type: "frame", ring: true, box: f.box, rad: f.rad, w });
+      } else {
+        const [cx, cy] = pt(m, num(el, "cx"), num(el, "cy"));
+        obstacles.push({ name, type: "ring", ring: true, cx, cy, r: num(el, "r") * k, w });
+      }
+    }
+    // The LED's legs come down out of the cradle: the one thing that crosses its outline on a dark bench.
+    for (const el of document.querySelectorAll("svg.il-art .owl-loop .owl-led [data-leg]")) {
+      const r = el.getBoundingClientRect();
+      obstacles.push({ name: "LED leg", type: "rect", box: [r.left, r.top, r.right, r.bottom], leg: true });
     }
     for (const el of document.querySelectorAll("svg.il-art .owl-loop .owl-led .owl-ray")) {
       const m = el.getScreenCTM();
@@ -3438,6 +3482,14 @@ function clearanceProbe(page) {
       return out;
     };
     const gapTo = (p, ob) => {
+      if (ob.type === "frame") {
+        // Distance to the centre line of a rounded frame, less half its stroke.
+        const [l, t, r, b] = ob.box;
+        const qx = Math.abs(p[0] - (l + r) / 2) - (r - l) / 2 + ob.rad;
+        const qy = Math.abs(p[1] - (t + b) / 2) - (b - t) / 2 + ob.rad;
+        const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - ob.rad;
+        return Math.abs(sd) - ob.w / 2;
+      }
       if (ob.type === "ring") return Math.abs(Math.hypot(p[0] - ob.cx, p[1] - ob.cy) - ob.r) - ob.w / 2;
       if (ob.type === "disc") return Math.hypot(p[0] - ob.cx, p[1] - ob.cy) - ob.r - ob.w / 2;
       if (ob.type === "seg") {
@@ -3453,21 +3505,25 @@ function clearanceProbe(page) {
       return dx || dy ? Math.hypot(dx, dy) : -Math.min(p[0] - l, r - p[0], p[1] - t, b - p[1]);
     };
     const pairs = [];
+    const legs = [];
     for (const o of outlines) {
       if (o.pseudo) continue;
       const pts = samples(o);
       for (const ob of obstacles) {
         let least = Infinity;
         for (const p of pts) least = Math.min(least, gapTo(p, ob) - o.w / 2);
-        pairs.push({ outline: o.name, obstacle: ob.name, gap: +least.toFixed(2) });
+        // The legs pass over the cradle's lower edge by design; against every other outline they are an obstacle.
+        if (ob.leg && o.cradle) legs.push(+least.toFixed(2));
+        else pairs.push({ outline: o.name, obstacle: ob.name, gap: +least.toFixed(2) });
       }
     }
     const led = outlines.find((o) => o.name === "flip-led");
     return {
       scale: Number(document.querySelector(".il-stage")?.dataset.scale),
       outlines: outlines.map((o) => ({ name: o.name, disabled: o.disabled, style: o.style, w: +o.w.toFixed(2), pseudo: !!o.pseudo })),
-      ledOutline: led ? { r: +led.circle[2].toFixed(2), w: +led.w.toFixed(2), stroke: led.stroke, style: led.style } : null,
-      rings: obstacles.filter((o) => o.type === "ring").map((o) => o.name),
+      ledOutline: led ? { box: led.box.map((v) => +v.toFixed(1)), w: +led.w.toFixed(2), stroke: led.stroke, style: led.style } : null,
+      legs,
+      rings: obstacles.filter((o) => o.ring).map((o) => o.name),
       rays: obstacles.filter((o) => o.type === "seg").length,
       pairs,
     };
@@ -3494,9 +3550,12 @@ for (const scheme of ["light", "dark"]) {
         t.none(c.outlines.filter((o) => o.pseudo).map((o) => o.name), `${at}: no outline is drawn by a pseudo-element the geometry cannot see`);
         const drawn = c.outlines.map((o) => `${o.name}:${o.style}`).sort();
         t.eq(drawn, [...outlines].sort(), `${at}: the control outlines drawn (${outlines.length ? "solid when it takes input, dashed when locked" : "none on a lit, locked bench"})`);
-        if (outlines.some((o) => o.startsWith("flip-led"))) t.ok(c.ledOutline && c.ledOutline.w >= 1.9, `${at}: the LED's outline is at least 2 px thick`, JSON.stringify(c.ledOutline));
+        if (outlines.some((o) => o.startsWith("flip-led"))) {
+          t.ok(c.ledOutline && c.ledOutline.w >= 1.9, `${at}: the LED's outline is at least 2 px thick`, JSON.stringify(c.ledOutline));
+          t.ok(c.legs.length === 2 && c.legs.every((g) => g < 0), `${at}: both legs, and nothing else, cross the LED's outline`, JSON.stringify(c.legs));
+        }
         const tight = c.pairs.filter((p) => p.gap < MIN_CLEAR_PX);
-        t.none(tight.map((p) => `${p.outline} x ${p.obstacle} ${p.gap} px`), `${at}: every control outline keeps at least ${MIN_CLEAR_PX} px from every ring, ray, clamp plate, clamp mark and the LED's dome and rim (${c.pairs.length} pairs, scale ${c.scale})`);
+        t.none(tight.map((p) => `${p.outline} x ${p.obstacle} ${p.gap} px`), `${at}: every control outline keeps at least ${MIN_CLEAR_PX} px from every ring, ray, leg, clamp plate, clamp mark and the LED's dome and rim (${c.pairs.length} pairs, scale ${c.scale})`);
         for (const p of c.pairs) {
           const key = `${p.outline} x ${p.obstacle.replace(/^(guide|hint|prof) /, "")}`;
           if (!(key in least) || p.gap < least[key].gap) least[key] = { gap: p.gap, at };
@@ -3514,8 +3573,8 @@ for (const scheme of ["light", "dark"]) {
     await look("s4 Professor step 1", { outlines: LOCKED, rings: ["prof ring on switch", "prof ring on plusClip", "prof ring on minusClip"], shoot: true });
     await d.act("prof-trace");
     await look("s4 repair", { outlines: LIVE, rings: ["guide ring on led"], shoot: true });
-    // Keyboard focus on the LED: one focus mark, the same circle in the highlight colour and 3 px thick; the button
-    // draws no second box across the dome, and the thicker circle still keeps off the ring and the LED's head.
+    // Keyboard focus on the LED: one focus mark, the cradle in the highlight colour and 3 px thick; the button draws
+    // no second box across the dome, and the thicker frame still keeps off the ring and the LED's head.
     const system = await page.evaluate(() =>
       Object.fromEntries(
         ["Highlight", "ButtonText"].map((name) => {
@@ -3531,7 +3590,7 @@ for (const scheme of ["light", "dark"]) {
     const ledFocus = () =>
       page.evaluate(() => {
         const btn = document.querySelector('[data-control="flip-led"]');
-        const ring = document.querySelector("svg.il-art .owl-led-outline");
+        const ring = document.querySelector("svg.il-art .owl-loop .owl-cradle");
         const b = getComputedStyle(btn);
         const r = getComputedStyle(ring);
         return { focused: document.activeElement === btn && btn.matches(":focus-visible"), button: [b.outlineStyle, b.outlineColor, b.borderTopColor, b.boxShadow], stroke: r.stroke, width: parseFloat(r.strokeWidth), dash: r.strokeDasharray };
@@ -3545,7 +3604,7 @@ for (const scheme of ["light", "dark"]) {
       t.eq([f.focused, f.stroke, f.width, f.dash], [true, system.Highlight, 3, "none"], `${at}: the LED's outline is the focus mark, Highlight, 3 px, solid`);
       t.ok(f.button[1] === "rgba(0, 0, 0, 0)" && f.button[2] === "rgba(0, 0, 0, 0)" && f.button[3] === "none", `${at}: the button draws no box of its own`, JSON.stringify(f.button));
       const c = await clearanceProbe(page);
-      t.none(c.pairs.filter((p) => p.outline === "flip-led" && p.gap < MIN_CLEAR_PX).map((p) => `${p.obstacle} ${p.gap} px`), `${at}: the 3 px focus circle keeps ${MIN_CLEAR_PX} px from the ring, the dome, the rim, the clamp plates and marks`);
+      t.none(c.pairs.filter((p) => p.outline === "flip-led" && p.gap < MIN_CLEAR_PX).map((p) => `${p.obstacle} ${p.gap} px`), `${at}: the 3 px focus frame keeps ${MIN_CLEAR_PX} px from the ring, the dome, the rim, the clamp plates and marks`);
       if (width === 1024) await shot("s4-repair-led-focused-1024x768");
     }
     await page.setViewportSize({ width: 1280, height: 640 });
@@ -3562,7 +3621,7 @@ for (const scheme of ["light", "dark"]) {
     await d.sw();
     await d.flip();
     await look("s4 solved", { outlines: [], lit: true, shoot: true });
-    await d.force(MR, PF);
+    await d.force(setSetups("RFR", ["minus", "plus", "minus"]));
     await d.primary();
     await d.waitScreen("s5");
     await look("s5 marker 1 dealt", { outlines: LIVE });
@@ -3584,6 +3643,16 @@ for (const scheme of ["light", "dark"]) {
     await d.clip("minus");
     await look("s5 marker 2 hint 2, both clips open", { outlines: LIVE, rings: ["hint ring on plusClip", "hint ring on minusClip"], shoot: true });
     await d.clip("minus");
+    await d.solve();
+    await look("s5 marker 2 lit", { outlines: [], lit: true });
+    await d.act("next-marker");
+    await look("s5 marker 3 dealt (plus on the top)", { outlines: LIVE });
+    await d.act("hint");
+    await look("s5 marker 3 hint 1", { outlines: LIVE, rings: ["hint ring on batteryPlus", "hint ring on led"], shoot: true });
+    await d.act("hint");
+    await d.clip("plus");
+    await look("s5 marker 3 hint 2, both clips open, LED reversed", { outlines: LIVE, rings: ["hint ring on led", "hint ring on plusClip", "hint ring on minusClip"], shoot: true });
+    await d.clip("plus");
     await d.solve();
     await look("s5 solved", { outlines: [], lit: true });
     t.note("leastClearancePx", least);
@@ -3794,7 +3863,7 @@ for (const play of PLAYS) {
     await d.clip("minus");
     await d.flip();
     await stop("s4-fixed", 4);
-    await d.force(...SIX[0][1]);
+    await d.force(TOUR[0][1]);
     await d.primary();
     await d.waitScreen("s5");
     let s = await stop("s5-entry", 5);
@@ -3813,27 +3882,34 @@ for (const play of PLAYS) {
     s = await stop("s5-marker2", 5);
     noCue(t, s, "s5-marker2");
     await d.solve();
+    s = await stop("s5-marker2-lit", 5);
+    t.eq([s.markerDone, s.results, s.nextMarker], [MARKER_DONE(2), [], L("l3.s5.nextMarkerBtn")], "marker 2 lit: the way on, no XP");
+    await d.act("next-marker");
+    await d.settle(80);
+    s = await stop("s5-marker3", 5);
+    noCue(t, s, "s5-marker3");
+    await d.solve();
     s = await stop("s5-solved-assisted", 5);
     t.eq([s.solved?.outcome, s.results], ["assisted", [L("l3.s5.xpAssisted")]], "playthrough with hints: assisted, +25");
-    // The other two pairs: four more benches, so every rotation is on screen with both clip sides and LED ways. The
-    // second pair is lit clean (+30), so the third is dealt as practice.
+    // The other two sets: six more benches, so every rotation is on screen with both clip sides and LED ways. The
+    // second set is lit clean (+30), so the third is dealt as practice.
     const seen = new Set();
-    for (let i = 1; i < SIX.length; i += 1) {
-      await d.dealSix(i, { mastered: i === 2 });
-      for (const n of [1, 2]) {
-        const variant = (await dealtAs(t, d, `s5 ${SIX[i][0]} marker ${n}`, PAIRS[SIX[i][0]][n - 1], SIX[i][1][n - 1])).id;
+    for (let i = 1; i < TOUR.length; i += 1) {
+      await d.dealTour(i, { mastered: i === 2 });
+      for (let n = 1; n <= MARKERS; n += 1) {
+        const variant = (await dealtAs(t, d, `s5 ${TOUR[i][0]} marker ${n}`, SETS[TOUR[i][0]][n - 1], TOUR[i][1][n - 1])).id;
         seen.add(variant);
         s = await stop(`s5-${variant}`, 5);
         noCue(t, s, `s5-${variant}`);
         await d.solve();
         s = await stop(`s5-${variant}-lit`, 5);
-        if (n === 1) {
+        if (n < MARKERS) {
           await d.act("next-marker");
           await d.settle(80);
         }
       }
     }
-    t.eq(seen.size, 4, `four more marker benches shown (${[...seen].join(", ")})`);
+    t.eq(seen.size, 6, `six more marker benches shown (${[...seen].join(", ")})`);
     await d.act("restart");
     s = await stop("s1-after-replay", 1);
     t.eq([s.screen, s.pills.led?.text], ["s1", L("l3.s1.ledStatusOff")], "Replay from start returns to Screen 1 with the tester off");
