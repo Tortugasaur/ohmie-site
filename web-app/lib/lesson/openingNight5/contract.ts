@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd.
+// Copy SHA-256 99c77f4f2f030e595931bc4a0d2c07458d67e58b21bdd931c4182860143d77cf.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -126,7 +126,7 @@ export const L5 = {
   "l5.s2.lockWhy": "Pick a reason to test repairs.",
   "l5.s2.test.text": "Flip the LED with power on to watch each fix here, then close the gap. On real hardware, switch off before rewiring.",
   "l5.s2.test.textAfterFlip": "One fault is fixed, yet the beacon stays dark. Keep the LED fix and close the remaining open path.",
-  "l5.s2.test.textChanged": "The board changed from the starting wiring. Follow the checks to restore a safe, lit loop.",
+  "l5.s2.test.textChanged": "The board changed from the starting wiring. Follow the prompt below to restore a safe, lit loop.",
   "l5.s2.test.textHazard": "A wiring fault is on the board. Clear it before flipping parts or restoring power.",
   "l5.s2.test.textDone": "Both repairs are tested under power. Select Next to compare this with your prediction.",
   "l5.s2.test.prompt": "Flip the LED, then fix the jumper.",
@@ -198,7 +198,7 @@ export const L5 = {
   "l5.s4.round1Text": "First fault: Check 2 spots a clip gripping the plastic jacket. Move that clip onto the bare copper tip.",
   "l5.s4.round1Prompt": "Move the clip onto bare copper.",
   "l5.s4.round1Success": "Clip moved onto bare copper and beacon lit. Next practice round: check the breadboard rows.",
-  "l5.s4.round2Text": "Second fault: Bare copper and LED clues look fine. Move the off-row jumper into the shared five-hole strip.",
+  "l5.s4.round2Text": "Second fault: Switch and bare copper contacts look fine. Move the off-row jumper into the shared five-hole strip.",
   "l5.s4.round2Prompt": "Move the jumper into the shared row.",
   "l5.s4.round2Success": "Wrong breadboard row fixed and beacon lit. Final practice round: inspect LED orientation.",
   "l5.s4.round2SuccessEquivalent": "Protected loop restored and beacon lit. Final practice round: inspect LED orientation.",
@@ -221,16 +221,19 @@ export const L5 = {
   "l5.s5.neutralStillDark": "The entrance beacon is still dark. Keep any verified fix and continue through the four-point check.",
   "l5.s5.rejectUnprotected": "Simulated cutoff paused power. Real AA cells lack a cutoff and can damage an LED without the protective series resistor.",
   "l5.s5.rejectShort": "Simulated cutoff paused power. Real AA cells have no cutoff and overheat when rails connect directly. Remove that path.",
-  "l5.s5.warnUnprotectedOff": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line first.",
-  "l5.s5.warnShortOff": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat, so remove it first.",
-  "l5.s5.warnFlipUnprotected": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line before flipping.",
+  "l5.s5.warnUnprotectedOff": "No series resistor protects the LED. Real AA cells have no cutoff and can damage it, so put the resistor in line first.",
+  "l5.s5.warnShortOff": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat under power, so remove it first.",
+  "l5.s5.warnFlipUnprotected": "No series resistor protects the LED. Real AA cells have no cutoff and can damage it, so put the resistor in line before flipping.",
   "l5.s5.showHintBtn": "Show hint",
   "l5.s5.moreHelpBtn": "More help",
   "l5.s5.hint1": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes.",
+  "l5.s5.hint1Hazard": "Hint 1: Clear the wiring fault first before flipping parts or restoring power. Then return to checks 1 through 4.",
   "l5.s5.hint2Switch": "Hint 2: Check 1 first. Flip the power switch on so you can verify repairs.",
   "l5.s5.hint2Insulation": "Hint 2: Check 2 fails. Move every wire clip off the plastic jacket onto bare copper, then keep checking.",
   "l5.s5.hint2Row": "Hint 2: Check 3 fails. Trace the powered plus and minus rails, shared strips, and trench for a misplaced lead.",
-  "l5.s5.hint2Led": "Hint 2: Check 4 fails. Verify the series resistor stays in line and match the LED longer leg toward battery plus.",
+  "l5.s5.hint2Led": "Hint 2: Check 4 fails. Confirm the series resistor is in line first, then check that the LED longer leg faces plus.",
+  "l5.s5.hint2Short": "Hint 2: Check 3 fails. Remove the direct metal path between the plus and minus rails before restoring power.",
+  "l5.s5.hint2Unprotected": "Hint 2: Check 4 fails. Put the series resistor in line with the LED first before flipping or restoring power.",
   "l5.s5.solvedUnaided": "Fort entrance lit unaided. You diagnosed and repaired both faults systematically without hints.",
   "l5.s5.solvedAssisted": "Fort entrance lit with hints. Try a fresh two-fault board without hints to prove unaided mastery.",
   "l5.s5.solvedAssistedExhausted": "Fort entrance lit with hints. Every two-fault board appeared this session, so further rounds stay practice and keep your +25 XP score.",
@@ -267,7 +270,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd";
+export const L5_COPY_SHA256 = "99c77f4f2f030e595931bc4a0d2c07458d67e58b21bdd931c4182860143d77cf";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 3fef6a64).
+// come from the generated copy contract (Leo's canonical copy 99c77f4f).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -773,7 +773,8 @@ export function s4View(state: Lesson): S4View {
   }
   if (diagnosis === "clean") return { diagnosis, text: L5[ROUND_TEXT[s4.round]], prompt: L5[ROUND_PROMPT[s4.round]], lineKey: null, line: null, zone: ROUND_ZONE[s4.round] };
   const off = S4_OFF[diagnosis];
-  return { diagnosis, text: L5["l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone };
+  // A wiring fault takes the paragraph too: "the four-point check in order" would start with power and copper.
+  return { diagnosis, text: L5[wiringFault(state.board) ? "l5.s2.test.textHazard" : "l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone };
 }
 
 /** Screen 4: the one line for the round as it stands: its success, or what is in the way, or null. */
@@ -786,17 +787,29 @@ const HINT2: Record<CheckId, L5Key> = { switch: "l5.s5.hint2Switch", insulation:
 export function s5Hint(state: Lesson): { level: 1 | 2; text: string; check: CheckId | null } | null {
   const a = state.attempt;
   if (state.screen !== "s5" || !a || a.solved || state.result || a.hintLevel === 0) return null;
-  if (a.hintLevel === 1) return { level: 1, text: L5["l5.s5.hint1"], check: null };
+  // A wiring fault comes before the checklist in both hints: tripped, waiting behind the switch or a clip, or one
+  // flip away (Leo e6501). The moment it clears, the usual hint is back.
+  const fault = wiringFault(state.board);
+  if (a.hintLevel === 1) return { level: 1, text: L5[fault ? "l5.s5.hint1Hazard" : "l5.s5.hint1"], check: null };
+  if (fault) return fault.hazard === "shorted" ? { level: 2, text: L5["l5.s5.hint2Short"], check: "row" } : { level: 2, text: L5["l5.s5.hint2Unprotected"], check: "led" };
   const check = earliestFailing(state.board);
   return check ? { level: 2, text: L5[HINT2[check]], check } : { level: 1, text: L5["l5.s5.hint1"], check: null };
 }
 
-/** Screen 5 entry line for a dealt attempt. */
+/** Screen 5 entry line for a dealt attempt: the fault's own paragraph while a wiring fault stands. */
 export function s5EntryText(state: Lesson): string {
   const a = state.attempt;
   if (!a) return L5["l5.s5.text"];
+  if (!a.solved && !state.result && wiringFault(state.board)) return L5["l5.s2.test.textHazard"];
   if (a.kind === "practice") return state.best === "unaided" ? L5["l5.s5.replayTextPracticeMastered"] : L5["l5.s5.replayTextPractice"];
   return a.viaDeal ? L5["l5.s5.replayTextFresh"] : L5["l5.s5.text"];
+}
+
+/** Screen 5's prompt: the two-fault ask, or the fault's own ask while a wiring fault stands. */
+export function s5Prompt(state: Lesson): string {
+  const fault = state.attempt && !state.attempt.solved && !state.result ? wiringFault(state.board) : null;
+  if (!fault) return L5["l5.s5.prompt"];
+  return L5[fault.kind === "active" ? "l5.s2.test.promptCutoff" : fault.kind === "latent" ? "l5.s2.test.promptBeforePower" : "l5.s2.test.promptBeforeFlip"];
 }
 
 /** Screen 5 while unsolved: only what a person at the bench sees. One fault left or two read the same. */
@@ -883,7 +896,7 @@ export function instructionKeys(state: Lesson): L5Key[] {
   else if (state.screen === "s4") {
     const v = s4View(state);
     keys.push(keyOf(v.text), keyOf(v.prompt), v.lineKey);
-  } else if (state.screen === "s5" && state.attempt && !state.result) keys.push(keyOf(s5EntryText(state)), "l5.s5.prompt", s5ObservationKey(state), keyOf(s5Hint(state)?.text));
+  } else if (state.screen === "s5" && state.attempt && !state.result) keys.push(keyOf(s5EntryText(state)), keyOf(s5Prompt(state)), s5ObservationKey(state), keyOf(s5Hint(state)?.text));
   return keys.filter((k): k is L5Key => !!k);
 }
 
@@ -981,8 +994,9 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
   if (state.screen === "s4") {
     const next: Lesson = { ...state, board, s4: { ...state.s4, roundDone: lit } };
     const key = s4LineKey(next);
-    // A finished round is its success line alone.
-    return { ...next, live: lit && key ? L5[key] : say(moved, key ? L5[key] : null) };
+    // A finished round is its success line alone. Round 3's own line does not say the beacon lit, so the status is
+    // said ahead of it (Fable P3-4).
+    return { ...next, live: lit && key ? say(key === "l5.s4.round3Success" ? L5["l5.status.beaconLit"] : null, L5[key]) : say(moved, key ? L5[key] : null) };
   }
 
   // Screen 5.
@@ -993,11 +1007,11 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
     const next: Lesson = { ...state, board, attempt };
     // A partial repair speaks only the hardware action; the neutral line stays on screen. A cutoff, or the same
     // hazard waiting with the power cut, adds its line.
-    // An open Hint 2 that now names another point of the check is said once, after them; unchanged, it is not said
+    // An open hint whose text changed (Hint 1 for a fault or back, Hint 2 naming another point) is said once, after them; unchanged, it is not said
     // again.
     const was = s5Hint(state);
     const now = s5Hint(next);
-    const hintChanged = now?.level === 2 && was?.level === 2 && now.text !== was.text ? now.text : null;
+    const hintChanged = now && was && now.text !== was.text ? now.text : null;
     return { ...next, live: say(moved, wiringFault(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
   }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";

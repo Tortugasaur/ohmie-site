@@ -39,14 +39,14 @@ const CHROME = process.env.ON5_CHROME ?? "/home/luigi/.cache/ms-playwright/chrom
 const here = dirname(fileURLToPath(import.meta.url));
 const contractSrc = readFileSync(join(here, "../../lib/lesson/openingNight5/contract.ts"), "utf8");
 const L5 = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l5\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
-if (Object.keys(L5).length !== 261) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 261`);
+if (Object.keys(L5).length !== 264) throw new Error(`contract.ts parse found ${Object.keys(L5).length} keys, expected 264`);
 const L = (key) => {
   if (!(key in L5)) throw new Error(`missing contract key ${key}`);
   return L5[key];
 };
 
 const WINDOWS = Object.fromEntries(
-  ["1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800", "640x320", "720x450", "853x427", "1024x512", "1024x442", "1024x576", "960x542", "960x600", "731x366"].map((w) => [w, w.split("x").map(Number)]),
+  ["320x568", "1024x620", "1226x634", "1280x640", "1024x768", "1280x720", "1280x800", "1280x970", "1366x768", "1440x900", "1024x640", "1263x640", "1225x640", "1226x640", "1264x640", "1024x763", "1024x764", "1280x681", "1226x800", "640x320", "720x450", "853x427", "1024x512", "1024x442", "1024x576", "960x542", "960x600", "731x366"].map((w) => [w, w.split("x").map(Number)]),
 );
 /** The wide stage from 1226 px of window width; narrower windows stack the dock under the board. */
 const modeOf = (window) => (WINDOWS[window][0] >= 1226 ? "wide" : "stacked");
@@ -620,7 +620,7 @@ async function playS4(t) {
   await audit(t, "s4-round3");
   t.ok(!(await primaryReady(page)), "s4 Continue open before round 3");
   await click(page, '[data-control="flip"]');
-  t.eq(await liveText(page), L("l5.s4.round3Success"), "s4 round 3 success is said alone");
+  t.eq(await liveText(page), `${L("l5.status.beaconLit")} ${L("l5.s4.round3Success")}`, "s4 round 3 success is said alone");
   t.eq(await page.locator('[data-action="prof-check"]').count(), 0, "s4 Watch Professor check shown after the rounds opened");
   await audit(t, "s4-done");
   await primary(page).click({ force: true });
@@ -1299,7 +1299,7 @@ async function expectS4(t, label, diagnosis, round) {
   const want =
     diagnosis === "clean"
       ? { diagnosis, text: L(S4_ROUND[round].text), prompt: L(S4_ROUND[round].prompt), line: null, zone: S4_ROUND[round].zone }
-      : { diagnosis, text: L("l5.s4.textChanged"), prompt: L(S4_OFF[diagnosis].prompt), line: L(S4_OFF[diagnosis].line), zone: S4_OFF[diagnosis].zone };
+      : { diagnosis, text: L(/^(shorted|unprotected|shortedOff|unprotectedOff|flipUnprotected)$/.test(diagnosis) ? "l5.s2.test.textHazard" : "l5.s4.textChanged"), prompt: L(S4_OFF[diagnosis].prompt), line: L(S4_OFF[diagnosis].line), zone: S4_OFF[diagnosis].zone };
   t.eq(JSON.stringify(got), JSON.stringify(want), `${label}: Screen 4 says`);
   const said = await liveText(t.page);
   if (want.line) t.ok(said.endsWith(want.line), `${label}: the live line does not end with the rail's line: ${JSON.stringify(said)}`);
@@ -1400,7 +1400,7 @@ for (const window of ["1280x640", "1024x768", "1024x640"])
     await expectS4(t, "r3 clip on plastic, LED turned", "clip");
     await audit(t, "r3-clip");
     await click(page, '[data-control="clip-plus"]');
-    t.eq(await liveText(page), L("l5.s4.round3Success"), "r3: copper lights it, said alone");
+    t.eq(await liveText(page), `${L("l5.status.beaconLit")} ${L("l5.s4.round3Success")}`, "r3: copper lights it, said alone");
     // Round 3 (Neon): the short leg shifted inside its strip, then the loop rerouted around the reversed LED.
     await toS4Round(t, 2);
     await moveEnd(page, await holds("e4"), "d4");
@@ -1420,7 +1420,7 @@ for (const window of ["1280x640", "1024x768", "1024x640"])
     await toS4Round(t, 2);
     await moveEnd(page, await holds("e4"), "d4");
     await click(page, '[data-control="flip"]');
-    t.eq(await liveText(page), L("l5.s4.round3Success"), "r3: shift then flip is the LED fix");
+    t.eq(await liveText(page), `${L("l5.status.beaconLit")} ${L("l5.s4.round3Success")}`, "r3: shift then flip is the LED fix");
   });
 
 // Screen 2 (Astra e6106, Leo e6113): the row is blamed only when one strip end, moved alone into row 6, restores the
@@ -2024,7 +2024,7 @@ for (const window of ["1280x640", "1024x640"])
     await hintStep(t, "rail short", () => moveEnd(page, "jmpA", "R+1"), "row", "row");
     const short = await liveText(page);
     t.eq(await pill(page), L("l5.status.cutoffTripped"), "rail short: cutoff pill");
-    t.ok(short.includes(L("l5.s5.rejectShort")) && short.indexOf(L("l5.s5.rejectShort")) < short.indexOf(L("l5.s5.hint2Row")), `rail short: cutoff line before the hint: ${JSON.stringify(short)}`);
+    t.ok(short.includes(L("l5.s5.rejectShort")) && short.indexOf(L("l5.s5.rejectShort")) < short.indexOf(L("l5.s5.hint2Short")), `rail short: cutoff line before the hint: ${JSON.stringify(short)}`);
     await audit(t, "short-hint2");
     // Leo: the jumper's rail end in the unpowered left minus rail is check 3.
     await page.reload({ waitUntil: "networkidle" });
@@ -2378,7 +2378,7 @@ for (const [variant, moves] of [["D", [["h9", "R+3"]]], ["B", [["h6", "h5"], ["f
       const { page } = t;
       const short = variant === "D";
       const obs = () => page.locator("[data-observation]").getAttribute("data-observation");
-      const [warn, reject, hint] = short ? ["l5.s5.warnShortOff", "l5.s5.rejectShort", "l5.s5.hint2Row"] : ["l5.s5.warnUnprotectedOff", "l5.s5.rejectUnprotected", "l5.s5.hint2Led"];
+      const [warn, reject, hint] = short ? ["l5.s5.warnShortOff", "l5.s5.rejectShort", "l5.s5.hint2Short"] : ["l5.s5.warnUnprotectedOff", "l5.s5.rejectUnprotected", "l5.s5.hint2Unprotected"];
       for (const cut of ["clip-plus", "switch"]) {
         await page.reload({ waitUntil: "networkidle" });
         await skips(t, 4);
@@ -2720,9 +2720,9 @@ async function faultS4(t) {
   // Round 2: a rail short, then a clip cut.
   await toS4Round(t, 1);
   await kbMove(page, "c7", "L+1");
-  await expectFault(t, "s4 r2 short tripped", { kind: "active", line: "l5.s5.rejectShort", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "L+1" });
+  await expectFault(t, "s4 r2 short tripped", { kind: "active", line: "l5.s5.rejectShort", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "L+1" });
   await kbPress(page, '[data-control="clip-minus"]');
-  await expectFault(t, "s4 r2 short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptBeforePower", pill: DARK, focus: "clip-minus" });
+  await expectFault(t, "s4 r2 short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptBeforePower", pill: DARK, focus: "clip-minus" });
   await t.shot("s4-short-waiting");
   await kbMove(page, "L+1", "c7");
   // Two open paths are left (the clip on plastic and the round's own jumper), so the ask is the whole check, clips first.
@@ -2733,10 +2733,10 @@ async function faultS4(t) {
   await toS4Round(t, 2);
   await kbMove(page, "e4", "L+3");
   t.eq(await s4Diag(page), "flipUnprotected", "s4 r3 diagnosis");
-  await expectFault(t, "s4 r3 flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptBeforeFlip", pill: DARK, focus: "L+3" });
+  await expectFault(t, "s4 r3 flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptBeforeFlip", pill: DARK, focus: "L+3" });
   await t.shot("s4-flip-hazard");
   await kbPress(page, '[data-control="flip"]');
-  await expectFault(t, "s4 r3 the warned flip trips", { kind: "active", line: "l5.s4.wrongUnprotected", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "flip" });
+  await expectFault(t, "s4 r3 the warned flip trips", { kind: "active", line: "l5.s4.wrongUnprotected", text: "l5.s2.test.textHazard", prompt: "l5.s2.test.promptCutoff", pill: CUT, focus: "flip" });
   await kbPress(page, '[data-control="switch"]', " ");
   await expectFault(t, "s4 r3 bare LED behind the switch", { kind: "latent", line: "l5.s5.warnUnprotectedOff", prompt: "l5.s2.test.promptBeforePower", pill: OFF, focus: "switch" });
   await kbPress(page, '[data-control="flip"]');
@@ -2763,10 +2763,10 @@ async function faultS5(t, variant) {
     await t.shot("s5-B-short-tripped");
     await kbPress(page, '[data-action="hint"]');
     await kbPress(page, '[data-action="hint"]');
-    t.eq(await hint(), L("l5.s5.hint2Row"), "s5 B: Hint 2 names Check 3 over the short");
+    t.eq(await hint(), L("l5.s5.hint2Short"), "s5 B: Hint 2 names Check 3 over the short");
     await kbPress(page, '[data-control="clip-minus"]');
     await expectFault(t, "s5 B short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", pill: DARK, focus: "clip-minus" });
-    t.eq(await hint(), L("l5.s5.hint2Row"), "s5 B: still Check 3, not the clip");
+    t.eq(await hint(), L("l5.s5.hint2Short"), "s5 B: still Check 3, not the clip");
     await kbMove(page, "R+6", "h6");
     await expectNoFault(t, "s5 B short cleared", { focus: "h6" });
     t.eq(await hint(), L("l5.s5.hint2Insulation"), "s5 B: Check 2 once the short is gone");
@@ -2781,10 +2781,10 @@ async function faultS5(t, variant) {
     await expectFault(t, "s5 C bare LED behind the clip on plastic", { kind: "latent", line: "l5.s5.warnUnprotectedOff", pill: DARK, focus: "L-1" });
     await kbPress(page, '[data-action="hint"]');
     await kbPress(page, '[data-action="hint"]');
-    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 C: Hint 2 names Check 4, not the clip");
+    t.eq(await hint(), L("l5.s5.hint2Unprotected"), "s5 C: Hint 2 names Check 4, not the clip");
     await kbPress(page, '[data-control="flip"]');
     await expectFault(t, "s5 C reversed bare LED: flip hazard", { kind: "flip", line: "l5.s5.warnFlipUnprotected", pill: DARK, focus: "flip" });
-    t.eq(await hint(), L("l5.s5.hint2Led"), "s5 C flip hazard: Check 4");
+    t.eq(await hint(), L("l5.s5.hint2Unprotected"), "s5 C flip hazard: Check 4");
     await t.shot("s5-C-flip-hazard");
     await kbPress(page, '[data-control="clip-minus"]');
     await expectFault(t, "s5 C flip hazard on copper", { kind: "flip", line: "l5.s5.warnFlipUnprotected", pill: DARK, focus: "clip-minus" });
@@ -3050,6 +3050,81 @@ await gate("s2-equivalent-into-s3", { window: "1280x640" }, async (t) => {
   await primary(page).click({ force: true });
   t.eq(await page.locator("[data-s3-text]").innerText(), L("l5.s3.text"), "the built repair: the same beacon");
   t.eq(await liveText(page), L("l5.s3.entryLive"), "the built repair: the usual entry line");
+});
+
+// Review e7bb0c6 (Neon, Fable): a larger browser font size scales the rail, a 320 px window keeps the 640 px stage and
+// scrolls the bench sideways, the copper strands reach 3:1, Screen 2 Predict fits from 620 to 634 px, and the heading
+// shows keyboard focus.
+const E7_MEASURE = `(() => {
+  const r = (e) => e.getBoundingClientRect();
+  const vis = (sel) => [...document.querySelectorAll(sel)].filter((e) => r(e).width > 0);
+  const over = (a, c) => { const x = r(a), y = r(c); return Math.min(x.right, y.right) - Math.max(x.left, y.left) > 0.5 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 0.5; };
+  const overlays = vis(".on5-top .il-pill, .on5-inspect, .on5-top .il-chip");
+  const hits = vis(".on5-view .on5-hit-box");
+  let pairs = 0;
+  overlays.forEach((a, i) => { overlays.slice(i + 1).forEach((c) => { if (over(a, c)) pairs++; }); hits.forEach((c) => { if (over(a, c)) pairs++; }); });
+  const root = document.querySelector(".on5-root"), bench = document.querySelector(".on5-bench"), main = document.querySelector(".on5-root .sio-main"), card = document.querySelector(".il-card-body");
+  return { cols: getComputedStyle(main).gridTemplateColumns.split(" ").length, attr: root.dataset.columns, scaled: root.dataset.fontScaled ?? "", railZoom: Number(getComputedStyle(document.querySelector(".sio-rail")).zoom), headH: r(document.getElementById("on5-heading")).height, doc: document.documentElement.scrollWidth - innerWidth, main: main.scrollWidth - main.clientWidth, bench: bench.scrollWidth - bench.clientWidth, stage: Math.round(r(document.querySelector(".on5-stage")).width), minHit: Math.min(...hits.map((e) => Math.min(r(e).width, r(e).height))), pairs, card: card ? card.scrollHeight - card.clientHeight : 0 };
+})()`;
+const e7Walk = async (t, check) => {
+  const { page } = t;
+  await check("s1 fort");
+  await click(page, '[data-action="inspect"]');
+  await check("s1 close-up");
+  await skips(t, 1);
+  await check("s2 predict");
+  await skips(t, 1);
+  await check("s3");
+  await skips(t, 2);
+  await check("s5");
+};
+for (const font of [20, 24, 32])
+  await gate(`font-size-${font}-1280x640`, { window: "1280x640" }, async (t) => {
+    const { page } = t;
+    const base = await page.evaluate(E7_MEASURE);
+    t.ok(base.cols === 2 && base.scaled === "" && base.railZoom === 1, `default font: ${JSON.stringify(base)}`);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: font, fixed: font } });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector('.on5-root[data-font-scaled="true"]', { timeout: 8000 });
+    await e7Walk(t, async (label) => {
+      await settle(page);
+      const m = await page.evaluate(E7_MEASURE);
+      const grow = m.headH / base.headH;
+      t.ok(m.cols === 1 && m.attr === "1" && m.scaled === "true" && Math.abs(m.railZoom - font / 16) < 0.02 && Math.abs(grow - font / 16) < 0.08, `${label} at ${font} px: the rail text grows ${grow.toFixed(2)} times in one column (${JSON.stringify(m)})`);
+      t.ok(m.doc <= 0 && m.main <= 0 && m.pairs === 0 && m.minHit >= 24 && m.card <= 1, `${label} at ${font} px: no sideways scroll, overlap, small target or clipped card (${JSON.stringify(m)})`);
+    });
+  });
+await gate("narrow-320x568", { window: "320x568" }, async (t) => {
+  const { page } = t;
+  await e7Walk(t, async (label) => {
+    await settle(page);
+    const m = await page.evaluate(E7_MEASURE);
+    // The shared header overflows the page at 320 px (not the lesson's): the lesson's own grid does not.
+    t.ok(m.cols === 1 && m.main <= 0 && m.stage === 640 && m.bench > 0 && m.minHit >= 24 && m.pairs === 0, `${label} at 320 px: the 640 px stage in a sideways-scrolling bench, targets 24 px or more, nothing overlapping (${JSON.stringify(m)})`);
+  });
+  await t.shot("s5");
+});
+for (const window of ["1024x620", "1226x634"])
+  await gate(`s2-predict-fit-${window}`, { window }, async (t) => {
+    const { page } = t;
+    await skips(t, 1);
+    await settle(page);
+    const m = await page.evaluate(E7_MEASURE);
+    t.ok(m.cols === 1 && m.attr === "1" && m.card <= 0 && m.doc <= 0 && m.pairs === 0, `Screen 2 Predict at ${window}: one column, nothing clipped (${JSON.stringify(m)})`);
+    await t.shot("s2-predict");
+  });
+await gate("copper-contrast", { window: "1280x640" }, async (t) => {
+  const { page } = t;
+  await click(page, '[data-action="inspect"]');
+  const c = await page.evaluate(`(() => { const cr = ${CONTRAST_FN}; const s = getComputedStyle(document.querySelector(".on5-view .on5-copper")).stroke; return { stroke: s, locked: cr(s, "rgb(239, 235, 226)"), open: cr(s, "rgb(250, 249, 245)") }; })()`);
+  t.ok(c.locked >= 3 && c.open >= 3, `copper strands against both clip plates: ${JSON.stringify(c)}`);
+});
+await gate("heading-focus", { window: "1280x640" }, async (t) => {
+  const { page } = t;
+  await page.keyboard.press("Tab");
+  const f = await page.evaluate(() => { const h = document.getElementById("on5-heading"); h.focus(); const s = getComputedStyle(h); return { active: document.activeElement === h, visible: h.matches(":focus-visible"), style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor }; });
+  t.ok(f.active && f.visible && f.style === "solid" && f.width >= 2 && f.color === "rgb(18, 101, 140)", `the heading shows keyboard focus: ${JSON.stringify(f)}`);
 });
 
 if (!argv.includes("--list")) {

@@ -45,6 +45,7 @@ import {
   SWITCH_NAME,
   s5EntryText,
   s5Hint,
+  s5Prompt,
   s5ObservationKey,
   s5Result,
   screenDone,
@@ -73,8 +74,29 @@ const RELIT_HOLD_MS = 500;
  * window width (openingNight5.css); narrower windows stack the dock under the board. */
 const WIDE_QUERY = "(min-width: 1226px)";
 /** One column with the page scrolling (openingNight5.css): a window under 1024 px wide or under 620 px tall, which is
- * what 125% to 200% browser zoom makes of a desktop window. */
-const ONE_COLUMN_QUERY = "(max-width: 1023px), (max-height: 619px)";
+ * what 125% to 200% browser zoom makes of a desktop window; also up to 1226 px wide when under 635 px tall. */
+const ONE_COLUMN_QUERY = "(max-width: 1023px), (max-height: 619px), (max-width: 1226px) and (max-height: 634px)";
+
+/** The browser's default font size over 16 px (1 unless the person raised it in the browser's settings). Type here and
+ * in the shared shell is set in px, so the lesson scales its rail by this itself (openingNight5.css). */
+function useFontScale(): number {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const read = () => {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden;font-size:medium;width:1em;height:0";
+      document.body.appendChild(probe);
+      const px = probe.getBoundingClientRect().width;
+      probe.remove();
+      setScale(px > 0 ? Math.min(3, Math.max(1, Math.round((px / 16) * 100) / 100)) : 1);
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  return scale;
+}
 
 function useMedia(query: string, fallback: boolean): boolean {
   const [matches, setMatches] = useState(fallback);
@@ -101,7 +123,9 @@ export function OpeningNight5Lesson() {
   const [sfxMuted] = useSfxMuted();
   const reduced = useMedia("(prefers-reduced-motion: reduce)", false);
   const mode: StageMode = useMedia(WIDE_QUERY, true) ? "wide" : "stacked";
-  const oneColumn = useMedia(ONE_COLUMN_QUERY, false);
+  const fontScale = useFontScale();
+  const fontScaled = fontScale >= 1.1;
+  const oneColumn = useMedia(ONE_COLUMN_QUERY, false) || fontScaled;
 
   const [state, setState] = useState<Lesson>(startLesson);
   /** The latest state, ahead of React's render: every action steps from here. */
@@ -666,7 +690,7 @@ export function OpeningNight5Lesson() {
       <>
         {heading}
         <p className="il-text">{s5EntryText(state)}</p>
-        <Prompt text={L5["l5.s5.prompt"]} />
+        <Prompt text={s5Prompt(state)} />
         <p className="il-observation" data-observation={s5ObservationKey(state)} {...faultLine}>
           {L5[s5ObservationKey(state)]}
         </p>
@@ -707,7 +731,7 @@ export function OpeningNight5Lesson() {
     ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-columns={oneColumn ? "1" : "2"} data-s2-step={screen === "s2" && state.s2.step === "explain" && state.s2.reconcile === null ? "explain-open" : undefined} data-ended={screen === "s5" && state.result ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-columns={oneColumn ? "1" : "2"} data-font-scaled={fontScaled ? "true" : undefined} style={fontScaled ? ({ "--on5-font-scale": fontScale } as CSSProperties) : undefined} data-s2-step={screen === "s2" && state.s2.step === "explain" && state.s2.reconcile === null ? "explain-open" : undefined} data-ended={screen === "s5" && state.result ? "true" : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L5["l5.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>

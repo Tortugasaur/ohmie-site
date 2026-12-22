@@ -53,6 +53,8 @@ import {
   diagnose,
   parseHole,
   s5Hint,
+  s5EntryText,
+  s5Prompt,
   s5ObservationKey,
   s5Result,
   screenDone,
@@ -1045,7 +1047,7 @@ describe("review 21fdc2b repairs (copy f2f216c0)", () => {
     expect(s4LineKey(b)).toBe("l5.s4.wrongOtherPart");
     const c = step(b, move("ledA", "e6"));
     expect(c.s4.roundDone).toBe(true);
-    expect(c.live).toBe(L5["l5.s4.round3Success"]);
+    expect(c.live).toBe(`${L5["l5.status.beaconLit"]} ${L5["l5.s4.round3Success"]}`);
     // Fable: e4 to d6, then e6 to e4.
     const f1 = step(round(2), move("ledA", "d6"));
     expect(s4LineKey(f1)).toBe("l5.s4.wrongOtherPart");
@@ -1053,7 +1055,7 @@ describe("review 21fdc2b repairs (copy f2f216c0)", () => {
     expect(f2.s4.roundDone).toBe(true);
     expect(s4LineKey(f2)).toBe("l5.s4.round3Success");
     // The flip itself.
-    expect(step(round(2), { type: "flipLed" }).live).toBe(L5["l5.s4.round3Success"]);
+    expect(step(round(2), { type: "flipLed" }).live).toBe(`${L5["l5.status.beaconLit"]} ${L5["l5.s4.round3Success"]}`);
     // Leo: the loop rerouted with the LED untouched.
     const r1 = step(round(2), move("resB", "d6"));
     expect(s4LineKey(r1)).toBe("l5.s4.wrongOtherPart");
@@ -1161,7 +1163,7 @@ describe("review 7580d5c repairs (copy 0bac8f28)", () => {
       return;
     }
     const off = OFF[diagnosis];
-    expect(view).toMatchObject({ text: L5["l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone });
+    expect(view).toMatchObject({ text: L5[wiringFault(s.board) ? "l5.s2.test.textHazard" : "l5.s4.textChanged"], prompt: L5[off.prompt], lineKey: off.line, line: { tone: "hint", text: L5[off.line] }, zone: off.zone });
   };
   /** Every action one press can make on a live bench. */
   const pressActions = (s: Lesson): Action[] => [
@@ -1265,7 +1267,7 @@ describe("review 7580d5c repairs (copy 0bac8f28)", () => {
     const r3Flip = step(r3, { type: "flipLed" });
     expectS4(r3Flip, "clip");
     expect(r3Flip.live).toContain(L5["l5.s4.wrongClipPlastic"]);
-    expect(step(r3Flip, { type: "toggleClip", lead: "plus" }).live).toBe(L5["l5.s4.round3Success"]);
+    expect(step(r3Flip, { type: "toggleClip", lead: "plus" }).live).toBe(`${L5["l5.status.beaconLit"]} ${L5["l5.s4.round3Success"]}`);
     // Round 1 (Fable N2): the minus clip on plastic gets clip advice, with or without the plus clip.
     const minusOnly = run(round(0), [{ type: "toggleClip", lead: "minus" }, { type: "toggleClip", lead: "plus" }]);
     expect(minusOnly.board.clips).toEqual({ plus: "copper", minus: "plastic" });
@@ -1342,7 +1344,7 @@ describe("review 7580d5c repairs (copy 0bac8f28)", () => {
         if (view.text !== L5[ROUND_TEXT[s.s4.round]] || view.prompt !== L5[ROUND_PROMPT[s.s4.round]] || view.lineKey !== null || view.line !== null || view.zone !== ROUND_ZONE[s.s4.round]) fail("clean view");
       } else {
         const off = OFF[d];
-        if (view.text !== L5["l5.s4.textChanged"] || view.prompt !== L5[off.prompt] || view.lineKey !== off.line || view.line?.text !== L5[off.line] || view.zone !== off.zone) fail("off view");
+        if (view.text !== L5[/^(shorted|unprotected|shortedOff|unprotectedOff|flipUnprotected)$/.test(d) ? "l5.s2.test.textHazard" : "l5.s4.textChanged"] || view.prompt !== L5[off.prompt] || view.lineKey !== off.line || view.line?.text !== L5[off.line] || view.zone !== off.zone) fail("off view");
       }
       // And each is true of the circuit.
       const copper = { ...s.board, clips: { plus: "copper", minus: "copper" } as const };
@@ -1395,9 +1397,9 @@ describe("review 7580d5c repairs (copy 0bac8f28)", () => {
     // Both legs shifted inside their strips, same reroute.
     expect(run(round(2), [move("ledA", "a4"), move("ledB", "b6"), move("jmpA", "b4"), move("resB", "c6")]).live).toBe(L5["l5.s4.round3SuccessEquivalent"]);
     // The flip after a same-strip shift is still the LED turned around.
-    expect(run(shifted, [{ type: "flipLed" }]).live).toBe(L5["l5.s4.round3Success"]);
+    expect(run(shifted, [{ type: "flipLed" }]).live).toBe(`${L5["l5.status.beaconLit"]} ${L5["l5.s4.round3Success"]}`);
     // Legs exchanged by hand.
-    expect(run(round(2), [move("ledA", "d6"), move("ledB", "e4")]).live).toBe(L5["l5.s4.round3Success"]);
+    expect(run(round(2), [move("ledA", "d6"), move("ledB", "e4")]).live).toBe(`${L5["l5.status.beaconLit"]} ${L5["l5.s4.round3Success"]}`);
   });
 
   it("the shared diagnosis names a part only when that one repair lights the board", () => {
@@ -1423,7 +1425,7 @@ describe("review 2819465 repairs (copy 52e10d47)", () => {
     return run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }, ...fixes.slice(0, n * 2)]);
   };
   const hint2 = (s: Lesson) => run(s, [{ type: "hint" }, { type: "hint" }]);
-  const H = { switch: L5["l5.s5.hint2Switch"], insulation: L5["l5.s5.hint2Insulation"], row: L5["l5.s5.hint2Row"], led: L5["l5.s5.hint2Led"] };
+  const H = { switch: L5["l5.s5.hint2Switch"], insulation: L5["l5.s5.hint2Insulation"], row: L5["l5.s5.hint2Row"], led: L5["l5.s5.hint2Led"], short: L5["l5.s5.hint2Short"], bare: L5["l5.s5.hint2Unprotected"] };
 
   it("the copy is 52e10d47: two new keys and the changed lines", () => {
     expect(L5["l5.s4.textDone"]).toMatch(/^This practice check is complete\./);
@@ -1451,7 +1453,7 @@ describe("review 2819465 repairs (copy 52e10d47)", () => {
     const done = (s: Lesson, line: keyof typeof L5) => {
       expect(s.s4.roundDone).toBe(true);
       expect(s4View(s)).toMatchObject({ diagnosis: "done", text: L5["l5.s4.textDone"], prompt: null, zone: null, lineKey: line, line: { tone: "ok", text: L5[line] } });
-      expect(s.live).toBe(L5[line]);
+      expect(s.live).toBe(line === "l5.s4.round3Success" ? `${L5["l5.status.beaconLit"]} ${L5[line]}` : L5[line]);
     };
     done(step(round(0), clip("plus")), "l5.s4.round1Success");
     // Round 2: the built wiring, and the same wiring with ends slid along their own strip or rail.
@@ -1526,9 +1528,9 @@ describe("review 2819465 repairs (copy 52e10d47)", () => {
     s = said(s, flip, null); // reversed again, rail still wrong: check 3 holds, not said again
     s = said(s, move("jmpB", "R-5"), H.led);
     // A rail short: the move, the cutoff line, then the changed hint, each once.
-    const short = said(s, move("jmpA", "R+1"), H.row);
+    const short = said(s, move("jmpA", "R+1"), H.short);
     expect(short.live).toContain(L5["l5.s5.rejectShort"]);
-    expect(short.live.indexOf(L5["l5.s5.rejectShort"])).toBeLessThan(short.live.indexOf(H.row));
+    expect(short.live.indexOf(L5["l5.s5.rejectShort"])).toBeLessThan(short.live.indexOf(H.short));
     expect(statusPill(short)).toBe(L5["l5.status.cutoffTripped"]);
     // Leo: layout B with the jumper's rail end in the unpowered left minus rail is check 3 too.
     const unpowered = hint2(step(toS5("B"), move("jmpB", "L-5")));
@@ -1607,7 +1609,7 @@ describe("review c935d0c fault recovery (copy 3b0c791d)", () => {
       const off = step(shorted, cut);
       // The status stays what the bench shows: off or dark, never a cutoff with no power.
       expect(statusPill(off)).toBe(cut === sw ? L5["l5.status.beaconOff"] : L5["l5.status.beaconDark"]);
-      expect(s4View(off)).toMatchObject({ diagnosis: "shortedOff", text: L5["l5.s4.textChanged"], prompt: BEFORE, lineKey: "l5.s5.warnShortOff", zone: "board" });
+      expect(s4View(off)).toMatchObject({ diagnosis: "shortedOff", text: L5["l5.s2.test.textHazard"], prompt: BEFORE, lineKey: "l5.s5.warnShortOff", zone: "board" });
       expect(count(off.live, SHORT_OFF)).toBe(1);
       expect(asksPower(off)).toBeNull();
       // Following the old prompt would trip it again; the lesson no longer gives it.
@@ -1628,7 +1630,7 @@ describe("review c935d0c fault recovery (copy 3b0c791d)", () => {
     expect(s4Diagnosis(s)).toBe("switch");
     s = step(s, from(s, "e4", "L+2"));
     s = step(s, move("jmpA", "c6"));
-    expect(s4View(s)).toMatchObject({ diagnosis: "unprotectedOff", prompt: BEFORE, lineKey: "l5.s5.warnUnprotectedOff", zone: "led", text: L5["l5.s4.textChanged"] });
+    expect(s4View(s)).toMatchObject({ diagnosis: "unprotectedOff", prompt: BEFORE, lineKey: "l5.s5.warnUnprotectedOff", zone: "led", text: L5["l5.s2.test.textHazard"] });
     expect(count(s.live, BARE_OFF)).toBe(1);
     expect(asksPower(s)).toBeNull();
     expect(evaluate(step(s, sw).board)).toBe("unprotected");
@@ -1670,7 +1672,7 @@ describe("review c935d0c fault recovery (copy 3b0c791d)", () => {
     s = step(s, from(s, "h9", "R+3"));
     expect(evaluate(s.board)).toBe("shorted");
     expect(s5ObservationKey(s)).toBe("l5.s5.rejectShort");
-    expect(s5Hint(s)).toMatchObject({ level: 2, check: "row", text: L5["l5.s5.hint2Row"] });
+    expect(s5Hint(s)).toMatchObject({ level: 2, check: "row", text: L5["l5.s5.hint2Short"] });
     for (const cut of [clip("plus"), sw]) {
       const off = step(s, cut);
       expect(evaluate(off.board)).not.toBe("shorted");
@@ -1705,7 +1707,7 @@ describe("review c935d0c fault recovery (copy 3b0c791d)", () => {
     expect(s5Hint(live)).toMatchObject({ check: "led" });
     const off = step(live, sw);
     expect(s5ObservationKey(off)).toBe("l5.s5.warnUnprotectedOff");
-    expect(s5Hint(off)).toMatchObject({ check: "led", text: L5["l5.s5.hint2Led"] });
+    expect(s5Hint(off)).toMatchObject({ check: "led", text: L5["l5.s5.hint2Unprotected"] });
     expect(count(off.live, BARE_OFF)).toBe(1);
     expect(asksPower(off)).toBeNull();
     expect(evaluate(step(off, sw).board)).toBe("unprotected");
@@ -1808,11 +1810,15 @@ describe("review 9837b40 repairs (copy 3fef6a64)", () => {
   };
   const UNSAFE: Key[] = [...ASKS.power, ...ASKS.copper, ...ASKS.flip];
   const WARNINGS: Key[] = ["l5.s2.test.nudgeCutoff", "l5.s4.wrongUnprotected", "l5.s5.rejectUnprotected", "l5.s5.rejectShort", "l5.s5.warnUnprotectedOff", "l5.s5.warnShortOff", "l5.s5.warnFlipUnprotected"];
+  /** The four-point check in order, the usual openings, hints and prompts: never beside a wiring fault (Leo e6501). */
+  const CHECKLIST: Key[] = ["l5.s4.textChanged", "l5.s4.round1Text", "l5.s4.round2Text", "l5.s4.round3Text", "l5.s5.text", "l5.s5.replayTextFresh", "l5.s5.replayTextPractice", "l5.s5.replayTextPracticeMastered", "l5.s5.prompt", "l5.s5.hint1", "l5.s5.hint2Switch", "l5.s5.hint2Insulation", "l5.s5.hint2Row", "l5.s5.hint2Led"];
+  /** Fault guidance: only while a wiring fault stands. */
+  const FAULT_ONLY: Key[] = ["l5.s2.test.textHazard", "l5.s2.test.promptCutoff", "l5.s2.test.promptBeforePower", "l5.s2.test.promptBeforeFlip", "l5.s5.hint1Hazard", "l5.s5.hint2Short", "l5.s5.hint2Unprotected"];
   /** The whole rail and the live line: nothing in either asks for power, copper or a flip. */
   const unsafeAsk = (s: Lesson): Key | null => UNSAFE.find((k) => instructionKeys(s).includes(k) || s.live.includes(L5[k])) ?? null;
 
   it("the copy is 3fef6a64: the simulated cutoff, real cells and the eight new keys", () => {
-    expect(Object.keys(L5)).toHaveLength(261);
+    expect(Object.keys(L5)).toHaveLength(264);
     expect(L5["l5.status.cutoffTripped"]).toBe("Simulated cutoff · Check wiring");
     expect(L5["l5.status.wiringFaultOff"]).toBe("Wiring fault · Fix wiring first");
     expect(L5["l5.s2.test.text"]).toMatch(/On real hardware, switch off before rewiring\.$/);
@@ -1912,7 +1918,7 @@ describe("review 9837b40 repairs (copy 3fef6a64)", () => {
       expect(flipHazard(s.board), `round ${n + 1}`).toBe(true);
       expect(s4Diagnosis(s)).toBe("flipUnprotected");
       const view = s4View(s);
-      expect(view.text).toBe(L5["l5.s4.textChanged"]);
+      expect(view.text).toBe(L5["l5.s2.test.textHazard"]);
       expect(view.prompt).toBe(L5["l5.s2.test.promptBeforeFlip"]);
       expect(view.lineKey).toBe("l5.s5.warnFlipUnprotected");
       expect(view.zone).toBe("led");
@@ -2024,13 +2030,14 @@ describe("review 9837b40 repairs (copy 3fef6a64)", () => {
       if (r < 0.15) return sw;
       if (r < 0.3) return clip(pick(LEAD_IDS));
       if (r < 0.45) return flip;
+      if (r < 0.5 && s.screen === "s5") return { type: "hint" };
       const full = occupied(s.board);
       const holes = ALL_HOLES.filter((h) => !full.includes(h) && (rnd() < 0.35 || /^[LR]/.test(h)));
       // The LED and the resistor go to the rails more often: that is where a flip hazard is made.
       const end = rnd() < 0.6 ? pick(["ledA", "ledB", "resA", "resB"] as const) : pick(END_IDS);
       return move(end, pick(holes.length ? holes : ALL_HOLES.filter((h) => !full.includes(h))));
     };
-    const starts: (() => Lesson)[] = [s2Test, s2Flipped, () => round(0), () => round(1), () => round(2), ...VARIANT_IDS.map((id) => () => hint2(toS5(id))), ...VARIANT_IDS.map((id) => () => toS5(id))];
+    const starts: (() => Lesson)[] = [s2Test, s2Flipped, () => round(0), () => round(1), () => round(2), ...VARIANT_IDS.map((id) => () => hint2(toS5(id))), ...VARIANT_IDS.map((id) => () => step(toS5(id), { type: "hint" })), ...VARIANT_IDS.map((id) => () => toS5(id))];
     const seen = { active: 0, latent: 0, flip: 0, power: 0, copper: 0, flipAsk: 0, jumper: 0 };
     for (const start of starts)
       for (let walk = 0; walk < 250; walk++) {
@@ -2067,6 +2074,7 @@ describe("review 9837b40 repairs (copy 3fef6a64)", () => {
           if (!fault) {
             expect(banner).toBeNull();
             expect(keys.some((k) => WARNINGS.includes(k))).toBe(false);
+            expect(FAULT_ONLY.find((k) => keys.includes(k) || s.live.includes(L5[k])), "fault guidance on a clear board").toBeUndefined();
             continue;
           }
           seen[fault.kind]++;
@@ -2081,15 +2089,214 @@ describe("review 9837b40 repairs (copy 3fef6a64)", () => {
           // The status is what the bench shows: the cutoff only when it has tripped.
           expect(statusPill(s) === L5["l5.status.cutoffTripped"]).toBe(fault.kind === "active");
           if (s.screen === "s2") expect(keys[0]).toBe("l5.s2.test.textHazard");
-          if (s.screen === "s4") expect(keys[0]).toBe("l5.s4.textChanged");
-          if (s.screen === "s2" || s.screen === "s4") expect(keys[1]).toBe(fault.kind === "active" ? "l5.s2.test.promptCutoff" : fault.kind === "latent" ? "l5.s2.test.promptBeforePower" : "l5.s2.test.promptBeforeFlip");
+          if (s.screen === "s4" || s.screen === "s5") expect(keys[0]).toBe("l5.s2.test.textHazard");
+          expect(CHECKLIST.find((k) => keys.includes(k) || s.live.includes(L5[k])), "a checklist line beside a fault").toBeUndefined();
+          expect(keys[1]).toBe(fault.kind === "active" ? "l5.s2.test.promptCutoff" : fault.kind === "latent" ? "l5.s2.test.promptBeforePower" : "l5.s2.test.promptBeforeFlip");
           if (s.screen === "s5") {
             expect(s.live).toContain(L5[banner!.lineKey]);
-            if (s5Hint(s)?.level === 2) expect(s5Hint(s)!.check).toBe(fault.hazard === "shorted" ? "row" : "led");
+            const h = s5Hint(s);
+            if (h?.level === 1) expect(h.text).toBe(L5["l5.s5.hint1Hazard"]);
+            if (h?.level === 2) {
+              expect(h.check).toBe(fault.hazard === "shorted" ? "row" : "led");
+              expect(h.text).toBe(L5[fault.hazard === "shorted" ? "l5.s5.hint2Short" : "l5.s5.hint2Unprotected"]);
+            }
+            expect(s.attempt!.assisted || s.attempt!.hintLevel === 0).toBe(true);
           }
         }
       }
     // A lone ask for copper is rare in a random walk (a clip on plastic with the rest of the loop whole).
     for (const [what, n] of Object.entries(seen)) expect(n, what).toBeGreaterThan(what === "copper" ? 5 : 100);
+  });
+});
+
+describe("review e7bb0c6 repairs (copy 99c77f4f): fault guidance first on Screens 4 and 5", () => {
+  type Key = keyof typeof L5;
+  const T = (k: Key) => L5[k];
+  const from = (s: Lesson, hole: string, to: string): Action => ({ type: "moveEnd", end: END_IDS.find((id) => s.board.ends[id] === hole)!, hole: to });
+  const go = (s: Lesson, pairs: [string, string][]) => pairs.reduce((acc, [a, b]) => step(acc, from(acc, a, b)), s);
+  const sw: Action = { type: "toggleSwitch" };
+  const flip: Action = { type: "flipLed" };
+  const hint: Action = { type: "hint" };
+  const clip = (lead: (typeof LEAD_IDS)[number]): Action => ({ type: "toggleClip", lead });
+  const round = (n: number) => {
+    const fixes: Action[] = [clip("plus"), { type: "advance" }, { type: "moveEnd", end: "jmpA", hole: "c6" }, { type: "advance" }];
+    return run(toS4(), [{ type: "profCheck", instant: true }, { type: "profCheck", instant: true }, ...fixes.slice(0, n * 2)]);
+  };
+  const count = (text: string, part: string) => text.split(part).length - 1;
+  /** The rail hole that puts the jumper's strip end on the rail opposite its own rail end: a rail short. */
+  const shortRail = (s: Lesson) => `${/^[a-e]/.test(s.board.ends.jmpA!) ? "L" : "R"}${s.board.ends.jmpB!.includes("+") ? "-" : "+"}1`;
+
+  it("the copy is 99c77f4f: 264 keys, three fault hints, resistor first in Check 4", () => {
+    expect(Object.keys(L5)).toHaveLength(264);
+    expect(T("l5.s5.hint1Hazard")).toMatch(/^Hint 1: Clear the wiring fault first/);
+    expect(T("l5.s5.hint2Short")).toMatch(/^Hint 2: Check 3 fails\. Remove the direct metal path/);
+    expect(T("l5.s5.hint2Unprotected")).toMatch(/^Hint 2: Check 4 fails\. Put the series resistor in line/);
+    expect(T("l5.s5.hint2Led")).toMatch(/resistor is in line first, then/);
+    expect(T("l5.s4.textChanged")).toMatch(/four-point check in order/);
+  });
+
+  it("Screen 4 round 2, Astra: switch off, c7 to L+1 is a short behind the switch and nothing sends the learner to Check 1", () => {
+    let s = step(round(1), sw);
+    s = go(s, [["c7", "L+1"]]);
+    expect(s4Diagnosis(s)).toBe("shortedOff");
+    expect(instructionKeys(s)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforePower", "l5.s5.warnShortOff"]);
+    expect(s4View(s).zone).toBe("board");
+    expect(count(s.live, T("l5.s5.warnShortOff"))).toBe(1);
+    expect(s.live).not.toContain("four-point check");
+    // Restoring power anyway trips the cutoff: still the fault's own stack.
+    const on = step(s, sw);
+    expect(instructionKeys(on)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptCutoff", "l5.s5.rejectShort"]);
+    // The short removed with the switch still off: ordinary guidance at once (the switch, not the round's own words).
+    const cleared = go(s, [["L+1", "c7"]]);
+    expect(wiringFault(cleared.board)).toBeNull();
+    expect(instructionKeys(cleared)).toEqual(["l5.s4.textChanged", "l5.s4.promptSwitchOn", "l5.s4.wrongSwitchOff"]);
+    expect(instructionKeys(step(cleared, sw))).toEqual(["l5.s4.round2Text", "l5.s4.round2Prompt"]);
+  });
+
+  it("Screen 4 round 1, Astra: c6 to L+1 before the clip is closed is a short behind the clip", () => {
+    const s = go(round(0), [["c6", "L+1"]]);
+    expect(s4Diagnosis(s)).toBe("shortedOff");
+    expect(instructionKeys(s)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforePower", "l5.s5.warnShortOff"]);
+    expect(instructionKeys(step(s, clip("plus")))).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptCutoff", "l5.s5.rejectShort"]);
+    expect(instructionKeys(go(s, [["L+1", "c6"]]))).toEqual(["l5.s4.round1Text", "l5.s4.round1Prompt"]);
+  });
+
+  it("Screen 4: every hazard diagnosis in every round has the fault paragraph, its prompt and its frame", () => {
+    const want: Record<string, [Key, "board" | "led"]> = {
+      shorted: ["l5.s2.test.promptCutoff", "board"],
+      unprotected: ["l5.s2.test.promptCutoff", "led"],
+      shortedOff: ["l5.s2.test.promptBeforePower", "board"],
+      unprotectedOff: ["l5.s2.test.promptBeforePower", "led"],
+      flipUnprotected: ["l5.s2.test.promptBeforeFlip", "led"],
+    };
+    for (const r of [0, 1, 2]) {
+      const seen = new Set<string>();
+      const boards: Lesson[] = [];
+      for (const closeClip of [false, true])
+        for (const off of [false, true])
+          for (const flipped of [false, true]) {
+            let s = round(r);
+            if (r === 0 && closeClip) s = step(s, clip("plus"));
+            if (s.s4.roundDone) continue;
+            if (off) s = step(s, sw);
+            boards.push(go(s, [[s.board.ends.jmpA!, "L+1"]]));
+            let led = go(s, [[s.board.ends.ledA!, "L+2"], [s.board.ends.ledB!, "L-2"]]);
+            if (flipped) led = step(led, flip);
+            boards.push(led);
+          }
+      for (const s of boards) {
+        const d = s4Diagnosis(s)!;
+        if (!(d in want)) continue;
+        seen.add(d);
+        const v = s4View(s);
+        expect(v.text, `round ${r + 1} ${d}`).toBe(T("l5.s2.test.textHazard"));
+        expect(v.prompt, `round ${r + 1} ${d}`).toBe(T(want[d][0]));
+        expect(v.zone, `round ${r + 1} ${d}`).toBe(want[d][1]);
+        expect(wiringFault(s.board)).not.toBeNull();
+      }
+      // Round 1 is dealt with the plus clip on plastic and closing it lights the round: nothing can trip there.
+      expect([...seen].sort(), `round ${r + 1}`).toEqual(Object.keys(want).filter((d) => r > 0 || (d !== "shorted" && d !== "unprotected")).sort());
+    }
+  });
+
+  it("Screen 5 layout B, Astra: switch off, h6 to R+1, Show hint says the fault hint and latches assisted", () => {
+    let s = step(toS5("B"), sw);
+    s = go(s, [["h6", "R+1"]]);
+    expect(wiringFault(s.board)).toEqual({ kind: "latent", hazard: "shorted" });
+    expect(instructionKeys(s)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforePower", "l5.s5.warnShortOff"]);
+    const h1 = step(s, hint);
+    expect(h1.live).toBe(T("l5.s5.hint1Hazard"));
+    expect(h1.attempt!.assisted).toBe(true);
+    expect(h1.hinted).toContain("B");
+    expect(instructionKeys(h1)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforePower", "l5.s5.warnShortOff", "l5.s5.hint1Hazard"]);
+    const h2 = step(h1, hint);
+    expect(h2.live).toBe(T("l5.s5.hint2Short"));
+    expect(s5Hint(h2)).toEqual({ level: 2, text: T("l5.s5.hint2Short"), check: "row" });
+    // Clearing the short with the switch still off: the usual stack, Hint 2 back in order (Check 1), said once.
+    const cleared = go(h2, [["R+1", "h6"]]);
+    expect(wiringFault(cleared.board)).toBeNull();
+    expect(instructionKeys(cleared)).toEqual(["l5.s5.text", "l5.s5.prompt", "l5.s5.neutralStillDark", "l5.s5.hint2Switch"]);
+    expect(count(cleared.live, T("l5.s5.hint2Switch"))).toBe(1);
+    expect(cleared.live.startsWith(changeLine(h2.board, cleared.board)!)).toBe(true);
+    expect(cleared.attempt!.assisted).toBe(true);
+    expect(cleared.hinted).toContain("B");
+    // Solved from here it is still an assisted result.
+    const done = run(cleared, [sw, ...FIX.B]);
+    expect(done.result?.outcome).toBe("assisted");
+  });
+
+  it("Screen 5 layout B, Astra: the reversed LED across the right rails, then More help names the resistor first", () => {
+    let s = toS5("B");
+    s = go(s, [["f3", "R+1"], ["f5", "R-1"]]);
+    expect(wiringFault(s.board)).toEqual({ kind: "flip", hazard: "unprotected" });
+    expect(instructionKeys(s)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforeFlip", "l5.s5.warnFlipUnprotected"]);
+    const h1 = step(s, hint);
+    expect(h1.live).toBe(T("l5.s5.hint1Hazard"));
+    const h2 = step(h1, hint);
+    expect(h2.live).toBe(T("l5.s5.hint2Unprotected"));
+    expect(s5Hint(h2)).toEqual({ level: 2, text: T("l5.s5.hint2Unprotected"), check: "led" });
+    expect(instructionKeys(h2)).not.toContain("l5.s5.hint2Led");
+    // The flip made anyway trips the cutoff; the switch then cuts it: the same hint through all three, not said again.
+    const tripped = step(h2, flip);
+    expect(instructionKeys(tripped)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptCutoff", "l5.s5.rejectUnprotected", "l5.s5.hint2Unprotected"]);
+    expect(tripped.live).not.toContain(T("l5.s5.hint2Unprotected"));
+    const off = step(tripped, sw);
+    expect(instructionKeys(off)).toEqual(["l5.s2.test.textHazard", "l5.s2.test.promptBeforePower", "l5.s5.warnUnprotectedOff", "l5.s5.hint2Unprotected"]);
+    expect(off.live).not.toContain(T("l5.s5.hint2Unprotected"));
+  });
+
+  it("an open Hint 1 changes with the fault, is said once each time it changes, and never when it does not", () => {
+    for (const id of VARIANT_IDS) {
+      const s = step(toS5(id), hint);
+      expect(s.live).toBe(T("l5.s5.hint1"));
+      const jmp = s.board.ends.jmpA!;
+      const rail = shortRail(s);
+      const short = go(s, [[jmp, rail]]);
+      expect(wiringFault(short.board)?.hazard, id).toBe("shorted");
+      expect(s5Hint(short)!.text).toBe(T("l5.s5.hint1Hazard"));
+      expect(count(short.live, T("l5.s5.hint1Hazard"))).toBe(1);
+      expect(short.live).not.toContain(T("l5.s5.hint1"));
+      // Another change while the fault stands: the warning again, the unchanged hint not.
+      const again = step(short, sw);
+      expect(wiringFault(again.board)).not.toBeNull();
+      expect(again.live).not.toContain(T("l5.s5.hint1Hazard"));
+      const cleared = go(again, [[rail, jmp]]);
+      expect(wiringFault(cleared.board)).toBeNull();
+      expect(s5Hint(cleared)!.text).toBe(T("l5.s5.hint1"));
+      expect(count(cleared.live, T("l5.s5.hint1"))).toBe(1);
+      expect(cleared.live.startsWith(changeLine(again.board, cleared.board)!)).toBe(true);
+      expect(cleared.attempt!.assisted).toBe(true);
+      expect(cleared.attempt!.hintLevel).toBe(1);
+    }
+  });
+
+  it("Screen 5 entry text and prompt: the fault's own while it stands, for a first, fresh and practice attempt", () => {
+    const first = toS5("A");
+    const fresh = run(solve(toS5("A")), [{ type: "deal" }], at(R.B));
+    const practice = run(solve(fresh), [{ type: "deal" }], at(R.C));
+    expect(new Set([first, fresh, practice].map(s5EntryText)).size).toBeGreaterThan(1);
+    for (const s of [first, fresh, practice]) {
+      const usual = s5EntryText(s);
+      expect(usual).not.toBe(T("l5.s2.test.textHazard"));
+      expect(s5Prompt(s)).toBe(T("l5.s5.prompt"));
+      const jmp = s.board.ends.jmpA!;
+      const rail = shortRail(s);
+      const short = go(s, [[jmp, rail]]);
+      const f = wiringFault(short.board)!;
+      expect(s5EntryText(short)).toBe(T("l5.s2.test.textHazard"));
+      expect(s5Prompt(short)).toBe(T(f.kind === "active" ? "l5.s2.test.promptCutoff" : "l5.s2.test.promptBeforePower"));
+      const back = go(short, [[rail, jmp]]);
+      expect(s5EntryText(back)).toBe(usual);
+      expect(s5Prompt(back)).toBe(T("l5.s5.prompt"));
+      expect(s5ObservationKey(back)).toBe("l5.s5.neutralStillDark");
+      expect(faultBanner(back)).toBeNull();
+    }
+  });
+
+  it("Screen 4 round 3 lit by its own fix says the beacon lit (Fable P3-4)", () => {
+    const s = step(round(2), flip);
+    expect(s.s4.roundDone).toBe(true);
+    expect(s4LineKey(s)).toBe("l5.s4.round3Success");
+    expect(s.live).toBe(`${T("l5.status.beaconLit")} ${T("l5.s4.round3Success")}`);
   });
 });

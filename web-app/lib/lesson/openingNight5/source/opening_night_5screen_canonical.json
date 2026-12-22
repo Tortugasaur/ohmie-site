@@ -627,7 +627,7 @@
         {
           "id": "l5.s2.test.textChanged",
           "role": "teaching_page",
-          "new": "The board changed from the starting wiring. Follow the checks to restore a safe, lit loop."
+          "new": "The board changed from the starting wiring. Follow the prompt below to restore a safe, lit loop."
         },
         {
           "id": "l5.s2.test.textHazard",
@@ -987,7 +987,7 @@
         {
           "id": "l5.s4.round2Text",
           "role": "teaching_page",
-          "new": "Second fault: Bare copper and LED clues look fine. Move the off-row jumper into the shared five-hole strip."
+          "new": "Second fault: Switch and bare copper contacts look fine. Move the off-row jumper into the shared five-hole strip."
         },
         {
           "id": "l5.s4.round2Prompt",
@@ -1102,17 +1102,17 @@
         {
           "id": "l5.s5.warnUnprotectedOff",
           "role": "bench_explanation",
-          "new": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line first."
+          "new": "No series resistor protects the LED. Real AA cells have no cutoff and can damage it, so put the resistor in line first."
         },
         {
           "id": "l5.s5.warnShortOff",
           "role": "bench_explanation",
-          "new": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat, so remove it first."
+          "new": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat under power, so remove it first."
         },
         {
           "id": "l5.s5.warnFlipUnprotected",
           "role": "bench_explanation",
-          "new": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line before flipping."
+          "new": "No series resistor protects the LED. Real AA cells have no cutoff and can damage it, so put the resistor in line before flipping."
         },
         {
           "id": "l5.s5.showHintBtn",
@@ -1128,6 +1128,11 @@
           "id": "l5.s5.hint1",
           "role": "bench_explanation",
           "new": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes."
+        },
+        {
+          "id": "l5.s5.hint1Hazard",
+          "role": "bench_explanation",
+          "new": "Hint 1: Clear the wiring fault first before flipping parts or restoring power. Then return to checks 1 through 4."
         },
         {
           "id": "l5.s5.hint2Switch",
@@ -1147,7 +1152,17 @@
         {
           "id": "l5.s5.hint2Led",
           "role": "bench_explanation",
-          "new": "Hint 2: Check 4 fails. Verify the series resistor stays in line and match the LED longer leg toward battery plus."
+          "new": "Hint 2: Check 4 fails. Confirm the series resistor is in line first, then check that the LED longer leg faces plus."
+        },
+        {
+          "id": "l5.s5.hint2Short",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 3 fails. Remove the direct metal path between the plus and minus rails before restoring power."
+        },
+        {
+          "id": "l5.s5.hint2Unprotected",
+          "role": "bench_explanation",
+          "new": "Hint 2: Check 4 fails. Put the series resistor in line with the LED first before flipping or restoring power."
         },
         {
           "id": "l5.s5.solvedUnaided",
