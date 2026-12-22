@@ -10,6 +10,7 @@ import { L2 } from "@/lib/lesson/insideWire5/contract";
 import {
   BENCH,
   CALLOUTS,
+  holderCallout,
   GAP,
   INSPECT,
   LENS,
@@ -53,7 +54,7 @@ import {
   type ClipPos,
   type Lesson,
 } from "@/lib/lesson/insideWire5/lesson";
-import { Bulb, COLORS, Callout, GlowDefs, Rocker, Stage, Wire, at } from "@/components/lesson/instantLoop5/art";
+import { Bulb, COLORS, Callout, GlowDefs, Rocker, Stage, Wire, at, useStageScale } from "@/components/lesson/instantLoop5/art";
 import { BulbStamp, ClipPart, Cutaway, ExtWire, Holder, Lead, Nook, ProbeArt, SHAPE, SampleArt, SideView, Teaser, bowAt } from "./art";
 
 const hit = (box: Box) => {
@@ -314,7 +315,7 @@ export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson;
         </g>
       ) : null}
 
-      <Callout {...CALLOUTS.holder} title={L2["l2.canvas.batteryPack"]} />
+      <HolderCallout />
       <Callout {...CALLOUTS.switch} title={bench.switchClosed ? L2["l2.canvas.switchOn"] : L2["l2.canvas.switchOff"]} />
       {screen === "s1" ? (
         <>
@@ -326,4 +327,9 @@ export function Bench({ state, label, reduced, lockedBy, act }: { state: Lesson;
       {hasProbe && !solved ? <Callout {...CALLOUTS.probe} title={L2["l2.canvas.coverProbe"]} /> : null}
     </Stage>
   );
+}
+
+/** The holder's name tag, placed for the stage scale it is drawn at. */
+function HolderCallout() {
+  return <Callout {...holderCallout(useStageScale())} title={L2["l2.canvas.batteryPack"]} />;
 }

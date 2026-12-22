@@ -45,6 +45,11 @@
 .iw5-root .iw5-stamp[data-stamp="lit"] { color: #8A5A00; }
 .iw5-root .iw5-inspect { padding: 2px 5px; }
 .iw5-root .iw5-inspect .iw5-cell-name { font-size: 13px; line-height: 1.1; }
+/* Smallest desktop window: the inspect cells are 96 px wide, so their two-line names step down to stay inside. */
+@media (max-width: 1023px) {
+  .iw5-root .iw5-inspect { padding: 1px 2px; }
+  .iw5-root .iw5-inspect .iw5-cell-name { font-size: 12px; }
+}
 .iw5-root .iw5-inspect[data-seen="true"]:not([aria-pressed="true"]) { border-style: solid; border-color: #8FD45E; }
 @media (min-width: 1400px) and (min-height: 760px) {
   .iw5-root .iw5-cell-name { font-size: 14px; }

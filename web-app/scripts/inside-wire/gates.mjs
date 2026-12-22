@@ -40,12 +40,30 @@
 //                            a set explored and skipped unsolved never returns as unseen (apart from the solved skip),
 //                            practice after three skipped solves cites no score, three sets then practice across
 //                            Replay, session best never lowered
+//   live-repeats             a repeated Check or probe press changes the live region again, so the same line is
+//                            announced each time; a rejected Check plays its own sound
+//   s2-step-focus-*          a Screen 2 step change (pointer and keyboard) moves focus to the named step and leaves
+//                            the live region empty, so nothing is said twice
+//   s2-focus-rings-*         keyboard-only 3 px solid focus rings on the Predict / Why options and the reconcile
+//                            choices at 1x, no ring after a mouse click, in normal and forced colours
+//   locked-controls-described  every locked stage control and the locked Screen 5 Check name their lock line
+//   s4-static-labels-and-locks, s4-animated-label
+//                            reduced motion: the Professor button reads Trace, Next, Hand over across its three
+//                            presses (the animated check keeps one label); after the hand-over the lock line follows
+//                            the state (lit only, probed only, neither)
+//   s5-skipped-exhausted, s5-skipped-after-mastery
+//                            the skipped recap lines when no unseen set is left or the best is already unaided
+//   s2-narrow-short-*        the narrow rail (960 to 1100 wide) at 640 to 680 tall on Screen 2, in normal, forced and
+//                            forced dark colours: no rail overflow, nothing clipped
+//   s4-detour-fit-*          every Screen 4 detour state at 960 to 1280 wide and 640 to 800 tall, in the same three
+//                            colour modes: the rail fits with the probe note on show
 //   assets-audio-icon        every lesson sound is served and decodes, sounds are fetched only with Sound on, the app
 //                            icon is a real 128 px PNG (needs public/curriculum and public/brand, which are local,
 //                            git-ignored assets: link them from the main checkout)
 //   tick-*                   two actions in one tick, double clicks, solved bench locks
 //   keyboard-run             the whole lesson with Tab, Space, Enter and arrows only
-//   tour-*                   full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768 (also
+//   tour-*                   full playthroughs at 960x640 (the smallest desktop window, also forced dark), 1024x640
+//                            forced, 1024x740, 1280x640 (normal, reduced, forced, forced+reduced), 1024x768 (also
 //                            forced), 1280x681 forced, 1280x690, 1280x700 and 1024x700 forced dark, 1366x706 forced,
 //                            1440x719, 1280x720 (also forced), 1366x768, 1280x800 (also forced), 1280x970 and 1440x900
 //                            (also forced):
@@ -313,7 +331,7 @@ function driver(page, { reduced = false } = {}) {
         pairText: txt(".il5-pair"),
         promptDone: q(".il-prompt")?.dataset.done ?? null,
         guessChip: txt(".il-guess-chip"),
-        prompt: q(".il-prompt") ? [...q(".il-prompt").childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim() : null,
+        prompt: q(".il-prompt") ? [...q(".il-prompt").childNodes].filter((n) => !(n.nodeType === 1 && n.classList.contains("il-prompt-mark"))).map((n) => n.textContent).join("").trim() : null,
         h1: all("h1").map((e) => e.textContent.trim()),
         skip: !!q('[data-action="skip"]'),
         radios: all('.il-options input[type="radio"]').map((e) => e.checked),
@@ -628,9 +646,14 @@ async function probeTargetChecks(t, page, where) {
   t.ok(inside(m.housing, 0.5), `${where}: the probe control contains the whole tester housing`, JSON.stringify([m.btn, m.housing]));
   t.ok(inside(m.lamp, 0.5) && m.cell.every((c) => inside(c, 0.5)), `${where}: the tester lamp (rays included) and its cell marks sit inside the control, never across its border`, JSON.stringify([m.btn, m.lamp]));
   t.ok(Math.abs(m.btn.w / m.scale - 120) <= 1.5 && m.btn.h >= 43.9 && m.btn.h / m.scale >= 45.5, `${where}: the probe control is 120 x 46 stage units and at least 44 px tall`, `${(m.btn.w / m.scale).toFixed(1)} x ${(m.btn.h / m.scale).toFixed(1)} units, ${m.btn.w.toFixed(1)} x ${m.btn.h.toFixed(1)} px`);
-  if (m.side !== null) t.ok(m.side >= 11.5, `${where}: the probe control is at least 11.6 px below the close-up panel and never touches it`, `${m.side.toFixed(1)} px`);
-  if (m.rack.length) t.ok(Math.min(...m.rack) >= 11.5, `${where}: the probe control is at least 11.6 px below the rack`, `${Math.min(...m.rack).toFixed(1)} px`);
-  t.ok(m.clips.every((c) => c.gap >= 11.9), `${where}: the probe control is at least 12 px clear of both clip controls`, JSON.stringify(m.clips));
+  // From 1024 wide up (stage scale 0.69 or more) the tester keeps the clearances measured there: 11.6 px above, 12 px to
+  // the clips. On the smallest desktop window (960 wide) every 44 px target is taller in stage units, so the floor is
+  // the 8 px clearance every pair of controls keeps.
+  const [above, toClips] = m.scale >= 0.69 ? [11.5, 11.9] : [8, 8];
+  const [aboveName, clipsName] = m.scale >= 0.69 ? ["11.6", "12"] : ["8", "8"];
+  if (m.side !== null) t.ok(m.side >= above, `${where}: the probe control is at least ${aboveName} px below the close-up panel and never touches it`, `${m.side.toFixed(1)} px`);
+  if (m.rack.length) t.ok(Math.min(...m.rack) >= above, `${where}: the probe control is at least ${aboveName} px below the rack`, `${Math.min(...m.rack).toFixed(1)} px`);
+  t.ok(m.clips.every((c) => c.gap >= toClips), `${where}: the probe control is at least ${clipsName} px clear of both clip controls`, JSON.stringify(m.clips));
   t.ok(m.border === "solid" || m.border === "dashed", `${where}: the probe control shows button chrome`, m.border);
   const plusBoot = m.boots.find((b) => b.boot === "plus");
   const minusBoot = m.boots.find((b) => b.boot === "minus");
@@ -1343,7 +1366,7 @@ gate("s4-no-credit", {}, async ({ t, page, d, shot }) => {
   await d.clip("right");
   s = await d.snap();
   t.eq([s.lit, s.bulbLit, s.clips.right.pos, s.probeChip, s.probe.desc, s.probe.locked], [true, true, "tip", { reading: "none", text: PROBE_TEXT.none }, PROBE_TEXT.none, false], "lamp lit through both bare ends, cover still untested, probe ready");
-  t.eq([s.primary.ready, s.lock, s.prompt, s.promptDone, s.s4line, s.clips.right.locked, s.swLocked], [false, L("l2.s4.lockFixClip"), L("l2.s4.promptProbeCover"), "false", L("l2.s4.nudgeProbeCover"), false, false], "the lamp alone stays locked: the chip and the line ask for the cover probe");
+  t.eq([s.primary.ready, s.lock, s.prompt, s.promptDone, s.s4line, s.clips.right.locked, s.swLocked], [false, L("l2.s4.lockProbeCover"), L("l2.s4.promptProbeCover"), "false", L("l2.s4.nudgeProbeCover"), false, false], "the lamp alone stays locked: the chip and the line ask for the cover probe");
   t.has(s.live, L("l2.s4.nudgeProbeCover"), "the cover probe nudge is announced");
   await d.primary();
   t.eq((await d.snap()).screen, "s4", "locked Continue does nothing with the lamp lit and the cover unprobed");
@@ -1424,7 +1447,7 @@ gate("s4-clean-reduced", { reduced: true }, async ({ t, page, d, shot }) => {
   // Test 2 alone: the learner's cover probe, lamp dark. Still locked.
   await d.probe();
   s = await d.snap();
-  t.eq([s.probeChip, s.lit, s.primary.ready, s.prompt, s.s4line, s.lock], [{ reading: "dark", text: PROBE_TEXT.dark }, false, false, L("l2.s4.prompt"), null, L("l2.s4.lockFixClip")], "the cover probe alone stays locked: the chip still asks for the right clip");
+  t.eq([s.probeChip, s.lit, s.primary.ready, s.prompt, s.s4line, s.lock], [{ reading: "dark", text: PROBE_TEXT.dark }, false, false, L("l2.s4.prompt"), null, L("l2.s4.lockLightLamp")], "the cover probe alone stays locked: the chip still asks for the right clip and the lock line for the lamp");
   await d.primary();
   t.eq((await d.snap()).screen, "s4", "locked Continue does nothing after the probe alone");
   await d.clip("right");

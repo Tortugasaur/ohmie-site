@@ -657,11 +657,12 @@ export function InsideWire5Lesson() {
 
 function Prompt({ text, done = false, id }: { text: string; done?: boolean; id?: string }) {
   return (
-    <p className="il-prompt" id={id} data-done={done ? "true" : "false"}>
+    <p className="il-prompt" data-done={done ? "true" : "false"}>
       <span aria-hidden="true" className="il-prompt-mark">
         {done ? "✓" : "→"}
       </span>
-      {text}
+      {/* The id sits on the words alone, so a control described by this line never reads the mark. */}
+      <span id={id}>{text}</span>
     </p>
   );
 }

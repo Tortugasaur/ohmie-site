@@ -1,9 +1,12 @@
+import { calloutBox } from "@/lib/lesson/instantLoop5/geometry";
 // Inside the Wire five screens: every stage control is a 44 px target (48 px for the switch), inside the stage, and at
 // least 8 px clear of every other control on its screen, at each stage scale the supported windows produce.
 import { describe, expect, it } from "vitest";
 import {
   BENCH,
+  CALLOUTS,
   CHECK_SCALES,
+  holderCallout,
   CUTAWAY,
   GAP,
   HIT_CLEAR_PX,
@@ -65,6 +68,18 @@ describe("stage controls", () => {
       });
     }
   }
+});
+
+describe("holder name tag", () => {
+  it("stays clear of every panel cell at every checked scale, and in its own place from 1024 wide up", () => {
+    for (const scale of CHECK_SCALES) {
+      const box = calloutBox(holderCallout(scale), scale);
+      for (const cell of [...TRAY, ...RACK, ...INSPECT]) expect(boxesOverlap(box, cellBox(cell, scale)), `scale ${scale}`).toBe(false);
+      expect(box.top >= 0 && box.left >= 0, `scale ${scale}`).toBe(true);
+      if (scale >= 0.7) expect(holderCallout(scale), `scale ${scale}`).toEqual(CALLOUTS.holder);
+      else expect(box.right, `scale ${scale}`).toBeLessThanOrEqual(PANEL.left - 4);
+    }
+  });
 });
 
 describe("stage layout", () => {

@@ -3,6 +3,7 @@
 // and one test gap on the return side, bridged by a wire or a sample between two clips. One interior panel inside the
 // loop holds the screen's own view: contact lens, sample tray, wire cutaway, inspection close-up or cable rack.
 
+import { calloutBox } from "@/lib/lesson/instantLoop5/geometry";
 import type { ClipId, ClipPos, ScreenId } from "./lesson";
 
 export interface Pt {
@@ -162,5 +163,14 @@ export const CALLOUTS = {
   copper: { x: 598, y: 382, w: 124, to: { x: 580, y: 436 } },
   jacket: { x: 372, y: 392, w: 112, to: { x: 440, y: 432 } },
 } as const;
+
+/** The holder's name tag sits under the holder. Labels never draw under their minimum size, so on the smallest desktop
+ * window (960 wide) the tag grows wide enough to reach the first panel cell; there it slides left, across the return
+ * wire, until it stands 5 clear of the panel. */
+export function holderCallout(scale: number): { x: number; y: number; w: number } {
+  const under = calloutBox(CALLOUTS.holder, scale);
+  if (under.right <= PANEL.left - 1) return CALLOUTS.holder;
+  return { ...CALLOUTS.holder, x: PANEL.left - 5 - (under.right - under.left) };
+}
 
 export const polylineD = (points: readonly Pt[]): string => points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
