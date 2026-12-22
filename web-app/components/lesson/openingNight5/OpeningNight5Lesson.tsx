@@ -144,6 +144,9 @@ export function OpeningNight5Lesson() {
       setDepthOpen(false);
     } else if (after.s2.step !== before.s2.step) focusStep.current = true;
     else if (s5Solved && hadFocus.current) focusHeading.current = true;
+    // A lit Screen 2 test or guided round locks the part just pressed, and a new round turns the pressed footer
+    // button into a locked Continue: focus goes to the heading rather than stay on a dead control.
+    else if (hadFocus.current && ((after.screen === "s4" && (after.s4.round !== before.s4.round || (after.s4.roundDone && !before.s4.roundDone))) || (after.screen === "s2" && after.s2.tested && !before.s2.tested))) focusHeading.current = true;
 
     // Sound. A fix that leaves the beacon dark makes the same plain part sound as any other move: no praise.
     const play = (file: string) => playSoundFile(file, 0.6);
@@ -204,13 +207,16 @@ export function OpeningNight5Lesson() {
   // flip and the switch while the first test is still to be made. Only the bench moves, never the page, by the least
   // that shows the target, at once (no animated scroll), and focus stays where it is.
   const s2FirstTest = state.screen === "s2" && state.s2.step === "test" && !state.s2.seenDark;
-  const benchTarget = `${benchView}|${mode}|${state.s3.visited}|${state.s4.modelStep}|${s2FirstTest}|${s4View(state).zone ?? ""}|${s5Hint(state)?.check ?? ""}`;
+  // Screen 4 round 3 frames the LED and asks for the Flip LED tile, which sits in the dock.
+  const s4AsksFlip = state.screen === "s4" && state.s4.round === 2 && s4View(state).diagnosis === "clean";
+  const FOCUS_MARGIN = 6;
+  const benchTarget = `${benchView}|${mode}|${state.s3.visited}|${state.s4.modelStep}|${s2FirstTest}|${s4AsksFlip}|${s4View(state).zone ?? ""}|${s5Hint(state)?.check ?? ""}`;
   useLayoutEffect(() => {
     const bench = benchRef.current;
     if (!bench || bench.scrollHeight <= bench.clientHeight + 1) return;
     const zoneEl = bench.querySelector(".on5-view .on5-zone");
     const spot = bench.querySelector('.on5-view [data-check][data-state="current"]');
-    const targets = [zoneEl, spot, ...(s2FirstTest ? [bench.querySelector('.on5-view [data-control="flip"]'), bench.querySelector('.on5-view [data-control="switch"]')] : [])].filter((e): e is Element => !!e);
+    const targets = [zoneEl, spot, ...(s2FirstTest ? [bench.querySelector('.on5-view [data-control="flip"]'), bench.querySelector('.on5-view [data-control="switch"]')] : []), ...(s4AsksFlip ? [bench.querySelector('.on5-view [data-control="flip"]')] : [])].filter((e): e is Element => !!e);
     if (targets.length === 0) return;
     const frame = bench.getBoundingClientRect();
     const MARGIN = 10;
@@ -222,8 +228,30 @@ export function OpeningNight5Lesson() {
     let top = bench.scrollTop;
     if (want.bottom > top + bench.clientHeight - MARGIN) top = want.bottom - bench.clientHeight + MARGIN;
     if (want.top < top + MARGIN) top = want.top - MARGIN;
+    // Keyboard focus inside the bench wins over the frame: the focused part is never scrolled out of view.
+    const focused = document.activeElement;
+    if (focused && focused !== bench && bench.contains(focused)) {
+      const f = span([focused.getBoundingClientRect()]);
+      if (f.bottom - f.top <= bench.clientHeight - 2 * FOCUS_MARGIN) {
+        if (f.bottom > top + bench.clientHeight - FOCUS_MARGIN) top = f.bottom - bench.clientHeight + FOCUS_MARGIN;
+        if (f.top < top + FOCUS_MARGIN) top = f.top - FOCUS_MARGIN;
+      }
+    }
     bench.scrollTop = Math.max(0, top);
-  }, [benchTarget, s2FirstTest]);
+  }, [benchTarget, s2FirstTest, s4AsksFlip]);
+
+  // The scrolling bench marks itself while more lies below (openingNight5.css draws the edge).
+  const markMore = useCallback(() => {
+    const bench = benchRef.current;
+    if (!bench) return;
+    const more = bench.scrollHeight > bench.clientHeight + 1 && bench.scrollTop + bench.clientHeight < bench.scrollHeight - 4;
+    if ((bench.dataset.more === "true") !== more) bench.dataset.more = String(more);
+  }, []);
+  useLayoutEffect(() => {
+    markMore();
+    window.addEventListener("resize", markMore);
+    return () => window.removeEventListener("resize", markMore);
+  });
 
   useLayoutEffect(() => {
     if (!depthOpen) return;
@@ -288,7 +316,7 @@ export function OpeningNight5Lesson() {
   );
 
   const benchPane = (
-    <div className="on5-bench" ref={benchRef} data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
+    <div className="on5-bench" ref={benchRef} onScroll={markMore} data-screen={screen} data-view={fortView ? "fort" : "board"} data-dark={fortView && !lit ? "true" : "false"}>
       <div className="on5-stage" style={stageStyle} data-mode={mode}>
         <div className="on5-view" key={fortView ? "fort" : "board"}>
           {fortView ? <FortEntrance lit={lit} switchOn={state.s1.switchOn} onSwitch={screen === "s1" ? () => act({ type: "toggleSwitch" }) : undefined} label={`${paneAria}. ${pill}.`} switchLabel={SWITCH_NAME[screen]} /> : board(false)}
@@ -641,7 +669,7 @@ export function OpeningNight5Lesson() {
         </div>
         <span className="sio-qa-tag">{L5["l5.runner.qaBadge"]}</span>
         {skipButton}
-        <button type="button" className="sio-icon-btn" aria-pressed={!sfxMuted} aria-label={sfxMuted ? L5["l5.runner.soundOnAria"] : L5["l5.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
+        <button type="button" className="sio-icon-btn" aria-label={sfxMuted ? L5["l5.runner.soundOnAria"] : L5["l5.runner.soundOffAria"]} onClick={() => progress.toggleSound()}>
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
         </button>
       </header>

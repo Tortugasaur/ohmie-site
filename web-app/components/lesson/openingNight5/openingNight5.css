@@ -24,14 +24,17 @@
   background-size: 22px 22px;
   overflow: hidden;
 }
-.on5-view { position: absolute; inset: 0; animation: on5-fade 450ms ease-out; }
+.on5-view { position: absolute; inset: 0; animation: on5-fade 220ms ease-out; }
 .on5-svg { display: block; width: 100%; height: 100%; }
 .on5-top { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
 .on5-top .il-pill[data-cutoff="true"] { border-color: #B4541A; }
-.on5-inspect { position: absolute; z-index: 2; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 9px 18px; font-size: 15px; white-space: nowrap; }
+/* Centred by layout, never by transform: the shared button's pressed transform then moves it 2 px, not half its
+   width, and it changes place between views with nothing to animate (review c935d0c, Darren). */
+.on5-inspect { position: absolute; z-index: 2; left: 0; right: 0; width: max-content; margin-inline: auto; bottom: 12px; min-height: 44px; padding: 9px 18px; font-size: 15px; white-space: nowrap; }
+.on5-inspect[aria-pressed="true"] { background: #E3F1F9; border-color: #12658C; color: #0B4A68; box-shadow: inset 0 2px 0 #12658C; }
 /* Close-up: the toggle moves off the wire lanes along the bottom, to the clear band above the board (wide) or
    between the board and the dock (stacked). */
-.on5-bench[data-view="board"] .on5-inspect { left: auto; bottom: auto; transform: none; right: 14px; top: 0; }
+.on5-bench[data-view="board"] .on5-inspect { left: auto; bottom: auto; margin-inline: 0; right: 14px; top: 0; }
 .on5-bench[data-view="board"] .on5-stage[data-mode="stacked"] .on5-inspect { top: 72.8%; }
 /* Wide: the band above the board is 44 units, and the stage is drawn a shade under full size from 1226 to 1263 px, so
    a 44 px button there touched the board's edge. It stands in the dock column instead, under the status pill and
@@ -58,7 +61,7 @@
 .on5-holder > rect { fill: #5B616B; stroke: #3C3C3C; stroke-width: 1.5; }
 .on5-cell { fill: #FAF9F5; stroke: #3C3C3C; stroke-width: 1.5; }
 .on5-wire { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-.on5-wire[data-lead="plus"], .on5-jacket[data-lead="plus"], .on5-rail-line[data-lead="plus"] { stroke: #E8902E; }
+.on5-wire[data-lead="plus"], .on5-jacket[data-lead="plus"], .on5-rail-line[data-lead="plus"] { stroke: #C26B0A; } /* 3.4:1 on the mat, 3.7:1 on the board face */
 .on5-wire[data-lead="minus"], .on5-jacket[data-lead="minus"], .on5-rail-line[data-lead="minus"] { stroke: #4A4F57; }
 /* The return side reads as a double stroke: a light core along the slate wire. */
 .on5-wire-core { fill: none; stroke: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -91,7 +94,8 @@
 .on5-rocker[data-on="true"] .on5-rocker-key { fill: #9ED8A0; }
 .on5-turn { fill: none; stroke: #3C3C3C; stroke-width: 2; stroke-linecap: round; }
 .on5-zone { fill: none; stroke: #12658C; stroke-width: 2.5; stroke-dasharray: 10 6; pointer-events: none; animation: on5-fade 200ms ease-out; }
-.on5-zone[data-tone="soft"] { stroke: #2EA8E6; }
+/* 3.4:1 on the mat and 3.7:1 on the board face (the old #2EA8E6 was 2.3:1). */
+.on5-zone[data-tone="soft"] { stroke: #1787C6; }
 
 /* Controls */
 .on5-hit { cursor: pointer; outline: none; }
@@ -104,7 +108,7 @@
 [data-control] > .on5-hit-box, .on5-static > .on5-plate { fill: #FAF9F5; stroke: #CFC8B8; stroke-width: 1.5; }
 [data-control][aria-disabled="true"] > .on5-hit-box { fill: #EFEBE2; stroke-dasharray: 4 3; }
 /* Hover never replaces the keyboard focus ring. */
-.on5-cell-hit:not([aria-disabled="true"]):not(:focus-visible):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; }
+@media (hover: hover) { .on5-cell-hit:not([aria-disabled="true"]):not(:focus-visible):hover > .on5-ring { stroke: #B9B2A3; stroke-width: 1.5; } }
 .on5-cell-hit:focus-visible > .on5-ring { stroke: #12658C; stroke-width: 2.5; }
 .on5-spot-disc { fill: #FAF9F5; stroke: #12658C; stroke-width: 2; }
 .on5-spot[data-state="current"] .on5-spot-disc { fill: #12658C; }
@@ -207,7 +211,7 @@
   /* 3 px for the stage's own border, so the drawing inside is the full 672 px. */
   .on5-root[data-mode="stacked"] .on5-stage { width: min(100cqw, calc(var(--on5-w) * 1px + 3px)); }
   /* The entrance: Inspect stays in the first screenful, top right, over the night sky. */
-  .on5-root[data-mode="stacked"] .on5-bench[data-view="fort"] .on5-inspect { left: auto; bottom: auto; transform: none; right: 14px; top: 12px; }
+  .on5-root[data-mode="stacked"] .on5-bench[data-view="fort"] .on5-inspect { left: auto; bottom: auto; margin-inline: 0; right: 14px; top: 12px; }
 }
 /* Short windows with the narrow rail (316 px, up to 1263 px of window): the rail's text sets a little tighter, so the
    fullest cards (Screen 2 Predict, Screen 3 with Engineering depth open) fit with no scroll. Targets stay 44 px.
@@ -253,12 +257,26 @@
   .on5-root .il5-step[data-step="explain"]:not([data-picked="true"]) .il-stem { line-height: 1.25; }
   .on5-root .il5-step[data-step="explain"]:not([data-picked="true"]) ~ .il-depth-locked { padding-top: 2px; }
 }
+/* Under 960 px of window (a zoomed desktop window: 150% of 1280, 200% of 1440) the shared shell goes to one column
+   and lets the page scroll. The lesson follows it: the stacked stage takes the full width at its own height, so tiles
+   stay near full size and the status pill keeps its clearances, and the rail comes under it. */
+@media (max-width: 959px) {
+  .on5-root .sio-main, .on5-root[data-mode="stacked"] .sio-main { grid-template-columns: 1fr; }
+  .on5-root .sio-bench-pane { height: auto; min-height: 0; }
+  .on5-root .on5-bench, .on5-root[data-mode="stacked"] .on5-bench { display: block; container-type: inline-size; overflow: visible; }
+  .on5-root .on5-stage, .on5-root[data-mode="stacked"] .on5-stage { width: min(100cqw, calc(var(--on5-w) * 1px + 3px)); margin-inline: auto; }
+}
+/* A scrolling bench with more below says so: a soft edge along its bottom until the end is reached. */
+.on5-bench[data-more="true"]::after { content: ""; position: sticky; bottom: 0; grid-area: 1 / 1; align-self: end; justify-self: stretch; height: 16px; background: linear-gradient(transparent, rgba(60, 52, 36, 0.22)); pointer-events: none; z-index: 3; }
+.on5-bench[data-more="true"] > .on5-stage { grid-area: 1 / 1; }
+@media (forced-colors: active) { .on5-bench[data-more="true"]::after { background: none; border-bottom: 3px dashed CanvasText; } }
 @media (prefers-reduced-motion: reduce) {
   .on5-view, .on5-zone, .on5-root .il-feedback[data-still="true"], .on5-root .on5-refusal { animation: none; }
 }
 @media (forced-colors: active) {
   .on5-stage { background: Canvas; border-color: CanvasText; forced-color-adjust: none; }
   .on5-stage .il-pill, .on5-stage .il-chip, .on5-inspect { forced-color-adjust: auto; }
+  .on5-inspect[aria-pressed="true"] { border: 2px solid Highlight; box-shadow: inset 0 0 0 2px Highlight; }
   .on5-stage .on5-tip, .on5-stage [data-lifted="true"] .on5-tip { fill: Canvas; stroke: CanvasText; }
   .on5-inset { background: Canvas; border-color: CanvasText; }
   .on5-static > .on5-plate { fill: Canvas; stroke: CanvasText; }
