@@ -1894,16 +1894,16 @@ describe("sixth repair: series before any return, truthful Screen 4 chips and li
 
   it("a return sent to a rail without the battery is named as that, not as a row error (Fable e6256)", () => {
     const off = s4Board(null, ["c3", "c5"], ["e5", "z5"]);
-    expect([s4Gap(off.bench), s4PromptKey(off), s4LineKey(off)]).toEqual(["unpoweredReturn", "l4.s4.promptPoweredRails", null]);
+    expect([s4Gap(off.bench), s4PromptKey(off), s4LineKey(off)]).toEqual(["unpoweredReturn", "l4.s4.promptCloseLoop", null]);
     const on = step(off, SWITCH);
-    expect([s4PromptKey(on), s4LineKey(on)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
+    expect([s4PromptKey(on), s4LineKey(on)]).toEqual(["l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn"]);
     expect(on.live).toContain(L4["l4.s4.wrongUnpoweredReturn"]);
     // The move the line names, with the switch on: the rail end goes to the left minus rail and the beacon lights.
     expect(run(on, [{ type: "moveEnd", part: "jumper1", end: "b" }, tap("x5")]).s4.done).toBe(true);
     // The far plus rail gets the same line. A part leg sitting in a far rail with no jumper is one missing end: the
     // return end is named, and the chip closes the loop (ninth repair, Leo e6468).
     const farPlus = step(s4Board(null, ["c3", "c5"], ["e5", "y5"]), SWITCH);
-    expect([s4PromptKey(farPlus), s4LineKey(farPlus)]).toEqual(["l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn"]);
+    expect([s4PromptKey(farPlus), s4LineKey(farPlus)]).toEqual(["l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturn"]);
     const legInRail = step(s4Board(null, ["c3", "z5"], ["e6", "e8"]), SWITCH);
     expect([s4Gap(legInRail.bench), s4PromptKey(legInRail), s4LineKey(legInRail)]).toEqual(["unpoweredReturnEnd", "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd"]);
     expect(run(legInRail, [{ type: "moveEnd", part: "led", end: "b" }, tap("x5")]).s4.done).toBe(true);
@@ -1990,7 +1990,7 @@ describe("sixth repair: series before any return, truthful Screen 4 chips and li
                 if (hole && stateOn({ ...placed, led: { a: hole, b: lb } }) === "cutoff") throw new Error(`longer leg to the resistor strip trips the cutoff: ${tag}`);
               }
             }
-            if (s4Gap(s.bench) === "unpoweredReturn" && chip === "l4.s4.promptPoweredRails" && jumper) {
+            if (s4Gap(s.bench) === "unpoweredReturn" && chip === "l4.s4.promptCloseLoop" && jumper) {
               const farEnd = ["RP", "RM"].includes(stripOf(jumper[0])) ? 0 : 1;
               const { jumper1: _lifted, ...rest } = placed;
               const hole = freeIn(rest, power.minus)!;

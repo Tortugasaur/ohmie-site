@@ -642,7 +642,8 @@ export function rowLineHolds(bench: Bench): boolean {
  *   unpoweredReturn  in series from battery plus, and a jumper takes the minus end to a rail without the battery
  *   unpoweredReturnEnd  in series from battery plus, and the minus end sits in a rail without the battery some other way
  *   unpoweredFeedEnd    in series back to battery minus, and the plus end sits in a rail without the battery
- *   unpoweredFeed    in series with neither free end on a battery rail, and one reaches a rail without the battery
+ *   unpoweredFeed    in series with neither free end on a battery rail, one reaches a rail without the battery, and
+ *                    the whole loop can be carried to the battery rails without a cutoff on the way
  *   return           the guided order (plus rail, resistor, LED longer leg) held by the two parts alone, with the
  *                    minus end not on the minus rail
  *   connect          the resistor comes off the plus rail and the LED's longer leg is free to join its strip
@@ -679,14 +680,19 @@ export function s4Gap(bench: Bench): S4Gap | null {
     const moved: Seated = onFar(seat.a) ? { a: minusHole, b: seat.b } : { a: seat.a, b: minusHole };
     return wiring({ ...bench.placed, [id]: moved }, bench.power!).kind === "lit";
   });
-  if (far(chain.minusEnd) && farReturn && !farMoveTrips(bench)) return "unpoweredReturn";
+  // A jumper across the two far rails: carried over to the battery rails it is a rail short, so no far-rail line of
+  // any kind is given and the board is only open (Leo e6516).
+  const farJoined = net(other.plus) === net(other.minus);
+  if (far(chain.minusEnd) && farReturn && !farJoined && !farMoveTrips(bench)) return "unpoweredReturn";
   // Never when one leg moved from a far rail to a battery rail would trip the cutoff: that board is only open.
   if (far(chain.plusEnd) || far(chain.minusEnd)) {
-    if (farMoveTrips(bench)) return "open";
+    if (farJoined || farMoveTrips(bench)) return "open";
     // One end already on its battery rail: only the other end is missing (Leo e6468).
     if (chain.plusEnd === plus && far(chain.minusEnd)) return "unpoweredReturnEnd";
     if (chain.minusEnd === minus && far(chain.plusEnd)) return "unpoweredFeedEnd";
-    return "unpoweredFeed";
+    // The rails line asks for the whole loop to be moved. Where that move, followed to its end, trips the cutoff or
+    // leaves the LED without its resistor (a junction on a far rail, say), the board is only open (Fable e6517).
+    return transferTrips(bench) ? "open" : "unpoweredFeed";
   }
   // The guided order has to stand on the parts alone: Screen 4's one jumper cannot feed the LED and return it too.
   return g?.led && guidedWiring({ ...bench, placed: { led, resistor } })?.led ? "return" : "open";
@@ -777,9 +783,10 @@ export function s4PromptKey(state: Lesson): L4Key {
       return "l4.s4.promptFlipLed";
     case "unpoweredReturnEnd":
     case "unpoweredFeedEnd":
-      // One series end is on its battery rail already and the other sits in a far rail: one connection closes the loop.
-      return "l4.s4.promptCloseLoop";
     case "unpoweredReturn":
+      // One series end is on its battery rail already and the other sits in a far rail, itself or through the return
+      // jumper: one connection closes the loop. The rails chip is kept for a loop with no end on the battery.
+      return "l4.s4.promptCloseLoop";
     case "unpoweredFeed":
       return "l4.s4.promptPoweredRails";
     case "return":
@@ -1034,7 +1041,38 @@ export function unpoweredLoop(bench: Bench): boolean {
   if (wiring(bench.placed, other).kind !== "lit" && wiring(flippedLed(bench.placed), other).kind !== "lit") return false;
   // Under the real battery the two parts still have to be in series, with their junction on neither battery rail:
   // a junction a jumper ties to the battery is no loop to move, it is an LED with nothing between it and the battery.
-  return seriesPair(bench) && !farMoveTrips(bench);
+  return seriesPair(bench) && !farMoveTrips(bench) && !transferTrips(bench);
+}
+/** The whole loop carried over to the battery rails, as the rails line asks: every resistor leg, LED leg and jumper
+ * end in a rail without the battery moved to a battery rail, like for like (plus to plus, minus to minus) or swapped,
+ * in any order. True when some stage of either transfer trips the cutoff or leaves the LED without its resistor.
+ * Every subset of those ends is a stage of some order, so every subset is tried. */
+export function transferTrips(bench: Bench): boolean {
+  if (!bench.power) return false;
+  const power = bench.power;
+  const other = otherPower(power);
+  const legs: Array<{ part: PartId; end: Leg; rail: StripId }> = [];
+  for (const part of PART_IDS) {
+    const seat = bench.placed[part];
+    if (!seat) continue;
+    for (const end of ["a", "b"] as const) {
+      const rail = stripOf(seat[end]);
+      if (rail === other.plus || rail === other.minus) legs.push({ part, end, rail });
+    }
+  }
+  if (legs.length === 0) return false;
+  const railHole = (rail: StripId): HoleId => `${rail === "LP" ? "w" : rail === "LM" ? "x" : rail === "RP" ? "y" : "z"}1` as HoleId;
+  for (const swapped of [false, true]) {
+    const to = (rail: StripId): StripId => ((rail === other.plus) !== swapped ? power.plus : power.minus);
+    for (let mask = 1; mask < 1 << legs.length; mask += 1) {
+      let placed = bench.placed;
+      legs.forEach(({ part, end, rail }, i) => {
+        if ((mask >> i) & 1) placed = { ...placed, [part]: { ...placed[part]!, [end]: railHole(to(rail)) } };
+      });
+      if (evaluate(placed, power, true).state === "cutoff" || noProtection({ ...bench, placed })) return true;
+    }
+  }
+  return false;
 }
 /** Moving one resistor leg, LED leg or jumper end from a rail without the battery to either battery rail would trip
  * the cutoff.
