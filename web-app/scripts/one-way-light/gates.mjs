@@ -3378,6 +3378,45 @@ for (const scheme of ["light", "dark"]) {
     await look("s4 Professor step 1", { outlines: LOCKED, rings: ["prof ring on switch", "prof ring on plusClip", "prof ring on minusClip"], shoot: true });
     await d.act("prof-trace");
     await look("s4 repair", { outlines: LIVE, rings: ["guide ring on led"], shoot: true });
+    // Keyboard focus on the LED: one focus mark, the same circle in the highlight colour and 3 px thick; the button
+    // draws no second box across the dome, and the thicker circle still keeps off the ring and the LED's head.
+    const system = await page.evaluate(() =>
+      Object.fromEntries(
+        ["Highlight", "ButtonText"].map((name) => {
+          const probe = document.createElement("span");
+          probe.style.color = name;
+          document.body.appendChild(probe);
+          const c = getComputedStyle(probe).color;
+          probe.remove();
+          return [name, c];
+        }),
+      ),
+    );
+    const ledFocus = () =>
+      page.evaluate(() => {
+        const btn = document.querySelector('[data-control="flip-led"]');
+        const ring = document.querySelector("svg.il-art .owl-led-outline");
+        const b = getComputedStyle(btn);
+        const r = getComputedStyle(ring);
+        return { focused: document.activeElement === btn && btn.matches(":focus-visible"), button: [b.outlineStyle, b.outlineColor, b.borderTopColor, b.boxShadow], stroke: r.stroke, width: parseFloat(r.strokeWidth), dash: r.strokeDasharray };
+      });
+    t.ok(await d.tabTo('[data-control="flip-led"]'), "s4 repair: Tab reaches the LED");
+    for (const [width, height] of [[960, 681], [1024, 768], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await d.settle(140);
+      const f = await ledFocus();
+      const at = `s4 repair, LED focused at ${width}x${height}`;
+      t.eq([f.focused, f.stroke, f.width, f.dash], [true, system.Highlight, 3, "none"], `${at}: the LED's outline is the focus mark, Highlight, 3 px, solid`);
+      t.ok(f.button[1] === "rgba(0, 0, 0, 0)" && f.button[2] === "rgba(0, 0, 0, 0)" && f.button[3] === "none", `${at}: the button draws no box of its own`, JSON.stringify(f.button));
+      const c = await clearanceProbe(page);
+      t.none(c.pairs.filter((p) => p.outline === "flip-led" && p.gap < MIN_CLEAR_PX).map((p) => `${p.obstacle} ${p.gap} px`), `${at}: the 3 px focus circle keeps ${MIN_CLEAR_PX} px from the ring, the dome, the rim, the clamp plates and marks`);
+      if (width === 1024) await shot("s4-repair-led-focused-1024x768");
+    }
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await page.keyboard.press("Tab");
+    await d.settle(140);
+    const after = await ledFocus();
+    t.eq([after.focused, after.stroke, after.width], [false, system.ButtonText, 2], "s4 repair: focus moved on, the LED's outline is ButtonText and 2 px again");
     await d.clip("plus");
     await d.clip("minus");
     await d.sw();

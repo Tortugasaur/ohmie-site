@@ -184,13 +184,16 @@ export const PART_RING: Record<PartId, { at: Pt; r: number }> = {
 /** A ring's stroke (frame units) and a control outline's stroke (CSS px, whatever the stage scale). */
 export const RING_STROKE = 3;
 export const OUTLINE_PX = 2;
+/** The LED's outline when it is the keyboard focus mark. */
+export const FOCUS_PX = 3;
 
 /**
  * Forced colours: the outline of the LED's own button (Screens 4 and 5) is drawn in the art, as a circle round the
  * LED's head. It shares the LED ring's centre and sits between the dome and that ring's stroke: at least 3 px outside
- * the head's own outline and 1 px inside the ring's stroke at every stage scale from 0.6 (a 960 px window) up.
+ * the head's own outline and 1 px inside the ring's stroke (as the 3 px focus mark too) at every stage scale from 0.6
+ * (a 960 px window) up.
  */
-export const LED_OUTLINE: { at: Pt; r: number } = { at: PART_RING.led.at, r: 32.5 };
+export const LED_OUTLINE: { at: Pt; r: number } = { at: PART_RING.led.at, r: 32 };
 
 /** Professor's step 2: battery + along the plus wire, through the protection capsule, to the plus clamp. */
 export const PLUS_PATH: Pt[] = [...LOOP.plus, onCard(CARD.plusClamp.right, ROW)];

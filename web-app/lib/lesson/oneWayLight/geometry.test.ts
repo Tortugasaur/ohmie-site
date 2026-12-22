@@ -10,6 +10,7 @@ import {
   CLIP_MIN_PX,
   CLUE_MIN_PX,
   FLIP_MIN_PX,
+  FOCUS_PX,
   HIT_CLEAR_PX,
   HOLDER,
   LED,
@@ -242,8 +243,8 @@ describe("forced colours: control outlines keep clear of the art", () => {
     }
   });
 
-  it("the LED's outline sits inside the LED ring's stroke", () => {
-    for (const scale of SCALES) expect((PART_RING.led.r - RING_STROKE / 2 - LED_OUTLINE.r) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+  it("the LED's outline sits inside the LED ring's stroke, as the 3 px focus mark too", () => {
+    for (const scale of SCALES) expect((PART_RING.led.r - RING_STROKE / 2 - LED_OUTLINE.r) * scale - FOCUS_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
   });
 
   it("the LED's outline clears both clamp plates and both clamp marks", () => {
