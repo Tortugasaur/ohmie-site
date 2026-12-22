@@ -1034,8 +1034,9 @@ function contrastTargets(page) {
     }
     for (const el of document.querySelectorAll(`${art} .owl-teaser-clip`)) rectSides("teaser clip body", el);
     // The minus wire's jacket edge: the strip of it that shows beside the jacket, on the longest straight run, against
-    // what is just outside the wire on both sides, at five places along the run (a white label box sits against part
-    // of the bottom run on Screens 2, 4 and 5).
+    // what is just outside the wire, on both sides at five places along the run. A label box lies over part of the
+    // bottom run on Screens 2, 4 and 5 at small stage sizes, so each place is its own pair and a covered place is
+    // left out (forcedContrast).
     for (const el of document.querySelectorAll(`${art} .il5-wire[data-side="minus"] path:nth-child(3)`)) {
       const n = el.getAttribute("d").match(/-?[\d.]+/g).map(Number);
       let best = null;
@@ -1055,7 +1056,8 @@ function contrastTargets(page) {
       const strip = ((edge + jacket) / 4) * k;
       const off = (edge / 2) * k + 2.5;
       const at = (f, d) => [A[0] + (B[0] - A[0]) * f + nrm[0] * d, A[1] + (B[1] - A[1]) * f + nrm[1] * d];
-      push("minus wire edge", el, at(0.5, strip), [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((f) => [at(f, off), at(f, -off)]), { width: +(((edge - jacket) / 2) * k).toFixed(2) });
+      const pairs = [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((f) => [{ on: at(f, strip), out: at(f, off) }, { on: at(f, -strip), out: at(f, -off) }]);
+      push("minus wire edge", el, pairs[4].on, pairs.map((q) => q.out), { width: +(((edge - jacket) / 2) * k).toFixed(2), pairs });
     }
     const system = Object.fromEntries(
       ["Canvas", "CanvasText", "Highlight"].map((name) => {
@@ -1108,21 +1110,39 @@ async function forcedContrast(t, page, where, { scheme, expect = [] } = {}) {
     const ratios = (c) => outs.map((o) => contrast(c, o));
     const score = (c) => ratios(c).sort((a, b) => a - b)[Math.floor(outs.length / 2)];
     const far = (c) => Math.hypot(c[0] - ink[0], c[1] - ink[1], c[2] - ink[2]);
-    const on = around.reduce((best, c) => (far(c) < far(best) ? c : best));
-    const r = ratios(on);
+    let on = around.reduce((best, c) => (far(c) < far(best) ? c : best));
+    let r = ratios(on);
+    let covered = 0;
+    if (tg.pairs) {
+      // Each place has its own point on the stroke. A place where the stroke's own colour is not on the screen is
+      // covered by something drawn over it (a label box) and is left out; at least half must be in the open.
+      const near = (p) => {
+        let best = null;
+        for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) {
+          const c = png.pixel(Math.round(p[0]) + dx, Math.round(p[1]) + dy);
+          if (!best || far(c) < far(best)) best = c;
+        }
+        return best;
+      };
+      const seen = tg.pairs.map((q) => ({ on: near(q.on), out: png.pixel(Math.round(q.out[0]), Math.round(q.out[1])) })).filter((q) => far(q.on) < 48);
+      covered = tg.pairs.length - seen.length;
+      on = seen[0]?.on ?? on;
+      r = seen.length * 2 >= tg.pairs.length ? seen.map((q) => contrast(q.on, q.out)) : [0];
+    }
     const passing = r.filter((v) => v >= MIN_CONTRAST).length;
     const key = tg.kind === "bulb mark" ? `bulb mark, bulb ${tg.station ? "lit" : "off"}` : `${tg.kind}, ${tg.place}${tg.lit ? ", lit" : ", dark"}`;
     const g = (groups[key] ??= { count: 0, worst: Infinity, fails: [], colours: new Set(), strokes: new Set() });
     g.count += 1;
     // The contrast against the surface the part sits on: the middle value of its samples.
-    const typical = score(on);
+    const typical = tg.pairs ? [...r].sort((a, b) => a - b)[Math.floor(r.length / 2)] : score(on);
     g.worst = Math.min(g.worst, typical);
+    g.covered = (g.covered ?? 0) + covered;
     g.colours.add(`${hex(on)} on ${[...new Set(outs.map(hex))].join("/")}`);
     g.strokes.add(tg.stroke);
     if (passing < Math.ceil(r.length * 0.6) || tg.stroke !== probe.system.CanvasText) g.fails.push(`${hex(on)} (${tg.stroke}, ${tg.width} px) vs ${outs.map(hex).join(",")} = ${r.map((v) => v.toFixed(2)).join(",")} at ${tg.on.map(Math.round).join(",")}`);
   }
   for (const [key, g] of Object.entries(groups)) {
-    t.none(g.fails, `${where}: ${key} is CanvasText and at least ${MIN_CONTRAST}:1 against what is around it (${g.count} measured, least ${g.worst.toFixed(2)}:1, ${[...g.colours].slice(0, 3).join("; ")})`);
+    t.none(g.fails, `${where}: ${key} is CanvasText and at least ${MIN_CONTRAST}:1 against what is around it (${g.count} measured, least ${g.worst.toFixed(2)}:1${g.covered ? `, ${g.covered} places under a label left out` : ""}, ${[...g.colours].slice(0, 3).join("; ")})`);
   }
   const kinds = Object.keys(groups);
   for (const want of expect) t.ok(kinds.some((k) => k.startsWith(want)), `${where}: measured ${want}`, kinds.join(" | "));
@@ -3318,8 +3338,9 @@ function clearanceProbe(page) {
   });
 }
 
-/** Darren's windows (e6180): 1024x768 to 1440x900, with 1280x640 and 1280x800. */
-const CLEAR_SIZES = [[1024, 768], [1280, 640], [1280, 720], [1280, 800], [1366, 768], [1440, 900]];
+/** Darren's windows (e6180): 1024x768 to 1440x900, with 1280x640 and 1280x800; and the two smallest stages the
+ * lesson is drawn at, 960x681 (scale 0.6) and 1101x700 (0.7). */
+const CLEAR_SIZES = [[960, 681], [1101, 700], [1024, 768], [1280, 640], [1280, 720], [1280, 800], [1366, 768], [1440, 900]];
 const MIN_CLEAR_PX = 1;
 
 for (const scheme of ["light", "dark"]) {

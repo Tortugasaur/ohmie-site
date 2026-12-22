@@ -201,15 +201,18 @@ describe("loop scenes: controls, labels and art", () => {
 });
 
 describe("forced colours: control outlines keep clear of the art", () => {
-  // Stage scales from 1024 x 768 (0.67) to a large desktop; frame units are stage units on Screens 4 and 5 (k = 1).
-  const SCALES = [0.67, 0.75, 0.88, 0.94, 1, 1.1, 1.2];
+  // Stage scales from a 960 px window (0.6) and 1024 x 768 (0.67) to a large desktop; frame units are stage units on
+  // Screens 4 and 5 (k = 1).
+  const SCALES = [0.6, 0.67, 0.7, 0.75, 0.88, 0.94, 1, 1.1, 1.2];
+  /** The forced-colours contrast gate samples the card 2 px outside the head's outline: the LED's outline keeps off it. */
+  const HEAD_ROOM_PX = 3;
   const MIN_CLEAR_PX = 1;
   const c = PART_RING.led.at;
   /** Distance in frame units from the LED ring's centre to a card point. */
   const fromCentre = (x: number, y: number) => Math.hypot(onCard(x, y).x - c.x, onCard(x, y).y - c.y);
   /** Nearest distance in frame units from the LED ring's centre to a card box. */
   const toBox = (b: { left: number; top: number; right: number; bottom: number }) => {
-    const centre = { x: LED.axis, y: 60 };
+    const centre = { x: LED.hit.x, y: LED.hit.y };
     const dx = Math.max(b.left - centre.x, 0, centre.x - b.right);
     const dy = Math.max(b.top - centre.y, 0, centre.y - b.bottom);
     return Math.hypot(dx, dy) * CARD_K;
@@ -217,7 +220,7 @@ describe("forced colours: control outlines keep clear of the art", () => {
 
   it("the LED's outline shares the LED ring's centre", () => {
     expect(LED_OUTLINE.at).toEqual(PART_RING.led.at);
-    expect(c).toEqual(onCard(LED.axis, 60));
+    expect(c).toEqual(onCard(LED.hit.x, LED.hit.y));
   });
 
   it("the LED's outline holds the dome and the rim, either way round, with clear space", () => {
@@ -232,7 +235,11 @@ describe("forced colours: control outlines keep clear of the art", () => {
     }
     const reach = Math.max(...head) + edge;
     expect(reach).toBeLessThan(LED_OUTLINE.r);
-    for (const scale of SCALES) expect((LED_OUTLINE.r - reach) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+    for (const scale of SCALES) {
+      expect((LED_OUTLINE.r - reach) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+      // From the middle of the head's own outline to the inside of the LED's outline.
+      expect((LED_OUTLINE.r - (reach - edge)) * scale - OUTLINE_PX / 2).toBeGreaterThanOrEqual(HEAD_ROOM_PX);
+    }
   });
 
   it("the LED's outline sits inside the LED ring's stroke", () => {

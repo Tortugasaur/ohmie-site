@@ -92,10 +92,8 @@ export const CARD = {
   plusClamp: { left: 78, top: ROW - 7, right: AXIS - PITCH / 2 - 1.2, bottom: ROW + 7 },
   minusClamp: { left: AXIS + PITCH / 2 + 1.2, top: ROW - 7, right: 112, bottom: ROW + 7 },
   minusStrip: { left: 112, right: 130 },
-  // Two units below where they first sat, so the LED outline drawn in forced colours clears each plate and its upright
-  // mark by 1 px at a stage scale of 0.67, at every turn.
-  plusMark: { x: 80, y: 101, half: 6.5 },
-  minusMark: { x: 110, y: 101, r: 6.5 },
+  plusMark: { x: 80, y: 99, half: 6.5 },
+  minusMark: { x: 110, y: 99, r: 6.5 },
 } as const;
 
 /** The untrimmed 5 mm LED at bench size (5 units per mm), standing in the card: dome up, legs down. */
@@ -174,11 +172,12 @@ export type PartId = "led" | "switch" | "plusClip" | "minusClip" | "batteryPlus"
 
 /** The spot a ring is drawn around for each part (Professor's check, the guided ring, Screen 5's hints). */
 export const PART_RING: Record<PartId, { at: Pt; r: number }> = {
-  led: { at: onCard(AXIS, 60), r: 38 },
+  // Centred on the LED's own button, so the ring, the button and its forced-colours outline share one centre.
+  led: { at: onCard(LED.hit.x, LED.hit.y), r: 38 },
   switch: { at: { x: SWITCH.x, y: SWITCH.y }, r: 52 },
-  // 38, so a round 44 px clip button's outline sits inside the ring at every stage scale from 0.67 up.
-  plusClip: { at: LOOP_CLIPS.plus, r: 38 },
-  minusClip: { at: LOOP_CLIPS.minus, r: 38 },
+  // 40, so a round 44 px clip button's outline sits inside the ring at every stage scale from 0.6 up.
+  plusClip: { at: LOOP_CLIPS.plus, r: 40 },
+  minusClip: { at: LOOP_CLIPS.minus, r: 40 },
   batteryPlus: { at: { x: HOLDER.plusMark.x, y: HOLDER.plusMark.y }, r: 20 },
 };
 
@@ -188,10 +187,10 @@ export const OUTLINE_PX = 2;
 
 /**
  * Forced colours: the outline of the LED's own button (Screens 4 and 5) is drawn in the art, as a circle round the
- * LED's head. It shares the LED ring's centre and sits between the dome and that ring's stroke, so it touches
- * neither at any stage scale from 0.67 up.
+ * LED's head. It shares the LED ring's centre and sits between the dome and that ring's stroke: at least 3 px outside
+ * the head's own outline and 1 px inside the ring's stroke at every stage scale from 0.6 (a 960 px window) up.
  */
-export const LED_OUTLINE: { at: Pt; r: number } = { at: PART_RING.led.at, r: 33.25 };
+export const LED_OUTLINE: { at: Pt; r: number } = { at: PART_RING.led.at, r: 32.5 };
 
 /** Professor's step 2: battery + along the plus wire, through the protection capsule, to the plus clamp. */
 export const PLUS_PATH: Pt[] = [...LOOP.plus, onCard(CARD.plusClamp.right, ROW)];
