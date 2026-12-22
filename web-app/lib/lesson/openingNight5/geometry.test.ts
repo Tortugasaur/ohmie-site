@@ -116,3 +116,35 @@ describe("review 21fdc2b layout repairs", () => {
     expect(overlap(spot, DOCK.wide.holder)).toBe(false);
   });
 });
+
+describe("review 2819465 layout repairs", () => {
+  it("Screen 3's Check 3 frame runs rail to rail over the parts' own rows, for every layout", () => {
+    for (const mode of ["wide", "stacked"] as StageMode[])
+      for (const board of BOARDS) {
+        const z = checkZone(mode, board, "row", true);
+        const rows = END_IDS.map((id) => Number(board.ends[id].match(/\d+$/)![0]));
+        const [first, last] = [Math.min(...rows), Math.max(...rows)];
+        // Every lead, and all four rails across the rows the parts use.
+        for (const id of END_IDS) expect(inside(holeBox(mode, board.ends[id]), z)).toBe(true);
+        for (const rail of ["L+", "L-", "R+", "R-"]) for (const row of [first, last]) expect(inside(holeBox(mode, `${rail}${row}`), z)).toBe(true);
+        // Still a frame around those rows only, not the whole board.
+        const holds = (h: string) => ((c) => c.x >= z.x && c.x <= z.x + z.w && c.y >= z.y && c.y <= z.y + z.h)(holeCenter(mode, h));
+        if (first > 1) expect(holds(`a${first - 1}`)).toBe(false);
+        if (last < 10) expect(holds(`a${last + 1}`)).toBe(false);
+        expect(inside(z, stageBox(mode))).toBe(true);
+      }
+  });
+
+  it("the wider Check 3 frame keeps every numbered checkpoint on the stage, apart, and off the dock handles", () => {
+    for (const mode of ["wide", "stacked"] as StageMode[])
+      for (const board of BOARDS) {
+        const spots = CHECK_IDS.map((id) => checkHotspot(mode, board, id));
+        const d = DOCK[mode];
+        for (const s of spots) {
+          expect(inside(s, stageBox(mode))).toBe(true);
+          for (const h of [d.switch, d.clip.plus, d.clip.minus, d.flip]) expect(overlap(s, h)).toBe(false);
+        }
+        for (let i = 0; i < spots.length; i++) for (let j = i + 1; j < spots.length; j++) expect(gap(spots[i], spots[j])).toBeGreaterThanOrEqual(CLEARANCE);
+      }
+  });
+});

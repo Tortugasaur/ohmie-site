@@ -1131,12 +1131,12 @@ for (const window of ["1280x640", "1024x768"])
     await click(page, '[data-control="flip"]');
     t.eq(await s4Line(page), "l5.s4.round1Success", "r1: the LED turned back lights it");
     // Round 1: the minus clip pulled off too. Copper alone would light it, and the clip line says so (review
-    // 7580d5c, Fable N2); the prompt still asks for copper.
+    // 7580d5c, Fable N2); off the round's own path the prompt asks for every clip (copy 52e10d47).
     await toS4Round(t, 0);
     t.eq(await s4Line(page), null, "r1: as dealt, no extra line");
     await click(page, '[data-control="clip-minus"]');
     t.eq(await s4Line(page), "l5.s4.wrongClipPlastic", "r1: both clips on plastic, the clip line");
-    t.eq(await promptText(page), L("l5.s4.round1Prompt"), "r1: the prompt asks for copper");
+    t.eq(await promptText(page), L("l5.s2.test.promptClipCopper"), "r1: the prompt asks for copper");
     await click(page, '[data-control="clip-plus"]');
     t.eq(await s4Line(page), "l5.s4.wrongClipPlastic", "r1: minus clip still on plastic, the clip line");
     await click(page, '[data-control="clip-minus"]');
@@ -1150,7 +1150,8 @@ for (const window of ["1280x640", "1024x768"])
     t.ok((await liveText(page)).endsWith(L("l5.s4.wrongClipPlastic")) && !bad.test(await railText(page)), "r2: copper alone spoken, the valid repair is not undone");
     await audit(t, "r2-clip-plastic");
     await click(page, '[data-control="clip-plus"]');
-    t.eq(await s4Line(page), "l5.s4.round2Success", "r2: copper lights it");
+    // The short leg sits in row 7, not the built row 6: the equivalent line (Leo e6196).
+    t.eq(await s4Line(page), "l5.s4.round2SuccessEquivalent", "r2: copper lights it");
     // Round 2 (Fable): jumper end 2 is the jumper too. Another sound part moved is neutral.
     await toS4Round(t, 1);
     const end2 = await endHole(page, "jmpB");
@@ -1162,8 +1163,8 @@ for (const window of ["1280x640", "1024x768"])
     // Round 2: the short leg alone into row 7 lights it.
     await toS4Round(t, 1);
     await moveEnd(page, await page.locator('[data-hole="e6"]').getAttribute("data-end"), "e7");
-    t.eq(await s4Line(page), "l5.s4.round2Success", "r2: equivalent row lights it");
-    t.eq(await liveText(page), L("l5.s4.round2Success"), "r2: success said alone");
+    t.eq(await s4Line(page), "l5.s4.round2SuccessEquivalent", "r2: equivalent row lights it");
+    t.eq(await liveText(page), L("l5.s4.round2SuccessEquivalent"), "r2: success said alone");
     // Round 3 (Leo): short leg out, long leg across, short leg back. On the way the board is not the round's clean
     // fault (turning the LED alone would not light it), so the guidance is the neutral one (review 7580d5c, e6113):
     // no part is blamed and nothing is asked to be undone.
@@ -1306,7 +1307,7 @@ for (const window of ["1280x640", "1024x768", "1024x640"])
     await expectS4(t, "r2 Astra: clip on plastic, loop closed", "clip");
     await audit(t, "r2-astra-clip");
     await click(page, '[data-control="clip-plus"]');
-    t.eq(await liveText(page), L("l5.s4.round2Success"), "r2 Astra: copper lights it, said alone");
+    t.eq(await liveText(page), L("l5.s4.round2SuccessEquivalent"), "r2 Astra: copper lights it, said alone");
     // Round 2: c7 into the plus rail is a rail short (cutoff, every hole framed); back in c7 the round stands again.
     await toS4Round(t, 1);
     await moveEnd(page, "jmpA", "L+1");
@@ -2092,10 +2093,11 @@ for (const window of ["1024x640", "1225x640"])
       // Screen 3: the first numbered checkpoint, then each framed check as the rail steps through them.
       await page.reload({ waitUntil: "networkidle" });
       await skips(t, 2);
-      await sees(t, "s3 start", '.on5-view [data-check="0"] .on5-hit-box', { scrolled: true });
+      await sees(t, "s3 start", '.on5-view [data-check="0"] .on5-hit-box', { scrolled: false });
       for (let i = 0; i < 4; i++) {
         await click(page, '[data-action="check-next"]');
-        await sees(t, `s3 check ${i + 1}`, ".on5-view .on5-zone", { scrolled: i < 2 });
+        // Checks 3 and 4 are already whole where check 2 left the bench: the least movement is none.
+        await sees(t, `s3 check ${i + 1}`, ".on5-view .on5-zone", { scrolled: true });
         if (i < 3) await railFocus(`s3 check ${i + 1}`);
         if (i < 2) await t.shot(`s3-check-${i + 1}`);
       }
@@ -2107,13 +2109,15 @@ for (const window of ["1024x640", "1225x640"])
       await sees(t, "s4 Professor step 1", ".on5-view .on5-zone", { scrolled: true });
       await t.shot("s4-prof-step-1");
       const first = await page.locator(".on5-view .on5-zone").getAttribute("x");
+      // Reduced motion: the second press ends Professor's check at once and the rounds open, so step 2 has no frame.
       if (t.reduced) await click(page, '[data-action="prof-check"]');
-      else await page.waitForFunction((x) => document.querySelector(".on5-view .on5-zone")?.getAttribute("x") !== x || !!document.querySelector(".il-prompt"), first, { timeout: 8000 });
-      if ((await page.locator(".il-prompt").count()) === 0) {
-        await sees(t, "s4 Professor step 2", ".on5-view .on5-zone", { scrolled: true });
-        await t.shot("s4-prof-step-2");
-        if (t.reduced) await click(page, '[data-action="prof-check"]');
-      } else t.ok(t.reduced === false && false, "s4 Professor step 2 was never seen");
+      else {
+        await page.waitForFunction((x) => document.querySelector(".on5-view .on5-zone")?.getAttribute("x") !== x || !!document.querySelector(".il-prompt"), first, { timeout: 8000 });
+        if ((await page.locator(".il-prompt").count()) === 0) {
+          await sees(t, "s4 Professor step 2", ".on5-view .on5-zone", { scrolled: true });
+          await t.shot("s4-prof-step-2");
+        } else t.ok(false, "s4 Professor step 2 was never seen");
+      }
       await page.waitForSelector(".il-prompt", { timeout: 8000 });
       await sees(t, "s4 round 1", '.on5-view .on5-zone, .on5-view [data-control="clip-plus"] .on5-hit-box, .on5-view [data-control="clip-minus"] .on5-hit-box', { scrolled: true });
       await railFocus("s4 round 1");
@@ -2136,7 +2140,8 @@ for (const window of ["1024x640", "1225x640"])
       await sees(t, "s5 Hint 2 switch", ".on5-view .on5-zone", { scrolled: true });
       await click(page, '[data-control="switch"]');
       await click(page, '[data-control="clip-plus"]');
-      await sees(t, "s5 Hint 2 LED", ".on5-view .on5-zone", { scrolled: false });
+      // The LED frame is whole where the switch frame left the bench: no movement.
+      await sees(t, "s5 Hint 2 LED", ".on5-view .on5-zone", { scrolled: true });
       await t.shot("s5-hint2-led");
     });
 
@@ -2149,6 +2154,7 @@ for (const [window, mode] of [["1226x640", "forced"], ["1280x640", "normal"], ["
     await page.waitForSelector('[data-stage="board"]');
     await click(page, '[data-control="switch"]');
     t.eq(await liveText(page), L("l5.s1.afterBoth"), "switch on in the close-up");
+    await settle(page); // the toggle's own 80 ms move to its close-up place
     const gaps = await page.evaluate(() => {
       const r = (sel) => document.querySelector(sel).getBoundingClientRect();
       const gap = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
