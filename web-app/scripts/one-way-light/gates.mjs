@@ -129,9 +129,23 @@ const pairKey = (predict, why) => {
   if (predict === UNSURE) return whyKey ? "l3.s2.fb.uncertainWithReason" : "l3.s2.fb.uncertainExplored";
   return whyKey ? "l3.s2.fb.reasonOnly" : "l3.s2.fb.neitherMatched";
 };
-/** Leo's three marker pairs (e6179), in marker order: where battery plus sits on each marker's bench. */
-const PAIR_IDS = ["rightBottom", "rightTop", "bottomTop"];
-const PAIRS = { rightBottom: ["right", "bottom"], rightTop: ["right", "top"], bottomTop: ["bottom", "top"] };
+/** Leo's three marker sets (e6317), in marker order: where battery plus sits on each of a set's three benches. */
+const SET_IDS = ["rightBottomTop", "bottomTopRight", "topRightBottom"];
+const SETS = { rightBottomTop: ["right", "bottom", "top"], bottomTopRight: ["bottom", "top", "right"], topRightBottom: ["top", "right", "bottom"] };
+const MARKERS = 3;
+/** The six mixed LED patterns of a set, in the lesson's own order (lesson.ts MIXED_POLARITY_TUPLES). */
+const LED_PATTERNS = ["FFR", "FRF", "FRR", "RFF", "RFR", "RRF"];
+/** A set as dealt: `pattern` is one of LED_PATTERNS, `open` the open clip of markers 1, 2 and 3. */
+const setSetups = (pattern, open) => [0, 1, 2].map((i) => ({ open: open[i], led: pattern[i] === "F" ? "forward" : "reversed" }));
+/** The four values the page's deal draws after the set: the LED pattern (1 of 6), then each marker's open clip. */
+const setDraws = (setups) => {
+  const pattern = setups.map((m) => (m.led === "forward" ? "F" : "R")).join("");
+  if (setups.length !== MARKERS || !LED_PATTERNS.includes(pattern)) throw new Error(`a deal needs three markers in a mixed LED pattern, got ${pattern}`);
+  return [(LED_PATTERNS.indexOf(pattern) + 0.5) / LED_PATTERNS.length, ...setups.map((m) => (m.open === "plus" ? 0.25 : 0.75))];
+};
+// TODO(three markers): the gates below still say "pair" for a set; PAIR_IDS and PAIRS are the sets until they are reworded.
+const PAIR_IDS = SET_IDS;
+const PAIRS = SETS;
 const WAYS = ["forward", "reversed"];
 /** A marker as dealt: its one open clip and the way its LED sits. */
 const PF = { open: "plus", led: "forward" };
@@ -156,7 +170,9 @@ const pairDraw = (pair, last, pool = PAIR_IDS) => {
   if (!list.includes(pair)) throw new Error(`${pair} cannot be dealt after ${last} from ${pool.join(",")}`);
   return (list.indexOf(pair) + 0.5) / list.length;
 };
-const MARKER = (n) => fill(L("l3.s5.markerProgress"), { current: String(n), total: "2" });
+const MARKER = (n) => fill(L("l3.s5.markerProgress"), { current: String(n), total: String(MARKERS) });
+/** The one line a lit marker shows before the last: where the learner goes next. */
+const MARKER_DONE = (n) => fill(L("l3.s5.markerDoneLive"), { current: String(n), next: String(n + 1), total: String(MARKERS) });
 const DARK_TEST = `${L("l3.s5.liveSwitchOnDark")} ${L("l3.s5.neutralStillDark")}`;
 /** Everything that would give Screen 2's answer away before the reconcile pick. */
 const S2_ANSWER = ["l3.s2.reconcile.explain", "l3.s2.studentDidNotHold", "l3.s2.eng", "l3.s2.badgeFits", "l3.s2.badgeCheck", "l3.s2.studentChipDidNotHold"].map(L);
@@ -172,6 +188,9 @@ const FILLED = [
   ...[1, 2, 3, 4, 5].map(SCREEN_OF),
   MARKER(1),
   MARKER(2),
+  MARKER(3),
+  MARKER_DONE(1),
+  MARKER_DONE(2),
 ];
 
 // ── Harness ───────────────────────────────────────────────────────────────────
@@ -478,17 +497,20 @@ function driver(page, { reduced = false } = {}) {
     await page.waitForSelector('.owl-ring[data-ring="guide"]', { timeout: 6000 });
     await settle(80);
   };
-  /** Say what the next deal draws: marker 1, marker 2, and the pair draw (unused on the first deal since load). */
-  const force = (m1, m2, pair = null) =>
-    page.evaluate((f) => {
+  /** Say what the next deal draws: the three markers' setups (a mixed LED pattern), and the set draw (unused on the
+   * first deal since load, which is always the first set). Draw order as in lesson.ts dealAttempt. */
+  const force = (setups, set = null) => {
+    if (!Array.isArray(setups)) throw new Error("force(setups, set): three marker setups in an array");
+    return page.evaluate((f) => {
       window.__owlForce = f;
-    }, { pair, draws: [...setupDraws(m1), ...setupDraws(m2)] });
+    }, { pair: set, draws: setDraws(setups) });
+  };
   /** The forced deal was used up by the deal, whole. */
   const forceUsed = () => page.evaluate(() => window.__owlForce === null);
   const passS4 = async ({ deal = null } = {}) => {
     await profCheck();
     await flip();
-    if (deal) await force(...deal);
+    if (deal) await force(deal);
     await primary();
     await waitScreen("s5");
     await settle(80);
@@ -539,7 +561,7 @@ function driver(page, { reduced = false } = {}) {
   const solvePair = async () => {
     const sides = [(await snap()).plus];
     await solve();
-    if ((await snap()).nextMarker) {
+    while ((await snap()).nextMarker) {
       await act("next-marker");
       await settle(80);
       sides.push((await snap()).plus);
@@ -1528,10 +1550,10 @@ gate("s4-partition", {}, async ({ t, d, shot }) => {
 /** Marker 1 is lit: one neutral line and Next marker. No XP, no result, no next pair, and the bench is locked. */
 async function marker1Lit(t, d, where) {
   let s = await d.snap();
-  t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, L("l3.s5.marker1DoneLive"), L("l3.s5.marker1DoneLive"), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker 1 lit shows one line and only Next marker`);
+  t.eq([s.lit, s.markerDone, s.observation, s.nextMarker, s.footer], [true, MARKER_DONE(1), MARKER_DONE(1), L("l3.s5.nextMarkerBtn"), ["next-marker"]], `${where}: marker 1 lit shows one line and only Next marker`);
   t.eq([s.solved, s.results, s.deal, s.restart, s.comingSoon, s.teaser, s.ended, s.hintBtn, s.hint, s.rings], [null, [], null, false, null, false, false, null, null, []], `${where}: no result, no XP line, no next pair, no replay, no teaser, no hint on marker 1`);
   t.ok(!/XP/.test(`${s.rail} ${s.live}`), `${where}: no XP is named on marker 1`, `${s.rail} / ${s.live}`);
-  t.ok(s.live.endsWith(L("l3.s5.marker1DoneLive")), `${where}: the live line ends with the way on`, s.live);
+  t.ok(s.live.endsWith(MARKER_DONE(1)), `${where}: the live line ends with the way on`, s.live);
   t.eq(s.marker, { n: "1", text: MARKER(1) }, `${where}: still Marker 1 of 2`);
   // The lit bench takes no input.
   await d.flip();
@@ -1641,7 +1663,7 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   t.eq((await d.snap()).observation, L("l3.s5.neutralInitial"), "closing the open clip with the switch off costs nothing either");
   await d.sw();
   s = await d.snap();
-  t.eq([s.lit, s.live, s.focus], [true, `${L("l3.s5.liveSwitchOnLit")} ${L("l3.s5.marker1DoneLive")}`, "owl-heading"], "the first power test lights marker 1; focus moves to the heading");
+  t.eq([s.lit, s.live, s.focus], [true, `${L("l3.s5.liveSwitchOnLit")} ${MARKER_DONE(1)}`, "owl-heading"], "the first power test lights marker 1; focus moves to the heading");
   await marker1Lit(t, d, "unaided run");
   await shot("s5-marker1-lit");
   await d.act("next-marker");
@@ -2472,7 +2494,7 @@ gate("tick-double", {}, async ({ t, d }) => {
   await d.sameTick([swSel, flipSel, minusSel]);
   await d.settle(120);
   s = await d.snap();
-  t.eq([s.lit, s.markerDone, s.results], [true, L("l3.s5.marker1DoneLive"), []], "switch then the fix in one tick: marker 1 lit, no XP yet");
+  t.eq([s.lit, s.markerDone, s.results], [true, MARKER_DONE(1), []], "switch then the fix in one tick: marker 1 lit, no XP yet");
   await d.act("next-marker");
   // A hint and the whole fix in one tick on marker 2.
   await d.sameTick(['[data-action="hint"]', minusSel, swSel]);
@@ -2545,7 +2567,7 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   await press('.il-hit-clip[data-clip="minus"]', "Enter");
   await press('[data-control="switch"]', "Space");
   s = await d.snap();
-  t.eq([s.lit, s.markerDone, s.focus], [true, L("l3.s5.marker1DoneLive"), "owl-heading"], "marker 1 by keyboard: lit, focus on the heading");
+  t.eq([s.lit, s.markerDone, s.focus], [true, MARKER_DONE(1), "owl-heading"], "marker 1 by keyboard: lit, focus on the heading");
   await press('[data-action="next-marker"]');
   t.eq((await d.snap()).focus, "owl-heading", "Next marker puts focus on the heading");
   await press('.il-hit-clip[data-clip="minus"]', "Space");
@@ -3671,7 +3693,7 @@ for (const play of PLAYS) {
     s = await stop("s5-hint2-switched-on", 5);
     await d.solve();
     s = await stop("s5-marker1-lit", 5);
-    t.eq([s.markerDone, s.results, s.nextMarker], [L("l3.s5.marker1DoneLive"), [], L("l3.s5.nextMarkerBtn")], "marker 1 lit: the way on, no XP");
+    t.eq([s.markerDone, s.results, s.nextMarker], [MARKER_DONE(1), [], L("l3.s5.nextMarkerBtn")], "marker 1 lit: the way on, no XP");
     await d.act("next-marker");
     await d.settle(80);
     s = await stop("s5-marker2", 5);
