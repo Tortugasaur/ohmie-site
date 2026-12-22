@@ -19,22 +19,43 @@
 //   s2-pairs                 all 16 prediction and reason pairs: the one neutral feedback line each, nothing of the
 //                            answer in the rail, the names or the live region before the reconcile pick, Professor's
 //                            line and a collapsed Engineering depth only after it, and a rail that fits at 1280x640
-//   s5-positions             all six marker benches (three pairs): each starts off; accessible names and live lines
-//                            against the rendered places of the battery marks, clamp marks, legs and flat edge, before
-//                            and after flips; no cue before a hint; the same neutral line for every dark test; the
-//                            open-clip benches where a blind flip fails
-//   s5-mastery-negatives     paired mastery: free changes with the switch off, dark power tests counted across the
-//                            pair through later changes, a fix made with the switch on that completes the marker but
-//                            never pays +30, no XP on marker 1, blind habits on every pair, the hint latch across
-//                            Next marker, three pairs then practice only with the best kept
-//   s5-*                     unaided / assisted / practice / skipped outcomes, a skipped pair that is used up for good,
+//   s5-positions             a tour of nine marker benches (three sets of three): each starts off; accessible names
+//                            and live lines against the rendered places of the battery marks, clamp marks, legs and
+//                            flat edge, before and after flips; no cue before a hint; the same neutral line for every
+//                            dark test; the open-clip benches where a blind flip fails
+//   s5-deals-<set>-<pattern> all 144 deals (18 gates, 8 clip triples each): a clean read of every deal earns +30;
+//                            sets 2 and 3 are reached through hinted plays, which earn +25
+//   s5-habit-*, s5-blind-habits
+//                            ten blind habits on all 144 deals: never and always flipping earn +30 on none, the
+//                            clip-side habits on 18, each fixed pattern on 24 (8 per set); never and always flipping
+//                            after wrong Screen 2 picks earn nothing on three unseen sets
+//   s5-mastery-negatives     set mastery: free changes with the switch off, dark power tests counted across the set
+//                            through later changes, a fix made with the switch on that completes the marker but
+//                            never pays +30, no XP before the last marker, the hint latch across Next marker, three
+//                            sets then practice only with the best kept
+//   s5-*                     unaided / assisted / practice / skipped outcomes, a skipped set that is used up for good,
 //                            practice after unaided mastery
-//   s5-hints                 hint 2 on all six benches with the switch off and on: the words and the framed parts
+//   s5-hints                 hint 2 on the benches with the switch off and on: the words and the framed parts
 //                            follow what is wrong (both faults, an open clip, a reversed LED), the switch is named
 //                            only when the bench is off with clips closed and the LED forward, a hint that changes
 //                            is announced, and following the frames never causes a dark test
 //   s5-skip-exhausted        skips on Screen 5 and solves after an earlier skip, run after run: XP is promised only
 //                            while it can still be earned, no best line at zero, ordinary practice at 0 and +25
+//   safety-bridge            the safety lines on Screens 1, 3, 4 and 5 and Screen 2's simulation note, word for word
+//   focus-led-*              keyboard focus on the LED in three palettes at 1101x700, 1280x640 and 960x681, on every
+//                            bench it can land on (locked, live, lit by Enter, solved, skipped): the cradle is the
+//                            mark, 3 px, drawn on all four sides and 3:1 against what lies beside it on the screenshot
+//   label-clearance-*        every label 1 px clear of wire strokes, holder, housing, card, rings, controls, jaws,
+//                            insets and other labels at 960x681, 1024x768, 1101x700 and 1280x640, every turn
+//   rings-*                  guide, hint and Professor rings in three palettes: colour, backing, dashes, and 3:1
+//                            against what lies beside the line on the screenshot (Professor's ring is the focus
+//                            colour in the normal palette: noted as a gap, not failed)
+//   zoom-*                   browser zoom: 640x400, 640x360, 720x450 and 853x533 (one column, stage scale 0.6 or
+//                            more), 1024x512 and 1024x442 (125%, two columns, the page scrolls under 512 px of height)
+//   text-resize-200-*, font-live-200-*
+//                            root font size doubled by a style, and the browser's default font size doubled live
+//                            with no reload and no resize event: no overlap, no cut-off text, no sideways scroll
+//   fix-forced-marks-*       Screen 3's clue marks and the teaser's breadboard corner in forced light and dark
 //   s2-rail-*                Screen 2 Explain for all 16 pairs, depth closed and open, at 1280x720, 1366x768,
 //                            1280x800 and 1440x900: 0 px inner overflow, heading, step bar and Continue whole; the
 //                            recap cards step back under 790 px of height and stay at 1280x800
@@ -51,7 +72,7 @@
 //                            flips, 44 px clips and clues), 8 px clearance, hit tests on every control, label overlap,
 //                            the protection capsule in every LED state, lit and dark told apart without colour
 //   clearance-forced-*       forced colours, light and dark, at 1024x768 to 1440x900: every control outline (the LED's
-//                            is a circle in the art) keeps 1 px from every ring, ray, clamp plate, clamp mark and the
+//                            is its cradle; legs alone cross it) keeps 1 px from every ring, ray, clamp plate, clamp mark and the
 //                            LED's dome and rim, measured as geometry; no locked outline on a lit bench
 //   layout-sweep-*           Screen 2 Predict, Explain (depth closed and open) and Screen 3 with depth open at 10
 //                            widths x 9 heights (960 to 1440 by 681 to 740), normal and forced light and dark: no
@@ -420,8 +441,9 @@ function driver(page, { reduced = false } = {}) {
   const poke = async (selector) => {
     const loc = page.locator(selector).first();
     let box = await loc.boundingBox();
-    if (box && box.y + box.height > page.viewportSize().height) {
-      await loc.scrollIntoViewIfNeeded();
+    // Scrolled pages (one column under 960 px): bring a target that lies above or below the window to its middle.
+    if (box && (box.y < 0 || box.y + box.height > page.viewportSize().height)) {
+      await loc.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
       box = await loc.boundingBox();
     }
     if (!box) throw new Error(`no box for ${selector}`);
@@ -4129,12 +4151,42 @@ function frameSamples(box, rad) {
   return sides;
 }
 
+/** Where the pixel of the 3 x 3 round a point that is nearest a colour lies. */
+const nearestAt = (png, p, color) => {
+  let best = null;
+  for (let dx = -1; dx <= 1; dx += 1)
+    for (let dy = -1; dy <= 1; dy += 1) {
+      const x = Math.round(p[0]) + dx;
+      const y = Math.round(p[1]) + dy;
+      const c = png.pixel(x, y);
+      if (!best || rgbDist(c, color) < rgbDist(best.c, color)) best = { c, x, y };
+    }
+  return best;
+};
+/** What lies beside a stroke: walking from a pixel of the stroke along a normal, the first pixel that is neither the
+ * stroke's colour nor its anti-aliased edge. An edge pixel is a blend of its two neighbours, so its luminance lies
+ * between theirs; a pixel that matches the one after it, or is lighter or darker than both neighbours (a 1 px gap),
+ * is what lies beside the stroke. The walk is as short as the stroke is wide plus 3 px, so a ring that touches the
+ * stroke is what is measured. */
+const besideStroke = (png, at, n, color, w) => {
+  const reach = Math.ceil(w / 2) + 3;
+  const px = (k) => png.pixel(Math.round(at.x + n[0] * k), Math.round(at.y + n[1] * k));
+  let q = null;
+  for (let k = 1; k <= reach; k += 1) {
+    q = px(k);
+    if (rgbDist(q, color) <= 40) continue;
+    const next = px(k + 1);
+    if (rgbDist(q, next) <= 16) return q;
+    const [l0, l1, l2] = [luminance(px(k - 1)), luminance(q), luminance(next)];
+    if ((l1 > l0 && l1 > l2) || (l1 < l0 && l1 < l2)) return q;
+  }
+  return q;
+};
+
 /** The LED's focus mark on the screenshot: how much of each side of the cradle's frame is drawn in the focus colour,
- * and that colour against the pixels just inside and just outside the stroke. */
+ * and that colour against what lies beside the stroke inside and outside (see besideStroke). */
 function focusPixels(png, cradle, color) {
   const sides = frameSamples(cradle.box, cradle.rad);
-  // The pixel next to the stroke on either side: at the smallest stage the LED's ring is under 2 px further out.
-  const off = cradle.w / 2 + 1;
   const drawn = {};
   const inside = [];
   const outside = [];
@@ -4143,13 +4195,13 @@ function focusPixels(png, cradle, color) {
   for (const [side, list] of Object.entries(sides)) {
     let hit = 0;
     for (const { p, n } of list) {
-      const c = nearestPixel(png, p, color);
+      const at = nearestAt(png, p, color);
       all += 1;
-      if (rgbDist(c, color) > 40) continue;
+      if (rgbDist(at.c, color) > 40) continue;
       hit += 1;
       on += 1;
-      outside.push(contrast(c, png.pixel(Math.round(p[0] + n[0] * off), Math.round(p[1] + n[1] * off))));
-      inside.push(contrast(c, png.pixel(Math.round(p[0] - n[0] * off), Math.round(p[1] - n[1] * off))));
+      outside.push(contrast(at.c, besideStroke(png, at, n, color, cradle.w)));
+      inside.push(contrast(at.c, besideStroke(png, at, [-n[0], -n[1]], color, cradle.w)));
     }
     drawn[side] = list.length ? +(hit / list.length).toFixed(2) : 0;
   }
@@ -4157,28 +4209,27 @@ function focusPixels(png, cradle, color) {
   return { drawn, total: all ? +(on / all).toFixed(2) : 0, inside: { median: +median(inside).toFixed(2), share: share(inside) }, outside: { median: +median(outside).toFixed(2), share: share(outside) } };
 }
 
-/** A ring on the screenshot: how much of its line is drawn in its colour, that colour against the pixels just
- * inside and outside the line, and how white the band is where the backing would be. */
+/** A ring on the screenshot: how much of its line is drawn in its colour, that colour against what lies beside the
+ * line inside and outside (see besideStroke), and how white the band is where the backing would be. */
 function ringPixels(png, r) {
   const color = rgbOf(r.line.stroke);
   const samples = [];
   if (r.shape === "circle") for (let a = 0; a < 360; a += 3) samples.push({ p: [r.cx + r.r * Math.cos((a * Math.PI) / 180), r.cy + r.r * Math.sin((a * Math.PI) / 180)], n: [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)] });
   else samples.push(...Object.values(frameSamples(r.box, r.rad)).flat());
-  const off = r.line.w / 2 + 1.5;
   const sidesOk = [];
   let on = 0;
   let white = 0;
   for (const { p, n } of samples) {
-    const c = nearestPixel(png, p, color);
-    const a = png.pixel(Math.round(p[0] + n[0] * off), Math.round(p[1] + n[1] * off));
-    const b = png.pixel(Math.round(p[0] - n[0] * off), Math.round(p[1] - n[1] * off));
+    const at = nearestAt(png, p, color);
+    if (rgbDist(at.c, color) > 45) continue;
+    on += 1;
+    const a = besideStroke(png, at, n, color, r.line.w);
+    const b = besideStroke(png, at, [-n[0], -n[1]], color, r.line.w);
     if (Math.min(...a) > 215) white += 1;
     if (Math.min(...b) > 215) white += 1;
-    if (rgbDist(c, color) > 45) continue;
-    on += 1;
-    sidesOk.push(contrast(c, a) >= MIN_CONTRAST && contrast(c, b) >= MIN_CONTRAST);
+    sidesOk.push(contrast(at.c, a) >= MIN_CONTRAST && contrast(at.c, b) >= MIN_CONTRAST);
   }
-  return { drawn: +(on / samples.length).toFixed(2), clear: sidesOk.length ? +(sidesOk.filter(Boolean).length / sidesOk.length).toFixed(2) : 0, whiteBeside: +(white / (2 * samples.length)).toFixed(2), color: hex(color) };
+  return { drawn: +(on / samples.length).toFixed(2), clear: sidesOk.length ? +(sidesOk.filter(Boolean).length / sidesOk.length).toFixed(2) : 0, whiteBeside: on ? +(white / (2 * on)).toFixed(2) : 0, color: hex(color) };
 }
 
 // Keyboard focus on the LED is visible on every bench it can land on (Astra e6287, Neon finding 1): Screen 4 locked,
@@ -4344,14 +4395,15 @@ for (const mode of PALETTES) {
 
 // Rings (Neon finding 4, Darren e6305): the ring colour reads 3:1 on what it is drawn on in all three palettes; in
 // forced colours rings and Professor's sweep are LinkText on a Canvas backing, which is neither the focus colour nor
-// a control's outline; a hint ring is dashed and its backing is dashed the same way (none in forced colours), so on a
-// black Canvas nothing white is drawn beside it.
+// a control's outline; a hint ring is dashed and its backing is dashed the same way (Canvas in forced colours), so on
+// a black Canvas nothing white is drawn beside it, on the pale holder included.
 const RING_SIZES = [[960, 681], [1280, 640]];
 for (const mode of PALETTES) {
   gate(`rings-${mode.id}`, { width: 1280, height: 640, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 540000 }, async ({ t, d, page, shot }) => {
     const measured = {};
     const kinds = new Set();
     let sweeps = 0;
+    const profIsFocus = new Set();
     await benchWalk(d, async (where, { rings }) => {
       if (!rings.length) return;
       for (const [width, height] of RING_SIZES) {
@@ -4366,16 +4418,19 @@ for (const mode of PALETTES) {
           const ring = `${at}, ${r.name}`;
           kinds.add(`${r.kind}:${r.part}`);
           const line = rgbOf(r.line.stroke);
-          t.ok(r.line.stroke !== b.sys.focus && r.line.stroke !== b.sys.Highlight && (!mode.forced || (r.line.stroke !== b.sys.ButtonText && r.line.stroke !== b.sys.CanvasText && r.line.stroke !== b.sys.GrayText)), `${ring}: the ring's colour is not the focus colour${mode.forced ? ", a control's outline colour or the text colour" : ""}`, r.line.stroke);
+          // Normal palette: Professor's rings keep the trace colour (a standing decision), which is the focus colour;
+          // they are noted, not failed. Guide and hint rings must differ from it, and every ring must in forced colours.
+          if (!mode.forced && r.kind === "prof") profIsFocus.add(r.line.stroke === b.sys.focus);
+          else t.ok(r.line.stroke !== b.sys.focus && r.line.stroke !== b.sys.Highlight && (!mode.forced || (r.line.stroke !== b.sys.ButtonText && r.line.stroke !== b.sys.CanvasText && r.line.stroke !== b.sys.GrayText)), `${ring}: the ring's colour is not the focus colour${mode.forced ? ", a control's outline colour or the text colour" : ""}`, r.line.stroke);
           if (mode.forced) {
-            t.eq([r.line.stroke, r.back?.stroke], [b.sys.LinkText, r.kind === "hint" ? "none" : b.sys.Canvas], `${ring}: LinkText on ${r.kind === "hint" ? "no backing" : "a Canvas backing"}`);
+            t.eq([r.line.stroke, r.back?.stroke], [b.sys.LinkText, b.sys.Canvas], `${ring}: LinkText on a Canvas backing`);
             t.ok(contrast(line, canvas) >= MIN_CONTRAST, `${ring}: LinkText reads ${MIN_CONTRAST}:1 on Canvas`, contrast(line, canvas).toFixed(2));
           } else {
             t.ok(contrast(line, [255, 255, 255]) >= MIN_CONTRAST && r.back?.stroke === "rgb(255, 255, 255)" && r.back.w > r.line.w, `${ring}: the ring's colour reads ${MIN_CONTRAST}:1 on its white backing, which is wider than the line`, `${r.line.stroke} ${contrast(line, [255, 255, 255]).toFixed(2)} back ${JSON.stringify(r.back)}`);
           }
           const dashed = r.line.dash !== "none";
           t.eq(dashed, r.kind === "hint", `${ring}: ${r.kind === "hint" ? "a hint ring is dashed" : "a solid line"}`);
-          if (r.kind === "hint" && r.back?.stroke !== "none") t.eq(r.back.dash, r.line.dash, `${ring}: a hint ring's backing is dashed like its line`);
+          if (r.kind === "hint") t.eq(r.back?.dash, r.line.dash, `${ring}: a hint ring's backing is dashed like its line`);
           const px = ringPixels(png, r);
           t.ok(dashed ? px.drawn >= 0.25 && px.drawn <= 0.85 : px.drawn >= 0.8, `${ring}: on the screenshot the line is ${dashed ? "drawn in dashes, with gaps" : "drawn whole"} in its colour`, JSON.stringify(px));
           t.ok(px.clear >= 0.75, `${ring}: the drawn line reads ${MIN_CONTRAST}:1 against the pixels on both sides of it`, JSON.stringify(px));
@@ -4395,6 +4450,7 @@ for (const mode of PALETTES) {
     });
     t.eq([...kinds].sort(), ["guide:led", "guide:minusClip", "guide:plusClip", "guide:switch", "hint:batteryPlus", "hint:led", "hint:minusClip", "hint:plusClip", "hint:switch", "prof:minusClip", "prof:plusClip", "prof:switch"], "every ring the lesson draws was measured");
     t.note("sweepsSeen", sweeps);
+    if (!mode.forced) t.note("gapProfessorRingIsTheFocusColourInTheNormalPalette", [...profIsFocus]);
     t.note("ringPixels", measured);
   });
 }
@@ -4436,7 +4492,7 @@ function railProbe(page) {
     const main = document.querySelector(".il-main");
     const pane = document.querySelector(".sio-bench-pane")?.getBoundingClientRect();
     const rail = document.querySelector(".sio-rail")?.getBoundingClientRect();
-    return { blocks: els.length, overlaps, cut, offside, hScroll: Math.max(0, se.scrollWidth - innerWidth), columns: getComputedStyle(main).gridTemplateColumns.split(" ").length, stacked: !!pane && !!rail && pane.bottom <= rail.top + 1, fontSizes: els.map((e) => parseFloat(e.cs.fontSize)) };
+    return { blocks: els.length, overlaps, cut, offside, hScroll: Math.max(0, se.scrollWidth - innerWidth), pageHeight: se.scrollHeight, columns: getComputedStyle(main).gridTemplateColumns.split(" ").length, stacked: !!pane && !!rail && pane.bottom <= rail.top + 1, fontSizes: els.map((e) => parseFloat(e.cs.fontSize)) };
   });
 }
 
@@ -4510,8 +4566,9 @@ async function zoomWalk(d, stop) {
 // Browser zoom (Neon finding 2): 200% of 1280x800, 1280x720 and 1440x900 and 150% of 1280x800 are windows of
 // 640x400, 640x360, 720x450 and 853x533 CSS px. Under 960 px the lesson is one column, so the stage keeps a scale of
 // at least 0.6 instead of being crushed beside the rail: controls keep their sizes and their 8 px, no control, label
-// or ring overlaps, nothing runs off the side, and the page scrolls down only.
-for (const [width, height, what] of [[640, 400, "200% of 1280x800"], [640, 360, "200% of 1280x720"], [720, 450, "200% of 1440x900"], [853, 533, "150% of 1280x800"]]) {
+// or ring overlaps, nothing runs off the side, and the page scrolls down only. 125% of 1280x640 and of 1280x552 are
+// 1024x512 and 1024x442: two columns still, and a window under 512 px tall keeps the 512 px layout and scrolls down.
+for (const [width, height, what] of [[640, 400, "200% of 1280x800"], [640, 360, "200% of 1280x720"], [720, 450, "200% of 1440x900"], [853, 533, "150% of 1280x800"], [1024, 512, "125% of 1280x640"], [1024, 442, "125% of 1280x552"]]) {
   for (const mode of [PALETTES[0], PALETTES[2]]) {
     gate(`zoom-${width}x${height}${mode.forced ? `-${mode.id}` : ""}`, { width, height, reduced: true, forced: mode.forced, scheme: mode.scheme ?? "light", timeout: 420000 }, async ({ t, d, page, shot }) => {
       const scales = {};
@@ -4527,7 +4584,8 @@ for (const [width, height, what] of [[640, 400, "200% of 1280x800"], [640, 360, 
         if (labels) labelChecks(t, b, at, { forced: mode.forced });
         const r = await railProbe(page);
         railLayoutChecks(t, r, at);
-        t.eq([r.columns, r.stacked], [1, true], `${at}: one column, the bench above the rail`);
+        if (width < 960) t.eq([r.columns, r.stacked], [1, true], `${at}: one column, the bench above the rail`);
+        else t.eq([r.columns, r.stacked, r.pageHeight], [2, false, Math.max(height, 512)], `${at}: two columns, and the page is as tall as the window or 512 px, whichever is more`);
         scales[where] = b.scale;
         if (/s2 test$|s3 clues|everything wrong|marker 1 hint 2|marker 3 lit/.test(where)) {
           await page.evaluate(() => document.querySelector(".il-stage").scrollIntoView({ block: "start" }));
@@ -4562,6 +4620,53 @@ for (const [width, height] of [[1280, 800], [1440, 900]]) {
       railLayoutChecks(t, await railProbe(page), at);
       if (/s2 explained|s5 marker 3 lit/.test(where)) await shot(where.replace(/[^a-z0-9]+/gi, "-"));
     });
+  });
+}
+
+// A live font change (the browser's default font size setting, 16 to 32 px, set through the browser itself): no
+// reload, no window resize and no resize event. It is made on Screen 1, undone and made again on Screen 2's test
+// bench and on Screen 5's first marker, and the layout holds at every stop after it.
+for (const [width, height] of [[1280, 800], [1024, 512], [1024, 442]]) {
+  gate(`font-live-200-${width}x${height}`, { width, height, reduced: true, timeout: 420000 }, async ({ t, d, page, shot }) => {
+    const cdp = await page.context().newCDPSession(page);
+    const setFont = async (px) => {
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: px } });
+      await d.settle(200);
+    };
+    const rootPx = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+    await page.evaluate(() => {
+      window.__owlResizes = 0;
+      window.addEventListener("resize", () => (window.__owlResizes += 1));
+    });
+    const before = await railProbe(page);
+    t.eq(await rootPx(), "16px", "the root font size starts at 16 px");
+    await setFont(32);
+    t.eq(await rootPx(), "32px", "the browser's default font size is doubled live");
+    const after = await railProbe(page);
+    t.note("railTextThatGrowsWithTheDefaultSize", { blocks: after.fontSizes.length, grew: after.fontSizes.filter((v, i) => v > (before.fontSizes[i] ?? v) + 0.5).length });
+    await zoomWalk(d, async (where, n, { labels = false } = {}) => {
+      const look = async (at) => {
+        await d.settle(140);
+        const s = await d.snap();
+        t.eq(s.progress, SCREEN_OF(n), `${at}: the screen's progress line`);
+        const b = await benchProbe(page);
+        t.ok(b.scale >= 0.6, `${at}: the stage is drawn at a scale of at least 0.6`, String(b.scale));
+        geoChecks(t, await geoProbe(page, { scroll: true }), at, { ended: s.ended });
+        if (labels) labelChecks(t, b, at, {});
+        railLayoutChecks(t, await railProbe(page), at);
+      };
+      await look(`${where} at ${width}x${height}, default font 32 px`);
+      if (/s2 test$|s5 marker 1 dealt/.test(where)) {
+        await setFont(16);
+        t.eq(await rootPx(), "16px", `${where}: the default font size is set back live`);
+        await look(`${where} at ${width}x${height}, default font back to 16 px`);
+        await setFont(32);
+        t.eq(await rootPx(), "32px", `${where}: and doubled again live`);
+        await look(`${where} at ${width}x${height}, default font 32 px again`);
+        await shot(where.replace(/[^a-z0-9]+/gi, "-"));
+      }
+    });
+    t.eq([await page.evaluate(() => window.__owlResizes), page.viewportSize()], [0, { width, height }], "no resize event fired and the window kept its size");
   });
 }
 

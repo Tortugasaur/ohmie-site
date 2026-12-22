@@ -91,10 +91,12 @@
   .owl-root.il5-root[data-ended="true"] .owl-cradle[data-control] { stroke: CanvasText; stroke-width: 1.2px; stroke-dasharray: none; vector-effect: none; }
   /* Keyboard focus on the LED is the same frame in Highlight, on every bench. */
   .owl-root.il5-root:has(.owl-hit-led:focus-visible) .owl-cradle.owl-cradle { stroke: Highlight; stroke-width: 3px; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
-  /* Rings and Professor's sweep: the page colour under them (none under a dashed hint ring, so its gaps show) and
-     the link colour on top, which is neither the focus colour nor a control's outline colour. */
+  /* Rings and Professor's sweep: the page colour under them (dashed like the line under a dashed hint ring, so its
+     gaps show and the line keeps a page-colour edge on the holder's pale art) and the link colour on top, which is
+     neither the focus colour nor a control's outline colour. */
   .owl-ring-back, .owl-sweep-back { stroke: Canvas; }
-  .owl-ring[data-ring="hint"] .owl-ring-back { stroke: none; }
+  /* Wider under a hint ring, so the edge is a whole pixel each side at the smallest stage. */
+  .owl-ring[data-ring="hint"] .owl-ring-back { stroke-width: 8px; }
   .owl-ring-line, .owl-sweep-line { stroke: LinkText; }
   /* The teaser's breadboard corner and Screen 3's clue marks. */
   .owl-teaser-board { fill: Canvas; stroke: CanvasText; }
@@ -207,4 +209,11 @@
 @media (max-width: 959px) {
   .owl-root.il5-root .il-main { grid-template-columns: minmax(0, 1fr); }
   .owl-root.il5-root .sio-bench-pane { height: calc(64vw + 84px); }
+}
+
+/* A window at least 960 px wide but under 512 px tall (1280x552 zoomed to 125%, say) would crush the two-column
+   stage below a scale of 0.6 and run labels into controls. There the lesson keeps the height it has in a 512 px
+   window and the page scrolls down for the rest. */
+@media (min-width: 960px) and (max-height: 511px) {
+  .owl-root.il5-root.sio-shell { height: 512px; }
 }
