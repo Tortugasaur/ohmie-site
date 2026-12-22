@@ -96,6 +96,24 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
+/* Browser text size. The lesson's text is sized in px, so a larger text setting would not reach it. The ratio of
+   the root font size to the 16 px default is read on mount and on resize and returned (1 at the default), and the
+   lesson root is zoomed by it and reflows, so a larger text setting acts as page zoom for the lesson. */
+function useTextZoom(): number {
+  const [ratio, setRatio] = useState(1);
+  useLayoutEffect(() => {
+    const read = () => {
+      const px = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+      const next = Number.isFinite(px) ? Math.min(3, Math.max(1, px / 16)) : 1;
+      setRatio(next > 1.01 ? Math.round(next * 100) / 100 : 1);
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, []);
+  return ratio;
+}
+
 const S2_STEPS: Array<{ id: S2Step; label: string }> = [
   { id: "predict", label: L2["l2.s2.stepPredict"] },
   { id: "why", label: L2["l2.s2.stepWhy"] },
@@ -109,6 +127,7 @@ export function InsideWire5Lesson() {
   const progress = useProgress();
   const [sfxMuted] = useSfxMuted();
   const reduced = useReducedMotion();
+  const textZoom = useTextZoom();
 
   const [state, setState] = useState<Lesson>(startLesson);
   /** The latest state, ahead of React's render: every action steps from here. */
@@ -612,7 +631,7 @@ export function InsideWire5Lesson() {
     ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root iw5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={ended ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root iw5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-ended={ended ? "true" : undefined} data-reflow={textZoom > 1 ? "true" : undefined} style={textZoom > 1 ? { zoom: textZoom } : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L2["l2.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>

@@ -194,7 +194,7 @@ const MULBERRY = (seed) => {
 // The app-wide sound preference (lib/curriculum/sfx.ts) is the one thing the Sound button may store.
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).filter(([k]) => k !== "ohmie_web_sfx_muted").sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7, noFonts = false }) {
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7, noFonts = false, rootFont = 0 }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
     reducedMotion: reduced ? "reduce" : "no-preference",
@@ -213,7 +213,10 @@ async function openPage(browser, { width = 1280, height = 640, reduced = false, 
   // noFonts: the lesson's web fonts never arrive, so every line is set in the system fallback font.
   if (noFonts) await ctx.route((url) => url.host === HOST && /\.woff2?$/.test(url.pathname), (route) => route.abort());
   await ctx.addInitScript(MULBERRY, seed);
+  // rootFont: the browser's own text size setting (set through the DevTools protocol), as a percentage of the 16 px
+  // default. Nothing is written into the page, so the lesson reads it the way it would from a real browser setting.
   const page = await ctx.newPage();
+  if (rootFont) await (await ctx.newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: Math.round(0.16 * rootFont), fixed: Math.round(0.13 * rootFont) } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {
@@ -348,7 +351,8 @@ function driver(page, { reduced = false } = {}) {
   const poke = async (selector) => {
     const loc = page.locator(selector).first();
     let box = await loc.boundingBox();
-    if (box && box.y + box.height > page.viewportSize().height) {
+    const vp = page.viewportSize();
+    if (box && (box.y + box.height > vp.height || box.y < 0 || box.x < 0 || box.x + box.width > vp.width)) {
       await loc.scrollIntoViewIfNeeded();
       box = await loc.boundingBox();
     }
@@ -879,7 +883,7 @@ function copyAudit(page) {
       const forbidden = [];
       for (const s of said) for (const rule of rules) if (rule.test(s) && !/^AA$/.test(s)) forbidden.push(`${rule} in "${s.slice(0, 60)}"`);
       const banned = root.querySelectorAll('[class*="electron"], input[type="range"], [role="slider"], [role="meter"], meter, [class*="slider"], [class*="meter"], video, canvas').length;
-      const portraits = [...root.querySelectorAll("img")].map((img) => ({ src: new URL(img.src).pathname, alt: img.getAttribute("alt"), w: Math.round(img.getBoundingClientRect().width), h: Math.round(img.getBoundingClientRect().height), rail: !!img.closest(".sio-rail"), stage: !!img.closest(".il-stage"), prof: !!img.closest(".il-prof-head") }));
+      const portraits = [...root.querySelectorAll("img")].map((img) => ({ src: new URL(img.src).pathname, alt: img.getAttribute("alt"), w: Math.round(img.getBoundingClientRect().width / (parseFloat(document.querySelector(".iw5-root").style.zoom) || 1)), h: Math.round(img.getBoundingClientRect().height / (parseFloat(document.querySelector(".iw5-root").style.zoom) || 1)), rail: !!img.closest(".sio-rail"), stage: !!img.closest(".il-stage"), prof: !!img.closest(".il-prof-head") }));
       const cellText = (sel) => [...root.querySelectorAll(sel)].map((e) => e.textContent.trim()).sort();
       return { strange: [...new Set(strange)], forbidden: [...new Set(forbidden)], banned, portraits, holder: cellText(".iw5-holder text"), probeCell: cellText(".iw5-probe text") };
     },
@@ -3107,6 +3111,216 @@ for (const scheme of BAND_SCHEMES) {
     }
   });
 }
+
+
+// ── Page zoom and text zoom: the lesson reflows ─────────────────────────────────
+
+/**
+ * The reflowed lesson as rendered: no sideways page scroll, the rail under the bench and not clipped, and every
+ * control (stage, rail, top bar) can be scrolled into view and then hits itself at its centre.
+ */
+function reflowProbe(page) {
+  return page.evaluate(async () => {
+    const se = document.scrollingElement;
+    const root = document.querySelector(".iw5-root");
+    const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const body = document.querySelector(".il-card-body");
+    const bench = rect(".il-bench");
+    const rail = rect(".sio-rail");
+    const wrap = document.querySelector(".il-stage-wrap");
+    const out = {
+      reflow: root.dataset.reflow ?? null,
+      zoom: root.style.zoom || null,
+      pageX: Math.max(0, se.scrollWidth - innerWidth),
+      pageY: Math.max(0, se.scrollHeight - innerHeight),
+      stacked: rail.top >= bench.bottom - 1,
+      split: rail.left >= bench.right - 1,
+      railOverflow: Math.round(body.scrollHeight - body.clientHeight),
+      shell: Math.round(root.getBoundingClientRect().height),
+      stage: Math.round(rect(".il-stage").width),
+      benchScroll: Math.max(0, wrap.scrollWidth - wrap.clientWidth),
+      benchSpill: Math.max(0, ...[".sio-bench-pane", ".il-bench", ".il-stage-wrap"].map((sel) => { const el = document.querySelector(sel); return el.scrollHeight - el.clientHeight; }), Math.round(rect(".il-stage").bottom - bench.bottom), Math.round(rect(".il-stage").bottom - rail.top)),
+      unreachable: [],
+    };
+    const controls = [...document.querySelectorAll(".il-stage .il-hit, .sio-chrome a, .sio-chrome button, .sio-rail button, .sio-rail label.il-option")].filter((el) => el.getBoundingClientRect().width > 0);
+    for (const el of controls) {
+      el.scrollIntoView({ block: "center", inline: "center" });
+      await new Promise((done) => requestAnimationFrame(() => done()));
+      const r = el.getBoundingClientRect();
+      const got = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const inView = r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+      if (!inView || !got || !(el.contains(got) || got.closest(".il-hit, a, button, label") === el)) out.unreachable.push(`${(el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 28)} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    out.count = controls.length;
+    wrap.scrollLeft = 0;
+    se.scrollTo(0, 0);
+    await new Promise((done) => requestAnimationFrame(() => done()));
+    return out;
+  });
+}
+
+/** The height of the first letter of an element's text as drawn, in screen px. */
+const glyphHeights = (page, selectors) =>
+  page.evaluate((selectors) => selectors.map((sel) => {
+    const el = document.querySelector(sel);
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && !node.textContent.trim()) node = walker.nextNode();
+    const range = document.createRange();
+    const at = node.textContent.search(/\S/);
+    range.setStart(node, at);
+    range.setEnd(node, at + 1);
+    return +range.getBoundingClientRect().height.toFixed(2);
+  }), selectors);
+
+const REFLOW_MODES = [
+  { name: "853x533", width: 853, height: 533, what: "1280x800 at 150% page zoom" },
+  { name: "640x360", width: 640, height: 360, what: "1280x720 at 200% page zoom" },
+  { name: "640x400-forced-dark", width: 640, height: 400, forced: true, scheme: "dark", what: "1280x800 at 200% page zoom, forced dark colours" },
+  { name: "480x360", width: 480, height: 360, what: "narrower than the 566 px stage: only the bench scrolls sideways", benchScroll: true },
+  { name: "text-150", width: 1280, height: 800, rootFont: 150, what: "browser text size 150% at 1280x800" },
+  { name: "text-200", width: 1280, height: 800, rootFont: 200, what: "browser text size 200% at 1280x800" },
+];
+for (const mode of REFLOW_MODES) {
+  gate(`zoom-reflow-${mode.name}`, { width: mode.width, height: mode.height, forced: !!mode.forced, scheme: mode.scheme ?? "light", rootFont: mode.rootFont ?? 0, reduced: true, timeout: 420000 }, async ({ t, page, d, shot, opts }) => {
+    const ratio = mode.rootFont ? mode.rootFont / 100 : 1;
+    t.note("mode", mode.what);
+    const stop = async (name) => {
+      await d.settle(200);
+      const r = await reflowProbe(page);
+      const g = await geoProbe(page);
+      t.eq([r.reflow, r.zoom], mode.rootFont ? ["true", String(ratio)] : [null, null], `${name}: ${mode.rootFont ? `the lesson is zoomed by ${ratio} and marked for reflow` : "no text zoom applied"}`);
+      t.eq(r.pageX, 0, `${name}: no sideways page scroll`);
+      t.ok(r.stacked, `${name}: the rail sits under the bench`);
+      t.ok(r.benchSpill <= 1, `${name}: the stage stays inside the bench and clear of the rail`, `${r.benchSpill} px over`);
+      t.ok(r.railOverflow <= 1, `${name}: the rail is not clipped and does not scroll inside itself`, `overflow ${r.railOverflow} px`);
+      t.ok(r.stage >= 566 * ratio - 1, `${name}: the stage is never drawn under 566 px wide`, `${r.stage} px`);
+      if (!mode.benchScroll) t.eq(r.benchScroll, 0, `${name}: the bench does not scroll sideways`);
+      t.none(r.unreachable, `${name}: every control scrolls into view and hits itself (${r.count} controls)`);
+      t.none(g.clipped, `${name}: nothing clipped inside a panel cell`);
+      t.none(g.overlaps, `${name}: no two controls overlap`);
+      t.none(g.tight, `${name}: at least 8 px between neighbouring controls`);
+      t.none(g.labelHits, `${name}: no label box on a control, another label or the bulb glass`);
+      if (g.minHit !== null) t.ok(g.minHit >= 43.9, `${name}: stage targets at least 44 px`, `min ${g.minHit}`);
+      if (g.minSwitch !== null) t.ok(g.minSwitch >= 47.9, `${name}: switch target at least 48 px`, `min ${g.minSwitch}`);
+      t.ok(g.minLabel.px >= MIN_LABEL_PX, `${name}: smallest art label at least ${MIN_LABEL_PX} px`, `${g.minLabel.px} px "${g.minLabel.text}"`);
+      t.none(await railTargets(page), `${name}: rail and top bar targets at least 44 px`);
+      await copyChecks(t, page, name);
+      mkdirSync(join(OUT, "shots", `zoom-reflow-${mode.name}`), { recursive: true });
+      // A full-page capture resets the browser's text size setting, so the text-size modes take two window captures.
+      const file = (part) => join(OUT, "shots", `zoom-reflow-${mode.name}`, `${name}${part}.png`);
+      if (!mode.rootFont) await page.screenshot({ path: file(""), fullPage: true });
+      else {
+        await page.screenshot({ path: file("-top") });
+        await page.evaluate(() => document.scrollingElement.scrollTo(0, document.scrollingElement.scrollHeight));
+        await page.screenshot({ path: file("-end") });
+        await page.evaluate(() => document.scrollingElement.scrollTo(0, 0));
+      }
+    };
+    await stop("s1-dark");
+    await d.target("tip");
+    await stop("s1-lit");
+    await d.primary();
+    await d.waitScreen("s2");
+    await stop("s2-predict");
+    await d.pick("predict", 3);
+    await d.primary();
+    await stop("s2-why");
+    await d.pick("why", 0);
+    await d.primary();
+    await d.testSamples();
+    await stop("s2-tested");
+    await d.primary();
+    await stop("s2-explain");
+    await d.poke('[data-reconcile="1"]');
+    await stop("s2-picked");
+    await d.poke(".il-depth-toggle");
+    await stop("s2-depth-open");
+    await d.primary();
+    await d.waitScreen("s3");
+    await stop("s3-entry");
+    await d.inspect("copper");
+    await stop("s3-copper");
+    await d.inspect("jacket");
+    await d.sw();
+    await d.sw();
+    await stop("s3-done");
+    await d.primary();
+    await d.waitScreen("s4");
+    await stop("s4-entry");
+    await d.act("prof-check");
+    await d.act("prof-check");
+    await stop("s4-worked-step-2");
+    await d.act("prof-check");
+    await page.waitForSelector(".iw5-target", { timeout: 8000 });
+    await d.sw();
+    await d.clip("left");
+    await stop("s4-detour");
+    await d.sw();
+    await d.probe();
+    await d.setClip("left", "tip");
+    await d.setClip("right", "tip");
+    let s = await d.snap();
+    t.eq(s.prompt, L("l2.s4.promptSolved"), "Screen 4 is solved in the reflowed layout");
+    await stop("s4-solved");
+    await d.primary();
+    await d.waitScreen("s5");
+    await stop("s5-entry");
+    await d.act("hint");
+    await stop("s5-hint");
+    await d.solve();
+    s = await d.snap();
+    t.eq(s.solved?.outcome, "assisted", "Screen 5 is solved in the reflowed layout");
+    await stop("s5-solved");
+    await d.act("deal");
+    await stop("s5-next-set");
+    void shot;
+    void opts;
+  });
+}
+
+// Desktop windows from 960 px wide keep the locked two-column split (no reflow), whatever their height.
+gate("zoom-split-kept", { width: 1152, height: 720, reduced: true, query: "?review=1", timeout: 300000 }, async ({ t, page, d }) => {
+  for (const [width, height] of [[1152, 720], [1024, 640], [960, 640], [960, 600], [960, 540]]) {
+    await page.setViewportSize({ width, height });
+    await d.reload();
+    for (let n = 1; n <= 5; n += 1) {
+      const r = await reflowProbe(page);
+      t.eq([r.reflow, r.zoom, r.split, r.pageX, r.pageY, r.shell], [null, null, true, 0, 0, height], `${width}x${height}, Screen ${n}: the two-column split is kept, the shell fills the window and the page does not scroll`);
+      if (n < 5) {
+        await d.act("skip");
+        await d.settle(250);
+      }
+    }
+  }
+});
+
+// Text size changed while the lesson is open: the lesson follows on the next resize, both ways.
+gate("text-zoom-follows", { width: 1280, height: 800, reduced: true, timeout: 120000 }, async ({ t, page, d }) => {
+  const SEL = [".sio-chrome h1", '[data-primary="true"]', ".il-card-body p"];
+  const setFont = async (pct) => {
+    await page.evaluate((pct) => {
+      document.documentElement.style.fontSize = pct ? `${pct}%` : "";
+      window.dispatchEvent(new Event("resize"));
+    }, pct);
+    await d.settle(250);
+  };
+  const base = await glyphHeights(page, SEL);
+  let r = await reflowProbe(page);
+  t.eq([r.reflow, r.zoom, r.split, r.pageY], [null, null, true, 0], "default text size: no zoom, the two-column split, no page scroll");
+  for (const pct of [150, 200, 125]) {
+    await setFont(pct);
+    r = await reflowProbe(page);
+    const now = await glyphHeights(page, SEL);
+    const ratios = now.map((h, i) => +(h / base[i]).toFixed(3));
+    t.eq([r.reflow, r.zoom, r.stacked, r.pageX], ["true", String(pct / 100), true, 0], `text size ${pct}%: the lesson is zoomed by ${pct / 100}, reflowed, with no sideways page scroll`);
+    t.ok(ratios.every((x) => Math.abs(x / (pct / 100) - 1) <= 0.04), `text size ${pct}%: the title, the main button and the rail text are drawn ${pct / 100} times as tall`, `ratios ${ratios.join(", ")}`);
+    t.ok(r.railOverflow <= 1, `text size ${pct}%: the rail is not clipped`, `overflow ${r.railOverflow} px`);
+  }
+  await setFont(0);
+  r = await reflowProbe(page);
+  t.eq([r.reflow, r.zoom, r.split, r.pageY, await glyphHeights(page, SEL)], [null, null, true, 0, base], "back at the default text size: the split and the original text sizes return");
+});
 
 const MODES = [
   { name: "1280x640", width: 1280, height: 640 },

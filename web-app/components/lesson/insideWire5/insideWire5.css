@@ -197,7 +197,9 @@
   .iw5-root.sio-shell { height: auto; overflow: visible; }
   .iw5-root .sio-chrome { height: auto; min-height: 48px; flex-wrap: wrap; gap: 8px; padding: 4px 12px; }
   .iw5-root .sio-main { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px; max-width: 900px; }
-  .iw5-root .sio-bench-pane, .iw5-root .il-bench, .iw5-root .sio-rail, .iw5-root .il-card { flex: none; }
+  .iw5-root .sio-bench-pane, .iw5-root .sio-rail, .iw5-root .il-card { flex: none; }
+  .iw5-root .il-bench-top { flex-wrap: wrap; row-gap: 6px; }
+  .iw5-root .sio-bench-pane { height: auto; min-height: 0; }
   .iw5-root .il-stage-wrap { flex: none; container-type: inline-size; justify-content: flex-start; overflow-x: auto; }
   .iw5-root .il-stage { width: max(100%, 566px); }
   .iw5-root .il-card-body { flex: none; overflow: visible; }
@@ -207,7 +209,9 @@
 .iw5-root[data-reflow="true"].sio-shell { height: auto; overflow: visible; }
 .iw5-root[data-reflow="true"] .sio-chrome { height: auto; min-height: 48px; flex-wrap: wrap; gap: 8px; padding: 4px 12px; }
 .iw5-root[data-reflow="true"] .sio-main { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px; max-width: 900px; }
-.iw5-root[data-reflow="true"] .sio-bench-pane, .iw5-root[data-reflow="true"] .il-bench, .iw5-root[data-reflow="true"] .sio-rail, .iw5-root[data-reflow="true"] .il-card { flex: none; }
+.iw5-root[data-reflow="true"] .sio-bench-pane, .iw5-root[data-reflow="true"] .sio-rail, .iw5-root[data-reflow="true"] .il-card { flex: none; }
+.iw5-root[data-reflow="true"] .il-bench-top { flex-wrap: wrap; row-gap: 6px; }
+.iw5-root[data-reflow="true"] .sio-bench-pane { height: auto; min-height: 0; }
 .iw5-root[data-reflow="true"] .il-stage-wrap { flex: none; container-type: inline-size; justify-content: flex-start; overflow-x: auto; }
 .iw5-root[data-reflow="true"] .il-stage { width: max(100%, 566px); }
 .iw5-root[data-reflow="true"] .il-card-body { flex: none; overflow: visible; }
