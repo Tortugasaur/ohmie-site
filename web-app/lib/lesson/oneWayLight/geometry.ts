@@ -180,7 +180,8 @@ export type PartId = "led" | "switch" | "plusClip" | "minusClip" | "batteryPlus"
 /** The spot a round ring is drawn around for each part but the LED (Professor's check, the guided ring, Screen 5's
  * hints). The LED's ring is a frame round its cradle: LED_RING. */
 export const PART_RING: Record<Exclude<PartId, "led">, { at: Pt; r: number }> = {
-  switch: { at: { x: SWITCH.x, y: SWITCH.y }, r: 52 },
+  // 55, so the ring and its backing clear the switch focus outline (29 px from the centre) at stage scale 0.6.
+  switch: { at: { x: SWITCH.x, y: SWITCH.y }, r: 55 },
   // 40, so a round 44 px clip button's outline sits inside the ring at every stage scale from 0.6 up.
   plusClip: { at: LOOP_CLIPS.plus, r: 40 },
   minusClip: { at: LOOP_CLIPS.minus, r: 40 },

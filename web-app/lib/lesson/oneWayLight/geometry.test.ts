@@ -326,6 +326,14 @@ describe("the LED's control: outline, focus mark and ring", () => {
     }
   });
 
+  it("the switch ring and its widest backing clear the middle of each side of the switch focus outline", () => {
+    // Focus is a 3 px outline 2 px off the button; a hint ring's backing is 8 units wide in forced colours.
+    for (const scale of SCALES) {
+      const outline = Math.max(SWITCH_MIN_PX, SWITCH_MIN_PX * scale) / 2 + 2 + 3;
+      expect((PART_RING.switch.r - 4) * scale - outline).toBeGreaterThanOrEqual(MIN_CLEAR_PX);
+    }
+  });
+
   it("rings stay on the stage at every turn, and no two rings touch", () => {
     const parts: PartId[] = ["led", "switch", "plusClip", "minusClip", "batteryPlus"];
     for (const plus of SIDES) {

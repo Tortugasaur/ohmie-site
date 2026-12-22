@@ -56,6 +56,14 @@
 //                            root font size doubled by a style, and the browser's default font size doubled live
 //                            with no reload and no resize event: no overlap, no cut-off text, no sideways scroll
 //   fix-forced-marks-*       Screen 3's clue marks and the teaser's breadboard corner in forced light and dark
+//   s4-professor-states, s4-professor-states-reduced
+//                            Professor's instruction on Screen 4 per power, clips and LED, before the check and solved
+//                            (Astra e6442, Leo e6453): "Flip it live" only while powered, closed and reversed
+//   s2-off-flip-history      Screen 2 with flips made only while the switch is off: the test is credited and the
+//                            explanation names the powered, reversed result, not a flip that turned the light dark
+//   switch-contrast-forced-* switches on Screens 1, 2, 4 and 5 in forced light and dark at 1280x640, 1101x700,
+//                            1024x512 and 960x681: Canvas housing, border and focus outline drawn and 3:1 against
+//                            what lies beside them on the screenshot (Neon e6457)
 //   s2-rail-*                Screen 2 Explain for all 16 pairs, depth closed and open, at 1280x720, 1366x768,
 //                            1280x800 and 1440x900: 0 px inner overflow, heading, step bar and Continue whole; the
 //                            recap cards step back under 790 px of height and stay at 1280x800
@@ -4202,8 +4210,6 @@ function focusPixels(png, cradle, color) {
       on += 1;
       outside.push(contrast(at.c, besideStroke(png, at, n, color, cradle.w)));
       inside.push(contrast(at.c, besideStroke(png, at, [-n[0], -n[1]], color, cradle.w)));
-      if (process.env.OWL_DBG && outside[outside.length - 1] < 3) console.error("ODBG", side, p.map((v) => v.toFixed(1)).join(","), at.x, at.y, hex(at.c), hex(besideStroke(png, at, n, color, cradle.w)), [1, 2, 3, 4, 5, 6].map((k) => hex(png.pixel(Math.round(at.x + n[0] * k), Math.round(at.y + n[1] * k)))).join(" "));
-      if (process.env.OWL_DBG && inside[inside.length - 1] < 3) console.error("FDBG", side, p.map((v) => v.toFixed(1)).join(","), at.x, at.y, hex(at.c), hex(besideStroke(png, at, [-n[0], -n[1]], color, cradle.w)), [1, 2, 3, 4, 5, 6].map((k) => hex(png.pixel(Math.round(at.x - n[0] * k), Math.round(at.y - n[1] * k)))).join(" "));
     }
     drawn[side] = list.length ? +(hit / list.length).toFixed(2) : 0;
   }

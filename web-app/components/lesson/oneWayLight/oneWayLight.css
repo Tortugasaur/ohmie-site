@@ -98,6 +98,10 @@
      has keyboard focus: then the focus outline is its edge. */
   .owl-housing { fill: Canvas; stroke: Canvas; }
   .owl-root[data-bench-lit="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing, .owl-root.il5-root[data-ended="true"]:not(:has(.il-hit-switch:focus-visible)) .owl-housing { stroke: CanvasText; }
+  /* The rocker's dark bezel is wider than the switch's 48 px button at larger stage scales, where it ran through the
+     border into the gap under the focus outline: here it is the page colour, and the two halves sit inside the
+     border. */
+  .owl-root .il5-rocker > rect:first-child { fill: Canvas; }
   /* Rings and Professor's sweep: the page colour under them (dashed like the line under a dashed hint ring, so its
      gaps show and the line keeps a page-colour edge on the holder's pale art) and the link colour on top, which is
      neither the focus colour nor a control's outline colour. */
