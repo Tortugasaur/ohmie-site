@@ -10,7 +10,7 @@ Five screens, one blanket fort story, on the private route. Nothing is public an
 
 | What | Where |
 | --- | --- |
-| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95` (Leo e6299, taken in full), 253 keys `l5.*`, 3 questions (keys 2, 1, 0) |
+| Copy (sole source, byte for byte) | `lib/lesson/openingNight5/source/opening_night_5screen_canonical.json`, SHA-256 `3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd` (Leo e6405 and e6406, taken in full), 261 keys `l5.*`, 3 questions (keys 2, 1, 0) |
 | Generated copy contract | `lib/lesson/openingNight5/contract.ts` (`node scripts/opening-night/build-copy.mjs`, `--check` in CI style) |
 | Model: netlist grading, five screens, credit rules, names and live lines | `lib/lesson/openingNight5/lesson.ts` |
 | Geometry: 654 x 472 board, 44 px tiles, wide and stacked stages | `lib/lesson/openingNight5/geometry.ts` |
@@ -28,10 +28,10 @@ Design: Darren's `/home/luigi/.orca/chat-scratch/bdf9694dcd520da27c5c8531fd1da47
 From `web-app` (`node_modules` is installed in this worktree only):
 
 1. `npx tsc --noEmit`
-2. `npx vitest run lib/lesson/openingNight5` (127 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 25 s)
+2. `npx vitest run lib/lesson/openingNight5` (142 tests: lesson, geometry, copy contract; the exhaustive Screen 4 test takes about 45 s)
 3. `node scripts/opening-night/build-copy.mjs --check` (copy contract matches the source JSON)
 4. `npx vite dev --host 127.0.0.1 --port 5195 --strictPort`, then
-   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (123 gates; evidence in `/tmp/on5-gates`:
+   `node scripts/opening-night/gates.mjs --host 127.0.0.1:5195` (217 gates, about 35 minutes; evidence in `/tmp/on5-gates`:
    `summary.txt`, `summary.json`, `shots/<gate>/`). `--only a,b,prefix*` runs a subset. A worker's processes are
    stopped when the worker exits, so a preview that must outlive it runs in `orca terminal create --keep-open`.
 
@@ -87,7 +87,34 @@ sound toggle (`sound-toggle`); focus after a lit round and a new round, and Flip
 (`focus-scroll-1024x640-<mode>`). Unit tests add random walks over Screens 2, 4 and 5 that make every suggested
 move (switch on, clips to copper, flip) and require that none trips the cutoff.
 
+Review 9837b40 regressions (217 gates in all): a wiring fault that is tripped, waiting behind the switch or a clip,
+or one LED flip away, on Screens 2, 4 and 5 (`fault-s2-<window>`, `fault-s4-<window>`, `fault-s5-B-<window>`,
+`fault-s5-C-<window>` at 1280x640, 1225x640, 1024x640, 1024x512, 1024x442, 960x542, 853x427 and 640x320, plus
+forced colours: the warning whole in the window at the point of action, focus where it was and clear of the
+banner, the line said once in the one polite region, nothing shown or said asking for power, copper or a flip,
+then the suggested moves made to a lit beacon with no cutoff); the same runs under Chromium's own page zoom
+(`realzoom-<percent>-<window>-<run>`: 125% at 1024x512 and 1024x442, 150% at 960x542 and 853x427, 175% at
+731x366, 200% at 640x320); short windows (`short-window-<window>`); the scroll cue on the pane's bottom edge at
+every scroll offset (`scroll-cue-<window>-<mode>`); focus rings on the dark entrance and the strip dashes
+(`s1-focus-contrast-<window>`, `s1-focus-forced-dark`); Screen 3's fourth hotspot (`s3-hotspot-focus-keys`,
+`-pointer`); column letters clear of the row frame (`col-labels-<window>`); an alternate lit Screen 2 repair
+carried into Screen 3 (`s2-equivalent-into-s3`). Unit tests add whole-stack random walks: every key in
+`instructionKeys` for every reachable board, and each suggested move made, with no cutoff.
+
 ## Decisions in the code
+
+- **Flip hazard and the fault banner (review 9837b40; Astra e6396, Leo e6405):** `flipHazard(board)` is a board one
+  LED flip from the cutoff; `wiringFault(board)` is `active` (tripped), `latent` (waiting behind the switch or a
+  clip) or `flip`. Priority everywhere: tripped, waiting, one flip away, then the switch, the clips and the rest.
+  - Screen 2's paragraph follows the board (`s2TextKey`: `textDone`, `textHazard`, `text` until the dark first fix,
+    `textAfterFlip`, `textChanged`); `promptBeforeFlip` with `l5.s5.warnFlipUnprotected` come before the switch and
+    the clips. A lit board other than the built beacon sets `s2.equivalent` and Screen 3 opens with
+    `textFromEquivalent` on the standard beacon.
+  - Screen 4: diagnosis `flipUnprotected` (frame: LED and resistor). Screen 5: the observation and live line say
+    the flip warning and Hint 2 names Check 4.
+  - The warning at the point of action: in one column an `aria-hidden`, press-proof banner (`.on5-fault`, sticky
+    at the top, CSS only) repeats the rail's own line; in two columns the rail scrolls its own line into view
+    (`data-fault-line`). Focus is never moved and the line is said once, by the one polite region.
 
 - **Fault recovery (Astra e6288, Leo e6299):** `hazard(board)` is what the cutoff would say with the switch on and
   both clips on copper (`shorted`, `unprotected` or null); `latentHazard` is the same while nothing has tripped.
@@ -124,10 +151,15 @@ move (switch on, clips to copper, flip) and require that none trips the cutoff.
   width up to 680 px tall, the narrow rail up to 800 px, and `data-s2-step="explain-open"` on the root for the
   last padding cuts). Lesson text never goes under 13 px and options stay 44 px. The shared shell's own 12.5 px
   depth-locked line under 681 px is untouched.
-- **Under 960 px of window** (a zoomed desktop window) the lesson follows the shared shell to one column: the
-  stacked stage takes the full width at its own height and the page scrolls.
+- **Under 1024 px of window width or 620 px of height** (a zoomed desktop window; lesson-local rule, review
+  9837b40, Darren) the lesson is one column: the stacked stage takes the full width at its own height and the
+  page scrolls. 1024x640 and larger keep two columns.
 - **Scrolling bench:** keyboard focus inside the bench (`:focus-visible`) is never scrolled out by a frame change;
-  round 3 brings Flip LED into view; while more lies below, the bench shows a soft bottom edge (`data-more`).
+  round 3 brings Flip LED into view; while more lies below, the pane around the bench (`.sio-bench-pane[data-more]`, which does not scroll) shows a
+  soft bottom edge, a dashed line in forced colours.
+- **Dark entrance focus:** two-tone rings on the switch and Inspect (white outside, teal inside), 3:1 or more
+  against the night, floor and crate. Strip dashes `#8A8271` (3.59:1). Screen 3's fourth hotspot moves focus to
+  the heading; hotspots 1 to 3 do not. Column letters sit 2 units higher, clear of the row frame.
 - **Focus:** a lit Screen 2 test or guided round, and a new round, move focus to the heading (the pressed part or
   footer button is locked at that moment).
 - **Colours:** soft frame `#1787C6` and plus wire and rail `#C26B0A`, both 3.4:1 or more on the mat and board.
@@ -258,13 +290,18 @@ move (switch on, clips to copper, flip) and require that none trips the cutoff.
 - Under reduced motion Professor's second step ends the check at once, so step 2's frame is never drawn; its caption is
   still said, with the done line and round 1's text.
 - **Shared shell, not changed here:** rail type is set in px (shell and lesson alike), so a larger browser default
-  font size does not enlarge it; browser zoom to 200% does and is gated. The QA skip and close buttons are the
+  font size does not enlarge it; browser zoom to 200% does and is gated with Chromium's real page zoom. The QA skip and close buttons are the
   shell's.
 - **Simulated cutoff:** the safety cutoff clears by itself and the copy never says real AA cells have none (Fable,
   for Leo). Battery holder art: both leads leave beside the lower cell, which reads as one cell in circuit (Fable,
   art, before public use).
 - **Accessibility leftovers (Neon P3):** SVG `<title>` nodes show as groups in the accessibility tree; locked
   controls keep a disabled Tab stop; Flip LED while an LED leg is lifted keeps that end lifted (announced truly).
-- Touch, trackpad, other browser engines and real zoom through the browser UI are untested (CSS windows only).
+- Touch, trackpad and other browser engines are untested. Real zoom is Chromium's own page zoom set as the
+  profile default through `chrome://settings` in headless Chromium, not through the browser menu.
+- **Copy leftovers for Leo (not changed: the copy is taken byte for byte):** `l5.s5.hint2Led` still says to match
+  the LED's longer leg toward battery plus while a flip hazard stands (Leo named Check 4; the warning above it
+  orders the resistor first); Screen 4's `textChanged` says "four-point check in order" beside a fault prompt
+  (Fable P3-9).
 - The QA-only Next page skip is 36 px tall (shared shell, private route only). The status pill clears the nearest
   target by 7.7 px at its tightest, accepted by Darren.

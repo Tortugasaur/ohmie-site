@@ -281,7 +281,8 @@
 }
 /* The fault banner: only in one column, where the status pill and the rail's warning can both be off screen. It
    sticks to the top of the window while the fault stands. Never focusable, never in the way of a press. */
-.on5-fault { display: none; }
+/* Never a target: no press and no focus at any size, shown or not. */
+.on5-fault { display: none; pointer-events: none; }
 @media (max-width: 1023px), (max-height: 619px) {
   .on5-fault { display: flex; flex-direction: column; gap: 1px; position: sticky; top: 0; z-index: 30; flex: none; padding: 5px 12px 6px; background: #FFF4E0; color: #3C3C3C; border-bottom: 3px solid #8A3B0A; font-size: 13px; line-height: 1.3; pointer-events: none; }
   .on5-fault-head { font-weight: 700; color: #7A2E05; }

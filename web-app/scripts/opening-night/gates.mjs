@@ -1437,8 +1437,9 @@ for (const window of ["1280x640", "1024x640"])
       t.ok(!/wrong row|fix the jumper|move jumper/i.test(`${said} ${await railText(page)}`), `${label}: the row or the jumper is blamed`);
     };
     await toS2Dark(t);
-    t.eq(await page.locator(".il5-step .il-text").innerText(), L("l5.s2.test.text"), "Test text");
-    t.ok(!/jumper/i.test(L("l5.s2.test.text")), "the Test text names the jumper");
+    // After the dark first fix the paragraph follows the board (Leo e6405): one fault fixed, the open path remains.
+    t.eq(await page.locator(".il5-step .il-text").innerText(), L("l5.s2.test.textAfterFlip"), "Test text after the dark first fix");
+    t.ok(!/jumper/i.test(`${L("l5.s2.test.text")} ${L("l5.s2.test.textAfterFlip")}`), "the Test text names the jumper");
     // Flip, then L-6 to R-6, then c7 to c6: the row is right and the rail is wrong.
     await moveEnd(page, "jmpB", "R-6");
     await neutral("rail end in the far rail");
@@ -2724,7 +2725,8 @@ async function faultS4(t) {
   await expectFault(t, "s4 r2 short behind a clip", { kind: "latent", line: "l5.s5.warnShortOff", text: "l5.s4.textChanged", prompt: "l5.s2.test.promptBeforePower", pill: DARK, focus: "clip-minus" });
   await t.shot("s4-short-waiting");
   await kbMove(page, "L+1", "c7");
-  await expectNoFault(t, "s4 r2 short cleared", { prompt: "l5.s2.test.promptClipCopper", focus: "c7" });
+  // Two open paths are left (the clip on plastic and the round's own jumper), so the ask is the whole check, clips first.
+  await expectNoFault(t, "s4 r2 short cleared", { prompt: "l5.s2.test.promptStillOpen", focus: "c7" });
   await kbPress(page, '[data-control="clip-minus"]');
   t.eq(await s4Diag(page), "clean", "s4 r2: copper restored, the round's own fault is left, no cutoff");
   // Round 3, Fable's P3-2: the reversed LED put straight across the cells.
@@ -2900,7 +2902,7 @@ for (const window of ["1024x640", "1225x640"])
         t.ok(c.more === "true" && c.content !== "none" && c.position === "absolute" && c.bottom === "0px" && c.attached, `${label}: the cue is on the pane's bottom edge (${JSON.stringify(c)})`);
         // 16 px of soft edge, or a 3 px dashed line in forced colours: within 16 px of the bench's bottom edge.
         t.ok(c.benchH - c.bandTop <= 16.5 && c.benchH - c.bandTop >= 2.5, `${label}: the cue band starts ${(c.benchH - c.bandTop).toFixed(1)} px above the bench's bottom edge at scrollTop ${c.scrollTop}`);
-        if (t.forced) t.ok(c.border === "dashed" && c.height === "0px", `${label}: forced colours draw a dashed line (${JSON.stringify(c)})`);
+        if (t.forced) t.ok(c.border === "dashed" && parseFloat(c.height) <= 3, `${label}: forced colours draw a dashed line (${JSON.stringify(c)})`);
       };
       /** Row 10 and the clips, as the bench has scrolled them: the band lies under all of them or over none above it. */
       const clearOfBand = async (label) => {
@@ -2964,6 +2966,7 @@ for (const window of ["1280x640", "1024x640", "640x320"])
     t.ok(sw.control === "switch" && sw.visible && sw.ringWidth >= 2.5 && sw.innerWidth >= 2 && sw.night >= 3 && sw.floor >= 3 && sw.crate >= 3 && sw.plate >= 3 && sw.rings >= 3, `entrance switch focus: ${JSON.stringify(sw)}`);
     await t.shot("switch-focus");
     await page.keyboard.press("Tab");
+    await page.waitForTimeout(250); // the shared button eases its box-shadow over 80 ms
     const insp = await page.evaluate(`(() => { const cr = ${CONTRAST_FN}; const a = document.activeElement; const s = getComputedStyle(a); const cs = (q) => getComputedStyle(document.querySelector(q)); const shadow = s.boxShadow.match(/rgba?\\([^)]+\\)/)?.[0] ?? "rgb(0,0,0)"; return { action: a.dataset.action, visible: a.matches(":focus-visible"), width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset), style: s.outlineStyle, night: cr(s.outlineColor, cs(".on5-night").fill), floor: cr(s.outlineColor, cs(".on5-floor").fill), crate: cr(s.outlineColor, cs(".on5-crate").fill), inner: cr(shadow, s.backgroundColor), rings: cr(shadow, s.outlineColor) }; })()`);
     t.ok(insp.action === "inspect" && insp.visible && insp.width >= 2.5 && insp.style === "solid" && insp.night >= 3 && insp.floor >= 3 && insp.crate >= 3 && insp.inner >= 3 && insp.rings >= 3, `Inspect focus on the dark entrance: ${JSON.stringify(insp)}`);
     await t.shot("inspect-focus");
