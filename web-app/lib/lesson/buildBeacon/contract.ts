@@ -1,5 +1,5 @@
 // GENERATED from source/build_a_beacon_5screen_canonical.json by scripts/build-beacon/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 f7a4e4d7cc6c83c7b12f609112f5e7b1334e9415a0a4fbc00c58b1b983f287cb. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 e5430341cd11502d7a19711a09ab9138374ca9cfeb02cbb7a9b826fc0e691f5b. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L4 = {
   "l4.meta.chapter": "Electronics · Path & Loop",
@@ -203,7 +203,7 @@ export const L4 = {
   "l4.s4.promptLed": "Place the red LED across two strips.",
   "l4.s4.promptJumper": "Connect the minus strip to the − rail.",
   "l4.s4.promptSwitchOn": "Flip the switch on to light the beacon.",
-  "l4.s4.promptRemoveShort": "Remove the rail short to reset cutoff.",
+  "l4.s4.promptRemoveShort": "Remove the rail short first.",
   "l4.s4.promptRemoveShortBeforePower": "Remove the rail short before switching on.",
   "l4.s4.promptKeepResistor": "Route the LED through the series resistor.",
   "l4.s4.promptConnectResistorStrip": "Connect LED longer leg to resistor strip.",
@@ -218,6 +218,8 @@ export const L4 = {
   "l4.s4.wrongOpenLoop": "The loop still has a gap. Connect the resistor and LED in one unbroken path between the left battery rails.",
   "l4.s4.wrongLedJumperBypass": "Your jumper connects both sides of the LED together, bypassing it. Move that jumper out of the LED's path.",
   "l4.s4.wrongUnpoweredReturn": "That jumper goes to an unpowered right rail. Move its rail end to the left battery − rail so the loop closes.",
+  "l4.s4.wrongUnpoweredReturnEnd": "The return end sits in an unpowered right rail. Connect it to the left battery − rail to close the loop.",
+  "l4.s4.wrongUnpoweredFeedEnd": "The plus end sits in an unpowered right rail. Connect it to the left battery + rail to close the loop.",
   "l4.s4.wrongUnpoweredRails": "Your circuit connects to the unpowered right rails. Move the loop to the left battery rails so power reaches the LED.",
   "l4.s4.wrongUnprotected": "Safety cutoff tripped. Route current through the supplied protective series resistor instead of wiring the LED straight to the power rails.",
   "l4.s4.wrongShort": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails together.",
@@ -296,7 +298,7 @@ export const L4 = {
 
 export type L4Key = keyof typeof L4;
 
-export const L4_CANONICAL_SHA256 = "f7a4e4d7cc6c83c7b12f609112f5e7b1334e9415a0a4fbc00c58b1b983f287cb";
+export const L4_CANONICAL_SHA256 = "e5430341cd11502d7a19711a09ab9138374ca9cfeb02cbb7a9b826fc0e691f5b";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L4_QUESTIONS = {"L4_S2_Predict":{"correctIndex":2,"options":4},"L4_S2_Why":{"correctIndex":1,"options":4},"L4_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

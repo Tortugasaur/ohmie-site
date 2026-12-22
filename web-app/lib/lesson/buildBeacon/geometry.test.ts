@@ -20,6 +20,10 @@ import {
   actionSlot,
   jumperD,
   leadFerrule,
+  RAIL_CUE,
+  RAIL_STRIPE_DX,
+  RAIL_STRIPE_W,
+  railCueBox,
   partNear,
   railNameLength,
   railNameSpot,
@@ -198,6 +202,32 @@ describe.each(Object.values(LAYOUTS))("the $id stage", (layout) => {
   });
 });
 
+describe("a rail's cue outline (Neon e6465, Darren e6464)", () => {
+  it("stays clear of the lead ferrule, the rail stripe and every hole recess, stroke widths included", () => {
+    const half = RAIL_CUE.stroke / 2;
+    for (const rail of RAILS) {
+      const cue = railCueBox(rail);
+      const holes = holesOf(rail).map(holePoint);
+      const cx = holes[0].x;
+      // Around every hole of the rail, with air between the outline's inner edge and each recess.
+      expect(cue.x + cue.w / 2).toBe(cx);
+      expect(cue.x + half).toBeLessThanOrEqual(cx - HOLE_RECESS / 2 - 1);
+      expect(cue.y + half).toBeLessThanOrEqual(holes[0].y - HOLE_RECESS / 2 - 1);
+      expect(cue.y + cue.h - half).toBeGreaterThanOrEqual(holes[9].y + HOLE_RECESS / 2 + 1);
+      // Above the ferrule under row 10: at least 1 px between the outline's outer edge and the ferrule's own edge.
+      const f = leadFerrule(rail);
+      expect(f.y - 0.6 - (cue.y + cue.h + half)).toBeGreaterThanOrEqual(1);
+      // Beside the stripe, at its heaviest (the battery's own rail): at least 1 px between the two strokes.
+      const stripe = cx + RAIL_STRIPE_DX[rail];
+      const gap = RAIL_STRIPE_DX[rail] > 0 ? stripe - RAIL_STRIPE_W.battery / 2 - (cue.x + cue.w + half) : cue.x - half - (stripe + RAIL_STRIPE_W.battery / 2);
+      expect(gap).toBeGreaterThanOrEqual(1);
+      // Inside its own column's cell, so it never reads as the next rail's.
+      expect(cue.x - half).toBeGreaterThan(cx - PITCH / 2);
+      expect(cue.x + cue.w + half).toBeLessThan(cx + PITCH / 2);
+    }
+  });
+});
+
 describe.each(Object.values(LAYOUTS))("the $id stage: power, actions and part presses", (layout) => {
   const stage: Box = { x: 0, y: 0, w: layout.w, h: layout.h };
 
@@ -208,7 +238,7 @@ describe.each(Object.values(LAYOUTS))("the $id stage: power, actions and part pr
       // Centred on the rail's column, starting just below the hole's recess and ending on the lead's terminal.
       expect(f.x + f.w / 2).toBe(last.x);
       expect(f.y).toBeGreaterThan(last.y + HOLE_RECESS / 2);
-      expect(f.y - (last.y + HOLE_RECESS / 2)).toBeLessThanOrEqual(4);
+      expect(f.y - (last.y + HOLE_RECESS / 2)).toBeLessThanOrEqual(5);
       expect(f.y + f.h).toBe(railTerminal(rail).y);
       expect(f.h).toBeGreaterThanOrEqual(8);
       // Inside its own column's cell width: it can never be read as the neighbouring rail's.

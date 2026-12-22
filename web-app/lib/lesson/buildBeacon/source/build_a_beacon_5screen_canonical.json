@@ -1012,7 +1012,7 @@
         {
           "id": "l4.s4.promptRemoveShort",
           "role": "bench_prompt",
-          "new": "Remove the rail short to reset cutoff."
+          "new": "Remove the rail short first."
         },
         {
           "id": "l4.s4.promptRemoveShortBeforePower",
@@ -1083,6 +1083,16 @@
           "id": "l4.s4.wrongUnpoweredReturn",
           "role": "bench_explanation",
           "new": "That jumper goes to an unpowered right rail. Move its rail end to the left battery − rail so the loop closes."
+        },
+        {
+          "id": "l4.s4.wrongUnpoweredReturnEnd",
+          "role": "bench_explanation",
+          "new": "The return end sits in an unpowered right rail. Connect it to the left battery − rail to close the loop."
+        },
+        {
+          "id": "l4.s4.wrongUnpoweredFeedEnd",
+          "role": "bench_explanation",
+          "new": "The plus end sits in an unpowered right rail. Connect it to the left battery + rail to close the loop."
         },
         {
           "id": "l4.s4.wrongUnpoweredRails",
