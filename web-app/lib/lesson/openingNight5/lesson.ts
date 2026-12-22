@@ -17,7 +17,7 @@
 //
 // Every "must never earn credit" rule of the teaching contract is enforced in `step` and pinned by lesson.test.ts.
 // `step` is pure: the same state, action and random source always give the same next state. All learner-facing words
-// come from the generated copy contract (Leo's canonical copy 52e10d47).
+// come from the generated copy contract (Leo's canonical copy 3fef6a64).
 
 import { L5, L5_QUESTIONS, type L5Key } from "./contract";
 
@@ -173,6 +173,18 @@ export function hazard(board: Board): Hazard | null {
 /** The same hazard while the board is de-energized (switch off or a clip on plastic), so nothing has tripped yet. No
  * prompt, hint, frame or live line may ask for power or copper while this stands: it would trip the cutoff. */
 export const latentHazard = (board: Board): Hazard | null => (cutoff(board) ? null : hazard(board));
+/** No hazard as the board stands, but the LED sits reversed straight across the rails with no resistor in its path:
+ * turning it around would be an unprotected LED. No text may ask for a flip while this stands. */
+export const flipHazard = (board: Board): boolean => !hazard(board) && hazard({ ...board, ledFlipped: !board.ledFlipped }) === "unprotected";
+
+/** The one wiring fault of the board as it stands, if any: tripped now (`active`), waiting behind an open switch or a
+ * clip on plastic (`latent`), or one LED flip away (`flip`). */
+export type WiringFault = { kind: "active" | "latent" | "flip"; hazard: Hazard };
+export function wiringFault(board: Board): WiringFault | null {
+  const h = hazard(board);
+  if (h) return { kind: cutoff(board) ? "active" : "latent", hazard: h };
+  return flipHazard(board) ? { kind: "flip", hazard: "unprotected" } : null;
+}
 
 /** The four-point check, always in this order. */
 export const CHECK_IDS = ["switch", "insulation", "row", "led"] as const;
@@ -184,6 +196,8 @@ export function earliestFailing(board: Board): CheckId | null {
   // must never send the learner to restore power into it.
   const h = hazard(board);
   if (h) return h === "shorted" ? "row" : "led";
+  // A reversed LED across the rails with no resistor: Check 4 (the resistor in line) before anything else.
+  if (flipHazard(board)) return "led";
   if (!board.switchOn) return "switch";
   if (board.clips.plus !== "copper" || board.clips.minus !== "copper") return "insulation";
   const c = evaluate(board);
@@ -352,6 +366,9 @@ export interface S2 {
   seenDark: boolean;
   /** Both repairs were tested under power: the dark first fix was seen and the beacon is lit. */
   tested: boolean;
+  /** The test was lit on wiring other than the built beacon (any other protected loop). Screen 3 then says that its
+   * check runs on the standard beacon. */
+  equivalent: boolean;
   reconcile: number | null;
 }
 
@@ -455,7 +472,7 @@ export type Action =
   | { type: "restart" };
 
 const FRESH_S1: S1 = { switchOn: false, inspected: false, closeUp: false };
-const FRESH_S2: S2 = { step: "predict", predict: null, why: null, seenDark: false, tested: false, reconcile: null };
+const FRESH_S2: S2 = { step: "predict", predict: null, why: null, seenDark: false, tested: false, equivalent: false, reconcile: null };
 const FRESH_S3: S3 = { visited: 0 };
 const FRESH_S4: S4 = { modelStep: 0, instant: false, modelDone: false, round: 0, roundDone: false };
 const S2_BOARD: Board = withFaults(BENCH_BOARD, S2_FAULTS);
@@ -606,6 +623,7 @@ export function s2Prompt(state: Lesson): string | null {
   // The cutoff as tripped, then a hazard waiting behind an open switch or a clip on plastic, before any ask for power.
   if (cutoff(state.board)) return L5["l5.s2.test.promptCutoff"];
   if (latentHazard(state.board)) return L5["l5.s2.test.promptBeforePower"];
+  if (flipHazard(state.board)) return L5["l5.s2.test.promptBeforeFlip"];
   if (!state.board.switchOn) return L5["l5.s2.test.promptSwitchOn"];
   if (!state.s2.seenDark) return L5["l5.s2.test.prompt"];
   const need = s2Need(state.board);
@@ -613,15 +631,31 @@ export function s2Prompt(state: Lesson): string | null {
   return need === "jumper" ? L5["l5.s2.test.promptJumper"] : L5["l5.s2.test.promptStillOpen"];
 }
 
+/** Screen 2 Test: the paragraph above the prompt, for the board as it stands. The starting instruction (flip with the
+ * power on) shows only until the dark first fix was seen, and never beside a wiring fault. */
+export function s2TextKey(state: Lesson): L5Key {
+  if (state.s2.tested) return "l5.s2.test.textDone";
+  if (wiringFault(state.board)) return "l5.s2.test.textHazard";
+  if (!state.s2.seenDark) return "l5.s2.test.text";
+  return s2Need(state.board) === "jumper" ? "l5.s2.test.textAfterFlip" : "l5.s2.test.textChanged";
+}
+
+/** Screen 2 lit on wiring other than the built beacon. */
+const s2OffReference = (board: Board): boolean => board.ledFlipped || changedElements(board, S2_GOOD).length > 0;
+
+/** Screen 3's opening text: the same beacon, or the standard one after an alternate Screen 2 repair. */
+export const s3TextKey = (state: Lesson): L5Key => (state.s2.equivalent ? "l5.s3.textFromEquivalent" : "l5.s3.text");
+
 /** Screen 2 Test: the one line for the board as it stands, or null. */
 export function s2LineKey(state: Lesson): L5Key | null {
   if (state.screen !== "s2" || state.s2.step !== "test") return null;
   // The beacon lit the intended way (the LED flipped back, the jumper seated home, nothing else moved) names those
   // two fixes. Any other protected loop gets the line that names none.
-  if (state.s2.tested) return state.board.ledFlipped || changedElements(state.board, S2_GOOD).length > 0 ? "l5.s2.liveEquivalentLit" : "l5.s2.liveBothFixedLit";
+  if (state.s2.tested) return s2OffReference(state.board) ? "l5.s2.liveEquivalentLit" : "l5.s2.liveBothFixedLit";
   if (cutoff(state.board)) return "l5.s2.test.nudgeCutoff";
   const waiting = latentHazard(state.board);
   if (waiting) return HAZARD_OFF_KEY[waiting];
+  if (flipHazard(state.board)) return "l5.s5.warnFlipUnprotected";
   if (!state.board.switchOn) return "l5.s2.test.nudgeSwitchOn";
   const need = s2Need(state.board);
   if (!state.s2.seenDark || need === null) return null;
@@ -660,17 +694,19 @@ export function s4Chips(state: Lesson): { text: string; done: boolean; current: 
  *   shorted      a rail short (safety cutoff)
  *   shortedOff, unprotectedOff  the same two hazards with the power cut (switch off or a clip on plastic): fix the
  *                wiring before restoring power
+ *   flipUnprotected  the LED sits reversed across the rails with no resistor: the resistor goes in line before a flip
  *   clip         copper alone would light it, and it is not round 1's own plus clip alone
  *   other        anything else */
-export type S4Diagnosis = "done" | "clean" | "switch" | "unprotected" | "shorted" | "unprotectedOff" | "shortedOff" | "clip" | "other";
+export type S4Diagnosis = "done" | "clean" | "switch" | "unprotected" | "shorted" | "unprotectedOff" | "shortedOff" | "flipUnprotected" | "clip" | "other";
 export function s4Diagnosis(state: Lesson): S4Diagnosis | null {
   const { s4, board } = state;
   if (state.screen !== "s4" || !s4.modelDone) return null;
   if (s4.roundDone) return "done";
   const active = evaluate(board);
   if (active === "shorted" || active === "unprotected") return active;
-  const waiting = latentHazard(board);
+  const waiting = hazard(board);
   if (waiting) return `${waiting}Off`;
+  if (hazard({ ...board, ledFlipped: !board.ledFlipped }) === "unprotected") return "flipUnprotected";
   const d = diagnose(board, BENCH_BOARD);
   if (d === "switch" || d === "unprotected" || d === "shorted") return d;
   if (d === "clip") return s4.round === 0 && board.clips.plus === "plastic" && board.clips.minus === "copper" ? "clean" : "clip";
@@ -707,6 +743,7 @@ const S4_OFF: Record<Exclude<S4Diagnosis, "done" | "clean">, { prompt: L5Key; li
   shorted: { prompt: "l5.s2.test.promptCutoff", line: "l5.s5.rejectShort", zone: "board" },
   shortedOff: { prompt: "l5.s2.test.promptBeforePower", line: "l5.s5.warnShortOff", zone: "board" },
   unprotectedOff: { prompt: "l5.s2.test.promptBeforePower", line: "l5.s5.warnUnprotectedOff", zone: "led" },
+  flipUnprotected: { prompt: "l5.s2.test.promptBeforeFlip", line: "l5.s5.warnFlipUnprotected", zone: "led" },
   clip: { prompt: "l5.s2.test.promptClipCopper", line: "l5.s4.wrongClipPlastic", zone: "insulation" },
   other: { prompt: "l5.s2.test.promptStillOpen", line: "l5.s4.wrongOtherPart", zone: null },
 };
@@ -768,6 +805,7 @@ export function s5ObservationKey(state: Lesson): L5Key {
   if (stop) return stop;
   const waiting = latentHazard(state.board);
   if (waiting) return HAZARD_OFF_KEY[waiting];
+  if (flipHazard(state.board)) return "l5.s5.warnFlipUnprotected";
   return state.attempt?.touched ? "l5.s5.neutralStillDark" : "l5.s5.neutralInitial";
 }
 
@@ -824,6 +862,31 @@ export function s5Result(state: Lesson): S5Result | null {
   };
 }
 
+/** The fault banner (Screens 2, 4 and 5 while the bench takes input): the status words and the warning line of the
+ * wiring fault that stands, for a window where the status pill and the rail's line can be out of view. Sighted only:
+ * the live region already says the same line once. */
+export function faultBanner(state: Lesson): { kind: WiringFault["kind"]; header: string; lineKey: L5Key } | null {
+  if (!benchScreen(state) || controls(state) !== "all") return null;
+  const fault = wiringFault(state.board);
+  if (!fault) return null;
+  const lineKey = state.screen === "s2" ? s2LineKey(state) : state.screen === "s4" ? s4LineKey(state) : s5ObservationKey(state);
+  if (!lineKey) return null;
+  return { kind: fault.kind, header: L5[fault.kind === "active" ? "l5.status.cutoffTripped" : "l5.status.wiringFaultOff"], lineKey };
+}
+
+/** Every instruction the rail shows for the bench as it stands (Screens 2, 4 and 5), top to bottom, as copy keys. The
+ * safety tests read the whole stack, so no paragraph can contradict the warning under it. */
+export function instructionKeys(state: Lesson): L5Key[] {
+  const keyOf = (text: string | null | undefined): L5Key | null => (text ? ((Object.keys(L5) as L5Key[]).find((k) => L5[k] === text) ?? null) : null);
+  const keys: (L5Key | null)[] = [];
+  if (state.screen === "s2" && state.s2.step === "test") keys.push(s2TextKey(state), keyOf(s2Prompt(state)), s2LineKey(state));
+  else if (state.screen === "s4") {
+    const v = s4View(state);
+    keys.push(keyOf(v.text), keyOf(v.prompt), v.lineKey);
+  } else if (state.screen === "s5" && state.attempt && !state.result) keys.push(keyOf(s5EntryText(state)), "l5.s5.prompt", s5ObservationKey(state), keyOf(s5Hint(state)?.text));
+  return keys.filter((k): k is L5Key => !!k);
+}
+
 /** The learning measures the playbook asks for, as plain values (nothing is sent anywhere from the QA route). */
 export function learningMeasures(state: Lesson) {
   const a = state.attempt;
@@ -873,7 +936,8 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s2":
       return { ...state, screen, s2: FRESH_S2, board: S2_BOARD, start: S2_BOARD, live: L5["l5.s2.entryLive"] };
     case "s3":
-      return { ...state, screen, s3: FRESH_S3, board: BENCH_BOARD, start: BENCH_BOARD, live: L5["l5.s3.entryLive"] };
+      // Screen 3 always runs on the standard beacon; after an alternate Screen 2 repair the entry line says so.
+      return { ...state, screen, s3: FRESH_S3, board: BENCH_BOARD, start: BENCH_BOARD, live: state.s2.equivalent ? L5["l5.s3.textFromEquivalent"] : L5["l5.s3.entryLive"] };
     case "s4":
       return { ...state, screen, s4: FRESH_S4, board: roundBoard(0), start: roundBoard(0), live: L5["l5.s4.entryLive"] };
     case "s5": {
@@ -907,7 +971,8 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
     // is dark because the loop is still open at the jumper.
     const darkFirstFix = !state.s2.seenDark && board.switchOn && !board.ledFlipped && evaluate(board) === "open";
     const seenDark = state.s2.seenDark || darkFirstFix;
-    const next: Lesson = { ...state, board, s2: { ...state.s2, seenDark, tested: seenDark && lit } };
+    const tested = seenDark && lit;
+    const next: Lesson = { ...state, board, s2: { ...state.s2, seenDark, tested, equivalent: tested && s2OffReference(board) } };
     const key = s2LineKey(next);
     // Lit is said once: the tested line alone.
     return { ...next, live: next.s2.tested && key ? L5[key] : say(moved, key ? L5[key] : null) };
@@ -933,7 +998,7 @@ function stepBoardChange(state: Lesson, board: Board): Lesson {
     const was = s5Hint(state);
     const now = s5Hint(next);
     const hintChanged = now?.level === 2 && was?.level === 2 && now.text !== was.text ? now.text : null;
-    return { ...next, live: say(moved, hazard(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
+    return { ...next, live: say(moved, wiringFault(board) ? L5[s5ObservationKey(next)] : null, hintChanged) };
   }
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" ? ASSISTED_XP : 0, kind: a.kind };
@@ -998,7 +1063,10 @@ export function step(state: Lesson, action: Action, random: () => number = Math.
       }
       const { s2 } = state;
       if (s2.step === "predict") return { ...state, s2: { ...s2, step: "why" }, live: L5["l5.s2.why.stem"] };
-      if (s2.step === "why") return { ...state, s2: { ...s2, step: "test" }, live: say(L5["l5.s2.test.text"], state.board.switchOn ? null : L5["l5.s2.test.nudgeSwitchOn"]) };
+      if (s2.step === "why") {
+        const next: Lesson = { ...state, s2: { ...s2, step: "test" } };
+        return { ...next, live: say(L5[s2TextKey(next)], state.board.switchOn ? null : L5["l5.s2.test.nudgeSwitchOn"]) };
+      }
       const fb = L5[s2FeedbackKey(s2.predict ?? UNSURE, s2.why ?? UNSURE)];
       return { ...state, s2: { ...s2, step: "explain" }, live: say(L5["l5.s2.studentDidNotHold"], fb, L5["l5.s2.reconcile.stem"]) };
     }

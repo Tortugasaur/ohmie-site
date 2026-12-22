@@ -115,11 +115,18 @@ export function checkZone(mode: StageMode, board: Board, check: CheckId, tight: 
   if (check === "led") return union([board.ends.resA, board.ends.resB, board.ends.ledA, board.ends.ledB].map((h) => holeBox(mode, h)), 2);
   // The Screen 5 hint: every hole a lead can sit in, both pairs of rails included (a lead in the wrong rail hole is
   // a wrong row too).
-  if (!tight) return union([holeBox(mode, "L+1"), holeBox(mode, `R-${ROW_COUNT}`)], 2);
+  // The frame's top edge keeps 1 unit, not 2, above the first row it holds: in row 1 it then stands clear of the
+  // column letters' descenders (g, j).
+  const rowsZone = (z: Box): Box => ({ ...z, y: z.y + 1, h: z.h - 1 });
+  if (!tight) return rowsZone(union([holeBox(mode, "L+1"), holeBox(mode, `R-${ROW_COUNT}`)], 2));
   const rows = END_IDS.map((id) => parseHole(board.ends[id])!.row);
   // The parts' own rows, from rail to rail: check 3 matches the rail leads to the powered rails as well as the strips.
-  return union([holeBox(mode, `L+${Math.min(...rows)}`), holeBox(mode, `R-${Math.max(...rows)}`)], 2);
+  return rowsZone(union([holeBox(mode, `L+${Math.min(...rows)}`), holeBox(mode, `R-${Math.max(...rows)}`)], 2));
 }
+
+/** The baseline of the column letters and rail signs, in units below the board's top edge: 6 above row 1, so a
+ * descender ends 3 units clear of a frame around that row. */
+export const COL_LABEL_Y = BOARD.padY - 6;
 
 /** Screen 3: the 44 x 44 numbered hotspot of each checkpoint, clear of the others. */
 export function checkHotspot(mode: StageMode, board: Board, check: CheckId): Box {

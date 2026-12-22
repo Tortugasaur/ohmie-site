@@ -31,12 +31,15 @@ import {
   canAdvance,
   controls,
   depthOpen as depthUnlocked,
+  faultBanner,
   fill,
   isLit,
   s2FeedbackKey,
   s2LineKey,
   s2Prompt,
+  s2TextKey,
   s3Done,
+  s3TextKey,
   s4Chips,
   s4View,
   SWITCH_NAME,
@@ -69,6 +72,9 @@ const RELIT_HOLD_MS = 500;
 /** The wide stage needs 880 px beside the rail, which narrows from 352 px to 316 px between 1264 and 1226 px of
  * window width (openingNight5.css); narrower windows stack the dock under the board. */
 const WIDE_QUERY = "(min-width: 1226px)";
+/** One column with the page scrolling (openingNight5.css): a window under 1024 px wide or under 620 px tall, which is
+ * what 125% to 200% browser zoom makes of a desktop window. */
+const ONE_COLUMN_QUERY = "(max-width: 1023px), (max-height: 619px)";
 
 function useMedia(query: string, fallback: boolean): boolean {
   const [matches, setMatches] = useState(fallback);
@@ -95,6 +101,7 @@ export function OpeningNight5Lesson() {
   const [sfxMuted] = useSfxMuted();
   const reduced = useMedia("(prefers-reduced-motion: reduce)", false);
   const mode: StageMode = useMedia(WIDE_QUERY, true) ? "wide" : "stacked";
+  const oneColumn = useMedia(ONE_COLUMN_QUERY, false);
 
   const [state, setState] = useState<Lesson>(startLesson);
   /** The latest state, ahead of React's render: every action steps from here. */
@@ -115,6 +122,7 @@ export function OpeningNight5Lesson() {
   const focusStep = useRef(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const benchRef = useRef<HTMLDivElement | null>(null);
+  const faultRef = useRef<HTMLDivElement | null>(null);
   /** Screen 1: closing the close-up says the same line the switch already said. A new number makes it a new node in
    * the live region, so it is said again. */
   const [liveSeq, setLiveSeq] = useState(0);
@@ -147,6 +155,8 @@ export function OpeningNight5Lesson() {
     // A lit Screen 2 test or guided round locks the part just pressed, and a new round turns the pressed footer
     // button into a locked Continue: focus goes to the heading rather than stay on a dead control.
     else if (hadFocus.current && ((after.screen === "s4" && (after.s4.round !== before.s4.round || (after.s4.roundDone && !before.s4.roundDone))) || (after.screen === "s2" && after.s2.tested && !before.s2.tested))) focusHeading.current = true;
+    // Screen 3's fourth checkpoint, pressed on the board, stays mounted but goes dead: the same.
+    else if (hadFocus.current && after.screen === "s3" && s3Done(after.s3) && !s3Done(before.s3)) focusHeading.current = true;
 
     // Sound. A fix that leaves the beacon dark makes the same plain part sound as any other move: no praise.
     const play = (file: string) => playSoundFile(file, 0.6);
@@ -246,6 +256,9 @@ export function OpeningNight5Lesson() {
     if (!bench) return;
     const more = bench.scrollHeight > bench.clientHeight + 1 && bench.scrollTop + bench.clientHeight < bench.scrollHeight - 4;
     if ((bench.dataset.more === "true") !== more) bench.dataset.more = String(more);
+    // The edge itself is drawn on the pane, which does not scroll, so it stays on the bench's bottom edge.
+    const pane = bench.parentElement;
+    if (pane && (pane.dataset.more === "true") !== more) pane.dataset.more = String(more);
   }, []);
   useLayoutEffect(() => {
     markMore();
@@ -257,6 +270,42 @@ export function OpeningNight5Lesson() {
     if (!depthOpen) return;
     railRef.current?.querySelector<HTMLElement>(".il-depth-text")?.scrollIntoView({ block: "nearest" });
   }, [depthOpen]);
+
+  // A wiring fault (tripped, waiting behind the power, or one LED flip away) keeps its warning in view at the point of
+  // action. Two columns: the rail's own line is scrolled into view inside the rail, by the least that shows it. One
+  // column (a zoomed window): a banner sticks to the top of the window, and the focused part is kept clear of it.
+  // Only scroll positions move: focus stays where it is and nothing is said twice (the banner is aria-hidden).
+  const fault = faultBanner(state);
+  const faultKey = fault ? `${fault.kind}|${fault.lineKey}` : "";
+  const keepFocusClear = useCallback(() => {
+    const banner = faultRef.current;
+    const focused = document.activeElement;
+    if (!banner || !focused || focused === document.body || !rootRef.current?.contains(focused)) return;
+    if (getComputedStyle(banner).display === "none") return;
+    const b = banner.getBoundingClientRect();
+    const f = focused.getBoundingClientRect();
+    const GAP = 6;
+    if (f.height > window.innerHeight - b.height - 2 * GAP) return;
+    if (f.top < b.bottom + GAP) window.scrollBy(0, f.top - b.bottom - GAP);
+    else if (f.bottom > window.innerHeight - GAP) window.scrollBy(0, f.bottom - window.innerHeight + GAP);
+  }, []);
+  useLayoutEffect(() => {
+    if (!faultKey) return;
+    const body = railRef.current;
+    const lineEl = body?.querySelector<HTMLElement>('[data-fault-line="true"]');
+    if (body && lineEl && body.scrollHeight > body.clientHeight + 1) {
+      const frame = body.getBoundingClientRect();
+      const box = lineEl.getBoundingClientRect();
+      const PAD = 8;
+      if (box.bottom > frame.bottom - PAD) body.scrollTop += box.bottom - frame.bottom + PAD;
+      else if (box.top < frame.top + PAD) body.scrollTop += box.top - frame.top - PAD;
+    }
+    keepFocusClear();
+    const root = rootRef.current;
+    const onFocus = () => window.requestAnimationFrame(keepFocusClear);
+    root?.addEventListener("focusin", onFocus);
+    return () => root?.removeEventListener("focusin", onFocus);
+  }, [faultKey, keepFocusClear, oneColumn]);
 
   // ── View ───────────────────────────────────────────────────────────────────────
   const { screen } = state;
@@ -393,6 +442,7 @@ export function OpeningNight5Lesson() {
       {text}
     </span>
   );
+  const faultLine: Record<string, string> = fault ? { "data-fault-line": "true" } : {};
   const line = (text: string, tone: "ok" | "hint", attrs: Record<string, string> = {}) => (
     <p className="il-feedback" data-tone={tone} {...attrs}>
       {text}
@@ -469,10 +519,12 @@ export function OpeningNight5Lesson() {
       body = (
         <>
           {summary(true)}
-          <p className="il-text">{L5["l5.s2.test.text"]}</p>
+          <p className="il-text" data-s2-text={s2TextKey(state)}>
+            {L5[s2TextKey(state)]}
+          </p>
           {s2Prompt(state) ? <Prompt text={s2Prompt(state)!} /> : null}
           {/* The dark first fix is held still for a beat before its line arrives (openingNight5.css on5-still). */}
-          {key ? line(L5[key], s2.tested ? "ok" : "hint", { "data-nudge": key, "data-still": key === "l5.s2.test.nudgeSecondFault" ? "true" : "false" }) : null}
+          {key ? line(L5[key], s2.tested ? "ok" : "hint", { "data-nudge": key, "data-still": key === "l5.s2.test.nudgeSecondFault" ? "true" : "false", ...faultLine }) : null}
           {refusal}
         </>
       );
@@ -535,7 +587,9 @@ export function OpeningNight5Lesson() {
     rail = (
       <>
         {heading}
-        <p className="il-text">{L5["l5.s3.text"]}</p>
+        <p className="il-text" data-s3-text={s3TextKey(state)}>
+          {L5[s3TextKey(state)]}
+        </p>
         <Prompt text={L5["l5.s3.prompt"]} done={all} />
         <div className="on5-chips">{chip("checks", all ? L5["l5.s3.chipChecksDone"] : L5["l5.s3.chipChecksNeeded"], all)}</div>
         {state.s3.visited > 0 ? (
@@ -584,7 +638,7 @@ export function OpeningNight5Lesson() {
         ) : view.prompt ? (
           <Prompt text={view.prompt} />
         ) : null}
-        {view.line ? line(view.line.text, view.line.tone, { "data-s4-line": "true" }) : null}
+        {view.line ? line(view.line.text, view.line.tone, { "data-s4-line": "true", ...faultLine }) : null}
         {refusal}
       </>
     );
@@ -613,7 +667,7 @@ export function OpeningNight5Lesson() {
         {heading}
         <p className="il-text">{s5EntryText(state)}</p>
         <Prompt text={L5["l5.s5.prompt"]} />
-        <p className="il-observation" data-observation={s5ObservationKey(state)}>
+        <p className="il-observation" data-observation={s5ObservationKey(state)} {...faultLine}>
           {L5[s5ObservationKey(state)]}
         </p>
         {hint ? line(hint.text, "hint", { "data-hint": String(hint.level) }) : null}
@@ -653,7 +707,7 @@ export function OpeningNight5Lesson() {
     ) : null;
 
   return (
-    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-s2-step={screen === "s2" && state.s2.step === "explain" && state.s2.reconcile === null ? "explain-open" : undefined} data-ended={screen === "s5" && state.result ? "true" : undefined}>
+    <div ref={rootRef} className="sio-root sio-shell il-root il5-root on5-root" data-reduced-motion={reduced ? "true" : "false"} data-screen={screen} data-mode={mode} data-columns={oneColumn ? "1" : "2"} data-s2-step={screen === "s2" && state.s2.step === "explain" && state.s2.reconcile === null ? "explain-open" : undefined} data-ended={screen === "s5" && state.result ? "true" : undefined}>
       <header className="sio-chrome">
         <Link href="/" className="sio-exit" aria-label={L5["l5.runner.exitAria"]}>
           <span aria-hidden="true">✕</span>
@@ -673,6 +727,13 @@ export function OpeningNight5Lesson() {
           <span aria-hidden="true">{sfxMuted ? "🔇" : "🔊"}</span>
         </button>
       </header>
+      {/* Sighted only: the live region below says the same line once. Never focusable, never in the way of a press. */}
+      {fault ? (
+        <div className="on5-fault" ref={faultRef} aria-hidden="true" data-fault={fault.kind} data-fault-key={fault.lineKey}>
+          <strong className="on5-fault-head">{fault.header}</strong>
+          <span className="on5-fault-text">{L5[fault.lineKey]}</span>
+        </div>
+      ) : null}
       <main className="sio-main il-main">
         <section className="sio-bench-pane" aria-label={paneAria}>
           {benchPane}

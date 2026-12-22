@@ -1,5 +1,5 @@
 // GENERATED from source/opening_night_5screen_canonical.json by scripts/opening-night/build-copy.mjs. Do not edit by hand.
-// Copy SHA-256 3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95.
+// Copy SHA-256 3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd.
 
 export const L5 = {
   "l5.meta.chapter": "Electronics · Path & Loop",
@@ -29,7 +29,8 @@ export const L5 = {
   "l5.status.beaconLit": "Switch on · Beacon lit",
   "l5.status.beaconDark": "Switch on · Beacon dark",
   "l5.status.beaconOff": "Switch off · Beacon off",
-  "l5.status.cutoffTripped": "Safety cutoff · Check wiring",
+  "l5.status.cutoffTripped": "Simulated cutoff · Check wiring",
+  "l5.status.wiringFaultOff": "Wiring fault · Fix wiring first",
   "l5.status.controlsLocked": "Controls locked",
   "l5.canvas.batteryPack": "Two AA cells",
   "l5.canvas.cellGlyph": "AA",
@@ -123,23 +124,28 @@ export const L5 = {
   "l5.s2.why.opt3": "I want to test and see",
   "l5.s2.commitTest": "Test fixing one fault",
   "l5.s2.lockWhy": "Pick a reason to test repairs.",
-  "l5.s2.test.text": "Flip the reversed LED first while the switch is on, watch what happens, then close the remaining open path.",
+  "l5.s2.test.text": "Flip the LED with power on to watch each fix here, then close the gap. On real hardware, switch off before rewiring.",
+  "l5.s2.test.textAfterFlip": "One fault is fixed, yet the beacon stays dark. Keep the LED fix and close the remaining open path.",
+  "l5.s2.test.textChanged": "The board changed from the starting wiring. Follow the checks to restore a safe, lit loop.",
+  "l5.s2.test.textHazard": "A wiring fault is on the board. Clear it before flipping parts or restoring power.",
+  "l5.s2.test.textDone": "Both repairs are tested under power. Select Next to compare this with your prediction.",
   "l5.s2.test.prompt": "Flip the LED, then fix the jumper.",
   "l5.s2.test.promptJumper": "Keep the LED fix and move jumper.",
   "l5.s2.test.promptSwitchOn": "Switch on, then test the repairs.",
   "l5.s2.test.promptClipCopper": "Move every power clip onto bare copper.",
-  "l5.s2.test.promptCutoff": "Clear the safety cutoff on the board.",
+  "l5.s2.test.promptCutoff": "Fix the wiring to clear simulated cutoff.",
   "l5.s2.test.promptBeforePower": "Fix the wiring fault before restoring power.",
+  "l5.s2.test.promptBeforeFlip": "Put the series resistor in line before flipping.",
   "l5.s2.test.promptStillOpen": "Check clips, powered rails, strips, and LED.",
   "l5.s2.test.nudgeSwitchOn": "Flip the beacon switch on first so you can observe the effect of each repair under power.",
   "l5.s2.test.nudgeSecondFault": "The LED faces the right way now, but the jumper sits in the wrong row. Fix the jumper next.",
   "l5.s2.test.nudgeClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper.",
-  "l5.s2.test.nudgeCutoff": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short.",
+  "l5.s2.test.nudgeCutoff": "Simulated cutoff paused power. Real AA cells lack a cutoff and can overheat or damage an unprotected LED. Fix the wiring.",
   "l5.s2.test.nudgeStillOpen": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
   "l5.s2.test.lockContinue": "Test fixing both faults first.",
   "l5.s2.liveOneFixedDark": "First fault fixed, yet the beacon stays dark. A second fault still blocks the loop.",
   "l5.s2.liveBothFixedLit": "Both faults fixed. Keeping the first good fix and closing the off-row gap lit the beacon.",
-  "l5.s2.liveEquivalentLit": "Protected loop closed and beacon lit. Both original faults had to be cleared before light returned.",
+  "l5.s2.liveEquivalentLit": "Protected loop closed and beacon lit. One fix stayed dark until a full protected path was restored.",
   "l5.s2.fb.bothMatched": "Your prediction and reason matched the board. The off-row jumper kept the loop open until both faults were fixed.",
   "l5.s2.fb.outcomeOnly": "Your prediction matched the dark beacon, though the reason was the off-row jumper still breaking the loop.",
   "l5.s2.fb.outcomeUncertainWhy": "Your prediction matched the board, and testing both repairs showed why one fix alone stayed dark.",
@@ -158,6 +164,7 @@ export const L5 = {
   "l5.s3.paneAria": "Four-point systematic circuit check model",
   "l5.s3.entryLive": "Professor Ohmie's four-point check. Walk through all four checkpoints around the breadboard beacon in order.",
   "l5.s3.text": "Random guessing wastes time when two faults hide together. Step through Professor Ohmie's four-point check around the exact same beacon.",
+  "l5.s3.textFromEquivalent": "Your alternate wiring lit the beacon. Now step through Professor Ohmie's four-point check on the standard fort beacon.",
   "l5.s3.prompt": "Step through all four checkpoints.",
   "l5.s3.stepBtn": "Check next point",
   "l5.s3.check1Btn": "1. Switch on",
@@ -172,7 +179,7 @@ export const L5 = {
   "l5.s3.chipChecksDone": "Four checks: complete",
   "l5.s3.lockContinue": "Walk through all four checkpoints first.",
   "l5.s3.explain": "Checking switch, bare copper, powered rails, shared strips, and LED orientation in order catches faults without undoing good wiring.",
-  "l5.s3.eng": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable troubleshooting routine used on real prototypes.",
+  "l5.s3.eng": "Ordered continuity and polarity checks build a repeatable bench routine. On real prototypes, switch off power before moving wires.",
   "l5.s4.paneAria": "Guided three-fault practice bench",
   "l5.s4.switchAria": "Guided practice beacon switch",
   "l5.s4.entryLive": "Guided practice. Fix a clip on plastic, a wrong breadboard row, and a reversed LED one by one.",
@@ -201,7 +208,7 @@ export const L5 = {
   "l5.s4.round3Success": "LED orientation fixed. All three fault types are practiced and you are ready for the two-fault opening night rescue.",
   "l5.s4.round3SuccessEquivalent": "Protected loop restored and beacon lit. You practiced all three fault types and are ready for the opening night rescue.",
   "l5.s4.wrongSwitchOff": "The power switch is off. Flip the switch on so you can verify your guided repair.",
-  "l5.s4.wrongUnprotected": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED.",
+  "l5.s4.wrongUnprotected": "Simulated cutoff paused power. Real AA cells lack this cutoff and can damage an LED without the series resistor.",
   "l5.s4.wrongClipPlastic": "The breadboard path and LED match, but a power clip grips the plastic jacket. Move every power clip onto bare copper.",
   "l5.s4.wrongOtherPart": "A fault is still on the board. Check bare copper clips, powered rails, shared five-hole strips, and LED orientation.",
   "l5.s4.lockContinue": "Finish all three guided repairs first.",
@@ -212,10 +219,11 @@ export const L5 = {
   "l5.s5.prompt": "Find and fix both beacon faults.",
   "l5.s5.neutralInitial": "The entrance beacon is dark. Check switch, bare copper, powered rails, shared strips, and LED orientation in order.",
   "l5.s5.neutralStillDark": "The entrance beacon is still dark. Keep any verified fix and continue through the four-point check.",
-  "l5.s5.rejectUnprotected": "Safety cutoff tripped. Keep the supplied protective series resistor in line with the red LED.",
-  "l5.s5.rejectShort": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails.",
-  "l5.s5.warnUnprotectedOff": "No series resistor is in the red LED's path. Put the resistor in line before restoring power.",
-  "l5.s5.warnShortOff": "A direct metal path links the plus and minus power rails. Remove it before restoring power.",
+  "l5.s5.rejectUnprotected": "Simulated cutoff paused power. Real AA cells lack a cutoff and can damage an LED without the protective series resistor.",
+  "l5.s5.rejectShort": "Simulated cutoff paused power. Real AA cells have no cutoff and overheat when rails connect directly. Remove that path.",
+  "l5.s5.warnUnprotectedOff": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line first.",
+  "l5.s5.warnShortOff": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat, so remove it first.",
+  "l5.s5.warnFlipUnprotected": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line before flipping.",
   "l5.s5.showHintBtn": "Show hint",
   "l5.s5.moreHelpBtn": "More help",
   "l5.s5.hint1": "Hint 1: Remember that fixing one fault leaves a two-fault board dark. Work down checks 1 through 4 without undoing verified fixes.",
@@ -259,7 +267,7 @@ export const L5 = {
 
 export type L5Key = keyof typeof L5;
 
-export const L5_COPY_SHA256 = "3b0c791d5e8efc536f11f28b647465641b54ddafb17083af9f6e6194c6e71e95";
+export const L5_COPY_SHA256 = "3fef6a649347b28d2dd9cd8d8ab2ce78dd3e3b647056e4e19e4f9a59e4b871bd";
 
 /** Machine-readable questions (answer keys). The lesson never grades Predict or Explain; the keys pick feedback. */
 export const L5_QUESTIONS = {"L5_S2_Predict":{"correctIndex":2,"options":4},"L5_S2_Why":{"correctIndex":1,"options":4},"L5_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

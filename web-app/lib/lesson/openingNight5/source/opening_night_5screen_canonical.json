@@ -142,7 +142,12 @@
         {
           "id": "l5.status.cutoffTripped",
           "role": "option",
-          "new": "Safety cutoff · Check wiring"
+          "new": "Simulated cutoff · Check wiring"
+        },
+        {
+          "id": "l5.status.wiringFaultOff",
+          "role": "option",
+          "new": "Wiring fault · Fix wiring first"
         },
         {
           "id": "l5.status.controlsLocked",
@@ -612,7 +617,27 @@
         {
           "id": "l5.s2.test.text",
           "role": "teaching_page",
-          "new": "Flip the reversed LED first while the switch is on, watch what happens, then close the remaining open path."
+          "new": "Flip the LED with power on to watch each fix here, then close the gap. On real hardware, switch off before rewiring."
+        },
+        {
+          "id": "l5.s2.test.textAfterFlip",
+          "role": "teaching_page",
+          "new": "One fault is fixed, yet the beacon stays dark. Keep the LED fix and close the remaining open path."
+        },
+        {
+          "id": "l5.s2.test.textChanged",
+          "role": "teaching_page",
+          "new": "The board changed from the starting wiring. Follow the checks to restore a safe, lit loop."
+        },
+        {
+          "id": "l5.s2.test.textHazard",
+          "role": "teaching_page",
+          "new": "A wiring fault is on the board. Clear it before flipping parts or restoring power."
+        },
+        {
+          "id": "l5.s2.test.textDone",
+          "role": "teaching_page",
+          "new": "Both repairs are tested under power. Select Next to compare this with your prediction."
         },
         {
           "id": "l5.s2.test.prompt",
@@ -637,12 +662,17 @@
         {
           "id": "l5.s2.test.promptCutoff",
           "role": "bench_prompt",
-          "new": "Clear the safety cutoff on the board."
+          "new": "Fix the wiring to clear simulated cutoff."
         },
         {
           "id": "l5.s2.test.promptBeforePower",
           "role": "bench_prompt",
           "new": "Fix the wiring fault before restoring power."
+        },
+        {
+          "id": "l5.s2.test.promptBeforeFlip",
+          "role": "bench_prompt",
+          "new": "Put the series resistor in line before flipping."
         },
         {
           "id": "l5.s2.test.promptStillOpen",
@@ -667,7 +697,7 @@
         {
           "id": "l5.s2.test.nudgeCutoff",
           "role": "bench_explanation",
-          "new": "Safety cutoff tripped. Keep the supplied series resistor in line with the LED and remove any rail short."
+          "new": "Simulated cutoff paused power. Real AA cells lack a cutoff and can overheat or damage an unprotected LED. Fix the wiring."
         },
         {
           "id": "l5.s2.test.nudgeStillOpen",
@@ -692,7 +722,7 @@
         {
           "id": "l5.s2.liveEquivalentLit",
           "role": "bench_explanation",
-          "new": "Protected loop closed and beacon lit. Both original faults had to be cleared before light returned."
+          "new": "Protected loop closed and beacon lit. One fix stayed dark until a full protected path was restored."
         },
         {
           "id": "l5.s2.fb.bothMatched",
@@ -785,6 +815,11 @@
           "new": "Random guessing wastes time when two faults hide together. Step through Professor Ohmie's four-point check around the exact same beacon."
         },
         {
+          "id": "l5.s3.textFromEquivalent",
+          "role": "teaching_page",
+          "new": "Your alternate wiring lit the beacon. Now step through Professor Ohmie's four-point check on the standard fort beacon."
+        },
+        {
           "id": "l5.s3.prompt",
           "role": "bench_prompt",
           "new": "Step through all four checkpoints."
@@ -857,7 +892,7 @@
         {
           "id": "l5.s3.eng",
           "role": "bench_explanation",
-          "new": "Ordered continuity and polarity inspection turns ad-hoc trial and error into a repeatable troubleshooting routine used on real prototypes."
+          "new": "Ordered continuity and polarity checks build a repeatable bench routine. On real prototypes, switch off power before moving wires."
         },
         {
           "id": "l5.s4.paneAria",
@@ -1002,7 +1037,7 @@
         {
           "id": "l5.s4.wrongUnprotected",
           "role": "bench_explanation",
-          "new": "Safety cutoff tripped. Keep the supplied series resistor in line with the red LED."
+          "new": "Simulated cutoff paused power. Real AA cells lack this cutoff and can damage an LED without the series resistor."
         },
         {
           "id": "l5.s4.wrongClipPlastic",
@@ -1057,22 +1092,27 @@
         {
           "id": "l5.s5.rejectUnprotected",
           "role": "bench_explanation",
-          "new": "Safety cutoff tripped. Keep the supplied protective series resistor in line with the red LED."
+          "new": "Simulated cutoff paused power. Real AA cells lack a cutoff and can damage an LED without the protective series resistor."
         },
         {
           "id": "l5.s5.rejectShort",
           "role": "bench_explanation",
-          "new": "Safety cutoff tripped. Remove the direct metal path connecting the plus and minus power rails."
+          "new": "Simulated cutoff paused power. Real AA cells have no cutoff and overheat when rails connect directly. Remove that path."
         },
         {
           "id": "l5.s5.warnUnprotectedOff",
           "role": "bench_explanation",
-          "new": "No series resistor is in the red LED's path. Put the resistor in line before restoring power."
+          "new": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line first."
         },
         {
           "id": "l5.s5.warnShortOff",
           "role": "bench_explanation",
-          "new": "A direct metal path links the plus and minus power rails. Remove it before restoring power."
+          "new": "A direct metal path links the plus and minus rails. Real AA cells have no cutoff and overheat, so remove it first."
+        },
+        {
+          "id": "l5.s5.warnFlipUnprotected",
+          "role": "bench_explanation",
+          "new": "No series resistor is in the red LED's path. Real AA cells have no cutoff, so put the resistor in line before flipping."
         },
         {
           "id": "l5.s5.showHintBtn",

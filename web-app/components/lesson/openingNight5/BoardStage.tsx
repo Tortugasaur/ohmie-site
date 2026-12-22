@@ -8,7 +8,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { L5 } from "@/lib/lesson/openingNight5/contract";
 import { ALL_HOLES, CHECK_IDS, CHECK_LABELS, COLS, END_IDS, LEAD_IDS, ROW_COUNT, clipStateLabel, endAt, fillLine, holeLabel, holeTileLabel, ledOrientationLabel, legLabel, legPlaceLabel, longLegEnd, parseHole, powerFeedAt, powerHole, shortLegEnd, type Board, type CheckId, type EndId, type Hole, type LeadId } from "@/lib/lesson/openingNight5/lesson";
-import { BOARD, CELL, DOCK, STAGE, boardBox, center, checkHotspot, holeBox, holeCenter, nextHole, powerPath, type Box, type Point, type StageMode } from "@/lib/lesson/openingNight5/geometry";
+import { CELL, COL_LABEL_Y, DOCK, STAGE, boardBox, center, checkHotspot, holeBox, holeCenter, nextHole, powerPath, type Box, type Point, type StageMode } from "@/lib/lesson/openingNight5/geometry";
 
 // Every name for assistive technology comes from the copy (lesson.ts: holeLabel, legLabel, clipStateLabel and the
 // rest). They state what is where and never whether it is right.
@@ -248,7 +248,7 @@ export function BoardStage({ mode, board, lit, live, label, switchLabel, onAnnou
           return (
             <g key={col}>
               {rail ? <line x1={b.x + 5} y1={b.y + 8} x2={b.x + 5} y2={b.y + ROW_COUNT * CELL - 8} className="on5-rail-line" data-lead={col[1] === "+" ? "plus" : "minus"} /> : null}
-              <text x={b.x + CELL / 2} y={bb.y + BOARD.padY - 4} textAnchor="middle" className="on5-label">
+              <text x={b.x + CELL / 2} y={bb.y + COL_LABEL_Y} textAnchor="middle" className="on5-label" data-col-label={col}>
                 {rail ? (col[1] === "+" ? L5["l5.canvas.symbolPlus"] : L5["l5.canvas.symbolMinus"]) : col}
               </text>
             </g>
