@@ -78,8 +78,9 @@
 //                            two-column split on every screen: no reflow, no page scroll
 //   zoom-reflow-1024x442, -1024x506, -1024x512-forced-dark, -1280x535, -960x496
 //                            short windows (535 px tall or less) reflow the same way, same checks at every stop
-//   zoom-reflow-real-125-*   a real Chromium at 125% page zoom (no viewport emulation) in 1280x640 and 1280x720
-//                            windows: the same whole playthrough and checks
+//   zoom-reflow-real-*       a real Chromium at 125% page zoom (no viewport emulation) in 1280x640 and 1280x720
+//                            windows, at 150% and 175% in 1280x640 and at 200% in 1280x640 and 1280x720: the same
+//                            whole playthrough and checks
 //   short-split-fit          every pixel of height 536 to 640 at 960, 1024, 1100, 1280 and 1440 wide on all five
 //                            screens: split kept, stage 566 px or more, nothing clipped, 8 px between controls
 //   s2-radio-focus-under-fade  short split windows (960x540, 1024x536, 1280x560, 960x600): each Predict and Why
@@ -95,6 +96,8 @@
 //                            stage alone (not on the status chips above it, wrapped or not, or the Screen 3 caption),
 //                            follow the scroll position and take no press, and every control reached with Tab or
 //                            Shift+Tab (the switch included) is scrolled whole into view, clear of the cue
+//   focus-real-zoom-*        the same focus and cue checks in a real Chromium at 125%, 150%, 175% and 200% page zoom
+//                            (1280x640 window) and at 200% in a 960x640 window (480 CSS px wide: the bench scrolls)
 //   aria-refs-resolve        at every state of a playthrough, every id named by aria-describedby, aria-labelledby and
 //                            the other ARIA id attributes is on the page, and no id is used twice
 //   s5-skipped-rack-forced-* forced colours, Screen 5 skipped in review with a wire picked: every rack cell name
@@ -3317,6 +3320,10 @@ const REFLOW_MODES = [
   { name: "960x496", width: 960, height: 496, what: "short window, the size of 1920x1080 at 200%" },
   { name: "real-125-1280x640", width: 1280, height: 640, realZoom: { window: [1280, 640], factor: 1.25 }, what: "real Chromium at 125% page zoom in a 1280x640 window" },
   { name: "real-125-1280x720", width: 1280, height: 720, realZoom: { window: [1280, 720], factor: 1.25 }, what: "real Chromium at 125% page zoom in a 1280x720 window" },
+  { name: "real-150-1280x640", width: 1280, height: 640, realZoom: { window: [1280, 640], factor: 1.5 }, what: "real Chromium at 150% page zoom in a 1280x640 window" },
+  { name: "real-175-1280x640", width: 1280, height: 640, realZoom: { window: [1280, 640], factor: 1.75 }, what: "real Chromium at 175% page zoom in a 1280x640 window" },
+  { name: "real-200-1280x640", width: 1280, height: 640, realZoom: { window: [1280, 640], factor: 2 }, what: "real Chromium at 200% page zoom in a 1280x640 window" },
+  { name: "real-200-1280x720", width: 1280, height: 720, realZoom: { window: [1280, 720], factor: 2 }, what: "real Chromium at 200% page zoom in a 1280x720 window" },
   { name: "text-150", width: 1280, height: 800, rootFont: 150, what: "browser text size 150% at 1280x800" },
   { name: "text-200", width: 1280, height: 800, rootFont: 200, what: "browser text size 200% at 1280x800" },
 ];
@@ -3877,6 +3884,24 @@ gate("aria-refs-resolve", { reduced: true, timeout: 300000 }, async ({ t, page, 
   await focusTour(d, page, stop);
   t.eq((await d.snap()).solved?.outcome, "assisted", "the lesson was played to the end");
 });
+
+// The same focus and cue checks in a real Chromium at 125%, 150%, 175% and 200% page zoom (1280x640 window, no
+// viewport emulation), and at 200% in a 960x640 window, where the bench scrolls sideways.
+for (const [percent, window] of [[125, [1280, 640]], [150, [1280, 640]], [175, [1280, 640]], [200, [1280, 640]], [200, [960, 640]]]) {
+  gate(`focus-real-zoom-${percent}-${window.join("x")}`, { width: window[0], height: window[1], realZoom: { window, factor: percent / 100 }, reduced: true, timeout: 600000 }, async ({ t, page, d }) => {
+    const inner = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    t.note("inner", inner);
+    t.eq([inner[0], inner[2]], [Math.round(window[0] / (percent / 100)), percent / 100], `real browser zoom: the window is ${Math.round(window[0] / (percent / 100))} CSS px wide at pixel ratio ${percent / 100}`);
+    const stop = async (name) => {
+      await d.settle(150);
+      const c = await cueProbeX(page);
+      t.ok(c.faults.length === 0 && (c.seen.length > 0) === c.scrolls, `${name}: the bench's edge cues sit on the stage alone, clear of the status chips and the caption (${c.seen.length} cues drawn)`, c.faults.join(" | ").slice(0, 600) || `scrolls ${c.scrolls}, cues ${c.seen.join(",")}`);
+      await focusSweep(t, page, d, name);
+    };
+    await focusTour(d, page, stop);
+    t.eq((await d.snap()).solved?.outcome, "assisted", "the lesson was played to the end");
+  });
+}
 
 // Forced colours, a Screen 5 skipped in review with a wire picked: the rack stays on show and every cell's name is
 // readable (4.5:1 against its cell) with a visible border, in both palettes.
