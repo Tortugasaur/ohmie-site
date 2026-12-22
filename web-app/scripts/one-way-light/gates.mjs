@@ -2580,7 +2580,8 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   await d.settle(80);
   t.eq((await d.snap()).open, [], "Enter closes it");
   await press('[data-control="flip-led"]', "Space");
-  await d.force(MR, MF);
+  // Reversed, forward, reversed, with the minus, minus and plus clips open.
+  await d.force(setSetups("RFR", ["minus", "minus", "plus"]));
   await press(PRIMARY);
   await d.waitScreen("s5");
   await press('[data-control="flip-led"]', "Space");
@@ -2593,7 +2594,14 @@ gate("keyboard-run", { timeout: 300000 }, async ({ t, d, page }) => {
   await press('.il-hit-clip[data-clip="minus"]', "Space");
   await press('[data-control="switch"]');
   s = await d.snap();
-  t.eq([s.solved?.outcome, s.results, s.focus], ["unaided", [L("l3.s5.xpUnaided")], "owl-heading"], "the whole lesson by keyboard: unaided, +30, focus on the heading");
+  t.eq([s.lit, s.markerDone, s.solved, s.focus], [true, MARKER_DONE(2), null, "owl-heading"], "marker 2 by keyboard: lit, the way on to marker 3, focus on the heading");
+  await press('[data-action="next-marker"]');
+  t.eq([(await d.snap()).focus, (await d.snap()).marker], ["owl-heading", { n: "3", text: MARKER(3) }], "Next marker puts focus on the heading of marker 3 of 3");
+  await press('[data-control="flip-led"]', "Enter");
+  await press('.il-hit-clip[data-clip="plus"]', "Space");
+  await press('[data-control="switch"]', "Enter");
+  s = await d.snap();
+  t.eq([s.solved?.outcome, s.results, s.focus], ["unaided", [L("l3.s5.xpUnaided")], "owl-heading"], "the whole lesson by keyboard, three markers: unaided, +30, focus on the heading");
   const order = [];
   for (let i = 0; i < 8; i += 1) {
     await page.keyboard.press("Tab");
