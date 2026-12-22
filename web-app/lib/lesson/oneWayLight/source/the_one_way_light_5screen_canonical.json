@@ -282,7 +282,7 @@
         {
           "id": "l3.s1.text",
           "role": "first_page",
-          "new": "Student Ohmie wants a tiny red fort marker light. Flip the fort bulb both ways, then switch on the protected LED tester."
+          "new": "Student Ohmie wants a tiny red fort marker light. On this virtual bench, flip the bulb both ways, then switch on the protected LED."
         },
         {
           "id": "l3.s1.prompt",
@@ -657,7 +657,7 @@
         {
           "id": "l3.s3.text",
           "role": "teaching_page",
-          "new": "A standard untrimmed LED has built-in direction clues. Inspect all three clues, then align the LED to light the protected tester."
+          "new": "A standard untrimmed LED has built-in direction clues. Inspect all three clues, then align the LED in this virtual tester."
         },
         {
           "id": "l3.s3.prompt",
@@ -832,7 +832,7 @@
         {
           "id": "l3.s4.textRepair",
           "role": "teaching_page",
-          "new": "Professor Ohmie confirmed the closed loop and spotted the LED installed backwards, with its flat rim edge toward battery plus."
+          "new": "Professor Ohmie spotted the LED backwards, flat rim edge toward battery plus. Flip it live on this virtual bench, then inspect powered off next."
         },
         {
           "id": "l3.s4.flipLedAria",
@@ -997,12 +997,12 @@
         {
           "id": "l3.s4.success",
           "role": "bench_explanation",
-          "new": "Fixed. Matching the longer leg to plus and the flat rim edge to minus lit the protected doorway LED."
+          "new": "Fixed. Matching the longer leg to plus and the flat rim edge to minus lit the doorway LED. Next, inspect powered off first."
         },
         {
           "id": "l3.s4.successRestored",
           "role": "bench_explanation",
-          "new": "Fixed. With the switch on, clips closed, and LED oriented properly, the doorway marker glows."
+          "new": "Fixed. With the switch on, clips closed, and LED aligned, the doorway marker glows. Next, inspect powered off before testing."
         },
         {
           "id": "l3.s5.paneAria",
@@ -1087,12 +1087,12 @@
         {
           "id": "l3.s5.entryLive",
           "role": "bench_explanation",
-          "new": "Independent check. Marker 1 of 2 starts powered off in a new layout. Inspect clips and LED clues, then switch on to test."
+          "new": "Independent check. Marker 1 of 3 starts powered off in a new layout. Inspect clips and LED clues, then switch on to test."
         },
         {
           "id": "l3.s5.text",
           "role": "teaching_page",
-          "new": "Restore two fort marker lights with battery plus in new spots. Inspect clips and LED clues while powered off, then switch on to test."
+          "new": "Restore three fort marker lights with battery plus in new spots. Inspect clips and LED clues while powered off, then switch on to test."
         },
         {
           "id": "l3.s5.prompt",
@@ -1110,9 +1110,9 @@
           "new": "Next marker"
         },
         {
-          "id": "l3.s5.marker1DoneLive",
+          "id": "l3.s5.markerDoneLive",
           "role": "bench_explanation",
-          "new": "Marker 1 lit. Move on to Marker 2 to finish the fort doorway check."
+          "new": "Marker {current} lit. Move on to Marker {next} of {total}."
         },
         {
           "id": "l3.s5.neutralInitial",
@@ -1172,47 +1172,47 @@
         {
           "id": "l3.s5.solvedUnaided",
           "role": "bench_explanation",
-          "new": "Both doorway markers lit unaided on the first power test. You read the battery marks, clips, and LED clues without hints."
+          "new": "All three doorway markers lit on the first power test with no hints. Every clip was closed and every LED matched plus and minus."
         },
         {
           "id": "l3.s5.solvedRecovered",
           "role": "bench_explanation",
-          "new": "Both doorway markers lit after a dark test. Try a fresh pair to prove first-try unaided mastery."
+          "new": "All three doorway markers lit after a dark test. Try a fresh marker set for first-try unaided mastery."
         },
         {
           "id": "l3.s5.solvedRecoveredExhausted",
           "role": "bench_explanation",
-          "new": "Both doorway markers lit after a dark test. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score."
+          "new": "All three doorway markers lit after a dark test. Every set appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "l3.s5.solvedAssisted",
           "role": "bench_explanation",
-          "new": "Both doorway markers lit with hints. Try a fresh marker pair without hints to prove unaided mastery."
+          "new": "All three doorway markers lit with hints. Try a fresh marker set without hints for first-try unaided mastery."
         },
         {
           "id": "l3.s5.solvedAssistedExhausted",
           "role": "bench_explanation",
-          "new": "Both doorway markers lit with hints. Every pair appeared this session, so further rounds stay practice and keep your +25 XP score."
+          "new": "All three doorway markers lit with hints. Every set appeared this session, so further rounds stay practice and keep your +25 XP score."
         },
         {
           "id": "l3.s5.solvedPracticeNoHint",
           "role": "bench_explanation",
-          "new": "Practice pair lit without hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP."
+          "new": "Practice set lit without hints. Every marker set already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l3.s5.solvedPracticeAssisted",
           "role": "bench_explanation",
-          "new": "Practice pair lit with hints. Every marker pair already appeared this session, so this round stays practice with 0 new XP."
+          "new": "Practice set lit with hints. Every marker set already appeared this session, so this round stays practice with 0 new XP."
         },
         {
           "id": "l3.s5.solvedPracticeMasteredNoHint",
           "role": "bench_explanation",
-          "new": "Practice pair lit without hints. Your +30 XP unaided mastery score stays saved."
+          "new": "Practice set lit without hints. Your +30 XP unaided mastery score stays saved."
         },
         {
           "id": "l3.s5.solvedPracticeMasteredAssisted",
           "role": "bench_explanation",
-          "new": "Practice pair lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
+          "new": "Practice set lit with hints. Your +30 XP unaided mastery score stays saved, and you can practice again anytime."
         },
         {
           "id": "l3.s5.xpUnaided",
@@ -1267,7 +1267,7 @@
         {
           "id": "l3.s5.skippedRecapExhausted",
           "role": "teaching_page",
-          "new": "This round was skipped in preview. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
+          "new": "This round was skipped in preview. Every marker set already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.skippedRecapMastered",
@@ -1277,42 +1277,42 @@
         {
           "id": "l3.s5.skippedPriorSolved",
           "role": "bench_explanation",
-          "new": "Both markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
+          "new": "All three markers lit, but an earlier screen was skipped in preview. Replay from start without skipping to earn XP."
         },
         {
           "id": "l3.s5.skippedPriorSolvedExhausted",
           "role": "bench_explanation",
-          "new": "Both markers lit after a preview skip. Every marker pair already appeared this session, so further rounds stay practice with 0 new XP."
+          "new": "All three markers lit after a preview skip. Every marker set already appeared this session, so further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.skippedPriorSolvedMastered",
           "role": "bench_explanation",
-          "new": "Both markers lit after a preview skip. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP."
+          "new": "All three markers lit after a preview skip. Your +30 XP unaided mastery score stays saved. Further rounds stay practice with 0 new XP."
         },
         {
           "id": "l3.s5.tryFreshBtn",
           "role": "option",
-          "new": "Try a fresh marker pair"
+          "new": "Try a fresh marker set"
         },
         {
           "id": "l3.s5.practiceAnotherBtn",
           "role": "option",
-          "new": "Practice another marker pair"
+          "new": "Practice another marker set"
         },
         {
           "id": "l3.s5.replayTextFresh",
           "role": "teaching_page",
-          "new": "A fresh pair of fort markers waits powered off. Check clips and LED clues on both, then switch on without hints."
+          "new": "A fresh set of three fort markers starts powered off. Check clips and LED clues on each, then switch on without hints."
         },
         {
           "id": "l3.s5.replayTextPractice",
           "role": "teaching_page",
-          "new": "Practice round: every marker pair already appeared this session. Restore both markers for practice without changing your session score."
+          "new": "Practice round: every marker set already appeared this session. Restore all three markers for practice without changing your session score."
         },
         {
           "id": "l3.s5.replayTextPracticeMastered",
           "role": "teaching_page",
-          "new": "Extra practice: restore this marker pair while keeping your unaided mastery score."
+          "new": "Extra practice: restore this marker set while keeping your unaided mastery score."
         },
         {
           "id": "l3.s5.nextMystery",
@@ -1322,7 +1322,7 @@
         {
           "id": "l3.s5.doorwayRestoredLive",
           "role": "bench_explanation",
-          "new": "The protected red marker LED lit up the entrance of Student Ohmie's blanket fort."
+          "new": "The protected red markers lit up the entrance of Student Ohmie's blanket fort."
         }
       ],
       "questions": [

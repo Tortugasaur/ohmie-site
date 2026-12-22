@@ -1,5 +1,5 @@
 // The One-Way Light, five screens (Section 1 lesson 3, item 642): the pure lesson model behind /qa/section1-l3,
-// built to Leo's teaching contract (canonical copy 04e16a55) and Darren's design handoff.
+// built to Leo's teaching contract (canonical copy 1ea63d6a) and Darren's design handoff.
 //
 //   S1 Explore   flip the powered fort bulb (it stays bright both ways) and light the protected LED tester, either
 //                order. The LED cannot be flipped here, so Screen 2's prediction stays unspoiled.
@@ -9,15 +9,19 @@
 //                the LED so the tester lights, in either order
 //   S4 Guided    Professor Ohmie's two checks (closed loop, then the LED's clues against + and −), then the learner
 //                lights the doorway LED: switch on, both clips closed, LED forward
-//   S5 Check     a pair of rotated marker benches, no cues, each starting with its switch off. Each marker has one
-//                open wire clip (plus side or minus side) and an LED that sits forward or reversed, all four drawn
-//                independently and evenly when the pair is dealt and never changed afterwards (Leo, e6179). The open
-//                clip is plain to see, so the only thing left to work out is the LED's polarity: any habit that
-//                does not read it (flip both, flip neither, flip by clip side, by order, by where the battery sits)
-//                lights both markers first time on one deal in four. Changes made with the switch off are free.
-//                Switching on is the test: a dark test is counted across the pair and never forgotten. Both markers
-//                lit on an unseen pair with no hint, no dark test and no skip is unaided mastery (+30); hints or a
-//                dark test cap the pair at +25; practice and skipped runs pay nothing.
+//   S5 Check     a set of three rotated marker benches (plus on the right, bottom and top, in one of three orders),
+//                no cues, each starting with its switch off. Each marker has one open wire clip (plus side or minus
+//                side, drawn evenly and independently) and an LED that sits forward or reversed. The three LED ways
+//                are one of the six mixed patterns (never all forward, never all reversed), drawn evenly when the
+//                set is dealt and never changed afterwards (Leo, e6308 and e6317). So a set always needs at least
+//                one LED flipped and at least one left alone: never flipping and always flipping both fail on every
+//                one of the 144 deals, flipping by clip side passes on 18, and any fixed pattern on 24 (one in six).
+//                The markers are not independent: after two LEDs that sit the same way the third sits the other
+//                way. Changes made with the switch off are free. Switching on is the test: a dark test is counted
+//                across the set and never forgotten. All three markers lit on an unseen set with no hint, no dark
+//                test and no skip is unaided mastery (+30); hints or a dark test cap the set at +25; practice and
+//                skipped runs pay nothing. The score records first-power-test success; it does not prove how the
+//                learner got there.
 //
 // One protected series loop throughout: two AA cells + → built-in protection → LED → switch → −. Protection is never
 // opened, adjusted or explained with numbers. Every "must never earn credit" rule is enforced here, in `step`, and
@@ -38,14 +42,15 @@ export type ClueId = (typeof CLUE_IDS)[number];
 
 /** Where battery plus sits. The whole tester is rotated (never mirrored): left 0°, bottom 90°, right 180°, top 270°. */
 export type PlusSide = "left" | "right" | "top" | "bottom";
-export const PAIR_IDS = ["rightBottom", "rightTop", "bottomTop"] as const;
-export type PairId = (typeof PAIR_IDS)[number];
-/** Leo's three marker pairs, in marker order: where battery plus sits on each marker's bench. Screens 2-4 keep plus
- * on the left, so no marker does. A pair is used up the moment it is dealt. */
-export const PAIRS: Record<PairId, readonly [PlusSide, PlusSide]> = {
-  rightBottom: ["right", "bottom"],
-  rightTop: ["right", "top"],
-  bottomTop: ["bottom", "top"],
+export const SET_IDS = ["rightBottomTop", "bottomTopRight", "topRightBottom"] as const;
+export type SetId = (typeof SET_IDS)[number];
+/** Leo's three marker sets, in marker order: where battery plus sits on each marker's bench. Every set uses right,
+ * bottom and top once, and every marker slot sees each of them once across the sets. Screens 2-4 keep plus on the
+ * left, so no marker does. A set is used up the moment it is dealt. */
+export const SETS: Record<SetId, readonly [PlusSide, PlusSide, PlusSide]> = {
+  rightBottomTop: ["right", "bottom", "top"],
+  bottomTopRight: ["bottom", "top", "right"],
+  topRightBottom: ["top", "right", "bottom"],
 };
 export const LED_WAYS = ["forward", "reversed"] as const;
 /** What is wrong on one marker as it is dealt: which one wire clip is open, and which way the LED sits. */
@@ -55,9 +60,25 @@ export interface MarkerSetup {
 }
 /** Every marker setup: 2 clip sides x 2 LED ways. */
 export const MARKER_SETUPS: readonly MarkerSetup[] = CLIP_IDS.flatMap((open) => LED_WAYS.map((led) => ({ open, led })));
-export const MARKERS = 2;
-/** The session's first pair (Darren: plus on the right opens the first deal). */
-export const FIRST_PAIR: PairId = "rightBottom";
+export const MARKERS = 3;
+export type MarkerIndex = 0 | 1 | 2;
+export type PolarityTuple = readonly [LedWay, LedWay, LedWay];
+/** The six mixed LED patterns of a set, in marker order. All forward and all reversed are left out, so every set has
+ * at least one LED to leave alone and at least one to flip. */
+export const MIXED_POLARITY_TUPLES: readonly PolarityTuple[] = [
+  ["forward", "forward", "reversed"],
+  ["forward", "reversed", "forward"],
+  ["forward", "reversed", "reversed"],
+  ["reversed", "forward", "forward"],
+  ["reversed", "forward", "reversed"],
+  ["reversed", "reversed", "forward"],
+];
+export type ClipTriple = readonly [ClipId, ClipId, ClipId];
+/** The eight ways three markers can each have one open clip. */
+export const CLIP_TRIPLES: readonly ClipTriple[] = CLIP_IDS.flatMap((a) => CLIP_IDS.flatMap((b) => CLIP_IDS.map((c) => [a, b, c] as const)));
+export type SetSetups = readonly [MarkerSetup, MarkerSetup, MarkerSetup];
+/** The session's first set (Darren: plus on the right opens the first deal). */
+export const FIRST_SET: SetId = "rightBottomTop";
 
 export const UNAIDED_XP = 30;
 export const ASSISTED_XP = 25;
@@ -134,31 +155,31 @@ export interface S4 {
   done: boolean;
 }
 
-/** first: the session's first independent pair. fresh: a later pair not seen yet. practice: unaided mastery is
- * already earned, or every pair already appeared this session, so this one can never certify. */
+/** first: the session's first independent set. fresh: a later set not seen yet. practice: unaided mastery is
+ * already earned, or every set already appeared this session, so this one can never certify. */
 export type AttemptKind = "first" | "fresh" | "practice";
-/** recovered: both markers lit with no hint, but at least one power test came up dark. */
+/** recovered: all three markers lit with no hint, but at least one power test came up dark. */
 export type Outcome = "unaided" | "recovered" | "assisted" | "practice" | "skipped";
 
-/** One attempt is one pair of markers, repaired one after the other. */
+/** One attempt is one set of three markers, repaired one after the other. */
 export interface Attempt {
   id: number;
-  pair: PairId;
-  /** Each marker's open clip and LED way, drawn independently and evenly when the pair is dealt. Nothing changes
-   * it afterwards: not a hint, a bench change, a dark test or Next marker. */
-  setups: readonly [MarkerSetup, MarkerSetup];
+  set: SetId;
+  /** Each marker's open clip and LED way, drawn when the set is dealt. Nothing changes it afterwards: not a hint, a
+   * bench change, a dark test or Next marker. */
+  setups: SetSetups;
   kind: AttemptKind;
-  /** Dealt in place from the solved screen (Try a fresh marker pair / Practice another marker pair). */
+  /** Dealt in place from the solved screen (Try a fresh marker set / Practice another marker set). */
   viaDeal: boolean;
-  /** The marker on the bench: 0, then 1. */
-  marker: 0 | 1;
-  /** The marker on the bench is lit: its bench is locked. On marker 0 only Next marker is open. */
+  /** The marker on the bench: 0, then 1, then 2. */
+  marker: MarkerIndex;
+  /** The marker on the bench is lit: its bench is locked. On markers 0 and 1 only Next marker is open. */
   markerLit: boolean;
-  /** Show hint was pressed at least once on either marker. Never cleared: not by Next marker or anything else. */
+  /** Show hint was pressed at least once on any marker. Never cleared: not by Next marker or anything else. */
   assisted: boolean;
   /** Hint level on the marker on the bench (asked for again on the next marker). */
   hintLevel: 0 | 1 | 2;
-  /** Power tests that came up dark, counted across both markers. Never lowered: not by a change made afterwards
+  /** Power tests that came up dark, counted across all three markers. Never lowered: not by a change made afterwards
    * with the switch on or off, not by Next marker, not by anything else. */
   darkTests: number;
   /** The marker on the bench had a dark power test. */
@@ -166,7 +187,7 @@ export interface Attempt {
   /** Bench changes made, and how many of them were LED flips (for learning metrics; neither changes credit). */
   moves: number;
   flips: number;
-  /** Both markers are lit. */
+  /** All three markers are lit. */
   solved: boolean;
 }
 
@@ -189,10 +210,10 @@ export interface Lesson {
   result: RunResult | null;
   /** QA Next page was used somewhere in this run: the run earns no XP. */
   skipped: boolean;
-  /** Pairs dealt as a first or fresh pair this session. A pair is used up the moment it is dealt: no solve, skip or
+  /** Sets dealt as a first or fresh set this session. A set is used up the moment it is dealt: no solve, skip or
    * Replay from start gives it back. Kept across Replay from start. */
-  seen: PairId[];
-  lastDealt: PairId | null;
+  seen: SetId[];
+  lastDealt: SetId | null;
   deals: number;
   /** Best result this session (never lowered, never raised by practice or a skipped run). Kept across restart. */
   best: "unaided" | "assisted" | "recovered" | null;
@@ -223,7 +244,7 @@ export type Action =
   | { type: "profTraceAuto" }
   | { type: "profTraceDone" }
   | { type: "hint" }
-  /** Screen 5: marker 1 is lit, move to marker 2. */
+  /** Screen 5: marker 1 or 2 is lit, move to the next marker. */
   | { type: "nextMarker" }
   | { type: "deal" }
   | { type: "continue" }
@@ -263,7 +284,7 @@ export const setupTester = (setup: MarkerSetup): Tester => ({ on: false, clips: 
 /** The setup of the marker an attempt has on the bench. */
 export const attemptSetup = (a: Pick<Attempt, "setups" | "marker">): MarkerSetup => a.setups[a.marker];
 /** Where battery plus sits on the marker an attempt has on the bench. */
-export const attemptPlus = (a: Pick<Attempt, "pair" | "marker">): PlusSide => PAIRS[a.pair][a.marker];
+export const attemptPlus = (a: Pick<Attempt, "set" | "marker">): PlusSide => SETS[a.set][a.marker];
 
 // ── Circuit ───────────────────────────────────────────────────────────────────
 
@@ -366,16 +387,17 @@ export function canAdvance(state: Lesson): boolean {
   return step === "predict" ? predict !== null : step === "why" ? why !== null : step === "test" ? s2Observed(state.s2) : false;
 }
 
-export const unseenPairs = (seen: readonly PairId[]): PairId[] => PAIR_IDS.filter((id) => !seen.includes(id));
+export const unseenSets = (seen: readonly SetId[]): SetId[] => SET_IDS.filter((id) => !seen.includes(id));
 
-/** Screen 5: marker 1 is lit and marker 2 is waiting. */
-export const canNextMarker = (state: Lesson): boolean => state.screen === "s5" && !!state.attempt && state.attempt.markerLit && state.attempt.marker === 0 && !state.attempt.solved && !state.result;
+/** Screen 5: marker 1 or 2 is lit and the next marker is waiting. */
+export const canNextMarker = (state: Lesson): boolean => state.screen === "s5" && !!state.attempt && state.attempt.markerLit && state.attempt.marker < MARKERS - 1 && !state.attempt.solved && !state.result;
 
-/** Unaided mastery: both markers of an unseen pair lit by their first power test (switch on, both clips closed, LED
- * forward), with no hint, no dark test, no practice repeat and no skipped screen. */
+/** Unaided mastery: all three markers of an unseen set lit by their first power test (switch on, both clips closed,
+ * LED forward), with no hint, no dark test, no practice repeat and no skipped screen. It records what happened at
+ * the bench, not how the learner worked it out. */
 export function earnsUnaidedMastery(state: Lesson): boolean {
   const a = state.attempt;
-  return !!a && a.solved && a.marker === 1 && testerLit(state.tester) && !a.assisted && a.darkTests === 0 && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
+  return !!a && a.solved && a.marker === MARKERS - 1 && testerLit(state.tester) && !a.assisted && a.darkTests === 0 && a.kind !== "practice" && !state.skipped && state.result?.outcome === "unaided";
 }
 
 // ── Words ─────────────────────────────────────────────────────────────────────
@@ -514,18 +536,18 @@ export function s5Hint(state: Lesson): { level: 1 | 2; text: string; parts: Part
   return { level: 2, text: L3["l3.s5.hint2Switch"], parts: ["switch"] };
 }
 
-/** Why a skipped run pays nothing more. mastered: +30 is already in hand, whatever pairs are left (it never says the
- * pairs ran out). open: an unseen pair is left, so a clean replay can still earn XP. exhausted: every pair appeared. */
+/** Why a skipped run pays nothing more. mastered: +30 is already in hand, whatever sets are left (it never says the
+ * sets ran out). open: an unseen set is left, so a clean replay can still earn XP. exhausted: every set appeared. */
 export type SkipReason = "mastered" | "open" | "exhausted";
-export const skipReason = (state: Pick<Lesson, "best" | "seen">): SkipReason => (state.best === "unaided" ? "mastered" : unseenPairs(state.seen).length > 0 ? "open" : "exhausted");
+export const skipReason = (state: Pick<Lesson, "best" | "seen">): SkipReason => (state.best === "unaided" ? "mastered" : unseenSets(state.seen).length > 0 ? "open" : "exhausted");
 
 const SKIPPED_RECAP: Record<SkipReason, L3Key> = { mastered: "l3.s5.skippedRecapMastered", open: "l3.s5.skippedRecap", exhausted: "l3.s5.skippedRecapExhausted" };
 const SKIPPED_PRIOR_SOLVED: Record<SkipReason, L3Key> = { mastered: "l3.s5.skippedPriorSolvedMastered", open: "l3.s5.skippedPriorSolved", exhausted: "l3.s5.skippedPriorSolvedExhausted" };
 
 /** The skipped recap on Screen 5. It promises XP for a clean replay only while XP can still be earned, and says every
- * pair appeared only when every pair did. */
+ * set appeared only when every set did. */
 export const s5SkippedRecap = (state: Pick<Lesson, "best" | "seen">): string => L3[SKIPPED_RECAP[skipReason(state)]];
-/** Both markers lit in a run that skipped an earlier screen. */
+/** All three markers lit in a run that skipped an earlier screen. */
 export const s5SkippedPriorSolved = (state: Pick<Lesson, "best" | "seen">): string => L3[SKIPPED_PRIOR_SOLVED[skipReason(state)]];
 
 export interface S5View {
@@ -536,21 +558,23 @@ export interface S5View {
   solved: boolean;
   thisRun: string | null;
   best: string | null;
-  /** Label of the next-pair button on the solved screen. */
+  /** Label of the next-set button on the solved screen. */
   dealLabel: string | null;
-  /** "Marker 1 of 2" for the marker on the bench; null on the skipped recap. */
+  /** "Marker 1 of 3" for the marker on the bench; null on the skipped recap. */
   progress: string | null;
-  /** Marker 1 is lit and marker 2 is waiting: the Next marker button shows. */
+  /** Marker 1 or 2 is lit and the next one is waiting: the Next marker button shows. */
   nextMarker: boolean;
 }
 
 const bestLine = (best: Lesson["best"]): string | null =>
   best === "unaided" ? L3["l3.s5.bestUnaided"] : best === "assisted" ? L3["l3.s5.bestAssisted"] : best === "recovered" ? L3["l3.s5.bestRecovered"] : null;
 
-/** "Marker 1 of 2" for the marker on the bench. */
+/** "Marker 1 of 3" for the marker on the bench. */
 export const s5Progress = (a: Pick<Attempt, "marker">): string => fill(L3["l3.s5.markerProgress"], { current: a.marker + 1, total: MARKERS });
+/** A marker before the last is lit: its number, and the next one's. Nothing about how the set is going. */
+export const s5MarkerDone = (a: Pick<Attempt, "marker">): string => fill(L3["l3.s5.markerDoneLive"], { current: a.marker + 1, next: a.marker + 2, total: MARKERS });
 
-/** Screen 5 entry line for a dealt attempt: the session's first pair, a later fresh pair, or practice. */
+/** Screen 5 entry line for a dealt attempt: the session's first set, a later fresh set, or practice. */
 export function s5EntryText(state: Lesson): string {
   const a = state.attempt;
   if (!a) return "";
@@ -558,8 +582,8 @@ export function s5EntryText(state: Lesson): string {
   return a.kind === "fresh" ? L3["l3.s5.replayTextFresh"] : L3["l3.s5.text"];
 }
 
-/** What a new pair says as it arrives: the pair, that marker 1 of 2 is on the bench, and that it is powered off. The
- * session's first pair has one line for all three. */
+/** What a new set says as it arrives: the set, that marker 1 of 3 is on the bench, and that it is powered off. The
+ * session's first set has one line for all three. */
 export function s5DealLive(state: Lesson): string {
   const a = state.attempt;
   if (!a) return "";
@@ -577,15 +601,15 @@ export function s5View(state: Lesson): S5View | null {
   const text = s5EntryText(state);
   const progress = s5Progress(a);
   if (!a.solved || !outcome) {
-    // Marker 1 lit: only the way on to marker 2. No XP, no result, no word on how the pair is going.
+    // Marker 1 or 2 lit: only the way on to the next marker. No XP, no result, no word on how the set is going.
     // The still-dark line belongs to a bench that is on and dark. Switched off again, the bench is back to inspecting.
-    const line = a.markerLit ? L3["l3.s5.marker1DoneLive"] : a.touched && state.tester.on ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"];
+    const line = a.markerLit ? s5MarkerDone(a) : a.touched && state.tester.on ? L3["l3.s5.neutralStillDark"] : L3["l3.s5.neutralInitial"];
     return { text, line, solved: false, thisRun: null, best: null, dealLabel: null, progress, nextMarker: canNextMarker(state) };
   }
   const done = { text, solved: true, progress, nextMarker: false };
   // A solve in a run that skipped an earlier screen: one line, no XP, only Replay from start.
   if (outcome === "skipped") return { ...done, line: s5SkippedPriorSolved(state), thisRun: L3["l3.s5.xpSkipped"], best: bestLine(state.best), dealLabel: null };
-  const unseenLeft = unseenPairs(state.seen).length > 0;
+  const unseenLeft = unseenSets(state.seen).length > 0;
   if (outcome === "practice") {
     const mastered = state.best === "unaided";
     const line = mastered
@@ -598,7 +622,7 @@ export function s5View(state: Lesson): S5View | null {
     return { ...done, line, thisRun: mastered ? L3["l3.s5.xpPracticeMastered"] : L3["l3.s5.xpPracticeOnly"], best: bestLine(state.best), dealLabel: L3["l3.s5.practiceAnotherBtn"] };
   }
   if (outcome === "unaided") return { ...done, line: L3["l3.s5.solvedUnaided"], thisRun: L3["l3.s5.xpUnaided"], best: null, dealLabel: L3["l3.s5.practiceAnotherBtn"] };
-  // Hints or a dark test: a fresh pair is promised only while an unseen one is left.
+  // Hints or a dark test: a fresh set is promised only while an unseen one is left.
   const dealLabel = unseenLeft ? L3["l3.s5.tryFreshBtn"] : L3["l3.s5.practiceAnotherBtn"];
   if (outcome === "recovered") {
     return { ...done, line: unseenLeft ? L3["l3.s5.solvedRecovered"] : L3["l3.s5.solvedRecoveredExhausted"], thisRun: L3["l3.s5.xpRecovered"], best: null, dealLabel };
@@ -610,28 +634,33 @@ export function s5View(state: Lesson): S5View | null {
 
 const pick = <T,>(items: readonly T[], random: () => number): T => items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 
-/** Deal Screen 5's pair. Once unaided mastery is earned, or once every pair has appeared, the pair is practice: it
- * can never pay XP again. Otherwise it is an unseen pair, used up as it is dealt, and the session's very first is
- * FIRST_PAIR. No deal repeats the pair dealt last. Then each marker's open clip side and LED way are drawn, four
- * independent even draws, on every deal: first, fresh and practice alike. Both markers start with the switch off. */
+/** Deal Screen 5's set. Once unaided mastery is earned, or once every set has appeared, the set is practice: it can
+ * never pay XP again. Otherwise it is an unseen set, used up as it is dealt, and the session's very first is
+ * FIRST_SET. No deal repeats the set dealt last. Then the LED pattern is drawn evenly from the six mixed patterns,
+ * and each marker's open clip side evenly and independently, on every deal: first, fresh and practice alike. Draw
+ * order: the set (when there is a choice), the LED pattern, then the open clip of markers 1, 2 and 3. All three
+ * markers start with the switch off. */
 function dealAttempt(state: Lesson, viaDeal: boolean, random: () => number): Lesson {
-  const unseen = unseenPairs(state.seen);
+  const unseen = unseenSets(state.seen);
   const practice = state.best === "unaided" || unseen.length === 0;
-  const pool = practice ? PAIR_IDS : unseen;
+  const pool = practice ? SET_IDS : unseen;
   const choices = pool.filter((id) => id !== state.lastDealt);
-  const pair = state.deals === 0 && !practice && unseen.includes(FIRST_PAIR) ? FIRST_PAIR : pick(choices.length > 0 ? choices : pool, random);
+  const set = state.deals === 0 && !practice && unseen.includes(FIRST_SET) ? FIRST_SET : pick(choices.length > 0 ? choices : pool, random);
   const kind: AttemptKind = practice ? "practice" : state.deals === 0 ? "first" : "fresh";
-  const draw = (): MarkerSetup => ({ open: pick(CLIP_IDS, random), led: pick(LED_WAYS, random) });
-  const first = draw();
-  const setups = [first, draw()] as const;
-  const attempt: Attempt = { id: state.deals + 1, pair, setups, kind, viaDeal, marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, moves: 0, flips: 0, solved: false };
+  const leds = pick(MIXED_POLARITY_TUPLES, random);
+  const setups: SetSetups = [
+    { open: pick(CLIP_IDS, random), led: leds[0] },
+    { open: pick(CLIP_IDS, random), led: leds[1] },
+    { open: pick(CLIP_IDS, random), led: leds[2] },
+  ];
+  const attempt: Attempt = { id: state.deals + 1, set, setups, kind, viaDeal, marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, moves: 0, flips: 0, solved: false };
   return {
     ...state,
     attempt,
     result: null,
     tester: setupTester(attemptSetup(attempt)),
-    seen: practice || state.seen.includes(pair) ? state.seen : [...state.seen, pair],
-    lastDealt: pair,
+    seen: practice || state.seen.includes(set) ? state.seen : [...state.seen, set],
+    lastDealt: set,
     deals: state.deals + 1,
   };
 }
@@ -646,7 +675,7 @@ function enterScreen(state: Lesson, screen: ScreenId, random: () => number): Les
     case "s4":
       return { ...state, screen, s4: FRESH_S4, tester: { on: true, clips: CLOSED, led: "reversed" }, live: L3["l3.s4.entryLive"] };
     case "s5": {
-      // Always a new deal: a pair ended by a skip is used up and never comes back as a fresh pair.
+      // Always a new deal: a set ended by a skip is used up and never comes back as a fresh set.
       const entered = { ...dealAttempt(state, false, random), screen };
       return { ...entered, live: s5DealLive(entered) };
     }
@@ -706,7 +735,7 @@ function stepTesterChange(state: Lesson, tester: Tester, change: Change): Lesson
     return { ...next, live: `${said} ${s4Line(next) ?? s4Prompt(next)}` };
   }
   // Screen 5. Changes made with the switch off are free. Switching on is the test: lit completes the marker; dark
-  // is counted for the whole pair and gets the same neutral line whatever is wrong.
+  // is counted for the whole set and gets the same neutral line whatever is wrong.
   const a = state.attempt;
   if (!a) return state;
   const powerOn = change.kind === "switch" && tester.on;
@@ -721,8 +750,8 @@ function stepTesterChange(state: Lesson, tester: Tester, change: Change): Lesson
     const hintSaid = hint && hint.level === 2 && hint.text !== s5Hint(state)?.text ? hint.text : null;
     return { ...next, live: [said, powerOn ? L3["l3.s5.neutralStillDark"] : null, hintSaid].filter(Boolean).join(" ") };
   }
-  // Marker 1 lit: Next marker opens and nothing else. No XP and no result until both markers are lit.
-  if (a.marker === 0) return { ...state, tester, attempt: { ...moved, markerLit: true }, live: `${said} ${L3["l3.s5.marker1DoneLive"]}` };
+  // Marker 1 or 2 lit: Next marker opens and nothing else. No XP and no result until all three markers are lit.
+  if (a.marker < MARKERS - 1) return { ...state, tester, attempt: { ...moved, markerLit: true }, live: `${said} ${s5MarkerDone(a)}` };
   const attempt: Attempt = { ...moved, markerLit: true, solved: true };
   const outcome: Outcome = state.skipped ? "skipped" : a.kind === "practice" ? "practice" : a.assisted ? "assisted" : darkTests > 0 ? "recovered" : "unaided";
   const result: RunResult = { outcome, xp: outcome === "unaided" ? UNAIDED_XP : outcome === "assisted" || outcome === "recovered" ? ASSISTED_XP : 0, kind: a.kind };
@@ -853,8 +882,8 @@ function apply(state: Lesson, action: Action, random: () => number): Lesson {
     case "nextMarker": {
       const a = state.attempt;
       if (!a || !canNextMarker(state)) return state;
-      // Marker 2 starts off and unhinted. What the pair has used so far (hints, dark tests) comes along.
-      const attempt: Attempt = { ...a, marker: 1, markerLit: false, hintLevel: 0, touched: false };
+      // The next marker starts off and unhinted. What the set has used so far (hints, dark tests) comes along.
+      const attempt: Attempt = { ...a, marker: (a.marker + 1) as MarkerIndex, markerLit: false, hintLevel: 0, touched: false };
       return { ...state, attempt, tester: setupTester(attemptSetup(attempt)), live: `${s5Progress(attempt)}. ${L3["l3.s5.neutralInitial"]}` };
     }
     case "deal": {
@@ -875,8 +904,8 @@ function apply(state: Lesson, action: Action, random: () => number): Lesson {
       return enterScreen({ ...state, skipped: true }, SCREENS[SCREENS.indexOf(state.screen) + 1], random);
     }
     case "restart": {
-      // Replay from start: a new run. The session keeps what it has seen and earned. The pair that just ended, solved
-      // or skipped, is used up: the next visit deals an unseen pair, or practice.
+      // Replay from start: a new run. The session keeps what it has seen and earned. The set that just ended, solved
+      // or skipped, is used up: the next visit deals an unseen set, or practice.
       if (state.screen !== "s5" || !(state.attempt?.solved || state.result)) return state;
       const fresh = startLesson();
       return { ...fresh, seen: state.seen, lastDealt: state.lastDealt, deals: state.deals, best: state.best, said: state.said };

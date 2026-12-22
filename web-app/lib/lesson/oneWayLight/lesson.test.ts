@@ -1,4 +1,4 @@
-// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 94b0c950). Every "must
+// The One-Way Light: the pure lesson model against Leo's teaching contract (canonical copy 1ea63d6a). Every "must
 // never earn credit" case is pinned here before any reviewer sees the build.
 import { describe, expect, it } from "vitest";
 import { L3 } from "./contract";
@@ -6,10 +6,14 @@ import {
   ASSISTED_XP,
   CLIP_IDS,
   CLUE_IDS,
-  FIRST_PAIR,
+  FIRST_SET,
   MARKERS,
-  PAIRS as PAIR_PLUS,
-  PAIR_IDS,
+  SETS as SET_PLUS,
+  SET_IDS,
+  MIXED_POLARITY_TUPLES,
+  CLIP_TRIPLES,
+  type SetSetups,
+  type MarkerIndex,
   SCREENS,
   UNAIDED_XP,
   canAdvance,
@@ -57,7 +61,8 @@ import {
   type PlusSide,
   type Attempt,
   testerLit,
-  unseenPairs,
+  unseenSets,
+  s5MarkerDone,
   canNextMarker,
   s5Progress,
   type Action,
@@ -65,7 +70,7 @@ import {
   type ClueId,
   type Lesson,
   type LedWay,
-  type PairId,
+  type SetId,
   type Tester,
 } from "./lesson";
 
@@ -80,7 +85,7 @@ const seeded = (seed: number) => {
   };
 };
 // ── Fixed benches for the older tests ─────────────────────────────────────────
-// Deals now draw each marker's open clip and LED way at random (Leo, e6179). The tests written before that name six
+// Deals draw each marker's open clip and the set's LED pattern at random (Leo, e6317). The older tests name six
 // fixed benches: a reversed LED with both clips closed, or a forward LED with the minus clip open. Both are benches a
 // learner can stand at (the first is a dealt reversed marker after its open clip is closed with the switch off), so
 // those tests keep them: `step` below is the real step, then the marker that just arrived is set to its fixed bench.
@@ -96,20 +101,24 @@ const VARIANTS: Record<VariantId, { plus: PlusSide; fault: Fault }> = {
   bottomReversed: { plus: "bottom", fault: "reversed" },
   topClip: { plus: "top", fault: "minusClip" },
 };
-const PAIRS: Record<PairId, readonly [VariantId, VariantId]> = { rightBottom: ["rightReversed", "bottomClip"], rightTop: ["rightClip", "topReversed"], bottomTop: ["bottomReversed", "topClip"] };
+const SET_VARIANTS: Record<SetId, readonly [VariantId, VariantId, VariantId]> = {
+  rightBottomTop: ["rightReversed", "bottomClip", "topReversed"],
+  bottomTopRight: ["bottomReversed", "topClip", "rightClip"],
+  topRightBottom: ["topClip", "rightReversed", "bottomClip"],
+};
 const CLOSED_CLIPS = { plus: true, minus: true };
 const variantTester = (id: VariantId): Tester =>
   VARIANTS[id].fault === "reversed" ? { on: false, clips: CLOSED_CLIPS, led: "reversed" } : { on: false, clips: { plus: true, minus: false }, led: "forward" };
-const attemptVariant = (a: Pick<Attempt, "pair" | "marker">): VariantId => PAIRS[a.pair][a.marker];
+const attemptVariant = (a: Pick<Attempt, "set" | "marker">): VariantId => SET_VARIANTS[a.set][a.marker];
 const fixedSetup = (id: VariantId): MarkerSetup => ({ open: "minus", led: VARIANTS[id].fault === "reversed" ? "reversed" : "forward" });
 const step = (state: Lesson, action: Action, random?: () => number): Lesson => {
   const next = dealtStep(state, action, random);
   const a = next.attempt;
   if (!a || (state.attempt?.id === a.id && state.attempt.marker === a.marker) || next.screen !== "s5") return next;
-  return { ...next, attempt: { ...a, setups: [fixedSetup(PAIRS[a.pair][0]), fixedSetup(PAIRS[a.pair][1])] }, tester: variantTester(attemptVariant(a)) };
+  return { ...next, attempt: { ...a, setups: [fixedSetup(SET_VARIANTS[a.set][0]), fixedSetup(SET_VARIANTS[a.set][1]), fixedSetup(SET_VARIANTS[a.set][2])] }, tester: variantTester(attemptVariant(a)) };
 };
 /** A real deal with chosen setups: the marker on the bench opens as dealt. Test input only. */
-const rig = (state: Lesson, setups: readonly [MarkerSetup, MarkerSetup]): Lesson => {
+const rig = (state: Lesson, setups: SetSetups): Lesson => {
   const attempt = { ...state.attempt!, setups };
   return { ...state, attempt, tester: setupTester(setups[attempt.marker]) };
 };
@@ -164,28 +173,29 @@ const fixActions = (tester: Tester): Action[] => [
 ];
 /** Light the marker on the bench the right way. */
 const solveMarker = (s: Lesson): Lesson => run(s, fixActions(s.tester));
-/** Light every marker left in the pair the right way. */
+/** Light every marker left in the set the right way. */
 const solve = (s: Lesson): Lesson => {
   let next = solveMarker(s);
-  if (canNextMarker(next)) next = solveMarker(step(next, A.nextMarker));
+  while (canNextMarker(next)) next = solveMarker(step(next, A.nextMarker));
   return next;
 };
 const variantOf = (s: Lesson): VariantId => attemptVariant(s.attempt!);
-/** Screen 5 on a chosen pair: play hinted rounds until it is dealt (every round is assisted, so nothing is earned). */
-function s5On(pair: PairId): Lesson {
+/** Screen 5 on a chosen set: play hinted rounds until it is dealt (every round is assisted, so nothing is earned). */
+function s5On(set: SetId): Lesson {
   for (let seed = 1; seed < 400; seed += 1) {
     const random = seeded(seed);
     let s = toS5(random);
-    for (let i = 0; i < PAIR_IDS.length - 1 && s.attempt?.pair !== pair; i += 1) s = step(solve(step(s, A.hint)), A.deal, random);
-    if (s.attempt?.pair === pair && s.attempt.kind !== "practice") return s;
+    for (let i = 0; i < SET_IDS.length - 1 && s.attempt?.set !== set; i += 1) s = step(solve(step(s, A.hint)), A.deal, random);
+    if (s.attempt?.set === set && s.attempt.kind !== "practice") return s;
   }
-  throw new Error(`could not deal ${pair}`);
+  throw new Error(`could not deal ${set}`);
 }
-/** Screen 5 on a chosen marker bench, reached clean: its pair dealt, and marker 1 lit first try if it is marker 2. */
+/** Screen 5 on a chosen marker bench, reached clean: its set dealt, and the markers before it lit first try. */
 function s5Marker(variant: VariantId): Lesson {
-  const pair = PAIR_IDS.find((id) => PAIRS[id].includes(variant))!;
-  const start = s5On(pair);
-  return PAIRS[pair][0] === variant ? start : step(solveMarker(start), A.nextMarker);
+  const set = SET_IDS.find((id) => SET_VARIANTS[id].includes(variant))!;
+  let s = s5On(set);
+  while (variantOf(s) !== variant) s = step(solveMarker(s), A.nextMarker);
+  return s;
 }
 /** No verdict and no named fault. Position words are fine ("flat rim edge on left"). */
 const VERDICT = /revers|backward|wrong|correct|properly|right way|open clip|faces|toward|went dark|instead/i;
@@ -536,20 +546,16 @@ describe("Screen 4: Professor Ohmie's two checks, then the guided repair", () =>
   });
 });
 
-describe("Screen 5: marker pairs, each starting off, no cues", () => {
-  it("has Leo's six marker benches in three pairs: one reversed LED and one open minus clip on two different turns", () => {
-    expect(PAIRS).toEqual({
-      rightBottom: ["rightReversed", "bottomClip"],
-      rightTop: ["rightClip", "topReversed"],
-      bottomTop: ["bottomReversed", "topClip"],
-    });
-    expect(MARKERS).toBe(2);
-    expect(Object.values(PAIRS).flat().sort()).toEqual([...VARIANT_IDS].sort());
-    for (const pair of PAIR_IDS) {
-      const [first, second] = PAIRS[pair].map((id) => VARIANTS[id]);
-      expect([first.fault, second.fault].sort(), pair).toEqual(["minusClip", "reversed"]);
-      expect(first.plus, pair).not.toBe(second.plus);
-      expect([first.plus, second.plus], pair).not.toContain("left");
+describe("Screen 5: marker sets of three, each starting off, no cues", () => {
+  it("has three sets of three markers on right, bottom and top, and fixed test benches that cover both faults", () => {
+    expect(MARKERS).toBe(3);
+    expect(Object.values(SET_VARIANTS).flat().sort()).toEqual([...VARIANT_IDS, "bottomClip", "rightReversed", "topClip"].sort());
+    for (const set of SET_IDS) {
+      const benches = SET_VARIANTS[set].map((id) => VARIANTS[id]);
+      // The fixed benches sit where the set says, and every set has a reversed LED and a forward one.
+      expect(benches.map((b) => b.plus), set).toEqual([...SET_PLUS[set]]);
+      expect(new Set(benches.map((b) => b.fault)).size, set).toBe(2);
+      expect(benches.map((b) => b.plus), set).not.toContain("left");
     }
     // Every marker starts with its switch off.
     for (const id of VARIANT_IDS) {
@@ -559,16 +565,16 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("deals the first pair first: marker 1 of 2, switch off, dark, neutral, unhinted", () => {
+  it("deals the first set first: marker 1 of 3, switch off, dark, neutral, unhinted", () => {
     for (let seed = 1; seed <= 20; seed += 1) {
       const s = toS5(seeded(seed));
-      expect(s.attempt).toMatchObject({ pair: FIRST_PAIR, kind: "first", marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, solved: false });
+      expect(s.attempt).toMatchObject({ set: FIRST_SET, kind: "first", marker: 0, markerLit: false, assisted: false, hintLevel: 0, darkTests: 0, touched: false, solved: false });
       expect(variantOf(s)).toBe("rightReversed");
       expect(plusSide(s)).toBe("right");
       expect(s.tester.on).toBe(false);
       expect(isLit(s)).toBe(false);
       expect(s5Hint(s)).toBeNull();
-      expect(s5View(s)).toEqual({ text: L3["l3.s5.text"], line: L3["l3.s5.neutralInitial"], solved: false, thisRun: null, best: null, dealLabel: null, progress: "Marker 1 of 2", nextMarker: false });
+      expect(s5View(s)).toEqual({ text: L3["l3.s5.text"], line: L3["l3.s5.neutralInitial"], solved: false, thisRun: null, best: null, dealLabel: null, progress: "Marker 1 of 3", nextMarker: false });
       expect(statusPill(s)).toBe(L3["l3.status.lightOff"]);
       expect(s.live).toBe(L3["l3.s5.entryLive"]);
     }
@@ -611,32 +617,37 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("earns +30 unaided mastery only for both markers lit by their first power test, on every pair", () => {
-    for (const pair of PAIR_IDS) {
-      const start = s5On(pair);
-      const one = solveMarker(start);
-      // Marker 1 lit: no XP, no result, no best, nothing but the way on.
-      expect(one.attempt).toMatchObject({ marker: 0, markerLit: true, solved: false, darkTests: 0 });
-      expect(one.result).toBeNull();
-      expect(one.best).toBe(start.best);
-      expect(screenDone(one)).toBe(false);
-      expect(earnsUnaidedMastery(one)).toBe(false);
-      expect(controlsLive(one)).toBe(false);
-      expect(one.live).toBe(`${L3["l3.s5.liveSwitchOnLit"]} ${L3["l3.s5.marker1DoneLive"]}`);
-      expect(one.live.includes("XP")).toBe(false);
-      expect(s5View(one)).toMatchObject({ line: L3["l3.s5.marker1DoneLive"], solved: false, thisRun: null, best: null, dealLabel: null, progress: "Marker 1 of 2", nextMarker: true });
-      for (const action of [A.flip, A.sw, A.clip("plus"), A.clip("minus"), A.hint, A.deal, A.restart, A.next]) expect(step(one, action), action.type).toBe(one);
-      const two = step(one, A.nextMarker);
-      expect(two.attempt).toMatchObject({ pair, marker: 1, markerLit: false, hintLevel: 0, touched: false, darkTests: 0, solved: false });
-      expect(variantOf(two)).toBe(PAIRS[pair][1]);
-      expect(two.tester).toEqual(variantTester(PAIRS[pair][1]));
-      expect(two.live).toBe(`Marker 2 of 2. ${L3["l3.s5.neutralInitial"]}`);
-      expect(s5Progress(two.attempt!)).toBe("Marker 2 of 2");
-      expect(step(two, A.nextMarker)).toBe(two);
-      const done = solveMarker(two);
-      expect(done.attempt).toMatchObject({ marker: 1, markerLit: true, solved: true, darkTests: 0 });
+  it("earns +30 unaided mastery only for all three markers lit by their first power test, on every set", () => {
+    for (const set of SET_IDS) {
+      const start = s5On(set);
+      let s = start;
+      // Markers 1 and 2 lit: no XP, no result, no best, nothing but the way on.
+      for (const marker of [0, 1] as const) {
+        const lit = solveMarker(s);
+        const done = `Marker ${marker + 1} lit. Move on to Marker ${marker + 2} of 3.`;
+        expect(s5MarkerDone(lit.attempt!)).toBe(done);
+        expect(lit.attempt).toMatchObject({ marker, markerLit: true, solved: false, darkTests: 0 });
+        expect(lit.result).toBeNull();
+        expect(lit.best).toBe(start.best);
+        expect(screenDone(lit)).toBe(false);
+        expect(earnsUnaidedMastery(lit)).toBe(false);
+        expect(controlsLive(lit)).toBe(false);
+        expect(lit.live).toBe(`${L3["l3.s5.liveSwitchOnLit"]} ${done}`);
+        expect(lit.live.includes("XP")).toBe(false);
+        expect(s5View(lit)).toEqual({ text: s5EntryText(lit), line: done, solved: false, thisRun: null, best: null, dealLabel: null, progress: `Marker ${marker + 1} of 3`, nextMarker: true });
+        for (const action of [A.flip, A.sw, A.clip("plus"), A.clip("minus"), A.hint, A.deal, A.restart, A.next]) expect(step(lit, action), action.type).toBe(lit);
+        s = step(lit, A.nextMarker);
+        expect(s.attempt).toMatchObject({ set, marker: marker + 1, markerLit: false, hintLevel: 0, touched: false, darkTests: 0, solved: false });
+        expect(variantOf(s)).toBe(SET_VARIANTS[set][marker + 1]);
+        expect(s.tester).toEqual(variantTester(SET_VARIANTS[set][marker + 1]));
+        expect(s.live).toBe(`Marker ${marker + 2} of 3. ${L3["l3.s5.neutralInitial"]}`);
+        expect(s5Progress(s.attempt!)).toBe(`Marker ${marker + 2} of 3`);
+        expect(step(s, A.nextMarker)).toBe(s);
+      }
+      const done = solveMarker(s);
+      expect(done.attempt).toMatchObject({ marker: 2, markerLit: true, solved: true, darkTests: 0 });
       expect(testerLit(done.tester)).toBe(true);
-      expect(done.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: pair === FIRST_PAIR ? "first" : "fresh" });
+      expect(done.result).toEqual({ outcome: "unaided", xp: UNAIDED_XP, kind: set === FIRST_SET ? "first" : "fresh" });
       expect(earnsUnaidedMastery(done)).toBe(true);
       expect(done.best).toBe("unaided");
       expect(s5View(done)).toMatchObject({ line: L3["l3.s5.solvedUnaided"], thisRun: L3["l3.s5.xpUnaided"], dealLabel: L3["l3.s5.practiceAnotherBtn"], nextMarker: false });
@@ -645,8 +656,8 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("never pays +30 for one fixed habit applied blind to both markers, on every pair", () => {
-    // Each habit is done with the switch off and then tested, the same way on both markers.
+  it("never pays +30 for one fixed habit applied blind to all three markers, on every set", () => {
+    // Each habit is done with the switch off and then tested, the same way on all three markers.
     const habits: Record<string, (t: Tester) => Action[]> = {
       "just switch on": () => [A.sw],
       "flip the LED": () => [A.flip, A.sw],
@@ -655,29 +666,29 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       "press everything once": () => [A.flip, A.clip("plus"), A.clip("minus"), A.sw],
       "press both clips": () => [A.clip("plus"), A.clip("minus"), A.sw],
     };
-    for (const pair of PAIR_IDS) {
+    for (const set of SET_IDS) {
       for (const [name, habit] of Object.entries(habits)) {
-        let s = s5On(pair);
+        let s = s5On(set);
         const dark: number[] = [];
         for (let marker = 0; marker < MARKERS; marker += 1) {
           s = run(s, habit(s.tester));
           if (!s.attempt?.markerLit) {
             dark.push(marker);
-            // Recover the right way so the pair can finish.
+            // Recover the right way so the set can finish.
             s = solveMarker(s);
           }
-          if (marker === 0) s = step(s, A.nextMarker);
+          if (marker < MARKERS - 1) s = step(s, A.nextMarker);
         }
-        expect(dark.length, `${pair}: ${name}`).toBeGreaterThan(0);
-        expect(s.attempt?.solved, `${pair}: ${name}`).toBe(true);
-        expect(s.result, `${pair}: ${name}`).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: pair === FIRST_PAIR ? "first" : "fresh" });
+        expect(dark.length, `${set}: ${name}`).toBeGreaterThan(0);
+        expect(s.attempt?.solved, `${set}: ${name}`).toBe(true);
+        expect(s.result, `${set}: ${name}`).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: set === FIRST_SET ? "first" : "fresh" });
         expect(earnsUnaidedMastery(s)).toBe(false);
         expect(s.best).not.toBe("unaided");
       }
     }
   });
 
-  it("never pays +30 for blind clicks with the switch on, on either marker of every pair", () => {
+  it("never pays +30 for blind clicks with the switch on, on any marker of every set", () => {
     // Switch on first, then press things until the LED lights: every such run starts with a counted dark test.
     const clickers: Action[][] = [
       [A.flip],
@@ -691,32 +702,37 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       for (let i = 0; i < 40 && !next.attempt?.markerLit; i += 1) next = step(next, clicks[i % clicks.length]);
       return next.attempt?.markerLit ? next : solveMarker(next);
     };
-    for (const pair of PAIR_IDS) {
+    for (const set of SET_IDS) {
       for (const clicks of clickers) {
-        // The dark test on marker 1 only, on marker 2 only, and on both.
-        for (const where of ["first", "second", "both"] as const) {
-          const label = `${pair} ${where} ${JSON.stringify(clicks.map((c) => c.type))}`;
-          const start = s5On(pair);
-          const one = where === "second" ? solveMarker(start) : blind(start, clicks);
-          expect(one.attempt?.markerLit, label).toBe(true);
-          expect(one.result, label).toBeNull();
-          expect(one.best, label).toBe(start.best);
-          expect(one.attempt?.darkTests ?? 0, label).toBe(where === "second" ? 0 : 1);
-          const two = step(one, A.nextMarker);
-          // The dark test on marker 1 comes along to marker 2.
-          expect(two.attempt?.darkTests, label).toBe(one.attempt?.darkTests);
-          const done = where === "first" ? solveMarker(two) : blind(two, clicks);
-          expect(done.attempt?.solved, label).toBe(true);
-          expect(done.attempt?.darkTests, label).toBe(where === "both" ? 2 : 1);
-          expect(done.result, label).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: pair === FIRST_PAIR ? "first" : "fresh" });
-          expect(earnsUnaidedMastery(done), label).toBe(false);
-          expect(done.best, label).not.toBe("unaided");
+        // The dark test on each marker alone, on two, and on all three.
+        for (const where of [[0], [1], [2], [0, 2], [1, 2], [0, 1, 2]]) {
+          const label = `${set} ${where} ${JSON.stringify(clicks.map((c) => c.type))}`;
+          let s = s5On(set);
+          const best = s.best;
+          let dark = 0;
+          for (let marker = 0; marker < MARKERS; marker += 1) {
+            s = where.includes(marker) ? blind(s, clicks) : solveMarker(s);
+            if (where.includes(marker)) dark += 1;
+            expect(s.attempt?.markerLit, label).toBe(true);
+            // The dark tests so far come along from marker to marker.
+            expect(s.attempt?.darkTests, label).toBe(dark);
+            if (marker < MARKERS - 1) {
+              expect(s.result, label).toBeNull();
+              expect(s.best, label).toBe(best);
+              s = step(s, A.nextMarker);
+              expect(s.attempt?.darkTests, label).toBe(dark);
+            }
+          }
+          expect(s.attempt?.solved, label).toBe(true);
+          expect(s.result, label).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: set === FIRST_SET ? "first" : "fresh" });
+          expect(earnsUnaidedMastery(s), label).toBe(false);
+          expect(s.best, label).not.toBe("unaided");
         }
       }
     }
   });
 
-  it("counts dark power tests across the pair and never forgets one, whatever is changed afterwards", () => {
+  it("counts dark power tests across the set and never forgets one, whatever is changed afterwards", () => {
     for (const variant of VARIANT_IDS) {
       const start = s5Marker(variant);
       const dark = step(start, A.sw);
@@ -740,7 +756,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
         expect(s.attempt!.darkTests).toBeGreaterThanOrEqual(before);
       }
       for (const fixed of [offFix, liveFix, solveMarker(thrice)]) {
-        const done = solve(fixed.attempt!.marker === 0 ? step(fixed, A.nextMarker) : fixed);
+        const done = solve(canNextMarker(fixed) ? step(fixed, A.nextMarker) : fixed);
         expect(done.attempt?.solved).toBe(true);
         expect(done.result?.outcome, variant).toBe("recovered");
         expect(done.result?.xp).toBe(ASSISTED_XP);
@@ -749,25 +765,25 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("words a recovery as a retry, offers a fresh pair while one is left, and keeps +25 as the session best", () => {
+  it("words a recovery as a retry, offers a fresh set while one is left, and keeps +25 as the session best", () => {
     const recovered = solve(step(toS5(), A.sw));
     expect(recovered.result).toEqual({ outcome: "recovered", xp: ASSISTED_XP, kind: "first" });
     expect(recovered.best).toBe("recovered");
     expect(s5View(recovered)).toMatchObject({ line: L3["l3.s5.solvedRecovered"], thisRun: L3["l3.s5.xpRecovered"], dealLabel: L3["l3.s5.tryFreshBtn"], best: null });
     expect(recovered.live).toContain(L3["l3.s5.xpRecovered"]);
-    // A fresh pair lit first try upgrades the session.
+    // A fresh set lit first try upgrades the session.
     const fresh = step(recovered, A.deal);
     expect(fresh.attempt).toMatchObject({ kind: "fresh", viaDeal: true, marker: 0, darkTests: 0, assisted: false });
     expect(solve(fresh)).toMatchObject({ best: "unaided", result: { outcome: "unaided", xp: UNAIDED_XP } });
-    // Recover on all three pairs: the last one says every pair appeared, and practice keeps the +25 (retry) best.
+    // Recover on all three sets: the last one says every set appeared, and practice keeps the +25 (retry) best.
     const random = seeded(4);
     let s = toS5(random);
-    for (let i = 0; i < PAIR_IDS.length; i += 1) {
+    for (let i = 0; i < SET_IDS.length; i += 1) {
       s = solve(step(s, A.sw, random));
       expect(s.result?.outcome).toBe("recovered");
-      if (i < PAIR_IDS.length - 1) s = step(s, A.deal, random);
+      if (i < SET_IDS.length - 1) s = step(s, A.deal, random);
     }
-    expect(unseenPairs(s.seen)).toEqual([]);
+    expect(unseenSets(s.seen)).toEqual([]);
     expect(s5View(s)).toMatchObject({ line: L3["l3.s5.solvedRecoveredExhausted"], thisRun: L3["l3.s5.xpRecovered"], dealLabel: L3["l3.s5.practiceAnotherBtn"] });
     const practice = solve(step(s, A.deal, random));
     expect(practice.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
@@ -775,8 +791,8 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     expect(s5View(practice)).toMatchObject({ line: L3["l3.s5.solvedPracticeNoHint"], thisRun: L3["l3.s5.xpPracticeOnly"], best: L3["l3.s5.bestRecovered"] });
   });
 
-  it("latches assisted on either hint across both markers, pays +25, and words the second hint by what is wrong", () => {
-    const start = s5On("rightBottom");
+  it("latches assisted on either hint across all three markers, pays +25, and words the second hint by what is wrong", () => {
+    const start = s5On("rightBottomTop");
     const one = step(start, A.hint);
     expect(one.attempt).toMatchObject({ assisted: true, hintLevel: 1 });
     expect(s5Hint(one)).toEqual({ level: 1, text: L3["l3.s5.hint1"], parts: ["batteryPlus", "led"] });
@@ -799,27 +815,34 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       const next = step(lit, A.nextMarker);
       expect(next.attempt).toMatchObject({ assisted: true, hintLevel: 0, marker: 1 });
       expect(s5Hint(next)).toBeNull();
-      const solved = solveMarker(next);
+      // The latch goes on through marker 3, which opens unhinted too.
+      const third = step(solveMarker(next), A.nextMarker);
+      expect(third.attempt).toMatchObject({ assisted: true, hintLevel: 0, marker: 2 });
+      expect(s5Hint(third)).toBeNull();
+      const solved = solveMarker(third);
       expect(solved.result).toEqual({ outcome: "assisted", xp: ASSISTED_XP, kind: "first" });
       expect(earnsUnaidedMastery(solved)).toBe(false);
       expect(solved.best).toBe("assisted");
       expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.solvedAssisted"], thisRun: L3["l3.s5.xpAssisted"], dealLabel: L3["l3.s5.tryFreshBtn"] });
       expect(step(solved, A.hint)).toBe(solved);
     }
-    // A hint on marker 2 only is enough.
-    const late = solveMarker(step(step(solveMarker(start), A.nextMarker), A.hint));
-    expect(late.result?.outcome).toBe("assisted");
+    // A hint on marker 2 only, or on marker 3 only, is enough.
+    const second = step(solveMarker(start), A.nextMarker);
+    expect(solve(step(second, A.hint)).result).toMatchObject({ outcome: "assisted", xp: ASSISTED_XP });
+    const third = step(solveMarker(second), A.nextMarker);
+    expect(third.attempt?.marker).toBe(2);
+    expect(solve(step(third, A.hint)).result).toMatchObject({ outcome: "assisted", xp: ASSISTED_XP });
   });
 
-  it("upgrades an assisted session only with a fresh, unseen pair lit unhinted on the first tests", () => {
+  it("upgrades an assisted session only with a fresh, unseen set lit unhinted on the first tests", () => {
     const assisted = solve(step(toS5(), A.hint));
     const fresh = step(assisted, A.deal);
     expect(fresh.attempt).toMatchObject({ kind: "fresh", viaDeal: true, assisted: false, darkTests: 0, marker: 0, solved: false });
-    expect(fresh.attempt?.pair).not.toBe(assisted.attempt?.pair);
+    expect(fresh.attempt?.set).not.toBe(assisted.attempt?.set);
     expect(fresh.tester).toEqual(variantTester(variantOf(fresh)));
     expect(s5EntryText(fresh)).toBe(L3["l3.s5.replayTextFresh"]);
-    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
-    // A dark test on the fresh pair does not upgrade; the session best stays the first +25.
+    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 3. ${L3["l3.s5.neutralInitial"]}`);
+    // A dark test on the fresh set does not upgrade; the session best stays the first +25.
     const again = solve(step(fresh, A.sw));
     expect(again.result?.outcome).toBe("recovered");
     expect(again.best).toBe("assisted");
@@ -828,7 +851,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     expect(solved.best).toBe("unaided");
   });
 
-  it("makes every pair after unaided mastery practice, also across Replay from start", () => {
+  it("makes every set after unaided mastery practice, also across Replay from start", () => {
     const mastered = solve(toS5());
     const practice = step(mastered, A.deal);
     expect(practice.attempt?.kind).toBe("practice");
@@ -844,19 +867,19 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     expect(solve(again).result?.outcome).toBe("practice");
   });
 
-  it("keeps seen pairs across Replay from start, so after three pairs everything is practice and the best is kept", () => {
+  it("keeps seen sets across Replay from start, so after three sets everything is practice and the best is kept", () => {
     const random = seeded(21);
     let s = toS5(random);
-    const order: PairId[] = [];
-    for (let i = 0; i < PAIR_IDS.length; i += 1) {
-      order.push(s.attempt!.pair);
+    const order: SetId[] = [];
+    for (let i = 0; i < SET_IDS.length; i += 1) {
+      order.push(s.attempt!.set);
       s = solve(step(s, A.hint));
       expect(s.result?.outcome).toBe("assisted");
       // Alternate between replaying from the start and dealing in place.
-      if (i < PAIR_IDS.length - 1) s = i % 2 === 0 ? toS5(random, step(s, A.restart)) : step(s, A.deal, random);
+      if (i < SET_IDS.length - 1) s = i % 2 === 0 ? toS5(random, step(s, A.restart)) : step(s, A.deal, random);
     }
-    expect([...order].sort()).toEqual([...PAIR_IDS].sort());
-    expect(unseenPairs(s.seen)).toEqual([]);
+    expect([...order].sort()).toEqual([...SET_IDS].sort());
+    expect(unseenSets(s.seen)).toEqual([]);
     expect(s5View(s)).toMatchObject({ line: L3["l3.s5.solvedAssistedExhausted"], dealLabel: L3["l3.s5.practiceAnotherBtn"] });
     const replay = toS5(random, step(s, A.restart));
     expect(replay.attempt?.kind).toBe("practice");
@@ -952,12 +975,12 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
   it("promises XP after a skip only while XP can still be earned, and hides the best line at zero", () => {
     for (let seed = 1; seed <= 12; seed += 1) {
       const random = seeded(seed);
-      // Direct skips on Screen 5, pair after pair.
+      // Direct skips on Screen 5, set after set.
       let s = toS5(random);
-      for (let i = 0; i < PAIR_IDS.length; i += 1) {
+      for (let i = 0; i < SET_IDS.length; i += 1) {
         s = step(s, A.skip);
-        const last = i === PAIR_IDS.length - 1;
-        expect(unseenPairs(s.seen).length).toBe(PAIR_IDS.length - 1 - i);
+        const last = i === SET_IDS.length - 1;
+        expect(unseenSets(s.seen).length).toBe(SET_IDS.length - 1 - i);
         expect(s5View(s), `direct skip ${i}`).toMatchObject({ text: last ? L3["l3.s5.skippedRecapExhausted"] : L3["l3.s5.skippedRecap"], thisRun: L3["l3.s5.xpSkipped"], best: null, dealLabel: null });
         expect(s.live).toBe(last ? L3["l3.s5.skippedRecapExhausted"] : L3["l3.s5.skippedRecap"]);
         s = toS5(random, step(s, A.restart));
@@ -975,9 +998,9 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       // Screens 1 to 3 are played; Screen 4 is skipped.
       const skipS4 = (from: Lesson) => run(from, [...S1_WORK, A.next, ...S2_WORK, A.next, ...S3_WORK, A.next, A.skip], random);
       let t = startLesson();
-      for (let i = 0; i < PAIR_IDS.length; i += 1) {
+      for (let i = 0; i < SET_IDS.length; i += 1) {
         t = solve(skipS4(t));
-        const last = i === PAIR_IDS.length - 1;
+        const last = i === SET_IDS.length - 1;
         expect(t.result).toMatchObject({ outcome: "skipped", xp: 0 });
         expect(s5View(t), `skipped solve ${i}`).toMatchObject({ line: last ? L3["l3.s5.skippedPriorSolvedExhausted"] : L3["l3.s5.skippedPriorSolved"], thisRun: L3["l3.s5.xpSkipped"], best: null, dealLabel: null });
         expect(t.live.includes(last ? L3["l3.s5.skippedPriorSolvedExhausted"] : L3["l3.s5.skippedPriorSolved"])).toBe(true);
@@ -989,7 +1012,7 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       expect(s5View(t)).toMatchObject({ line: L3["l3.s5.skippedPriorSolvedExhausted"], best: null });
       expect(t.best).toBeNull();
     }
-    // A mixed session: +25 on pair one, then skips. The best line shows +25 and the last skip promises nothing.
+    // A mixed session: +25 on set one, then skips. The best line shows +25 and the last skip promises nothing.
     const random = seeded(3);
     let m = solve(step(toS5(random), A.hint));
     expect(m.best).toBe("assisted");
@@ -1003,39 +1026,39 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     const mastered = solve(step(solve(toS5(seeded(4))), A.deal, seeded(4)));
     expect(s5View(mastered)).toMatchObject({ line: L3["l3.s5.solvedPracticeMasteredNoHint"], thisRun: L3["l3.s5.xpPracticeMastered"], best: L3["l3.s5.bestUnaided"] });
     expect(s5EntryText(step(mastered, A.deal, seeded(4)))).toBe(L3["l3.s5.replayTextPracticeMastered"]);
-    // With mastery in hand a skip promises no XP either, and never says the pairs ran out.
+    // With mastery in hand a skip promises no XP either, and never says the sets ran out.
     expect(s5View(step(step(mastered, A.deal, seeded(4)), A.skip))).toMatchObject({ text: L3["l3.s5.skippedRecapMastered"], best: L3["l3.s5.bestUnaided"] });
   });
 
-  it("after unaided mastery a skip keeps the +30 wording and never claims every pair appeared, on both routes", () => {
+  it("after unaided mastery a skip keeps the +30 wording and never claims every set appeared, on both routes", () => {
     const EXHAUSTED: string[] = [L3["l3.s5.skippedRecapExhausted"], L3["l3.s5.skippedPriorSolvedExhausted"], L3["l3.s5.solvedPracticeNoHint"], L3["l3.s5.solvedPracticeAssisted"], L3["l3.s5.replayTextPractice"]];
     const claimsAll = (state: Lesson) => {
       const view = s5View(state);
-      return [state.live, view?.text, view?.line].some((text) => !!text && (EXHAUSTED.includes(text) || /every (marker )?pair/i.test(text)));
+      return [state.live, view?.text, view?.line].some((text) => !!text && (EXHAUSTED.includes(text) || /every (marker )?set/i.test(text)));
     };
     const skipS1toS4 = (from: Lesson, random: () => number) => run(from, [A.skip, A.skip, A.skip, A.skip], random);
     for (let seed = 1; seed <= 12; seed += 1) {
       const random = seeded(seed);
-      // +30 on pair one: one pair seen, two never shown.
+      // +30 on set one: one set seen, two never shown.
       const mastered = solve(toS5(random));
-      expect(mastered).toMatchObject({ best: "unaided", seen: [FIRST_PAIR], result: { outcome: "unaided", xp: UNAIDED_XP } });
-      expect(unseenPairs(mastered.seen)).toHaveLength(2);
+      expect(mastered).toMatchObject({ best: "unaided", seen: [FIRST_SET], result: { outcome: "unaided", xp: UNAIDED_XP } });
+      expect(unseenSets(mastered.seen)).toHaveLength(2);
 
-      // Route A: Practice another marker pair, then Next page on Screen 5.
+      // Route A: Practice another marker set, then Next page on Screen 5.
       const practice = step(mastered, A.deal, random);
       expect(practice.attempt?.kind).toBe("practice");
       const skippedA = step(practice, A.skip);
-      expect(skippedA.seen, `seed ${seed}`).toEqual([FIRST_PAIR]);
+      expect(skippedA.seen, `seed ${seed}`).toEqual([FIRST_SET]);
       expect(skippedA.live).toBe(L3["l3.s5.skippedRecapMastered"]);
       expect(s5View(skippedA)).toEqual({ text: L3["l3.s5.skippedRecapMastered"], line: "", solved: false, thisRun: L3["l3.s5.xpSkipped"], best: L3["l3.s5.bestUnaided"], dealLabel: null, progress: null, nextMarker: false });
       expect(claimsAll(skippedA), skippedA.live).toBe(false);
       expect(skippedA).toMatchObject({ best: "unaided", result: { outcome: "skipped", xp: 0 } });
 
-      // Route B: Replay from start, skip Screens 1 to 4, then light the practice pair.
+      // Route B: Replay from start, skip Screens 1 to 4, then light the practice set.
       const entered = skipS1toS4(step(mastered, A.restart), random);
-      expect(entered).toMatchObject({ screen: "s5", skipped: true, seen: [FIRST_PAIR], attempt: { kind: "practice" } });
+      expect(entered).toMatchObject({ screen: "s5", skipped: true, seen: [FIRST_SET], attempt: { kind: "practice" } });
       const solvedB = solve(entered);
-      expect(solvedB.seen, `seed ${seed}`).toEqual([FIRST_PAIR]);
+      expect(solvedB.seen, `seed ${seed}`).toEqual([FIRST_SET]);
       expect(solvedB).toMatchObject({ best: "unaided", result: { outcome: "skipped", xp: 0 } });
       expect(s5View(solvedB)).toMatchObject({ line: L3["l3.s5.skippedPriorSolvedMastered"], solved: true, thisRun: L3["l3.s5.xpSkipped"], best: L3["l3.s5.bestUnaided"], dealLabel: null });
       expect(solvedB.live.includes(L3["l3.s5.skippedPriorSolvedMastered"])).toBe(true);
@@ -1045,24 +1068,24 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
       expect(skippedB.live).toBe(L3["l3.s5.skippedRecapMastered"]);
       expect(claimsAll(skippedB)).toBe(false);
 
-      // Mastery is the reason even once every pair has been shown: +30 on the last unseen pair, then a skip.
+      // Mastery is the reason even once every set has been shown: +30 on the last unseen set, then a skip.
       let late = solve(step(toS5(random), A.hint));
       late = solve(step(toS5(random, step(late, A.restart)), A.sw));
       late = solve(toS5(random, step(late, A.restart)));
       expect(late).toMatchObject({ best: "unaided", result: { outcome: "unaided" } });
-      expect(unseenPairs(late.seen)).toEqual([]);
+      expect(unseenSets(late.seen)).toEqual([]);
       expect(step(step(late, A.deal, random), A.skip).live).toBe(L3["l3.s5.skippedRecapMastered"]);
     }
-    // Genuine exhaustion keeps its own words: three pairs shown and no +30.
+    // Genuine exhaustion keeps its own words: three sets shown and no +30.
     const random = seeded(5);
     let used = toS5(random);
-    for (let i = 0; i < PAIR_IDS.length; i += 1) used = toS5(random, step(step(used, A.skip), A.restart));
+    for (let i = 0; i < SET_IDS.length; i += 1) used = toS5(random, step(step(used, A.skip), A.restart));
     expect(used).toMatchObject({ best: null, attempt: { kind: "practice" } });
     expect(step(used, A.skip).live).toBe(L3["l3.s5.skippedRecapExhausted"]);
     expect(s5View(solve(skipS1toS4(step(step(used, A.skip), A.restart), random)))?.line).toBe(L3["l3.s5.skippedPriorSolvedExhausted"]);
-    // +25 with every pair shown is exhaustion too, never the mastered words.
+    // +25 with every set shown is exhaustion too, never the mastered words.
     let assisted = solve(step(toS5(random, startLesson()), A.hint));
-    for (let i = 1; i < PAIR_IDS.length; i += 1) assisted = step(toS5(random, step(assisted, A.restart)), A.skip);
+    for (let i = 1; i < SET_IDS.length; i += 1) assisted = step(toS5(random, step(assisted, A.restart)), A.skip);
     expect(assisted.best).toBe("assisted");
     expect(assisted.live).toBe(L3["l3.s5.skippedRecapExhausted"]);
   });
@@ -1097,28 +1120,30 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("announces every new pair as a pair that starts powered off, the dark test once, and off again after it", () => {
+  it("announces every new set as a set that starts powered off, the dark test once, and off again after it", () => {
     const first = toS5(seeded(2));
     expect(first.live).toBe(L3["l3.s5.entryLive"]);
-    expect(first.live).toContain("Marker 1 of 2");
+    expect(first.live).toContain("Marker 1 of 3");
     expect(first.live).toContain("powered off");
     expect(first.live).not.toMatch(/\ba (protected )?(fort )?marker light\b/i);
-    // Marker 2 of the pair.
+    // Markers 2 and 3 of the set.
     const m2 = step(solveMarker(first), A.nextMarker);
-    expect(m2.live).toBe(`Marker 2 of 2. ${L3["l3.s5.neutralInitial"]}`);
-    // A fresh pair and a practice pair, dealt in place or entered after Replay from start.
+    expect(m2.live).toBe(`Marker 2 of 3. ${L3["l3.s5.neutralInitial"]}`);
+    const m3 = step(solveMarker(m2), A.nextMarker);
+    expect(m3.live).toBe(`Marker 3 of 3. ${L3["l3.s5.neutralInitial"]}`);
+    // A fresh set and a practice set, dealt in place or entered after Replay from start.
     const random = seeded(2);
     const fresh = step(solve(step(toS5(random), A.hint)), A.deal, random);
     expect(fresh.attempt?.kind).toBe("fresh");
-    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    expect(fresh.live).toBe(`${L3["l3.s5.replayTextFresh"]} Marker 1 of 3. ${L3["l3.s5.neutralInitial"]}`);
     const practice = step(solve(fresh), A.deal, random);
     expect(practice.attempt?.kind).toBe("practice");
-    expect(practice.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
+    expect(practice.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 3. ${L3["l3.s5.neutralInitial"]}`);
     const replayed = toS5(random, step(solve(practice), A.restart));
-    expect(replayed.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 2. ${L3["l3.s5.neutralInitial"]}`);
-    for (const s of [first, m2, fresh, practice, replayed]) {
+    expect(replayed.live).toBe(`${L3["l3.s5.replayTextPracticeMastered"]} Marker 1 of 3. ${L3["l3.s5.neutralInitial"]}`);
+    for (const s of [first, m2, m3, fresh, practice, replayed]) {
       expect(s.tester.on).toBe(false);
-      expect(s5View(s)).toMatchObject({ line: L3["l3.s5.neutralInitial"], progress: `Marker ${s.attempt!.marker + 1} of 2` });
+      expect(s5View(s)).toMatchObject({ line: L3["l3.s5.neutralInitial"], progress: `Marker ${s.attempt!.marker + 1} of 3` });
     }
     for (const variant of VARIANT_IDS) {
       const start = s5Marker(variant);
@@ -1140,48 +1165,48 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("pays zero for any run with a QA skip, and the pair it showed stays used up", () => {
+  it("pays zero for any run with a QA skip, and the set it showed stays used up", () => {
     const skippedRun = run(startLesson(), [A.skip, A.skip, A.skip, A.skip]);
-    expect(skippedRun).toMatchObject({ screen: "s5", skipped: true, seen: [FIRST_PAIR] });
+    expect(skippedRun).toMatchObject({ screen: "s5", skipped: true, seen: [FIRST_SET] });
     const solved = solve(skippedRun);
     expect(solved.attempt?.solved).toBe(true);
     expect(solved.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
     expect(solved.best).toBeNull();
-    // The solve does not give the pair back.
-    expect(solved.seen).toEqual([FIRST_PAIR]);
+    // The solve does not give the set back.
+    expect(solved.seen).toEqual([FIRST_SET]);
     expect(earnsUnaidedMastery(solved)).toBe(false);
     expect(s5View(solved)).toMatchObject({ line: L3["l3.s5.skippedPriorSolved"], thisRun: L3["l3.s5.xpSkipped"], dealLabel: null });
     expect(step(solved, A.deal)).toBe(solved);
     // One skipped screen anywhere is enough.
     expect(solve(run(toS4(), [A.skip])).result?.outcome).toBe("skipped");
-    // An honest replay earns it on a different, unseen pair.
+    // An honest replay earns it on a different, unseen set.
     const replay = toS5(seeded(5), step(solved, A.restart));
-    expect(replay.attempt?.pair).not.toBe(FIRST_PAIR);
+    expect(replay.attempt?.set).not.toBe(FIRST_SET);
     expect(replay.attempt?.kind).toBe("fresh");
     expect(solve(replay).result).toMatchObject({ outcome: "unaided", xp: UNAIDED_XP });
   });
 
-  it("uses a pair up on a Screen 5 skip: no skip, hint, dark test or replay buys a clean second go at a seen pair", () => {
-    // Look at the pair, take both hints, fail a test, light marker 1, then skip and replay.
+  it("uses a set up on a Screen 5 skip: no skip, hint, dark test or replay buys a clean second go at a seen set", () => {
+    // Look at the set, take both hints, fail a test, light marker 1, then skip and replay.
     const peeked = step(run(toS5(), [A.hint, A.hint, A.sw, A.flip]), A.skip);
     expect(peeked.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
     expect(peeked.best).toBeNull();
     const restarted = step(peeked, A.restart);
-    expect(restarted).toMatchObject({ screen: "s1", attempt: null, seen: [FIRST_PAIR], skipped: false });
+    expect(restarted).toMatchObject({ screen: "s1", attempt: null, seen: [FIRST_SET], skipped: false });
     const replay = toS5(seeded(11), restarted);
-    expect(replay.attempt?.pair).not.toBe(FIRST_PAIR);
+    expect(replay.attempt?.set).not.toBe(FIRST_SET);
     expect(replay.attempt).toMatchObject({ kind: "fresh", marker: 0, assisted: false, darkTests: 0 });
-    // Skip every pair: the session is left with practice only, on any seed, and can never reach +30.
+    // Skip every set: the session is left with practice only, on any seed, and can never reach +30.
     for (let seed = 1; seed <= 30; seed += 1) {
       const random = seeded(seed);
       let s = toS5(random);
-      const shown: PairId[] = [];
-      for (let i = 0; i < PAIR_IDS.length; i += 1) {
+      const shown: SetId[] = [];
+      for (let i = 0; i < SET_IDS.length; i += 1) {
         expect(s.attempt?.kind).not.toBe("practice");
-        shown.push(s.attempt!.pair);
+        shown.push(s.attempt!.set);
         s = toS5(random, step(step(s, A.skip), A.restart));
       }
-      expect(new Set(shown).size).toBe(PAIR_IDS.length);
+      expect(new Set(shown).size).toBe(SET_IDS.length);
       expect(s.attempt?.kind).toBe("practice");
       const solved = solve(s);
       expect(solved.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
@@ -1190,8 +1215,9 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     }
   });
 
-  it("ends a skipped Screen 5 without a solve and locks the bench, from either marker", () => {
-    for (const before of [toS5(), solveMarker(toS5()), step(solveMarker(toS5()), A.nextMarker)]) {
+  it("ends a skipped Screen 5 without a solve and locks the bench, from any marker", () => {
+    const m2 = step(solveMarker(toS5()), A.nextMarker);
+    for (const before of [toS5(), solveMarker(toS5()), m2, solveMarker(m2), step(solveMarker(m2), A.nextMarker)]) {
       const s = step(before, A.skip);
       expect(s.result).toEqual({ outcome: "skipped", xp: 0, kind: "first" });
       expect(controlsLive(s)).toBe(false);
@@ -1208,14 +1234,14 @@ describe("Screen 5: marker pairs, each starting off, no cues", () => {
     expect(step(solved, A.restart)).toMatchObject({ screen: "s1", best: "unaided", seen: solved.seen, deals: solved.deals, skipped: false, attempt: null });
   });
 
-  it("never deals the same pair twice running", () => {
+  it("never deals the same set twice running", () => {
     for (let seed = 1; seed <= 40; seed += 1) {
       const random = seeded(seed);
       let s = solve(step(toS5(random), A.hint));
       for (let i = 0; i < 8; i += 1) {
-        const before = s.attempt?.pair;
+        const before = s.attempt?.set;
         s = step(s, A.deal, random);
-        expect(s.attempt?.pair, `seed ${seed} deal ${i}`).not.toBe(before);
+        expect(s.attempt?.set, `seed ${seed} deal ${i}`).not.toBe(before);
         s = solve(step(s, A.hint));
       }
     }
@@ -1249,7 +1275,10 @@ describe("the whole model", () => {
       // Dark power tests seen from outside, per attempt.
       const dark = new Map<number, number>();
       for (let i = 0; i < 1200; i += 1) {
-        const action = pool[Math.floor(random() * pool.length)];
+        // Three markers are rarely lit by chance alone, so on an open Screen 5 bench one move in three is a useful one:
+        // the next right repair step, or Next marker. Everything else stays random.
+        const useful = s.screen === "s5" && !!s.attempt && !s.attempt.solved && !s.result && random() < 0.34;
+        const action = useful ? (canNextMarker(s) ? A.nextMarker : (fixActions(s.tester)[0] ?? A.sw)) : pool[Math.floor(random() * pool.length)];
         const before = s;
         s = step(s, action, random);
         if (action.type === "hint" && s !== before && s.attempt) hinted.add(s.attempt.id);
@@ -1261,13 +1290,13 @@ describe("the whole model", () => {
         if (s.attempt) expect(s.attempt.darkTests, "dark test count").toBe(dark.get(s.attempt.id) ?? 0);
         if (s.attempt && before.attempt?.id === s.attempt.id) expect(s.attempt.marker >= before.attempt.marker, "marker never steps back").toBe(true);
         if (s.attempt?.markerLit) expect(testerLit(s.tester), "a lit marker is lit").toBe(true);
-        if (s.attempt?.solved) expect(s.attempt, "solved means marker 2 lit").toMatchObject({ marker: 1, markerLit: true });
+        if (s.attempt?.solved) expect(s.attempt, "solved means marker 3 lit").toMatchObject({ marker: 2, markerLit: true });
         // A powered, unfinished Screen 5 bench is always dark, and always has a counted dark test behind it.
         if (s.screen === "s5" && s.attempt && !s.attempt.markerLit && s.tester.on) expect(s.attempt.darkTests, "powered and dark").toBeGreaterThan(0);
         if (s.screen === "s4" && s.s4.done) expect(testerLit(s.tester)).toBe(true);
-        // XP only for a finished pair: never on marker 1.
-        if (s.result && s.result.xp > 0) expect(s.attempt?.solved, "xp only for both markers").toBe(true);
-        if (s.attempt && !s.attempt.solved) expect(s.result === null || s.result.outcome === "skipped", "no result before both markers").toBe(true);
+        // XP only for a finished set: never on marker 1 or 2.
+        if (s.result && s.result.xp > 0) expect(s.attempt?.solved, "xp only for all three markers").toBe(true);
+        if (s.attempt && !s.attempt.solved) expect(s.result === null || s.result.outcome === "skipped", "no result before all three markers").toBe(true);
         if (s.result?.outcome === "unaided") {
           expect(s.attempt).toMatchObject({ assisted: false, solved: true, darkTests: 0 });
           expect(dark.get(s.attempt!.id) ?? 0).toBe(0);
@@ -1285,13 +1314,14 @@ describe("the whole model", () => {
         if (s.result && s.result.outcome !== "unaided") expect(s.result.xp).toBe(s.result.outcome === "assisted" || s.result.outcome === "recovered" ? ASSISTED_XP : 0);
         if (s.best === "unaided" && before.best !== "unaided") expect(earnsUnaidedMastery(s)).toBe(true);
         expect(new Set(s.seen).size).toBe(s.seen.length);
-        // A seen pair is never given back, and a seen pair is never dealt again as a pair that can certify.
-        for (const pair of before.seen) expect(s.seen, "seen pairs stay seen").toContain(pair);
-        if (s.attempt && s.attempt.id !== before.attempt?.id && s.attempt.kind !== "practice") expect(before.seen, "certifying deals are unseen").not.toContain(s.attempt.pair);
+        // A seen set is never given back, and a seen set is never dealt again as a set that can certify.
+        for (const set of before.seen) expect(s.seen, "seen sets stay seen").toContain(set);
+        if (s.attempt && s.attempt.id !== before.attempt?.id && s.attempt.kind !== "practice") expect(before.seen, "certifying deals are unseen").not.toContain(s.attempt.set);
       }
     }
-    // Random play does finish pairs, so the checks above are not vacuous.
-    expect(unaided + recovered).toBeGreaterThan(0);
+    // Random play does finish sets both ways, so the checks above are not vacuous.
+    expect(unaided).toBeGreaterThan(0);
+    expect(recovered).toBeGreaterThan(0);
   });
 });
 
@@ -1510,154 +1540,328 @@ describe("announcements follow what actually changed", () => {
   });
 });
 
-// ── The real deal (Leo, e6179): every marker's open clip and LED way drawn independently ──────────────────────────
-describe("Screen 5 deals: independent, even, locked", () => {
-  const toS5Dealt = (random: () => number) => [...S1_WORK, A.next, ...S2_WORK, A.next, ...S3_WORK, A.next, ...S4_WORK, A.next].reduce((s, a) => dealtStep(s, a, random), startLesson());
-  const CLIP_COMBOS = CLIP_IDS.flatMap((a) => CLIP_IDS.map((b) => [a, b] as const));
-  const WAY_COMBOS = LED_WAYS.flatMap((a) => LED_WAYS.map((b) => [a, b] as const));
-  /** A dealt pair on a chosen rotation with chosen setups: 3 x 4 x 4 = 48 benches. */
-  const dealt = (pair: PairId, clips: readonly [ClipId, ClipId], ways: readonly [LedWay, LedWay]): Lesson => {
-    const base = toS5Dealt(seeded(7));
-    return rig({ ...base, attempt: { ...base.attempt!, pair } }, [{ open: clips[0], led: ways[0] }, { open: clips[1], led: ways[1] }]);
+// ── The real deal (Leo, e6308 and e6317): three markers, a mixed LED pattern, independent open clips ──────────────
+describe("Screen 5 deals: 144 setups, mixed, even, locked", () => {
+  const TO_S5: Action[] = [...S1_WORK, A.next, ...S2_WORK, A.next, ...S3_WORK, A.next, ...S4_WORK, A.next];
+  const toS5Dealt = (random: () => number, from: Lesson = startLesson(), path: Action[] = TO_S5) => path.reduce((s, a) => dealtStep(s, a, random), from);
+  const play = (s: Lesson, actions: Action[], random?: () => number) => actions.reduce((x, a) => dealtStep(x, a, random), s);
+  /** A random source that returns chosen picks: each entry is [index, of how many]. It fails if asked for more. */
+  const draws = (picks: Array<readonly [number, number]>) => {
+    let i = 0;
+    return () => {
+      if (i >= picks.length) throw new Error("the deal asked for more draws than expected");
+      const [index, of] = picks[i++];
+      return (index + 0.5) / of;
+    };
   };
+  const clipDraws = (clips: readonly ClipId[]) => clips.map((c) => [CLIP_IDS.indexOf(c), 2] as const);
+  /** The real deal of a chosen set, LED pattern and open clips, reached the way a learner reaches it: the first set
+   * on entry, a later set as the fresh deal after an assisted first one. */
+  const realDeal = (set: SetId, tuple: number, clips: readonly ClipId[]): Lesson => {
+    const chosen = [[tuple, 6] as const, ...clipDraws(clips)];
+    if (set === FIRST_SET) return toS5Dealt(draws(chosen));
+    const first = toS5Dealt(draws([[0, 6], ...clipDraws(["plus", "plus", "plus"])]));
+    const assisted = solveAll(dealtStep(first, A.hint));
+    const later = SET_IDS.filter((id) => id !== FIRST_SET);
+    return dealtStep(assisted, A.deal, draws([[later.indexOf(set), later.length], ...chosen]));
+  };
+  /** A dealt set on a chosen rotation order with chosen setups (test input for the benches a deal can give). */
+  const dealt = (set: SetId, clips: readonly ClipId[], ways: readonly LedWay[]): Lesson => {
+    const base = toS5Dealt(seeded(7));
+    return rig({ ...base, attempt: { ...base.attempt!, set } }, [0, 1, 2].map((m) => ({ open: clips[m], led: ways[m] })) as unknown as SetSetups);
+  };
+  const fix = (s: Lesson) => play(s, fixActions(s.tester));
+  function solveAll(s: Lesson): Lesson {
+    let x = fix(s);
+    while (canNextMarker(x)) x = fix(dealtStep(x, A.nextMarker));
+    return x;
+  }
+  const ALL = SET_IDS.flatMap((set) => MIXED_POLARITY_TUPLES.flatMap((ways) => CLIP_TRIPLES.map((clips) => ({ set, ways, clips }))));
+  const key = (s: Lesson) => `${s.attempt!.set} ${s.attempt!.setups.map((m) => `${m.open}/${m.led}`).join(" ")}`;
+  const code = (ways: readonly LedWay[]) => ways.map((w) => (w === "forward" ? "F" : "R")).join("");
 
-  it("draws each marker's open clip and LED way evenly and independently, on first, fresh and practice deals", () => {
+  it("has Leo's three rotation orders and six mixed LED patterns", () => {
+    expect(MARKERS).toBe(3);
+    expect(FIRST_SET).toBe("rightBottomTop");
+    expect(SET_PLUS).toEqual({ rightBottomTop: ["right", "bottom", "top"], bottomTopRight: ["bottom", "top", "right"], topRightBottom: ["top", "right", "bottom"] });
+    for (const set of SET_IDS) expect([...SET_PLUS[set]].sort(), set).toEqual(["bottom", "right", "top"]);
+    // Every marker slot sees right, bottom and top once across the three sets, and never left.
+    for (const slot of [0, 1, 2]) expect(SET_IDS.map((set) => SET_PLUS[set][slot]).sort(), `slot ${slot}`).toEqual(["bottom", "right", "top"]);
+    expect(MIXED_POLARITY_TUPLES.map(code)).toEqual(["FFR", "FRF", "FRR", "RFF", "RFR", "RRF"]);
+    expect(CLIP_TRIPLES).toHaveLength(8);
+    expect(new Set(CLIP_TRIPLES.map((c) => c.join())).size).toBe(8);
+    expect(ALL).toHaveLength(144);
+  });
+
+  it("deals every one of the 144 setups, once each, from even draws: set, LED pattern, then three open clips", () => {
+    const seen = new Set<string>();
+    for (const { set, ways, clips } of ALL) {
+      const s = realDeal(set, MIXED_POLARITY_TUPLES.indexOf(ways), clips);
+      expect(s.attempt).toMatchObject({ set, marker: 0, markerLit: false, solved: false, darkTests: 0, assisted: false, hintLevel: 0, kind: set === FIRST_SET ? "first" : "fresh" });
+      expect(s.attempt!.setups).toEqual([0, 1, 2].map((m) => ({ open: clips[m], led: ways[m] })));
+      // The bench opens as dealt: switch off, exactly one clip open, the LED as drawn, plus where the set says.
+      expect(s.tester).toEqual(setupTester(s.attempt!.setups[0]));
+      expect([s.tester.on, Number(!s.tester.clips.plus) + Number(!s.tester.clips.minus)]).toEqual([false, 1]);
+      expect(plusSide(s)).toBe(SET_PLUS[set][0]);
+      seen.add(key(s));
+    }
+    expect(seen.size).toBe(144);
+    // 48 per rotation order; each LED pattern on 8 of them; each marker's open clip on the plus side on half.
+    for (const set of SET_IDS) {
+      const mine = [...seen].filter((k) => k.startsWith(`${set} `));
+      expect(mine).toHaveLength(48);
+      for (const ways of MIXED_POLARITY_TUPLES) {
+        const withWays = ALL.filter((d) => d.set === set && d.ways === ways);
+        expect(withWays).toHaveLength(8);
+        for (const m of [0, 1, 2]) expect(withWays.filter((d) => d.clips[m] === "plus"), `${set} ${code(ways)} marker ${m + 1}`).toHaveLength(4);
+      }
+    }
+    // No setup is all forward or all reversed.
+    for (const k of seen) expect(/(\/forward.*){3}|(\/reversed.*){3}/.test(k), k).toBe(false);
+  });
+
+  it("is mixed, not independent: marker 1 is even, marker 2 is opposite 2 times in 3, and two alike force the third", () => {
+    const T = MIXED_POLARITY_TUPLES;
+    expect(T.filter((t) => t[0] === "forward")).toHaveLength(3);
+    for (const first of LED_WAYS) {
+      const given = T.filter((t) => t[0] === first);
+      expect(given.filter((t) => t[1] !== first), first).toHaveLength(2);
+      expect(given.filter((t) => t[1] === first), first).toHaveLength(1);
+    }
+    // FF and RR (2 of the 6): marker 3 is the other way. FR and RF (4 of the 6): marker 3 is even.
+    const alike = T.filter((t) => t[0] === t[1]);
+    expect(alike.map(code)).toEqual(["FFR", "RRF"]);
+    for (const t of alike) expect(t[2]).not.toBe(t[0]);
+    for (const [a, b] of [["forward", "reversed"], ["reversed", "forward"]] as const) {
+      const given = T.filter((t) => t[0] === a && t[1] === b);
+      expect(given.map((t) => t[2]).sort()).toEqual(["forward", "reversed"]);
+    }
+    // Every set has at least one LED to flip and at least one to leave alone.
+    for (const t of T) expect(new Set(t).size, code(t)).toBe(2);
+  });
+
+  it("draws LED patterns and open clips evenly on first, fresh and practice deals, with seeded random play", () => {
     const counts: Record<string, Record<string, number>> = { first: {}, fresh: {}, practice: {} };
-    const N = 1600;
+    const N = 1200;
     for (let seed = 1; seed <= N; seed += 1) {
       const random = seeded(seed);
       let s = toS5Dealt(random);
       const note = (kind: string) => {
-        const key = s.attempt!.setups.map((m) => `${m.open}/${m.led}`).join(" ");
-        counts[kind][key] = (counts[kind][key] ?? 0) + 1;
-        // The bench opens as dealt: switch off, exactly one clip open, the LED as drawn.
+        const k = s.attempt!.setups.map((m) => `${m.open}/${m.led}`).join(" ");
+        counts[kind][k] = (counts[kind][k] ?? 0) + 1;
         expect(s.tester).toEqual(setupTester(s.attempt!.setups[0]));
-        expect([s.tester.on, Number(!s.tester.clips.plus) + Number(!s.tester.clips.minus)]).toEqual([false, 1]);
       };
-      expect([s.attempt!.kind, s.attempt!.pair]).toEqual(["first", FIRST_PAIR]);
+      expect([s.attempt!.kind, s.attempt!.set]).toEqual(["first", FIRST_SET]);
       note("first");
-      // A dark test, then solve: recovered, so the next deal is a fresh pair.
-      s = dealtStep(s, A.sw, random);
-      s = [...fixActions({ ...s.tester, on: true })].reduce((x, a) => dealtStep(x, a, random), s);
-      s = dealtStep(s, A.nextMarker, random);
-      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+      // A dark test, then solve: recovered, so the next deal is a fresh set.
+      s = solveAll(dealtStep(dealtStep(s, A.sw, random), A.sw, random));
       expect(s.result?.outcome).toBe("recovered");
       s = dealtStep(s, A.deal, random);
       expect(s.attempt!.kind).toBe("fresh");
       note("fresh");
-      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
-      s = dealtStep(s, A.nextMarker, random);
-      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
+      s = solveAll(s);
       expect(s.result?.outcome).toBe("unaided");
       s = dealtStep(s, A.deal, random);
       expect(s.attempt!.kind).toBe("practice");
       note("practice");
     }
     for (const kind of ["first", "fresh", "practice"]) {
-      // All 16 combinations of (clip, way) x (clip, way) appear, each near 1 in 16.
-      expect(Object.keys(counts[kind]).sort(), kind).toHaveLength(MARKER_SETUPS.length ** 2);
-      for (const [key, n] of Object.entries(counts[kind])) expect(n / N, `${kind} ${key}`).toBeGreaterThan(0.04), expect(n / N, `${kind} ${key}`).toBeLessThan(0.09);
+      // All 48 combinations of LED pattern and open clips appear, each near 1 in 48.
+      expect(Object.keys(counts[kind]), kind).toHaveLength(48);
+      for (const [k, n] of Object.entries(counts[kind])) expect(n / N, `${kind} ${k}`).toBeGreaterThan(0.006), expect(n / N, `${kind} ${k}`).toBeLessThan(0.042);
     }
   });
 
-  it("uses each rotation pair once per session, never plus on the left, and keeps the three pairs", () => {
-    expect(PAIR_PLUS).toEqual({ rightBottom: ["right", "bottom"], rightTop: ["right", "top"], bottomTop: ["bottom", "top"] });
+  it("uses each rotation order once per session and never deals plus on the left", () => {
     for (let seed = 1; seed <= 60; seed += 1) {
       const random = seeded(seed);
       let s = toS5Dealt(random);
-      const pairs = [s.attempt!.pair];
+      const sets = [s.attempt!.set];
       for (let i = 0; i < 2; i += 1) {
-        s = dealtStep(s, A.hint, random);
-        for (let m = 0; m < 2; m += 1) {
-          s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a, random), s);
-          if (m === 0) s = dealtStep(s, A.nextMarker, random);
-        }
-        s = dealtStep(s, A.deal, random);
-        pairs.push(s.attempt!.pair);
+        s = dealtStep(solveAll(dealtStep(s, A.hint, random)), A.deal, random);
+        sets.push(s.attempt!.set);
       }
-      expect([...pairs].sort(), `seed ${seed}`).toEqual([...PAIR_IDS].sort());
+      expect([...sets].sort(), `seed ${seed}`).toEqual([...SET_IDS].sort());
       expect(s.seen).toHaveLength(3);
+      // The fourth deal is practice.
+      expect(dealtStep(solveAll(s), A.deal, random).attempt?.kind).toBe("practice");
     }
   });
 
-  it("locks both setups through hints, bench changes, dark tests and Next marker, on all 48 benches", () => {
-    for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) for (const ways of WAY_COMBOS) {
-      const start = dealt(pair, clips, ways);
+  it("locks all three setups through hints, bench changes, dark tests and Next marker, on all 144 setups", () => {
+    for (const { set, ways, clips } of ALL) {
+      const start = dealt(set, clips, ways);
       const setups = start.attempt!.setups;
-      const where = `${pair} ${clips} ${ways}`;
-      expect(plusSide(start), where).toBe(PAIR_PLUS[pair][0]);
-      let s = run(start, [A.hint, A.hint, A.flip, A.clip("plus"), A.clip("minus"), A.sw, A.sw, A.flip, A.clip("plus")].map((a) => a), seeded(3));
-      expect(s.attempt!.setups, where).toBe(setups);
-      s = fixActions(s.tester).reduce((x, a) => dealtStep(x, a), s);
-      s = dealtStep(s, A.nextMarker);
-      // Marker 2 opens as it was dealt, whatever was done to marker 1.
-      expect(s.attempt!.setups, where).toBe(setups);
-      expect(s.tester, where).toEqual(setupTester(setups[1]));
-      expect(plusSide(s), where).toBe(PAIR_PLUS[pair][1]);
-      s = dealtStep(dealtStep(s, A.hint), A.sw);
-      expect(s.attempt!.setups, where).toBe(setups);
+      const where = `${set} ${clips} ${code(ways)}`;
+      let s = start;
+      for (const marker of [0, 1, 2] as const) {
+        // Each marker opens as it was dealt, whatever was done to the ones before.
+        expect(s.tester, where).toEqual(setupTester(setups[marker]));
+        expect(plusSide(s), where).toBe(SET_PLUS[set][marker]);
+        s = play(s, [A.hint, A.hint, A.flip, A.clip("plus"), A.clip("minus"), A.sw, A.sw, A.flip, A.clip("plus")]);
+        expect(s.attempt!.setups, where).toBe(setups);
+        s = fix(s);
+        expect(s.attempt!.markerLit, where).toBe(true);
+        if (marker < 2) s = dealtStep(s, A.nextMarker);
+        expect(s.attempt!.setups, where).toBe(setups);
+      }
+      expect(s.attempt?.solved, where).toBe(true);
     }
   });
 
-  it("pays +30 for reading both markers, +25 after a dark test or a hint, on all 48 benches", () => {
-    for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) for (const ways of WAY_COMBOS) {
-      const start = dealt(pair, clips, ways);
-      const play = (s: Lesson) => {
-        let x = fixActions(s.tester).reduce((y, a) => dealtStep(y, a), s);
-        x = dealtStep(x, A.nextMarker);
-        return fixActions(x.tester).reduce((y, a) => dealtStep(y, a), x);
-      };
-      const clean = play(start);
-      expect([clean.result?.outcome, clean.result?.xp, earnsUnaidedMastery(clean)], `${pair} ${clips} ${ways}`).toEqual(["unaided", 30, true]);
-      const tested = play(dealtStep(dealtStep(start, A.sw), A.sw));
-      expect([tested.result?.outcome, tested.result?.xp]).toEqual(["recovered", 25]);
-      const hinted = play(dealtStep(start, A.hint));
-      expect([hinted.result?.outcome, hinted.result?.xp]).toEqual(["assisted", 25]);
-    }
-  });
-
-  it("pays +30 to a fixed habit that never reads polarity on exactly 1 of the 4 polarity combinations, per layout", () => {
-    // A habit sees everything except which way the LED sits: the marker's order, where battery plus is, and which clip
-    // is open. It closes the open clip (that much is plain to see), decides whether to flip, then switches on.
-    type Sees = { marker: 0 | 1; plus: PlusSide; open: ClipId };
-    const HABITS: Record<string, (sees: Sees) => boolean> = {
-      "never flip": () => false,
-      "always flip": () => true,
-      "Astra: flip unless the minus clip was open": (v) => v.open !== "minus",
-      "flip when the minus clip was open": (v) => v.open === "minus",
-      "flip marker 1 only": (v) => v.marker === 0,
-      "flip marker 2 only": (v) => v.marker === 1,
-      "flip when battery plus is on the right": (v) => v.plus === "right",
-      "flip when battery plus is on the bottom": (v) => v.plus === "bottom",
-      "flip when battery plus is on the top": (v) => v.plus === "top",
-      "flip when the open clip is on marker 1's plus or marker 2's minus": (v) => (v.marker === 0) === (v.open === "plus"),
-    };
-    for (const [name, flips] of Object.entries(HABITS)) for (const pair of PAIR_IDS) for (const clips of CLIP_COMBOS) {
-      const wins = WAY_COMBOS.filter((ways) => {
-        let s = dealt(pair, clips, ways);
-        for (const marker of [0, 1] as const) {
-          const sees: Sees = { marker, plus: plusSide(s), open: s.tester.clips.plus ? "minus" : "plus" };
-          s = dealtStep(s, A.clip(sees.open));
-          if (flips(sees)) s = dealtStep(s, A.flip);
-          s = dealtStep(s, A.sw);
-          if (!s.attempt!.markerLit) return false;
-          if (marker === 0) s = dealtStep(s, A.nextMarker);
+  it("pays +30 only for three clean first tests, +25 after a dark test or a hint on any marker, on all 144 setups", () => {
+    for (const { set, ways, clips } of ALL) {
+      const where = `${set} ${clips} ${code(ways)}`;
+      const start = dealt(set, clips, ways);
+      const clean = solveAll(start);
+      expect([clean.result?.outcome, clean.result?.xp, earnsUnaidedMastery(clean)], where).toEqual(["unaided", 30, true]);
+      expect(s5View(clean)?.line).toBe(L3["l3.s5.solvedUnaided"]);
+      for (const marker of [0, 1, 2] as const) {
+        let at = start;
+        for (let m = 0; m < marker; m += 1) {
+          at = fix(at);
+          // A marker before the last pays nothing and shows nothing but the way on.
+          expect([at.result, at.attempt!.solved, at.best, s5View(at)?.thisRun, s5View(at)?.nextMarker], where).toEqual([null, false, null, null, true]);
+          at = dealtStep(at, A.nextMarker);
         }
-        return s.result?.outcome === "unaided" && s.result.xp === 30;
-      });
-      expect(wins, `${name}, ${pair}, open ${clips}`).toHaveLength(1);
+        // A dark test on this marker, switched off again and then repaired the right way.
+        const tested = solveAll(play(at, [A.sw, A.sw]));
+        expect([tested.result?.outcome, tested.result?.xp, earnsUnaidedMastery(tested)], `${where} dark on ${marker + 1}`).toEqual(["recovered", 25, false]);
+        // A dark test, then the repair finished with the switch still on.
+        const live = solveAll(dealtStep(at, A.sw));
+        expect([live.result?.outcome, live.result?.xp], `${where} live fix on ${marker + 1}`).toEqual(["recovered", 25]);
+        const hinted = dealtStep(at, A.hint);
+        const assisted = solveAll(hinted);
+        expect([assisted.result?.outcome, assisted.result?.xp, earnsUnaidedMastery(assisted)], `${where} hint on ${marker + 1}`).toEqual(["assisted", 25, false]);
+        // The hint is asked for again on the next marker: the level resets, the latch stays.
+        if (marker < 2) expect(dealtStep(fix(hinted), A.nextMarker).attempt, where).toMatchObject({ assisted: true, hintLevel: 0 });
+      }
     }
   });
 
-  it("clears the hint and its frames when the marker is skipped", () => {
-    for (const setup of MARKER_SETUPS) {
-      const hinted = run(dealt("rightTop", [setup.open, "plus"], [setup.led, "forward"]), [A.hint, A.hint]);
-      const hint = s5Hint(hinted)!;
-      // One frame per part the words name.
-      expect(hint.parts).toHaveLength(setup.led === "reversed" ? 2 : 1);
-      expect(hint.text).toBe(setup.led === "reversed" ? L3["l3.s5.hint2Both"] : L3["l3.s5.hint2Clip"]);
-      const skipped = dealtStep(hinted, A.skip);
-      expect([skipped.result?.outcome, s5Hint(skipped)]).toEqual(["skipped", null]);
+  // A habit sees everything except which way the LED sits: the marker's order, where battery plus is, and which clip
+  // is open. It closes the open clip (that much is plain to see), decides whether to flip, then switches on.
+  type Sees = { marker: MarkerIndex; plus: PlusSide; open: ClipId };
+  /** Play a habit on a dealt set. Clean: every marker lit on its first test. Otherwise recover the right way. */
+  const playHabit = (start: Lesson, flips: (sees: Sees) => boolean): { end: Lesson; clean: boolean } => {
+    let s = start;
+    let clean = true;
+    for (const marker of [0, 1, 2] as const) {
+      const sees: Sees = { marker, plus: plusSide(s), open: s.tester.clips.plus ? "minus" : "plus" };
+      s = dealtStep(s, A.clip(sees.open));
+      if (flips(sees)) s = dealtStep(s, A.flip);
+      s = dealtStep(s, A.sw);
+      if (!s.attempt!.markerLit) {
+        clean = false;
+        expect(s.attempt!.darkTests).toBeGreaterThan(0);
+        s = fix(s);
+      }
+      if (marker < 2) s = dealtStep(s, A.nextMarker);
+    }
+    return { end: s, clean };
+  };
+  const wins = (flips: (sees: Sees) => boolean) =>
+    ALL.filter(({ set, ways, clips }) => {
+      const { end, clean } = playHabit(dealt(set, clips, ways), flips);
+      const paid = end.result?.outcome === "unaided" && end.result.xp === 30 && earnsUnaidedMastery(end);
+      // +30 exactly when every marker lit on its first test; otherwise the set is a +25 recovery.
+      expect(paid).toBe(clean);
+      if (!clean) expect([end.result?.outcome, end.result?.xp]).toEqual(["recovered", 25]);
+      return paid;
+    });
+
+  it("never pays +30 to never flipping or always flipping, on any of the 144 setups", () => {
+    expect(wins(() => false)).toHaveLength(0);
+    expect(wins(() => true)).toHaveLength(0);
+  });
+
+  it("pays +30 to flipping by clip side on 18 of 144, and to any fixed pattern on 24 of 144", () => {
+    expect(wins((v) => v.open === "plus")).toHaveLength(18);
+    expect(wins((v) => v.open === "minus")).toHaveLength(18);
+    // The clip-side habits win only where the three open clips are mixed and happen to match the LED pattern.
+    for (const d of wins((v) => v.open === "plus")) expect(d.clips.map((c) => (c === "plus" ? "reversed" : "forward"))).toEqual([...d.ways]);
+    // Fixed patterns by marker order: flip markers in a chosen mask. The six mixed masks win one pattern in six.
+    for (let mask = 1; mask < 7; mask += 1) {
+      const won = wins((v) => !!(mask & (1 << v.marker)));
+      expect(won, `mask ${mask}`).toHaveLength(24);
+      for (const set of SET_IDS) expect(won.filter((d) => d.set === set), `mask ${mask} ${set}`).toHaveLength(8);
+    }
+    // Fixed patterns by where battery plus sits: every mixed choice of sides wins one pattern in six.
+    const sides: PlusSide[] = ["right", "bottom", "top"];
+    for (let mask = 1; mask < 7; mask += 1) {
+      const won = wins((v) => !!(mask & (1 << sides.indexOf(v.plus))));
+      expect(won, `sides ${mask}`).toHaveLength(24);
+      for (const set of SET_IDS) expect(won.filter((d) => d.set === set), `sides ${mask} ${set}`).toHaveLength(8);
+    }
+  });
+
+  it("caps every policy that cannot see the LED at one setup in six, whatever else it sees", () => {
+    // What such a learner can see is the rotation order and the three open clips. For each of those 24 views, each
+    // of the 8 ways to flip or not flip three LEDs lights all three first time on at most one of the six LED
+    // patterns. A dark test ends the chance of +30, so nothing learned along the way can help. The best such policy
+    // therefore wins at most 24 of 144.
+    let best = 0;
+    for (const set of SET_IDS) for (const clips of CLIP_TRIPLES) {
+      let bestHere = 0;
+      for (let mask = 0; mask < 8; mask += 1) {
+        const won = MIXED_POLARITY_TUPLES.filter((ways) => playHabit(dealt(set, clips, ways), (v) => !!(mask & (1 << v.marker))).clean);
+        expect(won.length, `${set} ${clips} mask ${mask}`).toBeLessThanOrEqual(1);
+        expect(won.length).toBe(mask === 0 || mask === 7 ? 0 : 1);
+        bestHere = Math.max(bestHere, won.length);
+      }
+      best += bestHere;
+    }
+    expect(best).toBe(24);
+  });
+
+  it("never pays +30 to never flipping or always flipping across the three unseen sets of a session, also after wrong Screen 2 picks", () => {
+    // The wrong prediction, the wrong reason and the reconcile pick that does not fit.
+    const WRONG_S2: Action[] = [A.predict(0), A.advance, A.why(0), A.advance, A.flip, A.flip, A.advance, A.reconcile(1)];
+    const path: Action[] = [...S1_WORK, A.next, ...WRONG_S2, A.next, ...S3_WORK, A.next, ...S4_WORK, A.next];
+    for (const [name, flips] of [["never flip", () => false], ["always flip", () => true]] as const) {
+      for (let seed = 1; seed <= 200; seed += 1) {
+        const random = seeded(seed);
+        let s = toS5Dealt(random, startLesson(), seed % 2 ? path : TO_S5);
+        const sets: SetId[] = [];
+        for (let i = 0; i < SET_IDS.length; i += 1) {
+          expect(s.attempt!.kind, `${name} seed ${seed}`).not.toBe("practice");
+          sets.push(s.attempt!.set);
+          const { end, clean } = playHabit(s, flips);
+          expect(clean, `${name} seed ${seed} set ${i}`).toBe(false);
+          expect(end.result, `${name} seed ${seed} set ${i}`).toMatchObject({ outcome: "recovered", xp: ASSISTED_XP });
+          expect(end.attempt!.darkTests).toBeGreaterThan(0);
+          expect(end.best).toBe("recovered");
+          // Alternate between dealing in place and replaying from the start.
+          s = i % 2 ? toS5Dealt(random, dealtStep(end, A.restart), TO_S5) : dealtStep(end, A.deal, random);
+        }
+        expect(new Set(sets).size).toBe(3);
+        // Every unseen set is used up: all that is left is practice, which pays nothing.
+        expect(s.attempt!.kind).toBe("practice");
+        const practice = playHabit(s, flips).end;
+        expect(practice.result).toEqual({ outcome: "practice", xp: 0, kind: "practice" });
+        expect(practice.best).toBe("recovered");
+      }
+    }
+  });
+
+  it("uses the set up and pays nothing when Screen 5 is skipped on marker 1, 2 or 3, and clears the hint", () => {
+    for (const { set, ways, clips } of ALL.filter((_, i) => i % 5 === 0)) {
+      for (const marker of [0, 1, 2] as const) {
+        let s = realDeal(set, MIXED_POLARITY_TUPLES.indexOf(ways), clips);
+        for (let m = 0; m < marker; m += 1) s = dealtStep(fix(s), A.nextMarker);
+        const hinted = play(s, [A.hint, A.hint]);
+        const hint = s5Hint(hinted)!;
+        // One frame per part the words name: the open clip, and the LED when it is reversed.
+        expect(hint.parts).toHaveLength(ways[marker] === "reversed" ? 2 : 1);
+        expect(hint.text).toBe(ways[marker] === "reversed" ? L3["l3.s5.hint2Both"] : L3["l3.s5.hint2Clip"]);
+        const skipped = dealtStep(hinted, A.skip);
+        expect([skipped.result?.outcome, skipped.result?.xp, s5Hint(skipped), skipped.best === "unaided"]).toEqual(["skipped", 0, null, false]);
+        expect(skipped.seen).toContain(set);
+        expect(controlsLive(skipped)).toBe(false);
+        // Replay from start never gives the set back.
+        const again = toS5Dealt(seeded(3), dealtStep(skipped, A.restart));
+        expect(again.attempt!.kind === "practice" || again.attempt!.set !== set).toBe(true);
+      }
     }
   });
 });
