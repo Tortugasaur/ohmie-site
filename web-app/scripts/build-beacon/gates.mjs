@@ -44,6 +44,20 @@
 //                 later jumper; every state mark has 3:1 in normal colours
 //   s3-captions-*, stacked-slots-*, mid-width-*, below-minimum-*   captions and tray words inside their borders;
 //                 1200 to 1279 px wide stacks at full size when tall enough; smaller windows shrink without spilling
+//   s4-bare-far-led, s5-bare-far-led-*, unpowered-loop-s4-led-first   a bare LED across the rails without the battery
+//                 is sent through the resistor (either way round, resistor seated, missing or stray, switch off and
+//                 on) and is never called a loop to move; a protected loop there, LED first, is
+//   rail-polarity-*   what the other pair carries without colour: a sign disc per fed rail (ringed when crossed), the
+//                 pair's name, the chip's screen-reader line, the stage label and one live line per change; straight,
+//                 crossed and same-side feeds, mirrored, covered, forced light and dark; silence during a rail short
+//   covered-grid-keys, s2-radios-after-trench-note, escape-everywhere   arrows step from the focused hole under the
+//                 fort clip; a radio pick leaves a trench note alone; Escape closes part actions back to their opener
+//                 and cancels a placement from the tray, Cancel and the switch
+//   forced-cutoff-dot-*, fifth-minor-*   the cutoff diamond and lit rim in system colours; chip border, lit rim and
+//                 Next page target; the battery rail name aside for More help; LED sign halos; the locked next lesson
+//   zoom-reflow-*, text-zoom-200, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at
+//                 640x360, 720x450 and 320x512; the rail and top bar double with the font size; Screen 3 depth open
+//                 at 1400 px wide from 821 to 860 px tall
 //   play-*        full playthroughs at 1280x640 (normal, reduced, forced, forced+reduced), 1024x768, 1280x800 and
 //                 1440x900: rendered hole cells (44 px, tiled, no overlap, each one hit), control sizes and
 //                 clearance, rail overflow on every screen and Screen 2 step, label sizes, canonical copy only, no
@@ -3874,6 +3888,647 @@ gate("s5-reset-line", { query: "?review=1", reduced: true, seed: 4 }, async ({ t
   s = await d.snap();
   t.has(s.live, L("l4.s5.neutralDark"), "Reset board with the switch on: the still-dark line, which names the switch");
 });
+
+// ── Fifth repair ──────────────────────────────────────────────────────────────
+
+const SETUPS = [["standard", 4], ["rightPower", 1], ["covered", 7]];
+const systemColours = (page) =>
+  page.evaluate(() => {
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const out = {};
+    for (const name of ["Canvas", "CanvasText", "Highlight", "GrayText"]) {
+      probe.style.color = name;
+      out[name] = getComputedStyle(probe).color;
+    }
+    probe.remove();
+    return out;
+  });
+
+// Screen 4: a bare LED straight across the rails the battery is not wired to is never called a loop to move. Either
+// way round, with the starter resistor, with none, or with one that feeds nothing, it is sent through the resistor.
+gate("s4-bare-far-led", { query: "?review=1", reduced: true, timeout: 300000 }, async ({ t, d, page, shot }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  const MOVE = [L("l4.s4.promptPoweredRails"), L("l4.s4.wrongUnpoweredRails"), L("l4.s4.promptSwitchOn"), L("l4.s4.wrongReversedLed")];
+  for (const [what, resistor] of [["the starter resistor w3-a3", ["w3", "a3"]], ["no resistor", null], ["a stray resistor c8-c9", ["c8", "c9"]]]) {
+    for (const [a, b] of [["y6", "z6"], ["z6", "y6"]]) {
+      const where = `${what}, LED longer leg ${a}, flat-edge leg ${b}`;
+      await s4Lift(d, page);
+      if (resistor) await d.place("resistor", ...resistor);
+      await d.place("led", a, b);
+      let s = await d.snap();
+      t.eq([s.sw.on, s.prompt], [false, L("l4.s4.promptKeepResistor")], `${where}, switch off: the chip routes the LED through the resistor`);
+      t.lacks(`${s.rail} ${s.prompt}`, MOVE, `${where}, switch off: nothing says move a loop, flip the switch or turn the LED`);
+      await d.act("switch");
+      s = await d.snap();
+      t.eq([s.s4line, s.prompt, s.benchState, s.ledLit, s.cutoffMark, s.primary.ready], [L("l4.s4.wrongResistorUnseated"), L("l4.s4.promptKeepResistor"), "dark", "false", false, false], `${where}, switch on: the resistor line and chip, dark, no cutoff, Continue locked`);
+      t.lacks(`${s.rail} ${s.prompt} ${s.live}`, MOVE, `${where}, switch on: nothing says move a loop, flip the switch or turn the LED`);
+      if (what.startsWith("the starter") && a === "z6") await shot("bare-far-led-reversed");
+      // Every part down: the same.
+      await d.place("jumper1", "e9", "f9");
+      s = await d.snap();
+      t.eq([s.seated.length, s.s4line, s.prompt], [resistor ? 3 : 2, L("l4.s4.wrongResistorUnseated"), L("l4.s4.promptKeepResistor")], `${where}, the jumper down too: still the resistor line and chip`);
+    }
+  }
+  // A half-built loop fed through the resistor is not bare: the resistor from battery plus to the far plus rail, the
+  // LED across the far pair. The return wire then lights it.
+  await s4Lift(d, page);
+  await d.place("resistor", "w6", "y6");
+  await d.place("led", "y8", "z8");
+  let s = await d.snap();
+  t.ok(s.prompt !== L("l4.s4.promptKeepResistor") && s.prompt !== L("l4.s4.promptSwitchOn"), "resistor from battery plus to the far plus rail, LED across the far pair, switch off: not the resistor chip, not the switch chip", s.prompt);
+  await d.act("switch");
+  s = await d.snap();
+  t.ok(s.s4line !== L("l4.s4.wrongResistorUnseated") && s.ledLit === "false" && !s.cutoffMark, "switch on: dark, no cutoff, and not told to place a resistor that is already in the path", JSON.stringify([s.s4line, s.ledLit, s.cutoffMark]));
+  t.note("fed through the resistor, open", { prompt: s.prompt, line: s.s4line });
+  await d.place("jumper1", "z9", "x9");
+  s = await d.snap();
+  t.eq([s.ledLit, s.primary.ready], ["true", true], "the return wire from the far minus rail to battery minus lights it");
+});
+
+// Screen 4: a protected loop on the far pair with the LED first in series is still named as a loop to move.
+gate("unpowered-loop-s4-led-first", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await s4Bare(d);
+  await d.place("led", "y5", "j5");
+  await d.place("resistor", "i5", "i7");
+  await d.place("jumper1", "h7", "z7");
+  let s = await d.snap();
+  t.eq([s.sw.on, s.prompt], [false, L("l4.s4.promptPoweredRails")], "LED y5-j5, resistor i5-i7, jumper h7-z7, switch off: the chip sends the loop to the battery rails");
+  await d.act("switch");
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt, s.ledLit, s.benchState, s.primary.ready], [L("l4.s4.wrongUnpoweredRails"), L("l4.s4.promptPoweredRails"), "false", "dark", false], "switch on: the unpowered rails line and chip, dark, Continue locked");
+  await d.menu("y5", "flip");
+  s = await d.snap();
+  t.eq([s.s4line, s.prompt], [L("l4.s4.wrongUnpoweredRails"), L("l4.s4.promptPoweredRails")], "the same loop with the LED reversed: still the unpowered rails line");
+});
+
+// Screen 5, every setup: a bare LED across the far pair gets the protection line and the resistor cue, switch off
+// and on, either way round; a protected loop there (LED first) is the one that is told to move.
+for (const [setup, seed] of SETUPS) {
+  gate(`s5-bare-far-led-${setup}`, { query: "?review=1", reduced: true, seed, timeout: 300000 }, async ({ t, d, shot }) => {
+    await d.skipTo("s5");
+    const b = await d.board();
+    t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+    const [cP, cM] = b.P === "y" ? ["w", "x"] : ["y", "z"];
+    await d.act("hint");
+    await d.act("hint");
+    const clear = async () => {
+      await d.setSwitch(false);
+      if ((await d.snap()).seated.length) await d.act("reset-board");
+    };
+    for (const [what, resistor, cue] of [["no resistor", null, "resistor"], ["a stray resistor", [`${b.g[2]}${b.r[3]}`, `${b.g[2]}${b.r[4]}`], "part:resistor"]]) {
+      for (const [a, c] of [[cP, cM], [cM, cP]]) {
+        const where = `${what}, LED longer leg ${a}${b.r[1]}, flat-edge leg ${c}${b.r[1]}`;
+        await clear();
+        if (resistor) await d.place("resistor", ...resistor);
+        await d.place("led", `${a}${b.r[1]}`, `${c}${b.r[1]}`);
+        let s = await d.snap();
+        t.eq([s.sw.on, s.hint?.text, s.hintAbout, s.hintCues], [false, L("l4.s5.hint2Unprotected"), "unprotected", [cue]], `${where}, switch off: the protection line and the resistor cue, before the switch`);
+        await d.act("switch");
+        s = await d.snap();
+        t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.ledLit, s.benchState, s.cutoffMark, s.solved], [L("l4.s5.hint2Unprotected"), "unprotected", [cue], "false", "dark", false, null], `${where}, switch on: the same line and cue, dark, no cutoff, no credit`);
+        t.lacks(`${s.hint.text} ${s.rail}`, [L("l4.s5.hint2UnpoweredRails"), L("l4.s5.hint2Polarity"), L("l4.s5.hint2Switch")], `${where}: never the move-the-loop line, the polarity line or the switch line`);
+        if (!resistor && a === cM) await shot("bare-far-led-reversed");
+      }
+    }
+    // LED first, then the resistor, on the far pair: a protected loop, named as one to move, either way round.
+    await clear();
+    const og = [b.far[4], b.far[3], b.far[2]];
+    await d.place("led", `${cP}${b.r[0]}`, `${og[0]}${b.r[0]}`);
+    await d.place("resistor", `${og[1]}${b.r[0]}`, `${og[1]}${b.r[2]}`);
+    await d.place("jumper1", `${og[2]}${b.r[2]}`, `${cM}${b.r[2]}`);
+    let s = await d.snap();
+    t.eq([s.hint?.text, s.hintCues], [L("l4.s5.hint2Switch"), ["switch"]], "a protected LED-first loop on the far pair, switch off: the switch line (nothing would trip)");
+    await d.act("switch");
+    for (const turn of ["forward", "reversed"]) {
+      s = await d.snap();
+      t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.ledLit, s.solved], [L("l4.s5.hint2UnpoweredRails"), "unpoweredRails", ["rail:", "rail:"], "false", null], `a protected LED-first loop on the far pair, LED ${turn}: the unpowered rails line, both battery rails cued`);
+      if (turn === "forward") await d.menu(`${cP}${b.r[0]}`, "flip");
+    }
+  });
+}
+
+/** The sign disc at the head of each rail's stripe: what the rail carries, drawn as a shape. */
+const carryProbe = (page) =>
+  page.evaluate(() => {
+    const out = {};
+    for (const g of document.querySelectorAll("[data-rail]")) {
+      const c = g.querySelector(".l4-carry");
+      if (!c) {
+        out[g.dataset.rail] = null;
+        continue;
+      }
+      const disc = c.querySelector(".l4-carry-disc");
+      const mark = c.querySelector(".l4-carry-mark");
+      const ring = c.querySelector(".l4-carry-ring");
+      out[g.dataset.rail] = { sign: mark.textContent.trim(), crossed: c.dataset.carryCrossed, ring: !!ring, disc: getComputedStyle(disc).fill, mark: getComputedStyle(mark).fill, ringStroke: ring ? getComputedStyle(ring).stroke : null, px: Number(disc.getBoundingClientRect().width.toFixed(1)) };
+    }
+    return out;
+  });
+const RAIL_LIVE = ["l4.canvas.railOneBridgedAria", "l4.canvas.railBothBridgedAria", "l4.canvas.railOneCrossedAria", "l4.canvas.railBothCrossedAria", "l4.canvas.railBothSamePlusAria", "l4.canvas.railBothSameMinusAria", "l4.canvas.railUnpoweredLive"].map(L);
+const RAIL_KINDS = {
+  none: ["l4.canvas.railUnpowered", null],
+  one: ["l4.canvas.railOneBridged", "l4.canvas.railOneBridgedAria"],
+  oneCrossed: ["l4.canvas.railOneCrossed", "l4.canvas.railOneCrossedAria"],
+  both: ["l4.canvas.railBothBridged", "l4.canvas.railBothBridgedAria"],
+  bothCrossed: ["l4.canvas.railBothCrossed", "l4.canvas.railBothCrossedAria"],
+  bothPlus: ["l4.canvas.railBothSamePlus", "l4.canvas.railBothSamePlusAria"],
+  bothMinus: ["l4.canvas.railBothSameMinus", "l4.canvas.railBothSameMinusAria"],
+};
+
+// What the other rail pair really carries, without relying on colour: a sign disc on each jumper-fed rail (ringed
+// when it is the side opposite the printed mark), the pair's name, the power chip's screen-reader line, the stage
+// label, and one live line per change. Straight, crossed and same-side feeds, mirrored, under the clip, and in both
+// forced palettes. A rail short says nothing about the pair and draws no disc.
+for (const [mode, setup, seed] of [...SETUPS.map(([setup, seed]) => [DEPTH_MODES[0], setup, seed]), [DEPTH_MODES[1], "standard", 4], [DEPTH_MODES[2], "standard", 4], [DEPTH_MODES[2], "rightPower", 1], [DEPTH_MODES[1], "covered", 7]]) {
+  gate(`rail-polarity-${setup}-${mode.tag}`, { forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true, seed, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    const b = await d.board();
+    t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+    const right = b.P === "y";
+    const [oP, oM] = right ? ["LP", "LM"] : ["RP", "RM"];
+    const [cP, cM] = right ? ["w", "x"] : ["y", "z"];
+    const other = right ? "left" : "right";
+    const PLUS = L("l4.canvas.symbolPlus");
+    const MINUS = L("l4.canvas.symbolMinus");
+    const sys = mode.forced ? await systemColours(page) : null;
+    const entryLabel = (await d.snap()).stageLabel;
+    /** One bench action, then everything that says what the far pair carries. `said` is the live line the action
+     * must add exactly once (null: no word about the pair). */
+    const step = async (where, action, kind, carries, said, { short = false } = {}) => {
+      const m = await liveDuring(page, d, action);
+      const s = await d.snap();
+      const g = await railProbe(page);
+      const c = await carryProbe(page);
+      const [label, aria] = RAIL_KINDS[kind];
+      const name = await page.evaluate((side) => {
+        const e = document.querySelector(`[data-rail-name="${side}"]`);
+        return e ? { text: e.textContent.trim(), kind: e.dataset.railsKind ?? null } : null;
+      }, other);
+      t.eq(name, { text: L(label), kind }, `${where}: the far pair is named "${L(label)}"`);
+      t.eq(g.aria, aria ? L(aria) : null, `${where}: the power chip's screen-reader line`);
+      if (aria) t.has(s.stageLabel, L(aria).replace(/\.$/, ""), `${where}: the stage label says the same`);
+      else t.eq(s.stageLabel, entryLabel, `${where}: the stage label says nothing about the far pair`);
+      const want = (sign) => (sign ? { sign: sign[0], crossed: String(sign[1]), ring: sign[1] } : null);
+      const got = (x) => (x ? { sign: x.sign, crossed: x.crossed, ring: x.ring } : null);
+      t.eq([got(c[oP]), got(c[oM])], [want(carries[0]), want(carries[1])], `${where}: each fed rail shows the sign it carries on a disc, ringed when it is not its printed mark`);
+      t.eq([c[right ? "RP" : "LP"], c[right ? "RM" : "LM"]], [null, null], `${where}: the battery rails carry no disc`);
+      for (const rail of [oP, oM]) {
+        const x = c[rail];
+        if (!x) continue;
+        if (sys) t.eq([x.disc, x.mark, x.ringStroke ?? sys.CanvasText], [sys.CanvasText, sys.Canvas, sys.CanvasText], `${where}: ${rail}'s disc is CanvasText with a Canvas sign`);
+        else t.ok(ratio(rgbOf(x.disc).rgb, rgbOf(x.mark).rgb) >= 4.5 && (!x.ring || x.ringStroke === x.disc), `${where}: ${rail}'s sign has 4.5:1 on its disc`, JSON.stringify(x));
+      }
+      const count = (text) => m.live.split(text).length - 1;
+      if (said) {
+        t.ok(m.n >= 1 && count(L(said)) === 1, `${where}: the change is said once ("${L(said).slice(0, 48)}")`, m.live);
+        t.lacks(m.live, RAIL_LIVE.filter((x) => x !== L(said)), `${where}: and no other word about the pair`);
+      } else t.lacks(m.live, RAIL_LIVE, `${where}: the live line says nothing about the far pair`);
+      t.eq([s.benchState, s.cutoffMark], ["off", false], `${where}: switch off, no cutoff`);
+      if (short) t.eq(await page.locator(".l4-carry").count(), 0, `${where}: no sign disc anywhere during a rail short`);
+      t.note(where, { name, aria: g.aria, carry: c, live: m.live });
+    };
+    const r = b.r;
+    const lift = (leg) => () => d.menu(leg, "remove");
+    await step("one straight feed, plus to the far plus rail", () => d.place("jumper1", `${b.P}${r[0]}`, `${cP}${r[0]}`), "one", [[PLUS, false], null], "l4.canvas.railOneBridgedAria");
+    await step("a jumper elsewhere", () => d.place("jumper3", `${b.g[2]}${r[3]}`, `${b.g[3]}${r[4]}`), "one", [[PLUS, false], null], null);
+    await step("that jumper lifted", lift(`${b.g[2]}${r[3]}`), "one", [[PLUS, false], null], null);
+    await step("two straight feeds", () => d.place("jumper2", `${b.M}${r[1]}`, `${cM}${r[1]}`), "both", [[PLUS, false], [MINUS, false]], "l4.canvas.railBothBridgedAria");
+    await shot("straight-feeds");
+    await step("the minus feed lifted", lift(`${cM}${r[1]}`), "one", [[PLUS, false], null], "l4.canvas.railOneBridgedAria");
+    await step("the plus feed lifted", lift(`${cP}${r[0]}`), "none", [null, null], "l4.canvas.railUnpoweredLive");
+    await step("one crossed feed, plus to the far minus rail", () => d.place("jumper1", `${b.P}${r[0]}`, `${cM}${r[0]}`), "oneCrossed", [null, [PLUS, true]], "l4.canvas.railOneCrossedAria");
+    await step("two crossed feeds", () => d.place("jumper2", `${b.M}${r[1]}`, `${cP}${r[1]}`), "bothCrossed", [[MINUS, true], [PLUS, true]], "l4.canvas.railBothCrossedAria");
+    await shot("crossed-feeds");
+    await step("the minus feed lifted again", lift(`${cP}${r[1]}`), "oneCrossed", [null, [PLUS, true]], "l4.canvas.railOneCrossedAria");
+    await step("both far rails on battery plus", () => d.place("jumper2", `${b.P}${r[1]}`, `${cP}${r[1]}`), "bothPlus", [[PLUS, false], [PLUS, true]], "l4.canvas.railBothSamePlusAria");
+    await shot("both-plus");
+    await step("Reset board", () => d.act("reset-board"), "none", [null, null], "l4.canvas.railUnpoweredLive");
+    await step("one straight feed, minus to the far minus rail", () => d.place("jumper1", `${b.M}${r[0]}`, `${cM}${r[0]}`), "one", [null, [MINUS, false]], "l4.canvas.railOneBridgedAria");
+    await step("both far rails on battery minus", () => d.place("jumper2", `${b.M}${r[1]}`, `${cP}${r[1]}`), "bothMinus", [[MINUS, true], [MINUS, false]], "l4.canvas.railBothSameMinusAria");
+    await shot("both-minus");
+    // A rail short: battery plus onto a far rail that carries minus. The pair is named plainly, nothing about it is
+    // said, and no rail shows a sign.
+    await step("a rail short through the far plus rail", () => d.place("jumper3", `${b.P}${r[2]}`, `${cP}${r[2]}`), "both", [null, null], null, { short: true });
+    await shot("rail-short");
+    await step("the short lifted", lift(`${b.P}${r[2]}`), "bothMinus", [[MINUS, true], [MINUS, false]], "l4.canvas.railBothSameMinusAria");
+    await step("Reset board again", () => d.act("reset-board"), "none", [null, null], "l4.canvas.railUnpoweredLive");
+  });
+}
+
+// Under the fort clip every arrow steps one hole from the hole that has focus (the tab stop rests on row 5).
+gate("covered-grid-keys", { query: "?review=1", reduced: true, seed: 7 }, async ({ t, d, page, shot }) => {
+  await d.skipTo("s5");
+  t.eq((await d.board()).variant, "covered", "this seed deals the fort clip setup");
+  const at = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      return [a?.dataset.hole ?? null, a?.dataset.blocked ?? null, [...document.querySelectorAll('.l4-hole[tabindex="0"]')].map((e) => e.dataset.hole).join(",")];
+    });
+  const walk = async (label, keys, want) => {
+    const seen = [];
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await d.settle(40);
+      seen.push(await at());
+    }
+    t.eq(seen.map((x) => x[0]), want, label);
+    for (const [hole, blocked, stop] of seen) {
+      const covered = Number(hole.slice(1)) <= 4;
+      t.eq([blocked, stop], [covered ? "true" : null, covered ? `${hole[0]}5` : hole], `${label}: ${hole} ${covered ? "says it is covered and the tab stop rests on row 5 of its column" : "is open and is the tab stop"}`);
+    }
+  };
+  await page.locator('[data-hole="e5"]').focus();
+  await walk("ArrowUp from e5 reaches every covered row, then stops at the edge", ["ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp"], ["e4", "e3", "e2", "e1", "e1"]);
+  await shot("focus-on-e1");
+  await walk("ArrowDown comes back one row at a time", ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"], ["e2", "e3", "e4", "e5", "e6"]);
+  await walk("left, up, right and down under the clip each step one hole", ["ArrowUp", "ArrowUp", "ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "ArrowDown"], ["e5", "e4", "d4", "d3", "e3", "e4", "e5"]);
+  await walk("PageUp then ArrowDown", ["PageUp", "ArrowDown", "ArrowDown"], ["e1", "e2", "e3"]);
+  await walk("Home, End and PageDown from a covered row", ["Home", "ArrowRight", "End", "ArrowLeft", "PageDown"], ["w3", "x3", "z3", "y3", "y10"]);
+  await d.hole("e2");
+  t.eq((await at())[0], "e2", "a click on covered e2 focuses it");
+  await walk("a click on e2, then ArrowDown", ["ArrowDown", "ArrowDown"], ["e3", "e4"]);
+  // Stepping over the trench under the clip is still announced.
+  await page.keyboard.press("ArrowRight");
+  await d.settle(40);
+  const s = await d.snap();
+  t.eq([(await at())[0], s.live], ["f4", fill(L("l4.canvas.trenchCrossedLive"), { hole: "f4" })], "ArrowRight from e4 crosses the trench to f4 and says so");
+  t.eq([s.seated, s.placing, s.inHand], [[], null, 0], "walking the covered rows placed nothing");
+});
+
+// Screen 2: a radio pick after a keyboard trench note leaves that note alone, on Predict and on Why.
+gate("s2-radios-after-trench-note", { query: "?review=1", reduced: true }, async ({ t, d, page }) => {
+  await d.skipTo("s2");
+  const cross = async (from, key, to) => {
+    await page.locator(`[data-hole="${from}"]`).focus();
+    await page.keyboard.press(key);
+    await d.settle(60);
+    const note = fill(L("l4.canvas.trenchCrossedLive"), { hole: to });
+    t.eq((await d.snap()).live, note, `${key} from ${from} announces the step over the trench to ${to}`);
+    return note;
+  };
+  let note = await cross("e4", "ArrowRight", "f4");
+  for (const i of [0, 2]) {
+    const m = await liveDuring(page, d, () => d.pick("predict", i));
+    t.eq([m.n, m.live], [0, note], `Predict: clicking option ${i} after the note changes nothing in the live region`);
+  }
+  await page.locator('.il-options input[type="radio"]:checked').focus();
+  for (const key of ["ArrowDown", "ArrowUp"]) {
+    const m = await liveDuring(page, d, () => page.keyboard.press(key));
+    t.eq([m.n, m.live], [0, note], `Predict: ${key} on the radios after the note changes nothing`);
+  }
+  const commit = await liveDuring(page, d, () => d.primary());
+  t.ok(commit.n >= 1 && commit.live !== note, "committing the prediction makes a new announcement", JSON.stringify(commit));
+  note = await cross("f4", "ArrowLeft", "e4");
+  for (const i of [0, 3]) {
+    const m = await liveDuring(page, d, () => d.pick("why", i));
+    t.eq([m.n, m.live], [0, note], `Why: clicking option ${i} after the note changes nothing in the live region`);
+  }
+  await page.locator('.il-options input[type="radio"]:checked').focus();
+  const m = await liveDuring(page, d, () => page.keyboard.press("ArrowDown"));
+  t.eq([m.n, m.live], [0, note], "Why: ArrowDown on the radios after the note changes nothing");
+  t.eq((await d.snap()).probes, "", "no probe was placed");
+});
+
+// Forced colours: the safety cutoff's diamond and the lit dot's rim are system colours.
+for (const scheme of ["light", "dark"]) {
+  gate(`forced-cutoff-dot-${scheme}`, { forced: true, scheme, query: "?review=1", reduced: true, seed: 4 }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s5");
+    const b = await d.board();
+    const sys = await systemColours(page);
+    const dot = () =>
+      page.evaluate(() => {
+        const pill = document.querySelector(".il-pill");
+        const e = pill.querySelector(".il-pill-dot");
+        const cs = getComputedStyle(e);
+        const box = e.getBoundingClientRect();
+        return { cutoff: pill.dataset.cutoff ?? null, lit: pill.dataset.lit ?? null, bg: cs.backgroundColor, border: [cs.borderTopColor, cs.borderRightColor, cs.borderBottomColor, cs.borderLeftColor], width: cs.borderTopWidth, pillBorder: getComputedStyle(pill).borderTopColor, pillStyle: getComputedStyle(pill).borderTopStyle, centre: [box.x + box.width / 2, box.y + box.height / 2], edge: [box.x + box.width / 2, box.y + 1] };
+      });
+    await d.place("jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`);
+    await d.act("switch");
+    let s = await d.snap();
+    t.eq([s.benchState, s.pill], ["cutoff", L("l4.status.cutoffTripped")], "a rail short with the switch on trips the cutoff");
+    let m = await dot();
+    t.eq([m.cutoff, m.bg, m.border], ["true", sys.Canvas, [sys.CanvasText, sys.CanvasText, sys.CanvasText, sys.CanvasText]], "the cutoff diamond is Canvas with a CanvasText border");
+    t.eq([m.pillBorder, m.pillStyle], [sys.CanvasText, "dashed"], "the cutoff pill has a dashed CanvasText border");
+    t.ok(ratio(rgbOf(sys.CanvasText).rgb, rgbOf(sys.Canvas).rgb) >= 3, "CanvasText has 3:1 on Canvas");
+    const px = await pixelsAt(page, [m.centre]);
+    t.ok(ratio(px[0], rgbOf(sys.Canvas).rgb) < 1.1, "the diamond's centre pixels are the Canvas colour", JSON.stringify([px[0], sys.Canvas]));
+    t.note("cutoff dot", m);
+    await shot("cutoff-dot");
+    await d.setSwitch(false);
+    await d.act("reset-board");
+    await d.solve();
+    s = await d.snap();
+    m = await dot();
+    t.eq([s.ledLit, m.lit, new Set(m.border).size, m.border[0]], ["true", "true", 1, sys.Highlight], "lit: the dot's rim is the Highlight colour");
+    await shot("lit-dot");
+  });
+}
+
+/** One-column reflow: what the page, the top bar, the bench and the rail measure. */
+const reflowProbe = (page) =>
+  page.evaluate(() => {
+    const q = (s) => document.querySelector(s);
+    const box = (e) => {
+      const b = e.getBoundingClientRect();
+      return { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, r: Math.round(b.right * 10) / 10, b: Math.round(b.bottom * 10) / 10 };
+    };
+    const holes = [...document.querySelectorAll(".l4-hole")].map((e) => e.getBoundingClientRect());
+    const name = q(".sio-lesson-name");
+    const top = q(".l4-bench-top");
+    const wrap = q(".il-stage-wrap");
+    let font = Infinity;
+    for (const e of document.querySelectorAll(".l4-stage .l4-ctl, .l4-stage .l4-placing")) if (e.textContent.trim()) font = Math.min(font, parseFloat(getComputedStyle(e).fontSize) * (e.getBoundingClientRect().width / (e.offsetWidth || 1)));
+    return {
+      doc: [document.documentElement.scrollWidth, innerWidth],
+      columns: getComputedStyle(q(".sio-main")).gridTemplateColumns.split(" ").length,
+      bench: box(q(".sio-bench-pane")),
+      rail: box(q(".sio-rail")),
+      hole: holes.length ? Math.round(Math.min(...holes.map((b) => Math.min(b.width, b.height))) * 10) / 10 : null,
+      name: { text: name.textContent.trim(), clipped: name.scrollWidth > name.clientWidth + 1, ...box(name) },
+      bar: [...q(".sio-chrome").querySelectorAll("button, a")].map((e) => ({ label: (e.textContent.trim() || e.getAttribute("aria-label") || "").slice(0, 24), clipped: e.scrollWidth > e.clientWidth + 1, ...box(e) })),
+      top: { scroll: top.scrollWidth, client: top.clientWidth, ...box(top) },
+      stage: [wrap.scrollWidth, wrap.clientWidth],
+      font: Number.isFinite(font) ? Math.round(font * 10) / 10 : null,
+    };
+  });
+
+// Narrow and zoomed windows (1280x720 at 200 %, 1440x900 at 200 %, 1280 px at 400 %): one column, nothing over the
+// rail, the top bar whole, holes at 92 % of full size or more, and the whole lesson played with real clicks to +30.
+for (const size of [{ width: 640, height: 360 }, { width: 720, height: 450 }, { width: 320, height: 512 }]) {
+  gate(`zoom-reflow-${size.width}x${size.height}`, { ...size, reduced: true, seed: 4, timeout: 400000 }, async ({ t, d, page, shot }) => {
+    const measured = {};
+    const stop = async (where) => {
+      const m = await reflowProbe(page);
+      measured[where] = m;
+      t.ok(m.doc[0] <= m.doc[1], `${where}: the page does not scroll sideways`, JSON.stringify(m.doc));
+      t.eq(m.columns, 1, `${where}: one column`);
+      t.ok(m.bench.b <= m.rail.y + 0.5 && m.top.b <= m.rail.y + 0.5, `${where}: the bench and its top bar end above the rail`, JSON.stringify([m.bench, m.top, m.rail]));
+      t.ok(m.top.scroll <= m.top.client + 1 && m.top.x >= 0 && m.top.r <= m.doc[1] + 0.5, `${where}: the bench's top bar does not spill`, JSON.stringify(m.top));
+      t.ok(m.hole === null || m.hole >= 40, `${where}: every hole is at least 40 px`, String(m.hole));
+      t.ok(m.name.text === L("l4.meta.title") && !m.name.clipped && m.name.x >= 0 && m.name.r <= m.doc[1] + 0.5, `${where}: the lesson's name is whole and on the page`, JSON.stringify(m.name));
+      t.ok(m.bar.length >= 2 && m.bar.every((x) => !x.clipped && x.x >= 0 && x.r <= m.doc[1] + 0.5 && x.r - x.x >= 1), `${where}: every top-bar button is whole and on the page`, JSON.stringify(m.bar));
+      t.ok(m.font === null || m.font >= 10.5, `${where}: bench control words are at least 10.5 px`, String(m.font));
+      await shot(where);
+    };
+    await stop("s1");
+    await d.s1();
+    await stop("s2-predict");
+    // Every radio takes a real click: nothing lies over it.
+    const hit = await page.evaluate(() =>
+      [...document.querySelectorAll(".il-options label")].map((label) => {
+        label.scrollIntoView({ block: "center" });
+        const b = label.getBoundingClientRect();
+        const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return top?.closest("label") === label ? "ok" : `${top?.tagName}.${top?.getAttribute("class")}`;
+      }),
+    );
+    t.eq(hit, ["ok", "ok", "ok", "ok"], "Screen 2: nothing intercepts a click on any of the four radio options");
+    await d.s2();
+    await stop("s3");
+    await d.s3();
+    await stop("s4-entry");
+    await d.s4Demo();
+    await stop("s4-handover");
+    await d.place("led", "b3", "b5");
+    await d.place("jumper1", "c5", "x5");
+    await d.act("switch");
+    let s = await d.snap();
+    t.eq([s.ledLit, s.primary.ready], ["true", true], "Screen 4 built with real clicks lights");
+    await stop("s4-lit");
+    await d.primary();
+    await d.waitScreen("s5");
+    await d.settle(120);
+    await stop("s5-entry");
+    const b = await d.solve();
+    await d.settle(200);
+    s = await d.snap();
+    t.eq([s.solved, s.results], [{ outcome: "unaided", line: L("l4.s5.solvedUnaided") }, [L("l4.s5.xpUnaided")]], `the ${b.variant} setup solved with real clicks: unaided, +30`);
+    await stop("s5-solved");
+    await copyChecks(t, page, "s5-solved");
+    t.note("measured", measured);
+  });
+}
+
+// Text size alone (the reader's font size doubled, no page zoom): the rail and the top bar double, the rail scrolls,
+// and the lesson still plays.
+gate("text-zoom-200", { width: 1280, height: 720, reduced: true }, async ({ t, d, page, shot }) => {
+  const glyphs = () =>
+    page.evaluate(() => {
+      const h = (sel) => {
+        const e = document.querySelector(sel);
+        if (!e) return null;
+        const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          return Math.round(range.getClientRects()[0].height * 100) / 100;
+        }
+        return null;
+      };
+      return { name: h(".sio-lesson-name"), heading: h("#l4-heading"), text: h(".il-card-body .il-text"), primary: h('[data-primary="true"]'), skip: h(".il-skip"), lock: h(".il-lock-line") };
+    });
+  const before = await glyphs();
+  await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
+  await d.settle(200);
+  const after = await glyphs();
+  for (const key of Object.keys(before)) {
+    if (before[key] === null) continue;
+    const by = after[key] / before[key];
+    // Line boxes snap to whole pixels, so a small line can be a pixel off exactly double.
+    t.ok(by >= 1.85 && by <= 2.15, `${key}: its words are twice as tall at twice the font size`, `${before[key]} to ${after[key]} (${by.toFixed(2)}x)`);
+  }
+  t.note("glyph heights", { before, after });
+  const m = await page.evaluate(() => {
+    const rail = document.querySelector(".sio-rail").getBoundingClientRect();
+    const bench = document.querySelector(".sio-bench-pane").getBoundingClientRect();
+    const holes = [...document.querySelectorAll(".l4-hole")].map((e) => e.getBoundingClientRect().width);
+    return { doc: [document.documentElement.scrollWidth, innerWidth], rail: [rail.x, rail.right, rail.y, rail.bottom], bench: [bench.x, bench.right, bench.y, bench.bottom], hole: Math.min(...holes) };
+  });
+  t.ok(m.doc[0] <= m.doc[1], "the page does not scroll sideways", JSON.stringify(m.doc));
+  t.ok(m.bench[1] <= m.rail[0] + 0.5 || m.bench[3] <= m.rail[2] + 0.5, "the bench and the rail do not overlap", JSON.stringify(m));
+  t.ok(m.hole >= 24, "every hole is at least 24 px", String(m.hole));
+  t.note("layout", m);
+  const card = await page.evaluate(() => {
+    const e = document.querySelector(".il-card-body");
+    return { scroll: e.scrollHeight, client: e.clientHeight, overflow: getComputedStyle(e).overflowY };
+  });
+  t.ok(card.scroll <= card.client || card.overflow === "auto" || card.overflow === "scroll", "text that no longer fits the rail can be scrolled to", JSON.stringify(card));
+  await shot("s1-text-200");
+  // Still playable: the readings, then Continue (scrolled to when the rail is taller than the window).
+  await d.s1();
+  let s = await d.snap();
+  t.eq(s.screen, "s2", "Screen 1 played with real clicks at twice the font size");
+  await d.s2();
+  s = await d.snap();
+  t.eq(s.screen, "s3", "and Screen 2");
+  await shot("s3-text-200");
+});
+
+// Screen 3 with Engineering depth open between 821 and 860 px tall at 1400 px wide: the rail does not overflow.
+for (const height of [821, 825, 833, 859, 860]) {
+  for (const mode of DEPTH_MODES.slice(0, 2)) {
+    gate(`s3-depth-1400x${height}-${mode.tag}`, { width: 1400, height, forced: !!mode.forced, scheme: mode.scheme ?? "light", query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
+      await d.skipTo("s3");
+      await d.act("cutaway");
+      for (const zone of ["row", "trench", "rail"]) await d.poke(`[data-zone-btn="${zone}"]`);
+      await d.poke(".il-depth-toggle");
+      const s = await d.snap();
+      t.ok(!!s.depthText, "Screen 3: Engineering depth is open", s.depthText ?? "none");
+      const m = await page.evaluate(() => {
+        const rail = document.querySelector(".il-card-body");
+        const rb = rail.getBoundingClientRect();
+        const hb = document.querySelector("#l4-heading").getBoundingClientRect();
+        const db = document.querySelector(".il-depth-text")?.getBoundingClientRect();
+        const pb = document.querySelector('[data-primary="true"]').getBoundingClientRect();
+        return { scroll: rail.scrollHeight, client: rail.clientHeight, top: rail.scrollTop, docScroll: document.documentElement.scrollHeight, inner: innerHeight, heading: { top: hb.top, bottom: hb.bottom, h: hb.height }, depthBottom: db ? db.bottom : null, railBottom: rb.bottom, primaryBottom: pb.bottom };
+      });
+      t.ok(m.scroll <= m.client && m.top === 0, "the rail has 0 px of overflow", `${m.scroll}/${m.client}, scrolled ${m.top}`);
+      t.ok(m.docScroll <= m.inner, "the page does not scroll", `${m.docScroll}/${m.inner}`);
+      t.ok(m.heading.h > 0 && m.heading.top >= 0 && m.heading.bottom <= m.inner, "the heading is on screen", JSON.stringify(m.heading));
+      t.ok(m.depthBottom !== null && m.depthBottom <= m.railBottom + 0.5, "the open depth line ends inside the rail", `${m.depthBottom} vs ${m.railBottom}`);
+      t.ok(m.primaryBottom <= m.inner, "Continue is on screen", `${m.primaryBottom} vs ${m.inner}`);
+      t.note("fit", `${m.scroll}/${m.client}`);
+      await copyChecks(t, page, "Screen 3 depth open");
+      await shot("s3-depth-open");
+    });
+  }
+}
+
+// Escape: closes a part's actions and goes back to what opened them; cancels a placement from the tray, from Cancel
+// and from the switch; and never flips the switch.
+gate("escape-everywhere", { query: "?review=1", reduced: true }, async ({ t, d, page }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  const focusOf = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      return a?.classList.contains("l4-slot") ? `slot:${a.dataset.part}` : a?.dataset.hole ? `hole:${a.dataset.hole}` : a?.dataset.action ? `action:${a.dataset.action}` : (a?.tagName ?? "none");
+    });
+  const key = async (k) => {
+    await page.keyboard.press(k);
+    await d.settle(80);
+  };
+  const slot = page.locator('.l4-seated-slot[data-part="resistor"]');
+  // Opened from the dock slot with the keyboard: Escape inside the actions returns to that slot.
+  await slot.focus();
+  await key("Enter");
+  let s = await d.snap();
+  t.eq([s.menu?.part, await focusOf(), s.seatedSlots.resistor.open], ["resistor", "action:move-a", "true"], "Enter on the seated resistor's slot opens its actions and focuses the first");
+  await key("Escape");
+  s = await d.snap();
+  t.eq([s.menu, await focusOf(), s.seatedSlots.resistor.open, s.seated], [null, "slot:resistor", "false", ["resistor"]], "Escape inside the actions closes them and returns focus to the slot that opened them");
+  // Escape on the expanded slot itself closes them too.
+  await key("Enter");
+  await slot.focus();
+  t.eq((await d.snap()).menu?.part, "resistor", "the actions are open with focus back on the slot");
+  await key("Escape");
+  s = await d.snap();
+  t.eq([s.menu, await focusOf()], [null, "slot:resistor"], "Escape on the expanded slot closes the actions; focus stays on the slot");
+  // Opened from a hole: Escape returns to that hole.
+  await page.locator('[data-hole="a3"]').focus();
+  await key("Enter");
+  t.eq([(await d.snap()).menu?.part, await focusOf()], ["resistor", "action:move-a"], "Enter on the resistor's leg at a3 opens its actions");
+  await key("Escape");
+  s = await d.snap();
+  t.eq([s.menu, await focusOf(), s.seated], [null, "hole:a3", ["resistor"]], "Escape closes them and returns focus to a3");
+  // A part in hand: Escape cancels from the part's own slot, from Cancel placement and from the switch.
+  const take = async () => {
+    await page.locator('.l4-tray[data-part="led"]').focus();
+    await key("Enter");
+    const now = await d.snap();
+    t.eq([now.placing?.part, now.slots[1]], ["led", "led:hand"], "the LED is in hand");
+  };
+  for (const [where, selector, back] of [["the LED's own dock slot", '.l4-slot[data-part="led"]', "slot:led"], ["Cancel placement", '[data-action="cancel-place"]', null], ["the switch", '[data-action="switch"]', "action:switch"], ["another tray part", '.l4-tray[data-part="jumper1"]', "slot:jumper1"]]) {
+    await take();
+    await page.locator(selector).focus();
+    await key("Escape");
+    s = await d.snap();
+    t.eq([s.placing, s.inHand, s.tray, s.sw.on, s.seated], [null, 0, ["led", "jumper1"], false, ["resistor"]], `Escape on ${where} puts the LED back on the tray; the switch stays off and nothing else changes`);
+    const f = await focusOf();
+    if (back) t.eq(f, back, `Escape on ${where}: focus stays there`);
+    else t.ok(f.startsWith("hole:"), `Escape on ${where} (which goes away): focus moves to the hole grid`, f);
+  }
+  // One leg down, then Escape from the grid: the whole placement is cancelled.
+  await take();
+  await key("ArrowDown");
+  await key("ArrowDown");
+  await key("Enter");
+  t.eq((await d.snap()).inHand, 1, "one LED leg is down");
+  await key("Escape");
+  s = await d.snap();
+  t.eq([s.placing, s.inHand, s.tray], [null, 0, ["led", "jumper1"]], "Escape on the grid with one leg down cancels the placement");
+  // Nothing open, nothing in hand: Escape changes nothing.
+  await page.locator('[data-action="switch"]').focus();
+  const was = JSON.stringify(await d.snap());
+  await key("Escape");
+  t.eq(JSON.stringify(await d.snap()), was, "Escape on the switch with nothing open changes nothing");
+});
+
+// The smaller repairs: state marks at 3:1 in normal colours, the QA skip button at 44 px, the battery rail name out
+// of the way of More help's rail outlines, LED sign halos, and the locked next lesson named once.
+for (const [setup, seed] of SETUPS.slice(0, 2)) {
+  gate(`fifth-minor-${setup}`, { query: "?review=1", reduced: true, seed, timeout: 300000 }, async ({ t, d, page, shot }) => {
+    const skip = await page.evaluate(() => {
+      const b = document.querySelector(".il-skip").getBoundingClientRect();
+      return [b.width, b.height];
+    });
+    t.ok(skip[1] >= 44 && skip[0] >= 44, "the Next page button is at least 44 px each way", JSON.stringify(skip));
+    await d.skipTo("s5");
+    const b = await d.board();
+    t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+    const side = b.P === "y" ? "right" : "left";
+    const behind = () =>
+      page.evaluate(() => {
+        const painted = (start) => {
+          for (let n = start; n; n = n.parentElement) {
+            const bg = getComputedStyle(n).backgroundColor;
+            if (bg !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(bg)) return bg;
+          }
+          return "rgb(255, 255, 255)";
+        };
+        const chip = document.querySelector('[data-chip="power"]');
+        const pill = document.querySelector(".il-pill");
+        const dot = pill.querySelector(".il-pill-dot");
+        return { chip: { border: getComputedStyle(chip).borderTopColor, on: painted(chip.parentElement), fill: getComputedStyle(chip).backgroundColor }, dot: { lit: pill.dataset.lit ?? null, border: getComputedStyle(dot).borderTopColor, on: painted(pill) } };
+      });
+    let m = await behind();
+    let r = ratio(rgbOf(m.chip.border).rgb, rgbOf(m.chip.on).rgb);
+    t.ok(r >= 3, `the ${side} power chip's border has 3:1 against the bar it sits on`, `${r.toFixed(2)}:1 ${JSON.stringify(m.chip)}`);
+    t.note("power chip", { ...m.chip, ratio: Number(r.toFixed(2)) });
+    // More help's rail outlines: the battery pair's name steps aside; the other ways of telling the pair stay.
+    await d.act("hint");
+    let s = await d.snap();
+    t.eq(s.railNames[side]?.powered, "true", "after hint 1 the battery rails are named on the board");
+    await d.act("hint");
+    await d.place("jumper1", `${b.P}${b.r[0]}`, `${b.M}${b.r[0]}`);
+    s = await d.snap();
+    t.eq([s.hintAbout, s.hintCues.filter((c) => c === "rail:").length, s.railNames[side] ?? null], ["short", 2, null], "More help outlines the battery rails: their name on the board steps aside");
+    t.eq([s.powerChip, s.railsPowered.length >= 2, s.ferrules.length], [{ side, text: L(side === "right" ? "l4.canvas.rightRailsPowered" : "l4.canvas.leftRailsPowered") }, true, 2], "the power chip, the heavy stripes and the lead ferrules still say which pair has the battery");
+    await shot("hint2-rails-name-aside");
+    await d.menu(`${b.P}${b.r[0]}`, "remove");
+    s = await d.snap();
+    t.eq([s.hintAbout, s.railNames[side]?.powered], ["switch", "true"], "the short lifted: the outlines go and the name comes back");
+    // A seated LED's signs have a board-coloured halo.
+    await d.solve();
+    const marks = await page.evaluate(() => [...document.querySelectorAll('[data-seated="led"] .l4-led-mark')].map((e) => ({ text: e.textContent.trim(), stroke: getComputedStyle(e).stroke, width: parseFloat(getComputedStyle(e).strokeWidth), order: getComputedStyle(e).paintOrder })));
+    t.eq(marks.map((x) => x.text), [L("l4.canvas.symbolPlus"), L("l4.canvas.symbolMinus")], "the seated LED shows its plus and minus signs");
+    t.ok(marks.every((x) => x.stroke !== "none" && x.width >= 3 && x.order.startsWith("stroke")), "each sign has a halo painted under it", JSON.stringify(marks));
+    m = await behind();
+    r = ratio(rgbOf(m.dot.border).rgb, rgbOf(m.dot.on).rgb);
+    t.ok(m.dot.lit === "true" && r >= 3, "lit: the status dot's rim has 3:1 against the pill", `${r.toFixed(2)}:1 ${JSON.stringify(m.dot)}`);
+    t.note("lit dot", { ...m.dot, ratio: Number(r.toFixed(2)) });
+    const next = await page.evaluate(() => {
+      const e = document.querySelector('[data-action="coming-soon"]');
+      return e ? { label: e.getAttribute("aria-label"), described: e.getAttribute("aria-description"), disabled: e.getAttribute("aria-disabled"), text: e.textContent.trim() } : null;
+    });
+    t.eq(next, { label: L("l4.runner.nextLockedAria"), described: null, disabled: "true", text: L("l4.runner.nextComingSoon") }, "the locked next lesson is named once, as locked, with no second description");
+    await shot("solved");
+  });
+}
 
 // ── Full playthroughs ─────────────────────────────────────────────────────────
 

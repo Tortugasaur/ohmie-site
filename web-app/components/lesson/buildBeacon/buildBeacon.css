@@ -178,8 +178,8 @@
 .l4-root[data-layout="stacked"] .l4-slot .l4-glyph { max-width: calc(100cqw * 26 / var(--l4-w)); }
 
 /* Narrow and zoomed windows (under 960 px wide: 1280 px at 200 % zoom and beyond). One column: the bench, then the
-   rail, and the page scrolls. The stage is a two-dimensional board, so it keeps at least nine tenths of its full
-   size (holes about 40 px, control words about 12 px) and the bench scrolls sideways when the window is narrower
+   rail, and the page scrolls. The stage is a two-dimensional board, so it keeps at least 92 % of its full
+   size (holes above 40 px, the smallest control words above 10.5 px) and the bench scrolls sideways when the window is narrower
    than that. Nothing overlaps the rail, and the top bar wraps rather than clipping its name or its buttons. */
 @media (max-width: 959px) {
   .l4-root.il5-root .sio-main { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
@@ -188,7 +188,7 @@
   .l4-root .l4-bench-top, .l4-root[data-layout="stacked"] .l4-bench-top { height: auto; min-height: 40px; padding: 4px 8px; flex-wrap: wrap; row-gap: 4px; }
   .l4-root .l4-bench-top .il-chips { flex-wrap: wrap; justify-content: flex-start; }
   .l4-root .il-stage-wrap { flex: none; container-type: normal; display: block; overflow-x: auto; overflow-y: hidden; }
-  .l4-root .l4-stage { width: 100%; min-width: calc(var(--l4-w) * 0.9px); }
+  .l4-root .l4-stage { width: 100%; min-width: calc(var(--l4-w) * 0.92px); }
   .l4-root .sio-chrome { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 8px; gap: 8px; }
   .l4-root .sio-progress { min-width: 96px; }
   .l4-root .sio-rail { min-height: auto; }
