@@ -70,6 +70,10 @@
 //   s5-partial-series-*, s5-parallel-resistor-hint   an LED across the far rails behind its resistor finished with
 //                 two jumpers (+30 unhinted, +25 hinted, no cue on the resistor); a resistor beside the LED is still
 //                 sent in line, and following the hint lights with no cutoff
+//   s4-tapped-*, s5-tapped-*, s4-row-line-rail-leg   a resistor-LED junction on a battery rail (straight or by a
+//                 jumper, plus or minus, LED either way, either seating order, all three setups) gets the resistor
+//                 chip, line and Hint 2 with no cue at rest and no rails or switch advice; the row line never sends
+//                 the jumper into a rail
 //   carry-clear-*, covered-short-hint2-*   painted sign discs 2 px or more from the board's rounded face, the stage,
 //                 the fort clip and the printed signs; neutral stripes and no disc during a short through the fed
 //                 rails; a Hint 2 ring under the clip clear of the clip, its flush feet and the rail outlines
@@ -5182,6 +5186,72 @@ for (const size of [{ width: 1280, height: 640 }, { width: 1024, height: 768 }])
     });
   }
 }
+
+// ── Seventh repair (e6333, e6339, e6345) ──────────────────────────────────────
+
+// A resistor-LED junction tied to a battery rail (straight, or through a jumper) is not a loop to move to the battery
+// rails: Screen 4 keeps the resistor chip with the switch off and on and says the resistor line once on, with no cue
+// at rest; Screen 5's More help is the resistor line with the resistor alone marked. Nothing trips.
+const TAPPED = [
+  ["plus-jumper", ["y5", "j5"], ["i5", "z7"], ["w7", "h5"]],
+  ["minus-jumper", ["j7", "z7"], ["y5", "i7"], ["x8", "h7"]],
+  ["direct-plus", ["w6", "y6"], ["w5", "z5"], null],
+  ["direct-minus", ["x6", "z6"], ["y5", "x5"], null],
+];
+const MIRROR_COL = Object.fromEntries([..."wxabcdefghijyz"].map((c) => [c, { w: "y", x: "z", y: "w", z: "x" }[c] ?? "jihgfedcba"["abcdefghij".indexOf(c)]]));
+for (const [tag, res, led, jumper] of TAPPED) {
+  for (const flip of [false, true]) {
+    gate(`s4-tapped-${tag}${flip ? "-flipped" : ""}`, { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+      await s4Bare(d);
+      // Either seating order: the flipped boards seat the jumper and LED before the resistor.
+      const parts = [["resistor", ...res], ["led", ...(flip ? [led[1], led[0]] : led)], ...(jumper ? [["jumper1", ...jumper]] : [])];
+      for (const p of flip ? [...parts].reverse() : parts) await d.place(...p);
+      let s = await d.snap();
+      t.eq([s.sw.on, s.prompt, s.s4line, s.cues, s.hintCues], [false, L("l4.s4.promptKeepResistor"), null, [], []], "switch off: the resistor chip, no line, no cue at rest");
+      await d.act("switch");
+      s = await d.snap();
+      t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark, s.ledLit, s.cues], [L("l4.s4.promptKeepResistor"), L("l4.s4.wrongResistorUnseated"), "dark", false, "false", []], "switch on: the resistor chip and line, dark, no cutoff, no cue");
+      t.has(s.live, L("l4.s4.wrongResistorUnseated"), "the resistor line is said");
+      t.lacks(s.rail + s.live, [L("l4.s4.promptPoweredRails"), L("l4.s4.wrongUnpoweredRails"), L("l4.s4.wrongUnpoweredReturn"), L("l4.s4.promptSwitchOn")], "nothing sends this board to the battery rails or the switch");
+      await shot("advice");
+    });
+  }
+  for (const [setup, seed] of SETUPS) {
+    gate(`s5-tapped-${tag}-${setup}`, { query: "?review=1", reduced: true, seed }, async ({ t, d, shot }) => {
+      await d.skipTo("s5");
+      const b = await d.board();
+      t.eq(b.variant, setup, `this seed deals the ${setup} setup`);
+      const at = (h) => `${setup === "rightPower" ? MIRROR_COL[h[0]] : h[0]}${Number(h.slice(1)) + (setup === "covered" ? 2 : 0)}`;
+      await d.act("hint");
+      await d.act("hint");
+      await d.place("resistor", ...res.map(at));
+      await d.place("led", ...led.map(at));
+      if (jumper) await d.place("jumper1", ...jumper.map(at));
+      const want = [L("l4.s5.hint2Unprotected"), "unprotected", ["part:resistor"]];
+      let s = await d.snap();
+      t.eq([s.sw.on, s.hint?.text, s.hintAbout, s.hintCues], [false, ...want], "switch off: More help is the resistor line, the resistor alone marked (no rails, no switch)");
+      await d.setSwitch(true);
+      s = await d.snap();
+      t.eq([s.hint?.text, s.hintAbout, s.hintCues, s.benchState, s.cutoffMark, s.solved], [...want, "dark", false, null], "switch on: the same, dark, no cutoff, no credit");
+      t.lacks(s.rail + s.live, [L("l4.s5.hint2UnpoweredRails")], "nothing calls it a loop on the unpowered rails");
+      await shot("hint-2");
+    });
+  }
+}
+// Fable F2: the row line never sends the jumper into a rail. The chip stays, and its move lights.
+gate("s4-row-line-rail-leg", { query: "?review=1", reduced: true }, async ({ t, d }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.place("led", "y5", "x5");
+  await d.place("jumper1", "w7", "e7");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.prompt, s.s4line, s.benchState, s.cutoffMark], [L("l4.s4.promptConnectResistorStrip"), L("l4.s4.wrongOpenLoop"), "dark", false], "starter resistor, LED y5 to the minus rail, jumper w7-e7, switch on: the strip chip and the open-loop line, not the row line");
+  await d.menu("y5", "move-a");
+  await d.hole("c3");
+  s = await d.snap();
+  t.eq([s.ledLit, s.cutoffMark, s.primary.ready], ["true", false, true], "the chip's move, longer leg to row 3, lights with no cutoff");
+});
 
 // ── Run ───────────────────────────────────────────────────────────────────────
 
