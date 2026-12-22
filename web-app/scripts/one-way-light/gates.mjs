@@ -143,32 +143,21 @@ const setDraws = (setups) => {
   if (setups.length !== MARKERS || !LED_PATTERNS.includes(pattern)) throw new Error(`a deal needs three markers in a mixed LED pattern, got ${pattern}`);
   return [(LED_PATTERNS.indexOf(pattern) + 0.5) / LED_PATTERNS.length, ...setups.map((m) => (m.open === "plus" ? 0.25 : 0.75))];
 };
-// TODO(three markers): the gates below still say "pair" for a set; PAIR_IDS and PAIRS are the sets until they are reworded.
-const PAIR_IDS = SET_IDS;
-const PAIRS = SETS;
 const WAYS = ["forward", "reversed"];
-/** A marker as dealt: its one open clip and the way its LED sits. */
-const PF = { open: "plus", led: "forward" };
-const PR = { open: "plus", led: "reversed" };
-const MF = { open: "minus", led: "forward" };
-const MR = { open: "minus", led: "reversed" };
-const SETUPS = [PF, PR, MF, MR];
 const setupName = (m) => `${m.open} clip open, LED ${m.led}`;
-/** Six benches that show every rotation with both clip sides and both LED ways: one deal per pair. */
-const SIX = [
-  ["rightBottom", [MR, PF]],
-  ["rightTop", [PF, MR]],
-  ["bottomTop", [MF, PR]],
+/** Three deals, one per set, that put every rotation on the bench with both LED ways and both clip sides. */
+const TOUR = [
+  ["rightBottomTop", setSetups("RFR", ["minus", "plus", "plus"])],
+  ["bottomTopRight", setSetups("RFF", ["minus", "minus", "plus"])],
+  ["topRightBottom", setSetups("FRF", ["plus", "plus", "minus"])],
 ];
-/** The values the page's deal draws, in its own order (lesson.ts dealAttempt: pick = floor(random() * n)). Only the
- * gates feed these in; the lesson itself draws from Math.random. */
-const setupDraws = (m) => [m.open === "plus" ? 0.25 : 0.75, m.led === "forward" ? 0.25 : 0.75];
-/** The draw that picks `pair` when the deal chooses from `pool` and never repeats `last`. */
-const pairDraw = (pair, last, pool = PAIR_IDS) => {
+/** The draw that picks `set` when the deal chooses from `pool` and never repeats `last` (lesson.ts dealAttempt:
+ * pick = floor(random() * n)). Only the gates feed draws in; the lesson itself draws from Math.random. */
+const setDraw = (set, last, pool = SET_IDS) => {
   const choices = pool.filter((id) => id !== last);
   const list = choices.length ? choices : pool;
-  if (!list.includes(pair)) throw new Error(`${pair} cannot be dealt after ${last} from ${pool.join(",")}`);
-  return (list.indexOf(pair) + 0.5) / list.length;
+  if (!list.includes(set)) throw new Error(`${set} cannot be dealt after ${last} from ${pool.join(",")}`);
+  return (list.indexOf(set) + 0.5) / list.length;
 };
 const MARKER = (n) => fill(L("l3.s5.markerProgress"), { current: String(n), total: String(MARKERS) });
 /** The one line a lit marker shows before the last: where the learner goes next. */
@@ -539,14 +528,15 @@ function driver(page, { reduced = false } = {}) {
     const s = await snap();
     return { plus: s.plus, open: s.open, way: s.way, marker: Number(s.marker?.n), id: `${s.plus}-${s.open.join("+") || "closed"}-${s.way}` };
   };
-  /** Press the solved screen's next-pair button with the deal forced: deal `i` of SIX. The pair draw depends on what
-   * the page can still deal: unseen pairs only, or all three once +30 is earned. */
-  const dealSix = async (i, { mastered = false } = {}) => {
-    const [pair, [m1, m2]] = SIX[i];
-    await force(m1, m2, pairDraw(pair, SIX[i - 1][0], mastered ? PAIR_IDS : PAIR_IDS.slice(i)));
+  /** Press the solved screen's next-set button with the deal forced. */
+  const dealSet = async (setups, draw) => {
+    await force(setups, draw);
     await act("deal");
     await settle(80);
   };
+  /** Deal `i` of TOUR from the solved screen. The set draw depends on what the page can still deal: unseen sets
+   * only, or all three once +30 is earned. */
+  const dealTour = (i, { mastered = false } = {}) => dealSet(TOUR[i][1], setDraw(TOUR[i][0], TOUR[i - 1][0], mastered ? SET_IDS : SET_IDS.slice(i)));
   /** Light the marker on Screen 5's bench the right way from where it stands: clips closed, LED forward, and the
    * switch on last, so a bench that is still off passes its first power test. */
   const solve = async () => {
@@ -556,9 +546,9 @@ function driver(page, { reduced = false } = {}) {
     if (!before.sw) await sw();
     return before;
   };
-  /** Light every marker left in the pair the right way. Returns the pair's name, read from where battery plus sat on
+  /** Light every marker left in the set the right way. Returns the set's name, read from where battery plus sat on
    * each marker, when it was played from marker 1. */
-  const solvePair = async () => {
+  const solveSet = async () => {
     const sides = [(await snap()).plus];
     await solve();
     while ((await snap()).nextMarker) {
@@ -567,7 +557,7 @@ function driver(page, { reduced = false } = {}) {
       sides.push((await snap()).plus);
       await solve();
     }
-    return PAIR_IDS.find((id) => PAIRS[id].join() === sides.join()) ?? sides.join("+");
+    return SET_IDS.find((id) => SETS[id].join() === sides.join()) ?? sides.join("+");
   };
   const tabTo = async (selector, max = 70) => {
     for (let i = 0; i < max; i += 1) {
@@ -576,7 +566,7 @@ function driver(page, { reduced = false } = {}) {
     }
     return false;
   };
-  return { settle, snap, poke, waitScreen, reload, sw, lamp, flipBulb, flip, clip, clue, primary, act, pick, sameTick, passS1, toS2Test, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, solve, solvePair, tabTo, force, forceUsed, bench, dealSix };
+  return { settle, snap, poke, waitScreen, reload, sw, lamp, flipBulb, flip, clip, clue, primary, act, pick, sameTick, passS1, toS2Test, passS2, passS3, profCheck, passS4, toS2, toS3, toS4, toS5, solve, solveSet, tabTo, force, forceUsed, bench, dealSet, dealTour };
 }
 
 async function runGate(browser, g) {
@@ -1572,17 +1562,17 @@ async function dealtAs(t, d, where, plus, setup) {
 }
 
 gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
-  await d.toS5({ deal: SIX[0][1] });
+  await d.toS5({ deal: TOUR[0][1] });
   let s = await d.snap();
   t.eq(s.live, L("l3.s5.entryLive"), "Screen 5 entry line");
   const shown = [];
-  for (let i = 0; i < SIX.length; i += 1) {
-    const [pair, setups] = SIX[i];
-    if (i > 0) await d.dealSix(i);
-    for (const n of [1, 2]) {
+  for (let i = 0; i < TOUR.length; i += 1) {
+    const [set, setups] = TOUR[i];
+    if (i > 0) await d.dealTour(i);
+    for (let n = 1; n <= MARKERS; n += 1) {
       const setup = setups[n - 1];
-      const plus = PAIRS[pair][n - 1];
-      const where = `${pair} marker ${n} (${setupName(setup)})`;
+      const plus = SETS[set][n - 1];
+      const where = `${set} marker ${n} (${setupName(setup)})`;
       const other = setup.open === "plus" ? "minus" : "plus";
       shown.push(`${plus}:${setup.open}:${setup.led}`);
       await dealtAs(t, d, where, plus, setup);
@@ -1590,12 +1580,12 @@ gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
       const first = await rendered(page);
       noCue(t, s, `${where} on entry`);
       t.eq([s.sw, s.lit, s.pill, s.observation, s.prompt], [false, false, L("l3.status.lightOff"), L("l3.s5.neutralInitial"), L("l3.s5.prompt")], `${where}: switch off, dark, the neutral line`);
-      t.eq(s.marker, { n: String(n), text: MARKER(n) }, `${where}: marker ${n} of 2 in the rail`);
+      t.eq(s.marker, { n: String(n), text: MARKER(n) }, `${where}: marker ${n} of ${MARKERS} in the rail`);
       t.has(s.stageLabel, `${MARKER(n)}.`, `${where}: the stage name says which marker`);
       t.eq(first.glyphs.replace(/AA/g, ""), "+−+−+−", `${where}: only + and − marks, and AA on the cells`);
       capsuleCheck(t, s, where);
       await positionChecks(t, page, d, `${where} as dealt`);
-      await shot(`${pair}-m${n}-dealt`);
+      await shot(`${set}-m${n}-dealt`);
       // The switch is off, so no flip can light it: flip twice and read every line against the drawing.
       for (let k = 0; k < 2; k += 1) {
         await d.flip();
@@ -1622,7 +1612,7 @@ gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
       t.eq([s.live, s.clipNames[other]], [fill(L("l3.clip.liveOpenedStillDark"), { clip: S5_CLIP[other] }), s5ClipLabel(other, false)], `${where}: opening the other clip on a dark LED remains dark`);
       await positionChecks(t, page, d, `${where} with both clips open`);
       noCue(t, s, `${where} with both clips open`);
-      if (n === 1) await shot(`${pair}-m${n}-both-open`);
+      if (n === 1) await shot(`${set}-m${n}-both-open`);
       await d.clip(other);
       await d.sw();
       s = await d.snap();
@@ -1633,23 +1623,27 @@ gate("s5-positions", { timeout: 540000 }, async ({ t, d, page, shot }) => {
       t.eq([s.lit, s.live.startsWith(L("l3.s5.liveSwitchOnLit")), lit.long], [true, true, lit.clamp], `${where}: clips closed, the longer leg at the plus clamp, switch on: lit`);
       capsuleCheck(t, s, `${where} lit`);
       rayCheck(t, s, `${where} lit`);
-      if (n === 1) {
-        await marker1Lit(t, d, where);
-        await shot(`${pair}-m1-lit`);
+      if (n < MARKERS) {
+        await marker1Lit(t, d, where, n);
+        await shot(`${set}-m${n}-lit`);
         await d.act("next-marker");
         await d.settle(80);
         s = await d.snap();
-        t.eq([s.live, s.focus, s.marker], [`${MARKER(2)}. ${L("l3.s5.neutralInitial")}`, "owl-heading", { n: "2", text: MARKER(2) }], `${pair}: Next marker: marker 2 of 2, announced, focus on the heading`);
+        t.eq([s.live, s.focus, s.marker], [`${MARKER(n + 1)}. ${L("l3.s5.neutralInitial")}`, "owl-heading", { n: String(n + 1), text: MARKER(n + 1) }], `${set}: Next marker: marker ${n + 1} of ${MARKERS}, announced, focus on the heading`);
       } else {
-        // Every bench here had a dark test, so the pair is a recovery: +25, never +30.
-        t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], `${where}: both markers lit after dark tests is a recovery, +25`);
+        // Every bench here had a dark test, so the set is a recovery: +25, never +30.
+        t.eq([s.solved?.outcome, s.results], ["recovered", [L("l3.s5.xpRecovered")]], `${where}: all three markers lit after dark tests is a recovery, +25`);
         t.eq([s.doorway, s.teaser, s.rays, s.upnext], [true, true, 7, L("l3.s5.nextMystery")], `${where}: lit doorway, the loose-clip teaser and the breadboard line`);
         t.eq(s.comingSoon, { disabled: "true", text: L("l3.runner.nextComingSoon"), description: null }, `${where}: the next lesson is locked (aria-disabled), named once, with no description repeating the name`);
-        await shot(`${pair}-m2-lit`);
+        await shot(`${set}-m${MARKERS}-lit`);
       }
     }
   }
-  t.eq([new Set(shown.map((b) => b.split(":")[0])).size, new Set(shown.map((b) => b.slice(b.indexOf(":") + 1))).size], [3, 4], `three rotations and all four setups were on the bench (${shown.join(", ")})`);
+  t.eq([new Set(shown.map((b) => b.split(":")[0])).size, new Set(shown.map((b) => b.slice(b.indexOf(":") + 1))).size, shown.length], [3, 4, 9], `three rotations and all four setups were on the nine benches (${shown.join(", ")})`);
+  for (const side of ["right", "bottom", "top"]) {
+    const here = shown.filter((b) => b.startsWith(`${side}:`));
+    t.eq([new Set(here.map((b) => b.split(":")[1])).size, new Set(here.map((b) => b.split(":")[2])).size], [2, 2], `battery plus on the ${side} was shown with either clip open and the LED either way (${here.join(", ")})`);
+  }
 });
 
 gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
@@ -1694,12 +1688,12 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   await d.act("deal");
   s = await d.snap();
   t.eq([s.text, s.solved, s.sw, s.marker?.n], [L("l3.s5.replayTextPracticeMastered"), null, false, "1"], "after mastery every deal is practice, and starts off on marker 1");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredNoHint") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice without hints: no new XP, best kept");
   await d.act("deal");
   await d.act("hint");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredAssisted") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "practice with a hint: still practice, best not lowered");
   // Replay from start keeps the session's mastery: the next Screen 5 is practice.
@@ -1709,7 +1703,7 @@ gate("s5-unaided-then-practice", {}, async ({ t, d, shot }) => {
   await d.toS5();
   s = await d.snap();
   t.eq(s.text, L("l3.s5.replayTextPracticeMastered"), "after a replay the pair is practice");
-  await d.solvePair();
+  await d.solveSet();
   t.eq((await d.snap()).solved?.outcome, "practice", "a repeat after mastery never pays again");
 });
 
@@ -1772,7 +1766,7 @@ gate("s5-mastery-negatives", { timeout: 540000 }, async ({ t, d, shot }) => {
 
   // Pair 2 (fresh), the habit "close the open clip, turn the LED, switch on" on both markers: it fits a reversed LED
   // only, and this pair has one of each.
-  await d.force(PF, MR, pairDraw("rightTop", "rightBottom", ["rightTop", "bottomTop"]));
+  await d.force(PF, MR, setDraw("rightTop", "rightBottom", ["rightTop", "bottomTop"]));
   await d.act("deal");
   await d.settle(80);
   let s = await d.snap();
@@ -1786,7 +1780,7 @@ gate("s5-mastery-negatives", { timeout: 540000 }, async ({ t, d, shot }) => {
 
   // Pair 3 (fresh), the habit "close the open clip and switch on": it fits a forward LED only. The dark test is on
   // the marker where it does not fit, and many more changes and tests afterwards never clear it.
-  await d.force(PR, MF, pairDraw("bottomTop", "rightTop", ["bottomTop"]));
+  await d.force(PR, MF, setDraw("bottomTop", "rightTop", ["bottomTop"]));
   await d.act("deal");
   await d.settle(80);
   await dealtAs(t, d, "pair 3 marker 1", "bottom", PR);
@@ -1801,13 +1795,13 @@ gate("s5-mastery-negatives", { timeout: 540000 }, async ({ t, d, shot }) => {
   await d.settle(80);
   s = await d.snap();
   t.eq([s.text, s.sw], [L("l3.s5.replayTextPractice"), false], "after three pairs the next deal is practice");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly"), L("l3.s5.bestRecovered")], L("l3.s5.practiceAnotherBtn")], "a clean practice pair pays nothing and keeps the +25 (retry) best");
   await d.act("restart");
   await d.toS5();
   t.eq((await d.snap()).text, L("l3.s5.replayTextPractice"), "Replay from start cannot bring a seen pair back as a fresh one");
-  await d.solvePair();
+  await d.solveSet();
   t.eq((await d.snap()).solved?.outcome, "practice", "after replay a clean pair is still practice");
 
   // A new session: a dark test on marker 2 only.
@@ -1864,7 +1858,7 @@ gate("s5-hint-latch", { query: "?review=1" }, async ({ t, d, shot }) => {
   await d.toS5();
   s = await d.snap();
   t.eq([s.text, s.hint, s.rings, s.sw, s.hintBtn], [L("l3.s5.replayTextFresh"), null, [], false, L("l3.s5.showHintBtn")], "the unseen set starts off with no hint and no ring");
-  const second = await d.solvePair();
+  const second = await d.solveSet();
   t.ok(SET_IDS.slice(1).includes(second), "after the skip and a replay a different, unseen set is dealt", second);
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the unseen set, three markers lit first try without hints: unaided, +30");
@@ -1879,7 +1873,7 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, shot 
   }
   s = await d.snap();
   noCue(t, s, "skipped run on entry");
-  t.eq(await d.solvePair(), SET_IDS[0], `the session's first set is ${SET_IDS[0]}, all three markers lit`);
+  t.eq(await d.solveSet(), SET_IDS[0], `the session's first set is ${SET_IDS[0]}, all three markers lit`);
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal, s.restart, s.skip], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolved") }, [L("l3.s5.xpSkipped")], null, true, false], "a solve after skipped screens: 0 XP, replay only");
   await shot("s5-skipped-solved");
@@ -1900,136 +1894,201 @@ gate("s5-skipped", { query: "?review=1", timeout: 420000 }, async ({ t, d, shot 
   await d.act("restart");
   await d.toS5();
   s = await d.snap();
-  const third = await d.solvePair();
+  const third = await d.solveSet();
   t.ok(SET_IDS.slice(1).includes(third) && third !== second, "the third set is the one not seen yet", `${second} then ${third}`);
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "a full run on the last unseen set, three markers lit by their first test, still earns unaided +30");
 });
 
-// Leo's matrix (e6179): 3 rotations x 4 clip-side combinations x FF / FR / RF / RR = 48 deals, 16 per rotation. Each
-// deal is fed to the page by the gate (the lesson itself draws from Math.random), in a session of its own, twice:
-//   clean   the bench arrives as dealt (rotation, open clip, LED way, names and position lines against the drawing),
-//           marker 2 arrives as dealt after marker 1 was hinted at, edited and lit, and reading both LEDs earns +30
-//   blind   Astra's shortcut (e6170: switch off, close the minus clip if it is open, otherwise turn the LED; then
-//           power) earns +30 on exactly 1 of the 4 polarity combinations of every layout, and +25 on the other three
-for (const pair of PAIR_IDS) {
-  gate(`s5-matrix-${pair}`, { reduced: true, timeout: 900000 }, async ({ t, d, page, shot }) => {
-    /** A session on Screen 5 with this pair dealt as asked, as a pair that can still earn +30. */
-    const session = async (m1, m2) => {
-      if (pair === PAIR_IDS[0]) return d.toS5({ deal: [m1, m2] });
-      // Another pair comes second: the first is lit with a hint (+25), then this one is dealt fresh.
-      await d.toS5({ deal: [MF, MF] });
-      await d.act("hint");
-      await d.solvePair();
-      await d.force(m1, m2, pairDraw(pair, PAIR_IDS[0], PAIR_IDS.slice(1)));
-      await d.act("deal");
-      await d.settle(80);
-    };
-    const unaidedBy = {};
-    let n = 0;
-    for (const o1 of CLIPS)
-      for (const o2 of CLIPS) {
-        const layout = `${o1}+${o2}`;
-        unaidedBy[layout] = [];
-        for (const l1 of WAYS)
-          for (const l2 of WAYS) {
-            const setups = [{ open: o1, led: l1 }, { open: o2, led: l2 }];
-            const combo = `${l1[0]}${l2[0]}`.toUpperCase();
-            const where = `${pair} ${layout} ${combo}`;
-            // Clean: read both LEDs, change things with the switch off, test once per marker.
-            if (n > 0) await d.reload();
-            n += 1;
-            await session(...setups);
-            let s = await d.snap();
-            t.eq([s.text, s.sw, s.hint, s.rings], [L(pair === PAIR_IDS[0] ? "l3.s5.text" : "l3.s5.replayTextFresh"), false, null, []], `${where}: an unseen pair, switch off, no hint`);
-            await dealtAs(t, d, `${where} marker 1`, PAIRS[pair][0], setups[0]);
-            await positionChecks(t, page, d, `${where} marker 1 as dealt`);
-            noCue(t, s, `${where} marker 1`);
-            if (combo === "FR" && layout === "minus+plus") await shot(`${pair}-${layout}-${combo}-m1`);
-            await d.solve();
-            await d.act("next-marker");
-            await d.settle(60);
-            await dealtAs(t, d, `${where} marker 2`, PAIRS[pair][1], setups[1]);
-            await positionChecks(t, page, d, `${where} marker 2 as dealt`);
-            noCue(t, await d.snap(), `${where} marker 2`);
-            await d.solve();
-            s = await d.snap();
-            t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], `${where}: both LEDs read and lit by their first test: unaided, +30`);
+// Leo's deal space (e6317): 3 sets x 6 mixed LED patterns x 8 open-clip triples = 144 deals. Each deal is fed to the
+// page by the gate (the lesson itself draws from Math.random).
+const CLIP_TRIPLES = CLIPS.flatMap((a) => CLIPS.flatMap((b) => CLIPS.map((c) => [a, b, c])));
+const openName = (open) => open.map((c) => (c === "plus" ? "+" : "−")).join("");
+/** Every deal, grouped so that one session can play the same pattern and clips on all three sets in turn. */
+const ALL_DEALS = LED_PATTERNS.flatMap((pattern) => CLIP_TRIPLES.flatMap((open) => SET_IDS.map((set) => ({ set, pattern, open, setups: setSetups(pattern, open), id: `${set} ${pattern} ${openName(open)}` }))));
 
-            // Blind: Astra's shortcut on the same deal.
-            await d.reload();
-            await session(...setups);
-            let dark = 0;
-            for (const m of [1, 2]) {
-              const b = await d.bench();
-              if (b.open.includes("minus")) await d.clip("minus");
-              else await d.flip();
-              await d.sw();
-              s = await d.snap();
-              // The shortcut lights a marker only when its minus clip was open and its LED happened to sit forward.
-              t.eq(s.lit, setups[m - 1].open === "minus" && setups[m - 1].led === "forward", `${where} blind, marker ${m}: the shortcut ${s.lit ? "lights it" : "stays dark"}`);
-              if (!s.lit) {
-                dark += 1;
-                t.eq(s.live, DARK_TEST, `${where} blind, marker ${m}: the dark test gets the neutral line`);
-                await d.sw();
-                await d.solve();
-              }
-              if (m === 1) {
-                await d.act("next-marker");
-                await d.settle(60);
-              }
-            }
-            s = await d.snap();
-            const outcome = dark === 0 ? "unaided" : "recovered";
-            t.eq([s.solved?.outcome, s.results], [outcome, [L(dark === 0 ? "l3.s5.xpUnaided" : "l3.s5.xpRecovered")]], `${where} blind: ${dark} dark test${dark === 1 ? "" : "s"}: ${dark === 0 ? "+30" : "+25, never +30"}`);
-            if (outcome === "unaided") unaidedBy[layout].push(combo);
-          }
-      }
-    // A layout whose minus clips are both open pays the shortcut on FF alone; any plus-open marker never lights by
-    // the shortcut, so those layouts pay it on no combination: never more than 1 of 4.
-    for (const [layout, combos] of Object.entries(unaidedBy)) {
-      t.eq(combos, layout === "minus+minus" ? ["FF"] : [], `${pair} ${layout}: Astra's shortcut as written earns +30 on ${layout === "minus+minus" ? "FF only (1 of 4)" : "no polarity combination"}`);
-      t.ok(combos.length <= 1, `${pair} ${layout}: at most 1 of the 4 polarity combinations pays +30 to the shortcut`, combos.join(","));
+/** Play the set on the bench by reading it: every marker arrives as dealt, says nothing about what is wrong, and is
+ * put right with the switch off and tested once. `hintOn` asks for the first hint on that marker before the fix. */
+async function playRead(t, d, page, where, set, setups, hintOn = null) {
+  for (let n = 1; n <= MARKERS; n += 1) {
+    const at = `${where} marker ${n}`;
+    await dealtAs(t, d, at, SETS[set][n - 1], setups[n - 1]);
+    await positionChecks(t, page, d, `${at} as dealt`);
+    let s = await d.snap();
+    noCue(t, s, at);
+    t.eq([s.sw, s.lit, s.hint, s.rings, s.marker], [false, false, null, [], { n: String(n), text: MARKER(n) }], `${at}: switch off, dark, no hint line and no ring before a hint is asked for`);
+    if (hintOn === n) {
+      await d.act("hint");
+      s = await d.snap();
+      t.eq([s.hint?.level, s.hint?.text], ["1", L("l3.s5.hint1")], `${at}: the first hint, asked for`);
     }
-    t.note("unaidedByLayout", unaidedBy);
+    await d.solve();
+    s = await d.snap();
+    if (n < MARKERS) {
+      t.eq([s.lit, s.markerDone, s.solved, s.results], [true, MARKER_DONE(n), null, []], `${at}: lit by its first test; the way on, no result and no XP yet`);
+      await d.act("next-marker");
+      await d.settle(60);
+    }
+  }
+  return d.snap();
+}
+
+// The three-marker deal matrix: every one of the 144 deals in a session of its own, read and lit by first tests on a
+// set the session has not seen: unaided, +30. Sets 2 and 3 can only be dealt after another set, so those sessions
+// first play the same pattern and clips on the sets before, with one hint each: assisted, +25, and the next set is
+// still fresh.
+for (const set of SET_IDS)
+  for (const pattern of LED_PATTERNS) {
+    gate(`s5-deals-${set}-${pattern}`, { reduced: true, timeout: 900000 }, async ({ t, d, page, shot }) => {
+      const k = SET_IDS.indexOf(set);
+      const before = k === 0 ? [] : [SET_IDS[0], SET_IDS[k === 1 ? 2 : 1]];
+      let n = 0;
+      for (const open of CLIP_TRIPLES) {
+        const setups = setSetups(pattern, open);
+        const where = `${set} ${pattern} ${openName(open)}`;
+        if (n > 0) await d.reload();
+        n += 1;
+        await d.toS5({ deal: setups });
+        let last = null;
+        for (const [i, earlier] of before.entries()) {
+          if (last) await d.dealSet(setups, setDraw(earlier, last, SET_IDS.filter((id) => id !== SET_IDS[0])));
+          let s = await d.snap();
+          t.eq([s.text, s.marker?.n], [L(last ? "l3.s5.replayTextFresh" : "l3.s5.text"), "1"], `${where}, first on ${earlier}: an unseen set`);
+          const hintOn = ((n + i) % MARKERS) + 1;
+          s = await playRead(t, d, page, `${where}, first on ${earlier} with a hint on marker ${hintOn},`, earlier, setups, hintOn);
+          t.eq([s.solved, s.results, s.deal], [{ outcome: "assisted", line: L("l3.s5.solvedAssisted") }, [L("l3.s5.xpAssisted")], L("l3.s5.tryFreshBtn")], `${where}, first on ${earlier}: one hint on marker ${hintOn} and three first-test lights: assisted, +25, and a fresh set is offered`);
+          last = earlier;
+        }
+        if (last) await d.dealSet(setups, setDraw(set, last, [set]));
+        let s = await d.snap();
+        t.eq([s.text, s.sw, s.hint, s.rings, s.marker?.n], [L(k === 0 ? "l3.s5.text" : "l3.s5.replayTextFresh"), false, null, [], "1"], `${where}: an unseen set, marker 1, switch off, no hint`);
+        if (n === 1) await shot(`${set}-${pattern}-m1`);
+        s = await playRead(t, d, page, where, set, setups);
+        t.eq([s.solved, s.results], [{ outcome: "unaided", line: L("l3.s5.solvedUnaided") }, [L("l3.s5.xpUnaided")]], `${where}: all three LEDs read and lit by their first test: unaided, +30`);
+      }
+      t.eq(n, 8, `${set} ${pattern}: all eight open-clip triples were dealt`);
+    });
+  }
+
+/** Play `deals` with one fixed habit that never reads the LED: on each marker close the open clip, turn the LED when
+ * `turns(bench)` says so, and switch on. A marker the habit leaves dark is then put right, so the set ends lit. Each
+ * deal lands on a set its session has not seen and that can still earn +30: sessions are reused while that holds.
+ * `enter(setups)` starts a session on Screen 5 with the first set dealt. Returns the deals that paid +30. */
+async function habitRun(t, d, name, turns, deals, enter = (setups) => d.toS5({ deal: setups })) {
+  const paid = [];
+  let seen = null;
+  let mastered = false;
+  for (const deal of deals) {
+    const where = `${name}, ${deal.id}`;
+    if (!seen || mastered || seen.includes(deal.set)) {
+      if (seen) await d.reload();
+      mastered = false;
+      if (deal.set === SET_IDS[0]) {
+        await enter(deal.setups);
+        seen = [];
+      } else {
+        // Another set comes second: the first is lit with a hint (+25), then this one is dealt fresh.
+        await enter(deal.setups);
+        await d.act("hint");
+        await d.solveSet();
+        seen = [SET_IDS[0]];
+      }
+    }
+    if (seen.length) await d.dealSet(deal.setups, setDraw(deal.set, seen[seen.length - 1], SET_IDS.filter((id) => !seen.includes(id))));
+    let dark = 0;
+    let s;
+    for (let m = 1; m <= MARKERS; m += 1) {
+      const b = await d.bench();
+      if (m === 1) t.eq([b.plus, b.marker, await d.forceUsed()], [SETS[deal.set][0], 1, true], `${where}: the set was dealt, marker 1`);
+      for (const id of b.open) await d.clip(id);
+      const turned = !!turns(b);
+      if (turned) await d.flip();
+      await d.sw();
+      s = await d.snap();
+      const fits = (deal.setups[m - 1].led === "reversed") === turned;
+      t.eq(s.lit, fits, `${where} marker ${m}: the habit ${fits ? "lights it" : "stays dark"}`);
+      if (!s.lit) {
+        dark += 1;
+        t.eq(s.live, DARK_TEST, `${where} marker ${m}: the dark test gets the neutral line`);
+        await d.sw();
+        await d.solve();
+      }
+      if (m < MARKERS) {
+        await d.act("next-marker");
+        await d.settle(60);
+      }
+    }
+    seen.push(deal.set);
+    s = await d.snap();
+    if (dark === 0) {
+      t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], `${where}: no dark test: +30`);
+      paid.push(deal.id);
+      mastered = true;
+    } else {
+      const exhausted = seen.length === SET_IDS.length;
+      t.eq([s.solved, s.results], [{ outcome: "recovered", line: L(exhausted ? "l3.s5.solvedRecoveredExhausted" : "l3.s5.solvedRecovered") }, [L("l3.s5.xpRecovered")]], `${where}: ${dark} dark test${dark === 1 ? "" : "s"}: +25, never +30`);
+      t.lacks(`${s.rail} ${s.live}`, [L("l3.s5.xpUnaided"), L("l3.s5.solvedUnaided")], `${where}: no unaided line anywhere`);
+    }
+  }
+  return paid;
+}
+
+// Habits that never read the LED, on all 144 deals, each on an unseen set (Leo's design checks, contract 3.2):
+//   never turn it, always turn it          +30 on 0 of 144
+//   turn it by which clip is open          +30 on 18 of 144 (6 per set)
+//   one fixed mixed pattern                +30 on 24 of 144 (8 per set, 1 in 6)
+const HABITS = [
+  { id: "never-flip", name: "never turn the LED", turns: () => false, pays: 0 },
+  { id: "always-flip", name: "always turn the LED", turns: () => true, pays: 0 },
+  { id: "flip-when-plus-open", name: "turn the LED when the plus-side clip is open", turns: (b) => b.open.includes("plus"), pays: 18 },
+  { id: "flip-when-minus-open", name: "turn the LED when the minus-side clip is open", turns: (b) => b.open.includes("minus"), pays: 18 },
+  ...LED_PATTERNS.map((p) => ({ id: `fixed-${p}`, name: `turn the LED by the fixed pattern ${p}`, turns: (b) => p[b.marker - 1] === "R", pays: 24 })),
+];
+for (const habit of HABITS) {
+  gate(`s5-habit-${habit.id}`, { reduced: true, timeout: 1500000 }, async ({ t, d }) => {
+    t.eq([ALL_DEALS.length, new Set(ALL_DEALS.map((x) => x.id)).size], [144, 144], "144 different deals: 3 sets x 6 mixed LED patterns x 8 open-clip triples");
+    const paid = await habitRun(t, d, habit.name, habit.turns, ALL_DEALS);
+    t.eq(paid.length, habit.pays, `${habit.name}: +30 on ${habit.pays} of the 144 deals`);
+    for (const set of SET_IDS) {
+      const here = paid.filter((id) => id.startsWith(`${set} `)).length;
+      t.eq(here, habit.pays / 3, `${habit.name}: +30 on ${habit.pays / 3} of the 48 deals of ${set}, at most 1 in 6`);
+      t.ok(here <= 8, `${habit.name}: never more than 1 in 6 of ${set}`, String(here));
+    }
+    t.note("paid", paid);
   });
 }
 
-// The shortcut widened to any open clip (close whichever clip is open, turn the LED unless the minus clip was open,
-// then power): it sees everything but the LED's polarity, and earns +30 on exactly 1 of the 4 polarity combinations
-// of each clip layout. The same for always turning and never turning the LED.
+// Leo's regression gate (contract 7.3.1): after wrong Screen 2 Predict, Why and Reconcile picks, never turning and
+// always turning the LED across the session's three unseen sets earn +30 on none of them.
 gate("s5-blind-habits", { reduced: true, timeout: 900000 }, async ({ t, d }) => {
-  const HABITS = {
-    "Astra: turn the LED unless the minus clip was open": (b) => !b.open.includes("minus"),
-    "always turn the LED": () => true,
-    "never turn the LED": () => false,
-    "turn the LED on marker 1 only": (b) => b.marker === 1,
-  };
-  let n = 0;
-  for (const [name, turns] of Object.entries(HABITS))
-    for (const [o1, o2] of [["minus", "plus"], ["plus", "plus"], ["minus", "minus"], ["plus", "minus"]]) {
-      const paid = [];
-      for (const l1 of WAYS)
-        for (const l2 of WAYS) {
-          if (n > 0) await d.reload();
-          n += 1;
-          await d.toS5({ deal: [{ open: o1, led: l1 }, { open: o2, led: l2 }] });
-          for (const m of [1, 2]) {
-            const b = await d.bench();
-            for (const id of b.open) await d.clip(id);
-            if (turns(b)) await d.flip();
-            await d.sw();
-            if (!(await d.snap()).lit) {
-              await d.sw();
-              await d.solve();
-            }
-            if (m === 1) await d.act("next-marker");
-          }
-          const s = await d.snap();
-          t.ok(["unaided", "recovered"].includes(s.solved?.outcome), `${name}, ${o1}+${o2}, ${l1}/${l2}: the pair ends lit`, JSON.stringify(s.solved));
-          if (s.solved?.outcome === "unaided") paid.push(`${l1[0]}${l2[0]}`.toUpperCase());
-        }
-      t.eq(paid.length, 1, `${name}, clips ${o1}+${o2}: +30 on exactly 1 of the 4 polarity combinations (${paid.join(",") || "none"})`);
+  const WRONG = [
+    { predict: 0, why: 0, reconcile: 1 },
+    { predict: 1, why: 2, reconcile: 1 },
+    { predict: UNSURE, why: UNSURE, reconcile: 1 },
+    { predict: 0, why: WHY_KEY, reconcile: 1 },
+    { predict: PREDICT_KEY, why: 2, reconcile: 1 },
+    { predict: 1, why: UNSURE, reconcile: 1 },
+  ];
+  let j = 0;
+  for (const habit of HABITS.slice(0, 2))
+    for (const [i, pattern] of LED_PATTERNS.entries()) {
+      const picks = WRONG[i];
+      const deals = SET_IDS.map((set, k) => {
+        const open = CLIP_TRIPLES[(j * 3 + k) % CLIP_TRIPLES.length];
+        return { set, setups: setSetups(pattern, open), id: `${set} ${pattern} ${openName(open)}` };
+      });
+      if (j > 0) await d.reload();
+      j += 1;
+      const name = `${habit.name} after Screen 2 picks ${picks.predict}/${picks.why}/${picks.reconcile}`;
+      const paid = await habitRun(t, d, name, habit.turns, deals, async (setups) => {
+        await d.passS1();
+        await d.passS2(picks);
+        await d.passS3();
+        await d.passS4({ deal: setups });
+      });
+      t.eq(paid, [], `${name}: +30 on none of the three unseen sets (${deals.map((x) => x.id).join("; ")})`);
+      const s = await d.snap();
+      t.eq(s.results, [L("l3.s5.xpRecovered")], `${name}: the third set ends on +25`);
     }
 });
 
@@ -2124,7 +2183,7 @@ gate("s5-hints", { timeout: 540000 }, async ({ t, d, shot }) => {
     t.eq(s.lit, true, `${where}: following hint 2 lights the marker`);
     if (s.nextMarker) await d.act("next-marker");
     else if (i < benches.length - 1) {
-      await d.force(PR, MF, pairDraw("rightTop", "rightBottom", ["rightTop", "bottomTop"]));
+      await d.force(PR, MF, setDraw("rightTop", "rightBottom", ["rightTop", "bottomTop"]));
       await d.act("deal");
     }
     await d.settle(80);
@@ -2175,7 +2234,7 @@ gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d
   await d.toS5();
   let s = await d.snap();
   t.eq(s.text, L("l3.s5.replayTextPractice"), "every pair used up: the practice entry line");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly")], L("l3.s5.practiceAnotherBtn")], "practice with nothing earned: 0 XP, no best line");
   t.ok(!/earn XP|\+30|\+25|prior score|earlier score/i.test(s.rail), "practice at zero promises no XP and names no earlier score", s.rail);
@@ -2193,7 +2252,7 @@ gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d
     await d.passS3();
     await d.act("skip");
     await d.waitScreen("s5");
-    await d.solvePair();
+    await d.solveSet();
     s = await d.snap();
     const line = run < 3 ? L("l3.s5.skippedPriorSolved") : L("l3.s5.skippedPriorSolvedExhausted");
     t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "skipped", line }, [L("l3.s5.xpSkipped")], null, true], `skipped run ${run}: both markers lit after a skipped Screen 4: ${run < 3 ? "XP still offered for a clean replay" : "nothing promised"}, 0 XP, no best line`);
@@ -2206,7 +2265,7 @@ gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d
   await d.reload();
   await d.toS5();
   await d.act("hint");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq(s.results, [L("l3.s5.xpAssisted")], "+25 earned with a hint");
   for (let run = 2; run <= 3; run += 1) {
@@ -2218,7 +2277,7 @@ gate("s5-skip-exhausted", { query: "?review=1", timeout: 540000 }, async ({ t, d
   }
   await d.act("restart");
   await d.toS5();
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeNoHint") }, [L("l3.s5.xpPracticeOnly"), L("l3.s5.bestAssisted")]], "practice at +25 is ordinary practice: 0 XP this run, best +25 kept");
 });
@@ -2239,7 +2298,7 @@ gate("s5-skip-mastered", { query: "?review=1", timeout: 540000 }, async ({ t, d,
   // +30 on pair one.
   await d.toS5();
   await bench();
-  await d.solvePair();
+  await d.solveSet();
   let s = await d.snap();
   t.eq([s.solved?.outcome, s.results, s.deal], ["unaided", [L("l3.s5.xpUnaided")], L("l3.s5.practiceAnotherBtn")], "pair one lit first try without hints: unaided, +30");
 
@@ -2265,7 +2324,7 @@ gate("s5-skip-mastered", { query: "?review=1", timeout: 540000 }, async ({ t, d,
   await bench();
   s = await d.snap();
   t.eq([s.text, s.live], [L("l3.s5.replayTextPracticeMastered"), `${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`], "route B: after the skips the pair is extra practice, announced as marker 1 of 2, powered off");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results, s.deal, s.restart], [{ outcome: "skipped", line: L("l3.s5.skippedPriorSolvedMastered") }, [L("l3.s5.xpSkipped"), L("l3.s5.bestUnaided")], null, true], "route B: both markers lit after skipped screens: the mastered line, 0 XP this run, session best +30 kept");
   t.ok(s.live.includes(L("l3.s5.skippedPriorSolvedMastered")), "route B: the mastered line is announced", s.live);
@@ -2286,7 +2345,7 @@ gate("s5-skip-mastered", { query: "?review=1", timeout: 540000 }, async ({ t, d,
   // A clean replay after all that is still extra practice with the score kept: mastery was not lost or paid twice.
   await d.act("restart");
   await d.toS5();
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved, s.results], [{ outcome: "practice", line: L("l3.s5.solvedPracticeMasteredNoHint") }, [L("l3.s5.xpPracticeMastered"), L("l3.s5.bestUnaided")]], "a clean replay after mastery: extra practice, prior score kept");
   honest(s, "clean replay after mastery");
@@ -2295,7 +2354,7 @@ gate("s5-skip-mastered", { query: "?review=1", timeout: 540000 }, async ({ t, d,
   await d.reload();
   await d.toS5();
   await d.act("hint");
-  await d.solvePair();
+  await d.solveSet();
   await d.act("deal");
   await d.act("skip");
   s = await d.snap();
@@ -2337,13 +2396,13 @@ gate("s5-announcements", { timeout: 300000 }, async ({ t, d, shot }) => {
   await d.act("deal");
   s = await d.snap();
   t.eq([s.live, s.text, s.marker?.n, s.sw], [`${L("l3.s5.replayTextFresh")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, L("l3.s5.replayTextFresh"), "1", false], "a fresh pair: announced with marker 1 of 2 and powered off");
-  await d.solvePair();
+  await d.solveSet();
   s = await d.snap();
   t.eq([s.solved?.outcome, s.results], ["unaided", [L("l3.s5.xpUnaided")]], "the fresh pair lit first try: unaided, +30");
   await d.act("deal");
   s = await d.snap();
   t.eq([s.live, s.marker?.n, s.sw], [`${L("l3.s5.replayTextPracticeMastered")} ${MARKER(1)}. ${L("l3.s5.neutralInitial")}`, "1", false], "a practice pair after mastery: announced with marker 1 of 2 and powered off");
-  await d.solvePair();
+  await d.solveSet();
   await d.act("restart");
   await d.toS5();
   s = await d.snap();
@@ -2474,7 +2533,7 @@ gate("assets", {}, async ({ t, d, page, session }) => {
   // A whole run with sound on: the files the lesson asks for arrive.
   await d.toS5();
   await d.sw();
-  await d.solvePair();
+  await d.solveSet();
   await d.settle(600);
   const asked = Object.keys(session.sounds).sort();
   t.ok(asked.length >= 3, "the lesson played sounds during a run", asked.join(", "));
