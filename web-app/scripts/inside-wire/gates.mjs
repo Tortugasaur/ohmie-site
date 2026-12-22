@@ -74,9 +74,20 @@
 //                            scroll, the rail under the bench and not clipped, the stage inside the bench and never
 //                            under 566 px wide, every control scrolls into view and hits itself, nothing clipped in a
 //                            cell, 8 px clearance, 44 px targets, canonical copy, full-page screenshots
-//   zoom-split-kept          1152x720, 1024x640, 960x640, 960x600 and 960x540 keep the two-column split on every
-//                            screen: no reflow, no page scroll
-//   text-zoom-follows        the text size changed while the lesson is open (150%, 200%, 125%, back to default):
+//   zoom-split-kept          1152x720, 1024x640, 960x640, 960x600, 960x540 and 960, 1024 and 1280 by 536 keep the
+//                            two-column split on every screen: no reflow, no page scroll
+//   zoom-reflow-1024x442, -1024x506, -1024x512-forced-dark, -1280x535, -960x496
+//                            short windows (535 px tall or less) reflow the same way, same checks at every stop
+//   zoom-reflow-real-125-*   a real Chromium at 125% page zoom (no viewport emulation) in 1280x640 and 1280x720
+//                            windows: the same whole playthrough and checks
+//   short-split-fit          every pixel of height 536 to 640 at 960, 1024, 1100, 1280 and 1440 wide on all five
+//                            screens: split kept, stage 566 px or more, nothing clipped, 8 px between controls
+//   s2-radio-focus-under-fade  short split windows (960x540, 1024x536, 1280x560, 960x600): each Predict and Why
+//                            choice focused by arrow keys is whole and clear of the rail's bottom fade
+//   s5-skipped-rack-forced-* forced colours, Screen 5 skipped in review with a wire picked: every rack cell name
+//                            4.5:1 against its cell, every cell border 3:1 against the bench
+//   text-zoom-follows        the text size changed while the lesson is open, with no resize event (150%, 200%, 125%,
+//                            back to default, then the browser's own setting at 32, 24 and 16 px):
 //                            the title, main button and rail text are drawn that many times as tall, the lesson
 //                            reflows, and the split returns at the default
 //   assets-audio-icon        every lesson sound is served and decodes, sounds are fetched only with Sound on, the app
@@ -94,7 +105,8 @@
 //                            holder text, 120x46 probe target, teaser rays, Screen 1 lens jacket (dark and lit),
 //                            Screen 2 recap and depth-open fit, screenshots
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { inflateSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -216,13 +228,20 @@ const MULBERRY = (seed) => {
 // The app-wide sound preference (lib/curriculum/sfx.ts) is the one thing the Sound button may store.
 const storageSnapshot = (page) => page.evaluate(() => JSON.stringify([Object.entries(localStorage).filter(([k]) => k !== "ohmie_web_sfx_muted").sort(), Object.entries(sessionStorage).sort(), document.cookie]));
 
-async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7, noFonts = false, rootFont = 0 }) {
-  const ctx = await browser.newContext({
-    viewport: { width, height },
-    reducedMotion: reduced ? "reduce" : "no-preference",
-    forcedColors: forced ? "active" : "none",
-    colorScheme: scheme,
-  });
+async function openPage(browser, { width = 1280, height = 640, reduced = false, forced = false, scheme = "light", query = "", seed = 7, noFonts = false, rootFont = 0, realZoom = null }) {
+  const look = { reducedMotion: reduced ? "reduce" : "no-preference", forcedColors: forced ? "active" : "none", colorScheme: scheme };
+  let ctx;
+  let profile = null;
+  if (realZoom) {
+    // Real browser zoom: a Chromium of its own with the page zoom set in its profile and a real window size, no
+    // viewport emulation. The window's inner size and pixel ratio are then whatever the browser makes of the zoom.
+    profile = mkdtempSync(join(tmpdir(), "iw5-zoom-"));
+    mkdirSync(join(profile, "Default"), { recursive: true });
+    const level = Math.log(realZoom.factor) / Math.log(1.2);
+    writeFileSync(join(profile, "Default", "Preferences"), JSON.stringify({ partition: { per_host_zoom_levels: { x: { [HOST.split(":")[0]]: level } }, default_zoom_level: { x: level } } }));
+    ctx = await browser.browserType().launchPersistentContext(profile, { executablePath: CHROME, headless: true, viewport: null, args: [`--window-size=${realZoom.window[0]},${realZoom.window[1]}`], ...look });
+    ctx.on("close", () => rmSync(profile, { recursive: true, force: true }));
+  } else ctx = await browser.newContext({ viewport: { width, height }, ...look });
   const blocked = [];
   const writes = [];
   await ctx.route(
@@ -237,7 +256,7 @@ async function openPage(browser, { width = 1280, height = 640, reduced = false, 
   await ctx.addInitScript(MULBERRY, seed);
   // rootFont: the browser's own text size setting (set through the DevTools protocol), as a percentage of the 16 px
   // default. Nothing is written into the page, so the lesson reads it the way it would from a real browser setting.
-  const page = await ctx.newPage();
+  const page = realZoom ? (ctx.pages()[0] ?? (await ctx.newPage())) : await ctx.newPage();
   if (rootFont) await (await ctx.newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: Math.round(0.16 * rootFont), fixed: Math.round(0.13 * rootFont) } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -373,7 +392,7 @@ function driver(page, { reduced = false } = {}) {
   const poke = async (selector) => {
     const loc = page.locator(selector).first();
     let box = await loc.boundingBox();
-    const vp = page.viewportSize();
+    const vp = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
     if (box && (box.y + box.height > vp.height || box.y < 0 || box.x < 0 || box.x + box.width > vp.width)) {
       await loc.scrollIntoViewIfNeeded();
       box = await loc.boundingBox();
@@ -3236,6 +3255,10 @@ function reflowProbe(page) {
       stage: Math.round(rect(".il-stage").width),
       benchScroll: Math.max(0, wrap.scrollWidth - wrap.clientWidth),
       benchSpill: Math.max(0, ...[".sio-bench-pane", ".il-bench", ".il-stage-wrap"].map((sel) => { const el = document.querySelector(sel); return el.scrollHeight - el.clientHeight; }), Math.round(rect(".il-stage").bottom - bench.bottom), Math.round(rect(".il-stage").bottom - rail.top)),
+      progress: [...document.querySelectorAll(".sio-progress > *")].map((el) => Math.round(el.getBoundingClientRect().width)),
+      moreX: document.querySelector(".iw5-bench").dataset.moreX ?? null,
+      moreWant: [wrap.scrollLeft > 2 ? "left" : "", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2 ? "right" : ""].filter(Boolean).join(" ") || null,
+      inner: [innerWidth, innerHeight, devicePixelRatio],
       unreachable: [],
     };
     const controls = [...document.querySelectorAll(".il-stage .il-hit, .sio-chrome a, .sio-chrome button, .sio-rail button, .sio-rail label.il-option")].filter((el) => el.getBoundingClientRect().width > 0);
@@ -3274,13 +3297,26 @@ const REFLOW_MODES = [
   { name: "640x360", width: 640, height: 360, what: "1280x720 at 200% page zoom" },
   { name: "640x400-forced-dark", width: 640, height: 400, forced: true, scheme: "dark", what: "1280x800 at 200% page zoom, forced dark colours" },
   { name: "480x360", width: 480, height: 360, what: "narrower than the 566 px stage: only the bench scrolls sideways", benchScroll: true },
+  { name: "1024x442", width: 1024, height: 442, what: "short window, the size of 1280x640 at 125% browser zoom" },
+  { name: "1024x506", width: 1024, height: 506, what: "short window, the size of 1280x720 at 125% browser zoom" },
+  { name: "1024x512-forced-dark", width: 1024, height: 512, forced: true, scheme: "dark", what: "short window, forced dark colours" },
+  { name: "1280x535", width: 1280, height: 535, what: "the tallest window that reflows" },
+  { name: "960x496", width: 960, height: 496, what: "short window, the size of 1920x1080 at 200%" },
+  { name: "real-125-1280x640", width: 1280, height: 640, realZoom: { window: [1280, 640], factor: 1.25 }, what: "real Chromium at 125% page zoom in a 1280x640 window" },
+  { name: "real-125-1280x720", width: 1280, height: 720, realZoom: { window: [1280, 720], factor: 1.25 }, what: "real Chromium at 125% page zoom in a 1280x720 window" },
   { name: "text-150", width: 1280, height: 800, rootFont: 150, what: "browser text size 150% at 1280x800" },
   { name: "text-200", width: 1280, height: 800, rootFont: 200, what: "browser text size 200% at 1280x800" },
 ];
 for (const mode of REFLOW_MODES) {
-  gate(`zoom-reflow-${mode.name}`, { width: mode.width, height: mode.height, forced: !!mode.forced, scheme: mode.scheme ?? "light", rootFont: mode.rootFont ?? 0, reduced: true, timeout: 420000 }, async ({ t, page, d, shot, opts }) => {
+  gate(`zoom-reflow-${mode.name}`, { width: mode.width, height: mode.height, forced: !!mode.forced, scheme: mode.scheme ?? "light", rootFont: mode.rootFont ?? 0, realZoom: mode.realZoom ?? null, reduced: true, timeout: 420000 }, async ({ t, page, d, shot, opts }) => {
     const ratio = mode.rootFont ? mode.rootFont / 100 : 1;
     t.note("mode", mode.what);
+    if (mode.realZoom) {
+      const inner = (await reflowProbe(page)).inner;
+      t.note("inner", inner);
+      t.eq([inner[0], inner[2]], [Math.round(mode.realZoom.window[0] / mode.realZoom.factor), mode.realZoom.factor], `real browser zoom: the window is ${Math.round(mode.realZoom.window[0] / mode.realZoom.factor)} CSS px wide at pixel ratio ${mode.realZoom.factor}`);
+      t.ok(inner[1] <= 535, "real browser zoom: the window is short enough to need the reflow", `${inner[1]} px tall`);
+    }
     const stop = async (name) => {
       await d.settle(200);
       const r = await reflowProbe(page);
@@ -3291,7 +3327,9 @@ for (const mode of REFLOW_MODES) {
       t.ok(r.benchSpill <= 1, `${name}: the stage stays inside the bench and clear of the rail`, `${r.benchSpill} px over`);
       t.ok(r.railOverflow <= 1, `${name}: the rail is not clipped and does not scroll inside itself`, `overflow ${r.railOverflow} px`);
       t.ok(r.stage >= 566 * ratio - 1, `${name}: the stage is never drawn under 566 px wide`, `${r.stage} px`);
-      if (!mode.benchScroll) t.eq(r.benchScroll, 0, `${name}: the bench does not scroll sideways`);
+      if (!mode.benchScroll) t.eq([r.benchScroll, r.moreX], [0, null], `${name}: the bench does not scroll sideways and shows no scroll cue`);
+      else t.eq([r.benchScroll > 0, r.moreX, r.moreX !== null], [true, r.moreWant, true], `${name}: the bench scrolls sideways and the scroll cue marks the edge with more (${r.moreWant})`);
+      t.ok(r.progress.length === 5 && r.progress.every((w) => w >= 12), `${name}: the five progress marks are each at least 12 px wide`, r.progress.join(","));
       t.none(r.unreachable, `${name}: every control scrolls into view and hits itself (${r.count} controls)`);
       t.none(g.clipped, `${name}: nothing clipped inside a panel cell`);
       t.none(g.overlaps, `${name}: no two controls overlap`);
@@ -3370,6 +3408,23 @@ for (const mode of REFLOW_MODES) {
     await stop("s5-solved");
     await d.act("deal");
     await stop("s5-next-set");
+    if (mode.benchScroll) {
+      const ends = await page.evaluate(async () => {
+        const wrap = document.querySelector(".il-stage-wrap");
+        const bench = document.querySelector(".iw5-bench");
+        const wait = () => new Promise((done) => setTimeout(done, 150));
+        wrap.scrollLeft = 40;
+        await wait();
+        const mid = bench.dataset.moreX;
+        wrap.scrollLeft = wrap.scrollWidth;
+        await wait();
+        const end = bench.dataset.moreX;
+        wrap.scrollLeft = 0;
+        await wait();
+        return [mid, end, bench.dataset.moreX, getComputedStyle(bench, "::after").display, getComputedStyle(bench, "::after").pointerEvents];
+      });
+      t.eq(ends, ["left right", "left", "right", "flex", "none"], "the bench scroll cue follows the scroll position (both edges mid-way, left at the end, right at the start) and never takes a press");
+    }
     void shot;
     void opts;
   });
@@ -3377,7 +3432,7 @@ for (const mode of REFLOW_MODES) {
 
 // Desktop windows from 960 px wide keep the locked two-column split (no reflow), whatever their height.
 gate("zoom-split-kept", { width: 1152, height: 720, reduced: true, query: "?review=1", timeout: 300000 }, async ({ t, page, d }) => {
-  for (const [width, height] of [[1152, 720], [1024, 640], [960, 640], [960, 600], [960, 540]]) {
+  for (const [width, height] of [[1152, 720], [1024, 640], [960, 640], [960, 600], [960, 540], [960, 536], [1024, 536], [1280, 536]]) {
     await page.setViewportSize({ width, height });
     await d.reload();
     for (let n = 1; n <= 5; n += 1) {
@@ -3397,7 +3452,6 @@ gate("text-zoom-follows", { width: 1280, height: 800, reduced: true, timeout: 12
   const setFont = async (pct) => {
     await page.evaluate((pct) => {
       document.documentElement.style.fontSize = pct ? `${pct}%` : "";
-      window.dispatchEvent(new Event("resize"));
     }, pct);
     await d.settle(250);
   };
@@ -3416,7 +3470,137 @@ gate("text-zoom-follows", { width: 1280, height: 800, reduced: true, timeout: 12
   await setFont(0);
   r = await reflowProbe(page);
   t.eq([r.reflow, r.zoom, r.split, r.pageY, await glyphHeights(page, SEL)], [null, null, true, 0, base], "back at the default text size: the split and the original text sizes return");
+  // The browser's own text size setting, changed while the lesson is open: no resize event, no reload.
+  const cdp = await page.context().newCDPSession(page);
+  let resizes = 0;
+  await page.exposeFunction("iw5Resized", () => { resizes += 1; });
+  await page.evaluate(() => window.addEventListener("resize", () => window.iw5Resized()));
+  for (const px of [32, 24, 16]) {
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: Math.round(px * 0.8125) } });
+    await d.settle(300);
+    r = await reflowProbe(page);
+    const now = await glyphHeights(page, SEL);
+    const want = px / 16;
+    t.eq([r.reflow, r.zoom, want > 1 ? r.stacked : r.split, r.pageX], want > 1 ? ["true", String(want), true, 0] : [null, null, true, 0], `browser text size set to ${px} px with the lesson open: the lesson ${want > 1 ? `is zoomed by ${want} and reflowed` : "returns to the split"} at once`);
+    t.ok(now.every((h, i) => Math.abs(h / base[i] / want - 1) <= 0.04), `browser text size ${px} px: the title, the main button and the rail text are drawn ${want} times as tall`, now.map((h, i) => (h / base[i]).toFixed(2)).join(", "));
+  }
+  t.eq(resizes, 0, "no resize event was needed for any of these changes");
 });
+
+// Short windows that keep the split (536 px tall and up): every stage stays at 566 px or more, nothing clips in a
+// cell, and neighbouring controls keep 8 px, at every pixel of height from 536 to 640.
+gate("short-split-fit", { width: 1024, height: 640, reduced: true, query: "?review=1", timeout: 900000 }, async ({ t, page, d }) => {
+  const widths = [960, 1024, 1100, 1280, 1440];
+  for (let n = 1; n <= 5; n += 1) {
+    if (n === 3) {
+      await d.inspect("copper");
+      await d.inspect("jacket");
+    }
+    const bad = [];
+    let count = 0;
+    let minStage = Infinity;
+    for (const width of widths)
+      for (let height = 536; height <= 640; height += 1) {
+        await page.setViewportSize({ width, height });
+        await d.settle(30);
+        const g = await geoProbe(page);
+        const stage = await page.evaluate(() => [document.querySelector(".il-stage").getBoundingClientRect().width, document.querySelector(".sio-rail").getBoundingClientRect().left >= document.querySelector(".il-bench").getBoundingClientRect().right - 1, document.scrollingElement.scrollHeight - innerHeight]);
+        count += 1;
+        minStage = Math.min(minStage, stage[0]);
+        const why = [];
+        if (stage[0] < 565.5) why.push(`stage ${stage[0].toFixed(0)} px`);
+        if (!stage[1] || stage[2] > 0) why.push("split lost or page scrolls");
+        if (g.clipped.length) why.push(`clipped ${g.clipped[0]}`);
+        if (g.overlaps.length) why.push(`overlap ${g.overlaps[0]}`);
+        if (g.tight.length) why.push(`under 8 px ${g.tight[0]}`);
+        if (g.labelHits.length) why.push(`label ${g.labelHits[0]}`);
+        if (g.minHit !== null && g.minHit < 43.9) why.push(`target ${g.minHit} px`);
+        if (g.minLabel.px < MIN_LABEL_PX) why.push(`label text ${g.minLabel.px} px`);
+        if (why.length) bad.push(`${width}x${height}: ${why.join(", ")}`);
+      }
+    t.none(bad, `Screen ${n}: split kept, stage at least 566 px (smallest ${Math.round(minStage)}), nothing clipped, 8 px between controls at ${count} window sizes (960 to 1440 wide, 536 to 640 tall)`);
+    await page.setViewportSize({ width: 1024, height: 640 });
+    if (n < 5) {
+      await d.act("skip");
+      await d.settle(250);
+    }
+  }
+});
+
+// Keyboard focus on a choice inside a scrolling rail (short split windows): the focused card is whole, clear of the
+// rail's bottom fade, and arrows never commit.
+gate("s2-radio-focus-under-fade", { width: 960, height: 540, reduced: true, timeout: 180000 }, async ({ t, page, d }) => {
+  await d.passS1();
+  const card = () =>
+    page.evaluate(() => {
+      const input = document.activeElement;
+      const label = input?.closest("label.il-option");
+      const body = document.querySelector(".il-card-body");
+      if (!label) return null;
+      const l = label.getBoundingClientRect();
+      const b = body.getBoundingClientRect();
+      const fade = body.dataset.more === "true" ? 36 : 0;
+      return { index: [...document.querySelectorAll(`input[name="${input.name}"]`)].indexOf(input), top: Math.round(l.top - b.top), below: Math.round(b.bottom - fade - l.bottom - 3), overflow: body.scrollHeight - body.clientHeight, focusVisible: input.matches(":focus-visible") };
+    });
+  for (const group of ["predict", "why"]) {
+    for (const [width, height] of [[960, 540], [1024, 536], [1280, 560], [960, 600]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => { document.querySelector(".il-card-body").scrollTop = 0; document.activeElement?.blur(); });
+      t.ok(await d.tabTo(`input[name="iw5-${group}"]`), `${group} ${width}x${height}: Tab reaches the choices`);
+      for (let i = 1; i <= 3; i += 1) {
+        await page.keyboard.press("ArrowDown");
+        await d.settle(120);
+        const c = await card();
+        t.ok(c && c.index === i && c.focusVisible && c.top >= 0 && c.below >= 0, `${group} ${width}x${height}: choice ${i + 1} focused by the arrow key is whole, with its focus ring clear of the rail's fade`, JSON.stringify(c));
+      }
+      for (let i = 2; i >= 0; i -= 1) {
+        await page.keyboard.press("ArrowUp");
+        await d.settle(120);
+        const c = await card();
+        t.ok(c && c.index === i && c.top >= 0 && c.below >= 0, `${group} ${width}x${height}: choice ${i + 1} focused going back up is whole`, JSON.stringify(c));
+      }
+      t.eq((await d.snap()).screen, "s2", `${group} ${width}x${height}: arrows commit nothing`);
+    }
+    await page.setViewportSize({ width: 960, height: 540 });
+    if (group === "predict") {
+      await d.pick("predict", 3);
+      await d.primary();
+    }
+  }
+});
+
+// Forced colours, a Screen 5 skipped in review with a wire picked: the rack stays on show and every cell's name is
+// readable (4.5:1 against its cell) with a visible border, in both palettes.
+for (const scheme of ["dark", "light"])
+  gate(`s5-skipped-rack-forced-${scheme}`, { width: 1280, height: 720, forced: true, scheme, reduced: true, query: "?review=1", timeout: 120000 }, async ({ t, page, d, shot }) => {
+    for (let n = 1; n < 5; n += 1) {
+      await d.act("skip");
+      await d.settle(250);
+    }
+    await d.wire(1);
+    await d.act("skip");
+    await d.settle(300);
+    const cells = await page.evaluate(() => {
+      const lum = (c) => {
+        const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return +((hi + 0.05) / (lo + 0.05)).toFixed(2); };
+      const canvas = getComputedStyle(document.querySelector(".il-bench")).backgroundColor;
+      return {
+        ended: document.querySelector(".iw5-root").dataset.ended ?? null,
+        cells: [...document.querySelectorAll('[data-control="rack"]')].map((el) => {
+          const cs = getComputedStyle(el);
+          const name = getComputedStyle(el.querySelector(".iw5-cell-name"));
+          return { pressed: el.getAttribute("aria-pressed"), text: ratio(name.color, cs.backgroundColor), border: cs.borderTopColor === "rgba(0, 0, 0, 0)" || parseFloat(cs.borderTopWidth) < 2 ? 0 : ratio(cs.borderTopColor, canvas), style: cs.borderTopStyle };
+        }),
+      };
+    });
+    t.eq([cells.ended, cells.cells.length, cells.cells.filter((c) => c.pressed === "true").length], ["true", 4, 1], "Screen 5 skipped with a wire picked: the lesson has ended, the four rack cells stay on show, one picked");
+    t.none(cells.cells.filter((c) => c.text < 4.5).map((c) => `name ${c.text}:1 (pressed ${c.pressed})`), "every rack cell name is at least 4.5:1 against its cell");
+    t.none(cells.cells.filter((c) => c.border < 3).map((c) => `border ${c.border}:1 ${c.style} (pressed ${c.pressed})`), "every rack cell has a visible border, at least 3:1 against the bench");
+    await shot(`s5-skipped-rack-forced-${scheme}`);
+  });
 
 const MODES = [
   { name: "1280x640", width: 1280, height: 640 },

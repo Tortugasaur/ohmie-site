@@ -98,19 +98,34 @@ function useReducedMotion(): boolean {
 }
 
 /* Browser text size. The lesson's text is sized in px, so a larger text setting would not reach it. The ratio of
-   the root font size to the 16 px default is read on mount and on resize and returned (1 at the default), and the
-   lesson root is zoomed by it and reflows, so a larger text setting acts as page zoom for the lesson. */
+   the root font size to the 16 px default is returned (1 at the default), and the lesson root is zoomed by it and
+   reflows, so a larger text setting acts as page zoom for the lesson. A hidden probe one rem wide is watched, so a
+   change made while the lesson is open is followed at once, with no resize or reload. */
 function useTextZoom(): number {
   const [ratio, setRatio] = useState(1);
   useLayoutEffect(() => {
+    const probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;left:0;top:0;width:1rem;height:1px;visibility:hidden;pointer-events:none;";
+    document.body.appendChild(probe);
     const read = () => {
       const px = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
       const next = Number.isFinite(px) ? Math.min(3, Math.max(1, px / 16)) : 1;
       setRatio(next > 1.01 ? Math.round(next * 100) / 100 : 1);
     };
     read();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    ro?.observe(probe);
     window.addEventListener("resize", read);
-    return () => window.removeEventListener("resize", read);
+    window.addEventListener("focus", read);
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      ro?.disconnect();
+      probe.remove();
+      window.removeEventListener("resize", read);
+      window.removeEventListener("focus", read);
+      document.removeEventListener("visibilitychange", read);
+    };
   }, []);
   return ratio;
 }
@@ -140,6 +155,7 @@ export function InsideWire5Lesson() {
   const [reviewMode, setReviewMode] = useState(false);
   const railRef = useRef<HTMLDivElement | null>(null);
   const [railMore, setRailMore] = useState(false);
+  const [benchMore, setBenchMore] = useState("");
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const stepRef = useRef<HTMLDivElement | null>(null);
   const focusHeading = useRef(false);
@@ -219,6 +235,25 @@ export function InsideWire5Lesson() {
     hadFocus.current = false;
   });
 
+  // Bench scroll cue: on a window narrower than the stage the bench scrolls sideways; mark the edge that has more.
+  useEffect(() => {
+    const el = rootRef.current?.querySelector<HTMLElement>(".il-stage-wrap");
+    if (!el) return;
+    const check = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setBenchMore([left ? "left" : "", right ? "right" : ""].filter(Boolean).join(" "));
+    };
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro.disconnect();
+    };
+  }, [state.screen, textZoom]);
+
   // Rail scroll cue: a bottom fade while more of the card is below the fold.
   const attemptId = state.attempt?.id ?? 0;
   useEffect(() => {
@@ -292,7 +327,7 @@ export function InsideWire5Lesson() {
   const caption = screen === "s3" ? s3CaptionKey(state) : null;
 
   const benchPane = (
-    <div className="il-bench il5-bench iw5-bench" data-screen={screen}>
+    <div className="il-bench il5-bench iw5-bench" data-screen={screen} data-more-x={benchMore || undefined}>
       <div className="il-bench-top">
         <span className="il-pill" data-lit={lit ? "true" : "false"}>
           <span className="il-pill-dot" aria-hidden="true" />
