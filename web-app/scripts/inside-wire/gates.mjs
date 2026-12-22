@@ -57,6 +57,25 @@
 //                            forced dark colours: no rail overflow, nothing clipped
 //   s4-detour-fit-*          every Screen 4 detour state at 960 to 1280 wide and 640 to 800 tall, in the same three
 //                            colour modes: the rail fits with the probe note on show
+//   s2-fallback-fonts-*, s4-fallback-fonts-*
+//                            the lesson's web fonts blocked, so every line is set in the lesson's fallback font, in
+//                            the same three colour modes: Screen 2 (Predict, Why, all three pairs before the pick,
+//                            after it with depth closed and open) and every Screen 4 detour state, at every pixel of
+//                            height 640 to 800 at 960, 1024, 1100 and 1280 wide: the rail fits, nothing clipped
+//   forced-edges-*           forced colours, light and dark palettes, at 1280x720, 960x640 and 1440x900: the bench
+//                            jacket, collars, return wires, leads and open clip jaws measure 3:1 or more against
+//                            the bench on screenshots (Screen 1, Screen 5 entry, Screen 5 with the insulated wire)
+//   zoom-reflow-*            page zoom and text zoom: 853x533 (1280x800 at 150%), 640x360 (1280x720 at 200%),
+//                            640x400 forced dark, 480x360 (the bench alone scrolls sideways), and the browser's text
+//                            size at 150% and 200% on 1280x800. A whole playthrough, at every stop: no sideways page
+//                            scroll, the rail under the bench and not clipped, the stage inside the bench and never
+//                            under 566 px wide, every control scrolls into view and hits itself, nothing clipped in a
+//                            cell, 8 px clearance, 44 px targets, canonical copy, full-page screenshots
+//   zoom-split-kept          1152x720, 1024x640, 960x640, 960x600 and 960x540 keep the two-column split on every
+//                            screen: no reflow, no page scroll
+//   text-zoom-follows        the text size changed while the lesson is open (150%, 200%, 125%, back to default):
+//                            the title, main button and rail text are drawn that many times as tall, the lesson
+//                            reflows, and the split returns at the default
 //   assets-audio-icon        every lesson sound is served and decodes, sounds are fetched only with Sound on, the app
 //                            icon is a real 128 px PNG (needs public/curriculum and public/brand, which are local,
 //                            git-ignored assets: link them from the main checkout)
@@ -2934,7 +2953,10 @@ for (const scheme of BAND_SCHEMES) {
       first = false;
     }
   });
-  gate(`s4-detour-fit-${scheme.name}`, { ...opts, width: 1024, height: 730 }, async ({ t, page, d, shot }) => {
+  // The same walk with the lesson fonts blocked (s4-fallback-fonts-*): every line is set in the fallback font.
+  for (const noFonts of [false, true])
+  gate(`${noFonts ? "s4-fallback-fonts" : "s4-detour-fit"}-${scheme.name}`, { ...opts, noFonts, width: 1024, height: 730, timeout: 1200000 }, async ({ t, page, d, shot }) => {
+    if (noFonts) t.eq(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded" && !/iw5-fallback/.test(f.family)).map((f) => f.family)), [], "no lesson web font loaded: every line is set in the fallback font");
     const base = { width: 1024, height: 730 };
     const sweep = () => railSweep(page, d, [960, 1024, 1100, 1280], range(640, 800), base);
     const stop = async (name, want) => {
@@ -2973,7 +2995,8 @@ for (const scheme of BAND_SCHEMES) {
 
 // ── Gates: tours (geometry, rail, copy, modes) ────────────────────────────────
 
-const FALLBACK_HEIGHTS = [672, 700];
+const FALLBACK_HEIGHTS = [640, 800];
+const FALLBACK_WIDTHS = [960, 1024, 1100, 1280];
 
 // ── Forced colours: bench edges against the system Canvas ───────────────────────
 
@@ -3081,22 +3104,34 @@ for (const scheme of BAND_SCHEMES.filter((m) => m.forced)) {
 // ── Lesson fonts blocked: the rail still fits in the system fallback font ───────
 
 for (const scheme of BAND_SCHEMES) {
-  gate(`s2-fallback-fonts-${scheme.name}`, { forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, noFonts: true, width: 1024, height: 700, timeout: 720000 }, async ({ t, page, d, shot }) => {
+  gate(`s2-fallback-fonts-${scheme.name}`, { forced: !!scheme.forced, scheme: scheme.scheme ?? "light", reduced: true, noFonts: true, width: 1024, height: 700, timeout: 1500000 }, async ({ t, page, d, shot }) => {
     const base = { width: 1024, height: 700 };
     t.eq(await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded" && !/iw5-fallback/.test(f.family)).map((f) => f.family)), [], "no lesson web font loaded: every line is set in the fallback font");
-    const sweep = () => railSweep(page, d, [960, 1024, 1100], range(FALLBACK_HEIGHTS[0], FALLBACK_HEIGHTS[1]), base);
+    const sizes = `${FALLBACK_WIDTHS[0]} to ${FALLBACK_WIDTHS.at(-1)} wide, ${FALLBACK_HEIGHTS[0]} to ${FALLBACK_HEIGHTS[1]} tall`;
+    const sweep = () => railSweep(page, d, FALLBACK_WIDTHS, range(FALLBACK_HEIGHTS[0], FALLBACK_HEIGHTS[1]), base);
     let first = true;
-    for (const r of [1, 0]) {
+    for (const [p, w, r] of [[3, 0, 1], [1, 2, 0], [2, 1, 0]]) {
       if (!first) await d.reload();
-      const where = `predict 3, why 0, pick ${r}`;
+      const where = `predict ${p}, why ${w}, pick ${r}`;
       await d.passS1();
-      await d.toS2Test({ predict: 3, why: 0 });
+      if (first) {
+        let b = await sweep();
+        t.none(b.bad, `Predict step: the rail fits at ${b.count} window sizes (${sizes})`);
+        await d.pick("predict", p);
+        await d.primary();
+        b = await sweep();
+        t.none(b.bad, `Why step: the rail fits at ${b.count} window sizes`);
+        await d.pick("why", w);
+        await d.primary();
+      } else await d.toS2Test({ predict: p, why: w });
       await d.testSamples();
       await d.primary();
+      let b = await sweep();
+      t.none(b.bad, `${where}: before the pick the rail fits at ${b.count} window sizes (${sizes})`);
       await d.poke(`[data-reconcile="${r}"]`);
       await d.settle(120);
-      let b = await sweep();
-      t.none(b.bad, `${where}: depth closed, the rail fits at ${b.count} window sizes (960 to 1100 wide, ${FALLBACK_HEIGHTS[0]} to ${FALLBACK_HEIGHTS[1]} tall)`);
+      b = await sweep();
+      t.none(b.bad, `${where}: depth closed, the rail fits at ${b.count} window sizes`);
       await d.poke(".il-depth-toggle");
       await d.settle(140);
       b = await sweep();
@@ -3111,7 +3146,6 @@ for (const scheme of BAND_SCHEMES) {
     }
   });
 }
-
 
 // ── Page zoom and text zoom: the lesson reflows ─────────────────────────────────
 
