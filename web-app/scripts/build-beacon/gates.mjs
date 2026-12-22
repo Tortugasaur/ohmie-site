@@ -61,6 +61,10 @@
 //                 eighth repair: cues checked against the end really seated, no rails advice where a jumper's far
 //                 end would trip, the return chip only while the return is missing, the row line only for a real
 //                 return jumper, a rail fed through the resistor, each dealt setup said once, the Sound button
+//   rail-mixed-feeds-*, s5-mixed-feeds-plus30, s4-advised-return-end-*, s4-advised-feed-end*, s4-short-masks-bare-led,
+//   s4-rail-cue-clearance-*   ninth repair: a resistor-fed rail beside a bridged one in both directions (each stripe
+//                 its own, the pair's name kept, lit, forced colours ink), one missing end named as one end and
+//                 carried out, a short hiding a bare LED, rail cue outlines clear of ferrules and stripes
 //   zoom-reflow-*, s3-depth-1400x*   one column under 960 px with real-click playthroughs to +30 at 640x360, 720x450
 //                 and 320x512; Screen 3 depth open at 1400 px wide from 821 to 860 px tall
 //   text-zoom-200-WxH[-review]   the reader's font size doubled at 1280x640, 1280x720, 1024x768 and 1440x900, played
@@ -2987,6 +2991,7 @@ for (const [mode, setup, seed, size] of [...DEPTH_MODES.map((m) => [m, "covered"
     await d.act("switch");
     await d.place("jumper1", `${b.P}9`, `${b.M}9`);
     let s = await d.snap();
+    await railCueChecks(t, page, '[data-hint-cue="rail"]', "More help's rail outlines");
     t.eq([s.pill, s.hint?.text, s.hintAbout, s.hintCues], [L("l4.status.cutoffTripped"), L("l4.s5.hint2Short"), "short", ["part:jumper1", "rail:", "rail:"]], `a jumper from ${b.P}9 to ${b.M}9 with the switch on: the cutoff trips; More help marks that jumper and both powered rails`);
     const geo = await page.evaluate(() => {
       const box = (e) => {
@@ -4963,6 +4968,15 @@ const S4_ADVISED = [
   ["bare-led-with-plus-jumper", [null, ["led", "w6", "b7"], ["jumper1", "w8", "a7"]], "l4.s4.promptKeepResistor", "l4.s4.wrongResistorUnseated", [["w6", "move-a", "c3", "l4.s4.promptKeepResistor"], ["w8", "move-a", "x8"]]],
   // Fable e6256: a return sent to the unpowered minus rail is that, not a row error.
   ["unpowered-return", [null, ["led", "c3", "c5"], ["jumper1", "e5", "z5"]], "l4.s4.promptPoweredRails", "l4.s4.wrongUnpoweredReturn", [["z5", "move-b", "x5"]]],
+  // Ninth repair (Astra e6454, Leo e6461 and e6468, Fable L4): one series end already on its battery rail, the other in a
+  // far rail. The chip closes the loop, the line names the one end, and moving the leg or bridging with the jumper lights.
+  ["return-end-leo", [["resistor", "w5", "y5"], ["led", "y6", "z6"], ["jumper1", "a7", "b7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["z6", "move-b", "x6"]]],
+  ["return-end-astra-jumper", [["resistor", "w3", "y3"], ["led", "y5", "z5"], ["jumper1", "b7", "a7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["b7", "move-a", "z9", "l4.s4.promptCloseLoop"], ["a7", "move-b", "x9"]]],
+  ["return-end-astra-jumper-minus-first", [["resistor", "w3", "y3"], ["led", "y5", "z5"], ["jumper1", "b7", "a7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["a7", "move-b", "x9", "l4.s4.promptCloseLoop"], ["b7", "move-a", "z9"]]],
+  ["return-end-fable", [["resistor", "w3", "y3"], ["led", "y6", "z6"], ["jumper1", "a8", "a9"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["z6", "move-b", "x6"]]],
+  ["return-end-starter-leg", [null, ["led", "c3", "z5"], ["jumper1", "e6", "e8"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredReturnEnd", [["z5", "move-b", "x5"]]],
+  ["feed-end", [["resistor", "x5", "z5"], ["led", "y6", "z6"], ["jumper1", "a7", "b7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredFeedEnd", [["y6", "move-a", "w6"]]],
+  ["feed-end-jumper", [["resistor", "x5", "z5"], ["led", "y6", "z6"], ["jumper1", "a7", "b7"]], "l4.s4.promptCloseLoop", "l4.s4.wrongUnpoweredFeedEnd", [["a7", "move-a", "y7", "l4.s4.promptCloseLoop"], ["b7", "move-b", "w7"]]],
 ];
 for (const [tag, parts, chip, line, moves] of S4_ADVISED) {
   gate(`s4-advised-${tag}`, { query: "?review=1", reduced: true }, async ({ t, d, page, shot }) => {
@@ -4980,6 +4994,7 @@ for (const [tag, parts, chip, line, moves] of S4_ADVISED) {
     s = await d.snap();
     t.eq([s.prompt, s.s4line, s.pill, s.benchState, s.cutoffMark, s.ledLit], [L(chip), L(line), L("l4.status.beaconDark"), "dark", false, "false"], `switch on: ${chip} and ${line}, dark, no cutoff`);
     t.has(s.live, L(line), "the line is said");
+    if (/Unpowered(Return|Feed)End$/.test(line)) t.lacks(s.rail + s.live, [L("l4.s4.wrongUnpoweredRails"), L("l4.s4.promptPoweredRails")], "one missing end: nothing calls the whole loop unpowered or sends it to the battery rails");
     t.ok(!SWITCH_WORDS.includes(s.prompt), "no chip speaks of switching on while the switch is on", s.prompt);
     await shot("advice");
     const chips = [];
@@ -5494,6 +5509,7 @@ gate("s4-rail-name-cue", { query: "?review=1", reduced: true }, async ({ t, d, p
     return [...document.querySelectorAll("[data-rail-name]")].filter((e) => hit(e.getBoundingClientRect(), cue)).map((e) => e.dataset.railName);
   });
   t.eq(overlap, [], "no rail name touches the cue outline");
+  await railCueChecks(t, page, '[data-cue="LM"]', "the minus rail cue");
   await shot("minus-cue");
   await d.hole("x5");
   s = await d.snap();
@@ -5521,6 +5537,7 @@ for (const [tag, seed, extra] of RES_FED) {
     t.eq((await carryProbe(page))[far], null, "no sign disc: it carries neither side outright");
     t.eq([r.names[side]?.text, r.names[side]?.bridged, r.aria], [L("l4.canvas.railResistorFed"), "0", L("l4.canvas.railResistorFedAria")], "the pair's name and the power chip's screen-reader line say it is fed through the resistor");
     t.eq(fed.live.split(L("l4.canvas.railResistorFedAria")).length - 1, 1, "said once when the resistor is seated");
+    if (extra.forced) t.eq(await nameInk(page, side), { kind: "resistorFed", gray: false, ink: true }, "forced colours: the resistor-fed pair's name is in CanvasText, not GrayText (Neon e6465)");
     let s = await d.snap();
     t.has(s.stageLabel, L("l4.canvas.railResistorFedAria").replace(/\.$/, ""), "the stage label carries it");
     const names = await railNameProbe(page);
@@ -5531,11 +5548,14 @@ for (const [tag, seed, extra] of RES_FED) {
     r = await railProbe(page);
     t.eq([r.rails[far].powered, r.rails[far].feed, r.rails[far].dashed, r.names[side]?.text, r.aria], ["false", "none", true, L("l4.canvas.railUnpowered"), null], "resistor lifted: the rail is unfed and dashed again, the pair unpowered");
     t.eq(gone.live.split(L("l4.canvas.railUnpoweredLive")).length - 1, 1, "unpowered again is said once");
+    if (extra.forced) t.eq(await nameInk(page, side), { kind: "none", gray: true, ink: false }, "forced colours: only the unpowered pair's name is in GrayText");
     await d.place("resistor", at("w5"), at("y5"));
     const bridged = await liveDuring(page, d, () => d.place("jumper1", at("x8"), at("z8")));
     r = await railProbe(page);
-    t.eq([r.rails[far].feed, r.rails[farMinus].feed, r.aria], ["none", "jumper", L("l4.canvas.railOneBridgedAria")], "a jumper bridge beside it: the pair is named for the bridge");
-    t.has(bridged.live, L("l4.canvas.railOneBridgedAria"), "and the bridge is said");
+    const BOTH = `${L("l4.canvas.railOneBridgedAria")} ${L("l4.canvas.railResistorFedAria")}`;
+    t.eq([r.rails[far].feed, r.rails[far].powered, r.rails[far].dashed, r.rails[far].width, r.rails[farMinus].feed, r.names[side]?.text, r.aria], ["resistor", "true", false, 3, "jumper", L("l4.canvas.railOneBridged"), BOTH], "a jumper bridge beside it: the resistor rail keeps its solid stripe, the pair is named for the bridge, and the chip says both (ninth repair)");
+    t.has(bridged.live, BOTH, "and the bridge is said with the resistor rail");
+    if (extra.forced) t.eq(await nameInk(page, side), { kind: "one", gray: false, ink: true }, "forced colours: the bridged pair's name is in CanvasText, not GrayText");
     const back = await liveDuring(page, d, () => d.menu(at("x8"), "remove"));
     t.eq(back.live.split(L("l4.canvas.railResistorFedAria")).length - 1, 1, "the bridge lifted: fed through the resistor again, said once");
     // The beacon lights through that rail, and the name stays true while it does.
@@ -5548,6 +5568,142 @@ for (const [tag, seed, extra] of RES_FED) {
     await shot("lit");
   });
 }
+// ── Ninth repair (e6454 Astra, e6461 and e6468 Leo, e6464 Darren, e6465 Neon) ────────────────────────────────────────
+/** A rail pair's printed name: its kind, and whether its ink is the system's GrayText or CanvasText (forced colours). */
+function nameInk(page, side) {
+  return page.evaluate((side) => {
+    const el = document.querySelector(`[data-rail-name="${side}"]`);
+    if (!el) return null;
+    const system = (colour) => {
+      const d = document.createElement("div");
+      d.style.color = colour;
+      document.body.appendChild(d);
+      const v = getComputedStyle(d).color;
+      d.remove();
+      return v;
+    };
+    const fill = getComputedStyle(el).fill;
+    return { kind: el.dataset.railsKind ?? null, gray: fill === system("GrayText"), ink: fill === system("CanvasText") };
+  }, side);
+}
+/** Every rail cue outline matching the selector, stroke included, stays at least 1 board px clear of every lead
+ * ferrule and every rail stripe (their strokes included too). */
+async function railCueChecks(t, page, selector, where) {
+  const found = await page.evaluate((selector) => {
+    const scale = document.querySelector('[data-surface="board"]').getBoundingClientRect().width / 655.5;
+    const gap = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom) / scale;
+    const out = [];
+    for (const cue of document.querySelectorAll(selector)) {
+      const c = cue.getBoundingClientRect();
+      for (const el of document.querySelectorAll(".l4-ferrule, [data-rail] .l4-rail-stripe")) out.push({ with: el.dataset.ferrule ? `ferrule ${el.dataset.ferrule}` : `stripe ${el.parentElement.dataset.rail}`, gap: Math.round(gap(c, el.getBoundingClientRect()) * 100) / 100 });
+    }
+    return { cues: document.querySelectorAll(selector).length, ferrules: document.querySelectorAll(".l4-ferrule").length, out };
+  }, selector);
+  t.ok(found.cues > 0 && found.ferrules === 2, `${where}: outlines and both ferrules are drawn`, JSON.stringify([found.cues, found.ferrules]));
+  const close = found.out.filter((o) => o.gap < 0.95);
+  t.eq(close, [], `${where}: at least 1 px clear of both lead ferrules and every rail stripe, strokes included`);
+  t.note(`${where}: nearest`, found.out.sort((a, b) => a.gap - b.gap).slice(0, 3));
+}
+// A rail cue on Screen 4 in forced colours and in the stacked layout, and a cue on a far rail (no ferrule there).
+for (const [tag, extra] of [["forced-dark", { forced: true, scheme: "dark" }], ["forced-light", { forced: true, scheme: "light" }], ["1024x768", { width: 1024, height: 768 }], ["1280x720", { width: 1280, height: 720 }]]) {
+  gate(`s4-rail-cue-clearance-${tag}`, { query: "?review=1", reduced: true, ...extra }, async ({ t, d, page, shot }) => {
+    await d.skipTo("s4");
+    await d.s4Demo();
+    await d.place("led", "c3", "c5");
+    await d.poke('.l4-tray[data-part="jumper1"]');
+    await d.hole("e5");
+    const s = await d.snap();
+    t.eq(s.cues, ["LM"], "LED c3-c5, the jumper's first end in e5: the minus rail is marked");
+    await railCueChecks(t, page, '[data-cue="LM"]', "the minus rail cue");
+    await shot("minus-cue");
+  });
+}
+// Mixed feeds (Astra, Leo, Darren): one far rail bridged by a jumper, the other fed through the resistor, in both
+// directions. Each rail keeps its own stripe, the pair keeps the bridge's name, and the beacon lights through them.
+const MIXED = [["s4", 7, {}], ["standard", 4, {}], ["rightPower", 1, {}], ["covered", 7, {}], ["standard-forced-dark", 4, { forced: true, scheme: "dark" }], ["s4-forced-light", 7, { forced: true, scheme: "light" }], ["standard-1024x768", 4, { width: 1024, height: 768 }]];
+for (const [tag, seed, extra] of MIXED) for (const way of ["resistor-plus", "resistor-minus"]) {
+  gate(`rail-mixed-feeds-${way}-${tag}`, { query: "?review=1", reduced: true, seed, ...extra }, async ({ t, d, page, shot }) => {
+    const setup = tag.split("-")[0];
+    if (setup === "s4") await s4Bare(d);
+    else await d.skipTo("s5");
+    if (setup !== "s4") t.eq((await d.board()).variant, setup, `this seed deals the ${setup} setup`);
+    const at = (h) => `${setup === "rightPower" ? MIRROR_COL[h[0]] : h[0]}${Number(h.slice(1)) + (setup === "covered" ? 2 : 0)}`;
+    const farPlus = setup === "rightPower" ? "LP" : "RP";
+    const farMinus = setup === "rightPower" ? "LM" : "RM";
+    const side = setup === "rightPower" ? "left" : "right";
+    const BOTH = `${L("l4.canvas.railOneBridgedAria")} ${L("l4.canvas.railResistorFedAria")}`;
+    const rail = (r, id) => [r.rails[id].feed, r.rails[id].powered, r.rails[id].dashed, r.rails[id].width];
+    let r;
+    if (way === "resistor-plus") {
+    // Direction one: the far plus rail through the resistor, then the far minus rail bridged to battery minus.
+    await d.place("resistor", at("w3"), at("y3"));
+    r = await railProbe(page);
+    t.eq(rail(r, farPlus), ["resistor", "true", false, 3], "resistor from battery plus to the far plus rail: a solid stripe");
+    const bridged = await liveDuring(page, d, () => d.place("jumper1", at("x3"), at("z3")));
+    r = await railProbe(page);
+    t.eq([rail(r, farPlus), rail(r, farMinus), r.rails[farMinus].carries], [["resistor", "true", false, 3], ["jumper", "true", false, 3], "minus"], "a jumper bridges the far minus rail: the resistor rail keeps its solid stripe beside it (Darren 27b)");
+    t.eq([r.names[side]?.text, r.aria], [L("l4.canvas.railOneBridged"), BOTH], "the pair keeps the bridge's name; the chip's screen-reader line says both rails");
+    t.eq(bridged.live.split(BOTH).length - 1, 1, "said once");
+    t.eq((await carryProbe(page))[farPlus], null, "no sign disc on the resistor rail");
+    if (extra.forced) t.eq(await nameInk(page, side), { kind: "one", gray: false, ink: true }, "forced colours: the pair's name is in CanvasText");
+    await d.place("led", at("y6"), at("z6"));
+    await d.setSwitch(true);
+    const s = await d.snap();
+    r = await railProbe(page);
+    t.eq([s.ledLit, s.cutoffMark, rail(r, farPlus), rail(r, farMinus)], ["true", false, ["resistor", "true", false, 3], ["jumper", "true", false, 3]], "LED across the far pair, switch on: lit, and neither rail it runs through is drawn unpowered");
+    await shot("lit-resistor-plus");
+    return;
+    }
+    // Direction two: the far plus rail bridged to battery plus, the far minus rail through the resistor.
+    await d.place("jumper1", at("w7"), at("y7"));
+    const fed = await liveDuring(page, d, () => d.place("resistor", at("x5"), at("z5")));
+    r = await railProbe(page);
+    // With both parts across the pair's corridor the covered board has no clear stretch for the name: it is left out.
+    t.eq([rail(r, farPlus), r.rails[farPlus].carries, rail(r, farMinus), r.names[side]?.text ?? L("l4.canvas.railOneBridged"), r.aria], [["jumper", "true", false, 3], "plus", ["resistor", "true", false, 3], L("l4.canvas.railOneBridged"), BOTH], "the other way round: the bridged plus rail and the resistor-fed minus rail each keep their own stripe");
+    t.eq([fed.live.split(L("l4.canvas.railResistorFedAria")).length - 1, fed.live.includes(L("l4.canvas.railOneBridgedAria"))], [1, false], "under the standing bridge only the resistor rail is said, once");
+    await d.place("led", at("y6"), at("z6"));
+    await d.setSwitch(true);
+    const s = await d.snap();
+    r = await railProbe(page);
+    t.eq([s.ledLit, s.cutoffMark, rail(r, farPlus), rail(r, farMinus)], ["true", false, ["jumper", "true", false, 3], ["resistor", "true", false, 3]], "lit through both, each rail drawn fed");
+    if (extra.forced) t.eq(await nameInk(page, side), { kind: "one", gray: false, ink: true }, "forced colours: the pair's name is in CanvasText");
+    await shot("lit-resistor-minus");
+  });
+}
+// The same on a scored board: Leo's Screen 5 repro lights for +30 with the resistor rail drawn fed.
+gate("s5-mixed-feeds-plus30", { reduced: true, seed: 4, timeout: 300000 }, async ({ t, d, page, shot }) => {
+  await d.toS5();
+  t.eq((await d.board()).variant, "standard", "this seed deals the standard setup");
+  await d.place("jumper1", "x7", "z7");
+  await d.place("resistor", "w5", "y5");
+  await d.place("led", "y7", "z8");
+  let r = await railProbe(page);
+  t.eq([r.rails.RP.feed, r.rails.RP.dashed, r.rails.RM.feed], ["resistor", false, "jumper"], "jumper x7-z7, resistor w5-y5, LED y7-z8: the far plus rail is fed through the resistor");
+  await d.setSwitch(true);
+  const s = await d.snap();
+  r = await railProbe(page);
+  t.eq([s.ledLit, s.cutoffMark, r.rails.RP.feed, r.rails.RP.powered, r.rails.RP.dashed], ["true", false, "resistor", "true", false], "switch on: lit, the rail still solid");
+  t.has(s.rail, L("l4.s5.xpUnaided"), "+30 unaided");
+  await shot("plus30");
+});
+// A rail short hiding a bare LED (Astra P3, Leo e6468): the chip promises no reset; with the short lifted the cutoff
+// stays for the unprotected LED, with the resistor chip and line.
+gate("s4-short-masks-bare-led", { query: "?review=1", reduced: true }, async ({ t, d, shot }) => {
+  await d.skipTo("s4");
+  await d.s4Demo();
+  await d.place("led", "w6", "x6");
+  await d.place("jumper1", "w7", "x7");
+  await d.act("switch");
+  let s = await d.snap();
+  t.eq([s.benchState, s.cutoffMark, s.prompt, s.s4line], ["cutoff", true, L("l4.s4.promptRemoveShort"), L("l4.s4.wrongShort")], "starter resistor, LED w6-x6, jumper w7-x7, switch on: the cutoff, with the short's chip and line");
+  t.ok(!/reset/i.test(s.prompt + s.s4line), "neither promises that the cutoff resets", s.prompt);
+  await shot("short");
+  await d.menu("w7", "remove");
+  s = await d.snap();
+  t.eq([s.benchState, s.cutoffMark, s.prompt, s.s4line], ["cutoff", true, L("l4.s4.promptKeepResistor"), L("l4.s4.wrongUnprotected")], "the short lifted: the cutoff stays for the LED straight across the rails, now with the resistor chip and line");
+  await shot("short-lifted");
+});
+
 // An unsafe far transfer on Screen 5 gets the open line with nothing marked (Leo e6394).
 for (const [setup, seed] of SETUPS) {
   gate(`s5-far-jumper-open-${setup}`, { query: "?review=1", reduced: true, seed }, async ({ t, d, shot }) => {
