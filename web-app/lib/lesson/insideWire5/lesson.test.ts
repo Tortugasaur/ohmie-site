@@ -20,6 +20,7 @@ import {
   s5Hint,
   isLit,
   s1PromptKey,
+  s1SceneAriaKey,
   s1TextKey,
   s2FeedbackKey,
   s2LockLine,
@@ -162,6 +163,74 @@ describe("Screen 1: clipped to plastic", () => {
     expect(clipLive(s, "left")).toBe(false);
     expect(step(s, A.clip("left", "jacket"))).toBe(s);
     expect(step(s, A.clip("right", "jacket"))).toBe(s);
+  });
+});
+
+describe("Screen 1: seven states, each named truthfully (copy 5170872f)", () => {
+  type Row = { on: boolean; copper: boolean; earned: boolean };
+  const TEXT = (r: Row) => (!r.on ? (r.earned ? (r.copper ? "l2.s1.afterLitSwitchOffCopper" : "l2.s1.afterLitSwitchOffJacket") : r.copper ? "l2.s1.textSwitchOffCopper" : "l2.s1.textSwitchOffJacket") : !r.earned ? "l2.s1.text" : r.copper ? "l2.s1.afterLit" : "l2.s1.afterLitDark");
+  const PROMPT = (r: Row) => (r.on ? "l2.s1.prompt" : r.copper ? "l2.s1.promptSwitchOn" : "l2.s1.promptSwitchAndCopper");
+  const ARIA = (r: Row) => (r.on ? (r.copper ? "l2.s1.sceneAriaLit" : "l2.s1.sceneAriaDark") : r.copper ? "l2.s1.sceneAriaSwitchOffCopper" : "l2.s1.sceneAriaSwitchOffJacket");
+  const row = (s: ReturnType<typeof startLesson>): Row => ({ on: s.bench.switchClosed, copper: s.bench.right === "tip", earned: s.s1.sawLit });
+  const key = (r: Row) => `${r.on ? "on" : "off"}/${r.copper ? "copper" : "jacket"}/${r.earned ? "after" : "before"}`;
+  /** Every state reachable on Screen 1 by switch presses and clip moves, with the move that led there. */
+  const explore = () => {
+    const found = new Map<string, ReturnType<typeof startLesson>>();
+    const moves: Array<{ from: ReturnType<typeof startLesson>; to: ReturnType<typeof startLesson>; moved: "clip" | "switch" }> = [];
+    const queue = [startLesson()];
+    found.set(key(row(queue[0])), queue[0]);
+    while (queue.length) {
+      const from = queue.shift()!;
+      for (const moved of ["clip", "switch"] as const) {
+        const to = step(from, moved === "switch" ? A.sw : A.clip("right", from.bench.right === "tip" ? "jacket" : "tip"));
+        moves.push({ from, to, moved });
+        if (!found.has(key(row(to)))) {
+          found.set(key(row(to)), to);
+          queue.push(to);
+        }
+      }
+    }
+    return { found, moves };
+  };
+
+  it("reaches exactly seven states: the lamp cannot be lit before it was first lit", () => {
+    expect([...explore().found.keys()].sort()).toEqual(["off/copper/after", "off/copper/before", "off/jacket/after", "off/jacket/before", "on/copper/after", "on/jacket/after", "on/jacket/before"]);
+  });
+
+  it("names the real cause in the rail text, the prompt and the picture in every state", () => {
+    for (const s of explore().found.values()) {
+      const r = row(s);
+      expect([key(r), s1TextKey(s), s1SceneAriaKey(s)]).toEqual([key(r), TEXT(r), ARIA(r)]);
+      expect(isLit(s)).toBe(r.on && r.copper);
+      if (!isLit(s)) expect([key(r), s1PromptKey(s)]).toEqual([key(r), PROMPT(r)]);
+    }
+  });
+
+  it("announces a lamp change only when the lamp changed, on all fourteen moves", () => {
+    const { moves } = explore();
+    expect(moves).toHaveLength(14);
+    for (const { from, to, moved } of moves) {
+      const r = row(to);
+      const want =
+        moved === "clip"
+          ? r.copper
+            ? r.on ? "l2.s1.liveCopperLit" : "l2.s1.liveCopperSwitchOff"
+            : r.on ? "l2.s1.liveJacketDark" : "l2.s1.liveJacketSwitchOff"
+          : r.on
+            ? r.copper ? "l2.s1.sceneAriaLit" : "l2.s1.liveSwitchOnJacket"
+            : r.copper ? "l2.s1.liveSwitchOff" : "l2.s1.liveSwitchOffJacket";
+      expect([key(row(from)), moved, to.live]).toEqual([key(row(from)), moved, L2[want as keyof typeof L2]]);
+      const changed = isLit(from) !== isLit(to);
+      const saysChange = ["l2.s1.liveCopperLit", "l2.s1.liveJacketDark", "l2.s1.liveSwitchOff", "l2.s1.sceneAriaLit"].includes(want);
+      expect([key(row(from)), moved, saysChange]).toEqual([key(row(from)), moved, changed]);
+    }
+  });
+
+  it("keeps Continue once earned, in every later state, and never before", () => {
+    for (const s of explore().found.values()) {
+      expect([key(row(s)), screenDone(s)]).toEqual([key(row(s)), s.s1.sawLit]);
+      expect(step(s, A.cont).screen).toBe(s.s1.sawLit ? "s2" : "s1");
+    }
   });
 });
 
@@ -1127,7 +1196,7 @@ describe("Screen 5: pick the fort extension", () => {
   });
 });
 
-describe("Leo's final copy wiring (5a637fb0)", () => {
+describe("Leo's final copy wiring (5a637fb0, carried unchanged into 5170872f)", () => {
   it("labels the static worked check by what the next press does, and keeps one label for the animated check", () => {
     const entry = atS4();
     expect(s4TraceBtnKey(entry)).toBe("l2.s4.traceBtn");

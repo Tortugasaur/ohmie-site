@@ -30,6 +30,7 @@ import {
   probeReading,
   probeStatus,
   s1PromptKey,
+  s1SceneAriaKey,
   s1TextKey,
   s2FeedbackKey,
   s2LockLine,
@@ -287,7 +288,7 @@ export function InsideWire5Lesson() {
 
   /** Locked stage controls say why: the "Controls locked" chip and the line under the rail's button. */
   const lockedBy = (screen === "s2" || screen === "s4") && !live && !done ? "iw5-controls-locked il-lock-line" : undefined;
-  const stageLabel = screen === "s1" ? (lit ? L2["l2.s1.sceneAriaLit"] : L2["l2.s1.sceneAriaDark"]) : `${PANE_ARIA[screen]}. ${pill}.`;
+  const stageLabel = screen === "s1" ? L2[s1SceneAriaKey(state)] : `${PANE_ARIA[screen]}. ${pill}.`;
   const caption = screen === "s3" ? s3CaptionKey(state) : null;
 
   const benchPane = (

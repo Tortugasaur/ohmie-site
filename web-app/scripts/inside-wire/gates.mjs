@@ -14,6 +14,9 @@
 //                            switch never on, skipped Predict / Why, arrow keys that never commit, samples placed with
 //                            the switch off, one layer or one switch state only, a Professor check that cannot be
 //                            rushed, clips on plastic, switch off
+//   s1-seven-states          Screen 1's seven states (clip place x switch, before and after the first light) and the
+//                            moves between them: rail text, prompt, picture name and live line name the real cause,
+//                            a lamp change is announced only when the lamp changed, earned Continue stays open
 //   s4-lamp-then-probe       Screen 4 finishes only with the lamp lit through both bare ends and the learner's own cover
 //                            probe, in either order; Professor's demo probe earns nothing
 //   s3-nudge-by-state        the Screen 3 nudge follows the current switch state
@@ -119,7 +122,7 @@ const contractSrc = readFileSync(join(here, "../../lib/lesson/insideWire5/contra
 const COPY = Object.fromEntries([...contractSrc.matchAll(/^\s*"(l2\.[^"]+)":\s*("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]));
 const COPY_SHA = /Canonical copy SHA-256 ([0-9a-f]{64})/.exec(contractSrc)?.[1] ?? "unknown";
 const COPY_KEYS = Object.keys(COPY).length;
-if (COPY_KEYS !== 243) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 243`);
+if (COPY_KEYS !== 252) throw new Error(`contract.ts parse found ${COPY_KEYS} keys, expected 252`);
 const L = (key) => {
   if (!(key in COPY)) throw new Error(`missing contract key ${key}`);
   return COPY[key];
@@ -1005,6 +1008,65 @@ async function checkNoCue(t, page, d, where) {
 
 // ── Gates: Screens 1 to 4 ─────────────────────────────────────────────────────
 
+// Screen 1 says what is true in each of its seven states (clip place x switch, before and after the first light): the
+// rail text, the prompt, the picture's name and the live line all name the real cause, a lamp change is announced
+// only when the lamp changed, and Continue, once earned, stays open.
+gate("s1-seven-states", { reduced: true }, async ({ t, page, d, shot }) => {
+  const seen = new Set();
+  const stop = async (name, { sw, copper, earned, live }) => {
+    const s = await d.snap();
+    const lit = sw && copper;
+    const text = !sw ? (earned ? (copper ? "afterLitSwitchOffCopper" : "afterLitSwitchOffJacket") : copper ? "textSwitchOffCopper" : "textSwitchOffJacket") : !earned ? "text" : lit ? "afterLit" : "afterLitDark";
+    const prompt = lit ? null : sw ? "prompt" : copper ? "promptSwitchOn" : "promptSwitchAndCopper";
+    const aria = sw ? (copper ? "sceneAriaLit" : "sceneAriaDark") : copper ? "sceneAriaSwitchOffCopper" : "sceneAriaSwitchOffJacket";
+    seen.add(`${sw ? "on" : "off"}/${copper ? "copper" : "jacket"}/${earned ? "after" : "before"}`);
+    t.eq([s.sw, s.targets, s.lens, s.lit, s.bulbLit, s.nook], [sw, { jacket: !copper, tip: copper }, copper ? "copper" : "jacket", lit, lit, lit ? "lit" : "dark"], `${name}: the switch, the pressed clip place, the lens, the lamp and the nook agree`);
+    t.eq([s.s1Text, s.text, s.prompt], [`l2.s1.${text}`, L(`l2.s1.${text}`), prompt ? L(`l2.s1.${prompt}`) : null], `${name}: the rail names the real cause and what is still missing`);
+    t.eq(s.stageLabel, L(`l2.s1.${aria}`), `${name}: the picture's name matches the switch and the clip`);
+    if (live) t.eq(s.live, L(`l2.s1.${live}`), `${name}: the live line says what happened, a lamp change only when it changed`);
+    t.eq([s.primary.ready, s.lock], [earned, earned ? null : L("l2.s1.lockContinue")], `${name}: Continue is ${earned ? "open (earned, kept)" : "locked"}`);
+    await copyChecks(t, page, name);
+    return s;
+  };
+  await stop("entry, on plastic", { sw: true, copper: false, earned: false });
+  await d.sw();
+  await stop("switch off on plastic", { sw: false, copper: false, earned: false, live: "liveSwitchOffJacket" });
+  await shot("off-jacket-before");
+  await d.target("tip");
+  await stop("clip to copper, switch off", { sw: false, copper: true, earned: false, live: "liveCopperSwitchOff" });
+  await shot("off-copper-before");
+  await d.primary();
+  t.eq((await d.snap()).screen, "s1", "a press on locked Continue does nothing with the clip on copper and the switch off");
+  await d.target("jacket");
+  await stop("clip back to plastic, switch off", { sw: false, copper: false, earned: false, live: "liveJacketSwitchOff" });
+  await d.sw();
+  await stop("switch on, on plastic", { sw: true, copper: false, earned: false, live: "liveSwitchOnJacket" });
+  await d.sw();
+  await d.target("tip");
+  await d.sw();
+  await stop("switch on with the clip on copper: first light", { sw: true, copper: true, earned: true, live: "sceneAriaLit" });
+  await d.sw();
+  await stop("switch off on copper, after the light", { sw: false, copper: true, earned: true, live: "liveSwitchOff" });
+  await shot("off-copper-after");
+  await d.target("jacket");
+  await stop("clip to plastic, switch off, after the light", { sw: false, copper: false, earned: true, live: "liveJacketSwitchOff" });
+  await shot("off-jacket-after");
+  await d.sw();
+  await stop("switch on, on plastic, after the light", { sw: true, copper: false, earned: true, live: "liveSwitchOnJacket" });
+  await d.target("tip");
+  await stop("clip to copper, switch on", { sw: true, copper: true, earned: true, live: "liveCopperLit" });
+  await d.target("jacket");
+  await stop("clip to plastic, switch on", { sw: true, copper: false, earned: true, live: "liveJacketDark" });
+  await d.sw();
+  await stop("switch off on plastic, after the light", { sw: false, copper: false, earned: true, live: "liveSwitchOffJacket" });
+  await d.target("tip");
+  await stop("clip to copper, switch off, after the light", { sw: false, copper: true, earned: true, live: "liveCopperSwitchOff" });
+  t.eq([...seen].sort(), ["off/copper/after", "off/copper/before", "off/jacket/after", "off/jacket/before", "on/copper/after", "on/jacket/after", "on/jacket/before"], "all seven Screen 1 states were reached");
+  await d.primary();
+  await d.waitScreen("s2");
+  t.eq((await d.snap()).screen, "s2", "the earned Continue still opens Screen 2 with the switch off");
+});
+
 gate("s1-no-credit", {}, async ({ t, page, d, shot }) => {
   let s = await d.snap();
   t.eq([s.screen, s.sw, s.lit, s.bulbLit, s.targets, s.lens, s.nook], ["s1", true, false, false, { jacket: true, tip: false }, "jacket", "dark"], "Screen 1 starts with the switch on, the extension clip on the plastic jacket, the lamp and the nook dark");
@@ -1018,10 +1080,10 @@ gate("s1-no-credit", {}, async ({ t, page, d, shot }) => {
   // Clip on copper while the switch is off: never lit, never credited.
   await d.sw();
   s = await d.snap();
-  t.eq([s.sw, s.lit, s.live, s.prompt], [false, false, L("l2.s1.liveSwitchOff"), L("l2.s1.promptSwitchOn")], "switch off: lamp dark, prompt asks for the switch");
+  t.eq([s.sw, s.lit, s.live, s.prompt], [false, false, L("l2.s1.liveSwitchOffJacket"), L("l2.s1.promptSwitchAndCopper")], "switch off on plastic: lamp stays dark, the prompt asks for the switch and bare copper");
   await d.target("tip");
   s = await d.snap();
-  t.eq([s.targets, s.lit, s.bulbLit, s.lens, s.primary.ready, s.live, s.s1Text], [{ jacket: false, tip: true }, false, false, "copper", false, L("l2.s1.liveCopperSwitchOff"), "l2.s1.text"], "clip on bare copper with the switch off: dark, Continue still locked");
+  t.eq([s.targets, s.lit, s.bulbLit, s.lens, s.primary.ready, s.live, s.s1Text], [{ jacket: false, tip: true }, false, false, "copper", false, L("l2.s1.liveCopperSwitchOff"), "l2.s1.textSwitchOffCopper"], "clip on bare copper with the switch off: dark, Continue still locked");
   await d.target("jacket");
   await d.sw();
   s = await d.snap();

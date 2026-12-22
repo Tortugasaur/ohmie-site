@@ -1,5 +1,5 @@
 // GENERATED from source/inside_the_wire_5screen_canonical.json by scripts/inside-wire/build-copy.mjs. Do not edit by hand.
-// Canonical copy SHA-256 5a637fb0b1f54adbd047d5545a3ca6a9d74dd0a7d1d2386001d9304cb178c65e. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
+// Canonical copy SHA-256 5170872f24a9c19651abdb7590b766f67c529c82d6fa3ee476b11f8fe64b4972. Leo's approved wording (Gemini Neon High with Humanizer), byte for byte.
 
 export const L2 = {
   "l2.meta.chapter": "Electronics · Path & Loop",
@@ -51,15 +51,24 @@ export const L2 = {
   "l2.s1.clipCopperAria": "Clip on bare copper tip",
   "l2.s1.sceneAriaDark": "Student Ohmie's fort lamp stays dark because the extension clip grips the outer plastic jacket instead of the bare copper tip.",
   "l2.s1.sceneAriaLit": "The clip grips the bare copper tip and the fort lamp lights up Student Ohmie's blanket fort.",
+  "l2.s1.sceneAriaSwitchOffCopper": "The clip grips the bare copper tip, but the fort lamp switch is off. The fort lamp stays dark.",
+  "l2.s1.sceneAriaSwitchOffJacket": "The fort lamp switch is off and the clip grips the outer plastic jacket. The fort lamp stays dark.",
   "l2.s1.text": "Student Ohmie clipped an extension onto the plastic wire jacket, and the fort lamp stayed dark. Move the clip to bare copper.",
+  "l2.s1.textSwitchOffCopper": "The clip grips bare copper, but the fort lamp switch is off. Flip the switch on to light the lamp.",
+  "l2.s1.textSwitchOffJacket": "The switch is off and the clip still grips the plastic jacket. Flip the switch on and move the clip to bare copper.",
   "l2.s1.prompt": "Move the clip to bare copper.",
   "l2.s1.promptSwitchOn": "Flip the switch on to test.",
+  "l2.s1.promptSwitchAndCopper": "Flip the switch on and clip bare copper.",
   "l2.s1.afterLit": "Touching bare copper lit the fort lamp. The plastic jacket blocked the path. Test everyday objects next to see what else lights it.",
   "l2.s1.afterLitDark": "The fort lamp is dark again. Move the clip back to bare copper with the switch on, or continue to test materials.",
+  "l2.s1.afterLitSwitchOffCopper": "The clip still grips bare copper, but the switch is off. Flip the switch on to light it again, or continue to test materials.",
+  "l2.s1.afterLitSwitchOffJacket": "The switch is off and the clip grips the plastic jacket. Flip the switch on and move the clip to bare copper, or continue.",
   "l2.s1.liveCopperLit": "Clip moved to bare copper. The metal path closed and the fort lamp lit up.",
   "l2.s1.liveCopperSwitchOff": "Clip moved to bare copper, but the switch is off. Flip the switch on to light the lamp.",
   "l2.s1.liveJacketDark": "Clip moved onto the plastic jacket. The jacket blocked the path and the lamp went dark.",
+  "l2.s1.liveJacketSwitchOff": "Clip moved onto the plastic jacket. The switch is off, so the lamp stays dark.",
   "l2.s1.liveSwitchOff": "Fort lamp switch turned off. The lamp is dark.",
+  "l2.s1.liveSwitchOffJacket": "Fort lamp switch turned off. The clip still grips the plastic jacket, so the lamp stays dark.",
   "l2.s1.liveSwitchOnJacket": "Switch is on, but the clip still grips the plastic jacket. Move the clip to bare copper.",
   "l2.s1.lockContinue": "Light the lamp on bare copper first.",
   "l2.s2.paneAria": "Everyday material test bench",
@@ -249,7 +258,7 @@ export const L2 = {
 
 export type L2Key = keyof typeof L2;
 
-export const L2_CANONICAL_SHA256 = "5a637fb0b1f54adbd047d5545a3ca6a9d74dd0a7d1d2386001d9304cb178c65e";
+export const L2_CANONICAL_SHA256 = "5170872f24a9c19651abdb7590b766f67c529c82d6fa3ee476b11f8fe64b4972";
 
 /** Leo's machine-readable questions (answer keys). The lesson never grades Predict or Why; the keys pick feedback. */
 export const L2_QUESTIONS = {"L2_S2_Predict":{"correctIndex":2,"options":4},"L2_S2_Why":{"correctIndex":1,"options":4},"L2_S2_Reconcile":{"correctIndex":0,"options":2}} as const;

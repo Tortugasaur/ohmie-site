@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { L2, L2_CANONICAL_SHA256, L2_QUESTIONS } from "./contract";
 import { PREDICT_OPTIONS, RECONCILE_OPTIONS, SCREENS, WHY_OPTIONS } from "./lesson";
 
-const APPROVED_SHA256 = "5a637fb0b1f54adbd047d5545a3ca6a9d74dd0a7d1d2386001d9304cb178c65e";
+const APPROVED_SHA256 = "5170872f24a9c19651abdb7590b766f67c529c82d6fa3ee476b11f8fe64b4972";
 const root = process.cwd();
 const libDir = join(root, "lib/lesson/insideWire5");
 const uiDir = join(root, "components/lesson/insideWire5");
@@ -35,7 +35,7 @@ describe("canonical copy", () => {
   });
 
   it("generates contract.ts key for key and value for value", () => {
-    expect(pieces).toHaveLength(243);
+    expect(pieces).toHaveLength(252);
     expect(Object.keys(L2)).toEqual(pieces.map((p) => p.id));
     for (const piece of pieces) expect((L2 as Record<string, string>)[piece.id], piece.id).toBe(piece.new);
   });

@@ -414,11 +414,27 @@ export function s2FeedbackKey(predict: number, why: number): L2Key {
 }
 
 /** Screen 1 rail text for the bench as it stands. */
+/** Screen 1 rail text: one line for each of the seven reachable states (clip place x switch x lamp lit before). */
 export function s1TextKey(state: Lesson): L2Key {
+  const copper = state.bench.right === "tip";
+  if (!state.bench.switchClosed) {
+    if (state.s1.sawLit) return copper ? "l2.s1.afterLitSwitchOffCopper" : "l2.s1.afterLitSwitchOffJacket";
+    return copper ? "l2.s1.textSwitchOffCopper" : "l2.s1.textSwitchOffJacket";
+  }
   if (!state.s1.sawLit) return "l2.s1.text";
   return isLit(state) ? "l2.s1.afterLit" : "l2.s1.afterLitDark";
 }
-export const s1PromptKey = (state: Lesson): L2Key => (state.bench.switchClosed ? "l2.s1.prompt" : "l2.s1.promptSwitchOn");
+/** Screen 1 prompt, shown only while the lamp is dark: it names exactly what is still missing. */
+export function s1PromptKey(state: Lesson): L2Key {
+  if (state.bench.switchClosed) return "l2.s1.prompt";
+  return state.bench.right === "tip" ? "l2.s1.promptSwitchOn" : "l2.s1.promptSwitchAndCopper";
+}
+/** Screen 1 stage picture name: the switch and the clip as they are now, before and after the first light. */
+export function s1SceneAriaKey(state: Lesson): L2Key {
+  const copper = state.bench.right === "tip";
+  if (!state.bench.switchClosed) return copper ? "l2.s1.sceneAriaSwitchOffCopper" : "l2.s1.sceneAriaSwitchOffJacket";
+  return copper ? "l2.s1.sceneAriaLit" : "l2.s1.sceneAriaDark";
+}
 
 /** Screen 2 Test. */
 export const s2PromptKey = (state: Lesson): L2Key => (state.bench.switchClosed ? "l2.s2.test.prompt" : "l2.s2.test.promptSwitchOn");
@@ -692,9 +708,13 @@ function stepS1(state: Lesson, bench: Bench, moved: "clip" | "switch"): Lesson {
   const s1 = { sawLit: state.s1.sawLit || lit };
   let live: string;
   if (moved === "clip") {
-    live = bench.right === "jacket" ? L2["l2.s1.liveJacketDark"] : lit ? L2["l2.s1.liveCopperLit"] : L2["l2.s1.liveCopperSwitchOff"];
+    // A lamp change is announced only when the lamp really changed: with the switch off it stays dark either way.
+    if (bench.right === "jacket") live = bench.switchClosed ? L2["l2.s1.liveJacketDark"] : L2["l2.s1.liveJacketSwitchOff"];
+    else live = lit ? L2["l2.s1.liveCopperLit"] : L2["l2.s1.liveCopperSwitchOff"];
+  } else if (!bench.switchClosed) {
+    live = bench.right === "tip" ? L2["l2.s1.liveSwitchOff"] : L2["l2.s1.liveSwitchOffJacket"];
   } else {
-    live = !bench.switchClosed ? L2["l2.s1.liveSwitchOff"] : lit ? L2["l2.s1.sceneAriaLit"] : L2["l2.s1.liveSwitchOnJacket"];
+    live = lit ? L2["l2.s1.sceneAriaLit"] : L2["l2.s1.liveSwitchOnJacket"];
   }
   return { ...next, s1, live };
 }
